@@ -1,0 +1,308 @@
+"""BL-147 AP-4 R3: `Gepetto/E3/quality/**` forces GLOBAL only where gate
+semantics change.
+
+Before AP-4 every path under the package was SHARED_GLOBAL_SURFACE before a
+trigger was read, so every AP of BL-147 planned GLOBAL for editing a test. The
+classes are now declared (`planner.quality_surface_class`) and each has a
+fixture here; the last class proves the AP-2/AP-3 commit replayed under the
+rule, which is the table the WO asked for.
+"""
+
+from __future__ import annotations
+
+from tests.product_reference import reference
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from gepetto_devinfra.quality import (
+    ChangeKind,
+    EvidenceCatalog,
+    GateLevel,
+    ReasonCode,
+    plan_development,
+    representative_catalog,
+)
+from gepetto_devinfra.quality import planner
+from gepetto_devinfra.quality.contracts import selector_path
+from gepetto_devinfra.quality.planner import (
+    CATALOG_MAP_PATH,
+    DIGEST_PIN_ORACLE,
+    QUALITY_BOUNDED,
+    QUALITY_CATALOG,
+    QUALITY_DIGEST_BOUND,
+    QUALITY_MACHINERY,
+    QUALITY_UNKNOWN,
+    quality_surface_class,
+)
+from tests.quality.test_quality_planner import (
+    changeset,
+    execution_context,
+    snapshot_entry,
+)
+
+ROOT = reference().root
+REPLAY = Path(__file__).resolve().parent / "fixtures" / "bl147_ap2_ap3_dirty_set.txt"
+WORLDS = "Gepetto/E3/quality/worlds.py"
+
+#: The classes of every non-test file in the package, pinned by hand: deriving
+#: them from `quality_surface_class` could not notice it moving a file.
+DECLARED = {
+    "Gepetto/E3/quality/CATALOG_MAP.md": QUALITY_BOUNDED,
+    "Gepetto/E3/quality/FACT_SHEET.md": QUALITY_BOUNDED,
+    "Gepetto/E3/quality/__init__.py": QUALITY_UNKNOWN,
+    "Gepetto/E3/quality/catalog.py": QUALITY_CATALOG,
+    # BL-147 AP-4 WO-4-C: the generated consumer map is catalog data (PL R3).
+    # The class stands; BL-160 F160-01 only exempts a measured tests-only diff.
+    "Gepetto/E3/quality/catalog_consumers.json": QUALITY_CATALOG,
+    "Gepetto/E3/quality/catalog_bootstrap.py": QUALITY_CATALOG,
+    "Gepetto/E3/quality/catalog_capabilities.py": QUALITY_CATALOG,
+    "Gepetto/E3/quality/catalog_devinfra.py": QUALITY_CATALOG,
+    "Gepetto/E3/quality/catalog_m2.py": QUALITY_CATALOG,
+    "Gepetto/E3/quality/catalog_s1.py": QUALITY_CATALOG,
+    "Gepetto/E3/quality/catalog_scoped.py": QUALITY_CATALOG,
+    "Gepetto/E3/quality/catalog_shared.py": QUALITY_CATALOG,
+    "Gepetto/E3/quality/contracts.py": QUALITY_MACHINERY,
+    "Gepetto/E3/quality/execution.py": QUALITY_MACHINERY,
+    # BL-147 AP-4 WO-4-C (design §1 #3): diagnostic by construction.
+    "Gepetto/E3/quality/gate_timing.py": QUALITY_BOUNDED,
+    "Gepetto/E3/quality/gepetto_node_trace.py": QUALITY_UNKNOWN,
+    "Gepetto/E3/quality/identity.py": QUALITY_UNKNOWN,
+    "Gepetto/E3/quality/integration.py": QUALITY_MACHINERY,
+    "Gepetto/E3/quality/member_coverage.py": QUALITY_UNKNOWN,
+    "Gepetto/E3/quality/node_test.py": QUALITY_UNKNOWN,
+    "Gepetto/E3/quality/planner.py": QUALITY_MACHINERY,
+    "Gepetto/E3/quality/source.py": QUALITY_UNKNOWN,
+    WORLDS: QUALITY_DIGEST_BOUND,
+}
+
+#: MUST 2. The AP-2/AP-3 commit (`ce9cf5ab`) replayed file by file under R3:
+#: path -> (gate, primary reasons). Every quality path here planned T2 GLOBAL
+#: before AP-4. GLOBAL means all Families plus the Full-pytest substitution.
+REPLAYED = {
+    "Gepetto/E3/devtools/tests/test_import_boundaries.py": ("T1", ()),
+    "Gepetto/E3/quality/CATALOG_MAP.md": ("T1", ()),
+    "Gepetto/E3/quality/FACT_SHEET.md": ("T1", ()),
+    **{
+        f"Gepetto/E3/quality/{name}.py": ("GLOBAL", ("CATALOG_CHANGE",))
+        for name in (
+            "catalog", "catalog_bootstrap", "catalog_capabilities", "catalog_devinfra",
+            "catalog_m2", "catalog_s1", "catalog_scoped", "catalog_shared",
+        )
+    },
+    "Gepetto/E3/quality/contracts.py": ("GLOBAL", ("SHARED_GLOBAL_SURFACE",)),
+    "Gepetto/E3/quality/execution.py": ("GLOBAL", ("SHARED_GLOBAL_SURFACE",)),
+    "Gepetto/E3/quality/tests/__init__.py": ("T1", ()),
+    "Gepetto/E3/quality/tests/catalog_map.py": ("T1", ()),
+    "Gepetto/E3/quality/tests/conftest.py": ("GLOBAL", ("SHARED_GLOBAL_SURFACE",)),
+    **{
+        f"Gepetto/E3/quality/tests/test_{name}.py": ("T1", ())
+        for name in (
+            "bootstrap_catalog", "capability_catalog", "conftest_containment",
+            "consumer_containment", "cross_domain_catalog", "dependency_worlds",
+            "devinfra_catalog", "evidence_category", "evidence_proportionality",
+            "m2_catalog", "member_coverage", "quality_contracts", "quality_execution",
+            "quality_integration", "quality_planner", "s1_catalog",
+        )
+    },
+    # Added, so R4 leaves it to STRUCTURAL_EXPANSION like any new file.
+    "Gepetto/E3/quality/tests/test_state_bracket.py": ("GLOBAL", ("STRUCTURAL_EXPANSION",)),
+    "Gepetto/E3/tests/test_write_boundary.py": ("T1", ()),
+    "Gepetto/EC/file_service/tests/test_package_surface.py": ("T2", ("INCOMPLETE_EDGE",)),
+    "tools/check_import_boundaries.py": ("T1", ()),
+}
+_KINDS = {"A": ChangeKind.ADDED, "M": ChangeKind.MODIFIED, "D": ChangeKind.DELETED}
+
+
+@pytest.fixture(scope="module")
+def catalog() -> EvidenceCatalog:
+    return representative_catalog(execution_context())
+
+
+def plan_of(catalog, *paths, kind=ChangeKind.MODIFIED):
+    return plan_development(
+        changeset(catalog, *(snapshot_entry(path, kind=kind) for path in paths)), catalog
+    )
+
+
+def is_global(catalog, plan) -> bool:
+    return (
+        plan.requested_gate is GateLevel.T2
+        and set(plan.family_ids) == {family.id for family in catalog.families}
+        and sum(batch.provider == "full_pytest" for batch in plan.batches) == 1
+    )
+
+
+def primaries(plan, path=None):
+    return tuple(r.code.value for r in plan.reasons if path in (None, r.affected_surface))
+
+
+def runs(catalog, plan, path) -> bool:
+    """Whether a selected Family's required pytest member executes `path`."""
+    return any(
+        path == selector_path(member.id) or path.startswith(selector_path(member.id) + "/")
+        for family_id in plan.family_ids
+        for member in catalog.family(family_id).members
+        if member.required and member.id.startswith("pytest:")
+    )
+
+
+class TestTheClassification:
+    def test_every_non_test_file_has_its_declared_class(self):
+        # Tracked plus non-ignored untracked: the development snapshot's view.
+        tracked = sorted(set(subprocess.check_output(
+            ["git", "ls-files", "Gepetto/E3/quality"], cwd=ROOT, text=True,
+        ).splitlines()) | set(subprocess.check_output(
+            ["git", "ls-files", "--others", "--exclude-standard", "Gepetto/E3/quality"],
+            cwd=ROOT, text=True,
+        ).splitlines()))
+        actual = {
+            path: quality_surface_class(path) for path in tracked
+            if not path.startswith("Gepetto/E3/quality/tests/")
+        }
+        assert actual == DECLARED
+
+    @pytest.mark.parametrize(("path", "expected"), (
+        ("Gepetto/E3/quality/tests/test_anything.py", QUALITY_BOUNDED),
+        ("Gepetto/E3/quality/tests/fixtures/deep/input.json", QUALITY_BOUNDED),
+        ("Gepetto/E3/quality/tests/conftest.py", QUALITY_UNKNOWN),
+        ("Gepetto/E3/quality/tests/sub/conftest.py", QUALITY_UNKNOWN),
+        ("Gepetto/E3/quality/new_module.py", QUALITY_UNKNOWN),
+        ("Gepetto/E3/quality/catalog/new.py", QUALITY_CATALOG),
+        ("Gepetto/E3/quality_other.py", None),
+        ("Gepetto/E3/devtools/planner.py", None),
+    ))
+    def test_the_rule_for_paths_no_one_has_written_yet(self, path, expected):
+        assert quality_surface_class(path) == expected
+
+
+class TestGlobalOnlyWhereGateSemanticsChange:
+    @pytest.mark.parametrize("path", sorted(p for p, c in DECLARED.items() if c == QUALITY_MACHINERY))
+    def test_the_machinery_stays_global(self, catalog, path):
+        plan = plan_of(catalog, path)
+        assert is_global(catalog, plan)
+        assert primaries(plan) == ("SHARED_GLOBAL_SURFACE",)
+
+    @pytest.mark.parametrize("path", sorted(p for p, c in DECLARED.items() if c == QUALITY_CATALOG))
+    def test_the_catalog_stays_global(self, catalog, path):
+        plan = plan_of(catalog, path)
+        assert is_global(catalog, plan)
+        assert primaries(plan) == ("CATALOG_CHANGE",)
+
+    @pytest.mark.parametrize("path", sorted(p for p, c in DECLARED.items() if c == QUALITY_UNKNOWN))
+    def test_an_unclassified_module_fails_closed(self, catalog, path):
+        plan = plan_of(catalog, path)
+        assert is_global(catalog, plan)
+        assert primaries(plan) == ("SHARED_GLOBAL_SURFACE",)
+
+    def test_a_new_module_fails_closed(self, catalog):
+        path = "Gepetto/E3/quality/new_module.py"
+        plan = plan_of(catalog, path, kind=ChangeKind.ADDED)
+        assert is_global(catalog, plan)
+        assert primaries(plan) == ("SHARED_GLOBAL_SURFACE",)
+
+    def test_the_quality_conftest_stays_global(self, catalog):
+        path = "Gepetto/E3/quality/tests/conftest.py"
+        plan = plan_of(catalog, path)
+        assert is_global(catalog, plan)
+        assert primaries(plan) == ("SHARED_GLOBAL_SURFACE",)
+        assert [r.code for r in plan.secondary_reasons] == [ReasonCode.GLOBAL_TEST_INFRA_CHANGE]
+
+    def test_a_new_test_module_is_still_a_structural_expansion(self, catalog):
+        """R4: STRUCTURAL_EXPANSION is untouched, so a new test file sweeps."""
+        plan = plan_of(catalog, "Gepetto/E3/quality/tests/test_new.py", kind=ChangeKind.ADDED)
+        assert is_global(catalog, plan)
+        assert primaries(plan) == ("STRUCTURAL_EXPANSION",)
+
+
+class TestTestsAndDocumentsAreBounded:
+    def test_every_modified_test_module_runs_itself_and_nothing_global(self, catalog):
+        tests = sorted(
+            path.relative_to(ROOT).as_posix()
+            for path in (ROOT / "Gepetto/E3/quality/tests").glob("test_*.py")
+        )
+        assert len(tests) > 20
+        for path in tests:
+            plan = plan_of(catalog, path)
+            assert plan.requested_gate is GateLevel.T1, path
+            assert plan.reasons == (), path
+            assert "dev.quality_engine_tests" in plan.family_ids, path
+            assert runs(catalog, plan, path), path
+            # bounded to the Families that name it (`test_ui_catalog.py` is also
+            # named by EC.UI's own catalog Family), never the sweep
+            assert len(plan.family_ids) < len(catalog.families), path
+            assert not any(b.provider == "full_pytest" for b in plan.batches), path
+
+    def test_an_incomplete_quality_family_that_names_the_file_is_selected(self, catalog):
+        """`dev.quality_catalog` declares INCOMPLETE/GLOBAL; for its own test
+        module R3 selects it instead of broadening on its edge."""
+        plan = plan_of(catalog, "Gepetto/E3/quality/tests/test_bootstrap_catalog.py")
+        assert plan.requested_gate is GateLevel.T1
+        assert "dev.quality_catalog" in plan.family_ids
+
+    def test_a_fixture_is_bounded(self, catalog):
+        plan = plan_of(catalog, "Gepetto/E3/quality/tests/fixtures/node_minimal.test.cjs")
+        assert plan.requested_gate is GateLevel.T1
+        assert "dev.quality_engine_tests" in plan.family_ids
+
+    def test_the_fact_sheet_needs_no_gate(self, catalog):
+        plan = plan_of(catalog, "Gepetto/E3/quality/FACT_SHEET.md")
+        assert plan.family_ids == plan.batches == ()
+
+    def test_the_catalog_map_runs_its_oracle_only(self, catalog):
+        plan = plan_of(catalog, CATALOG_MAP_PATH)
+        assert plan.requested_gate is GateLevel.T1
+        assert plan.family_ids == ("dev.catalog_map_consistency",)
+
+
+class TestWorldsIsBoundedWhileTheDigestHolds:
+    def test_alone_it_runs_the_quality_suite_including_the_pin(self, catalog):
+        plan = plan_of(catalog, WORLDS)
+        assert plan.requested_gate is GateLevel.T1
+        assert plan.reasons == ()
+        assert "dev.quality_engine_core" in plan.family_ids
+        # The oracle that would refuse an unrendered digest move is IN the plan.
+        assert runs(catalog, plan, DIGEST_PIN_ORACLE)
+
+    def test_beside_a_moved_map_it_is_a_catalog_change(self, catalog):
+        plan = plan_of(catalog, WORLDS, CATALOG_MAP_PATH)
+        assert is_global(catalog, plan)
+        assert primaries(plan, WORLDS) == ("CATALOG_CHANGE",)
+
+    def test_without_the_pin_oracle_in_reach_it_is_a_catalog_change(self, catalog, monkeypatch):
+        monkeypatch.setattr(planner, "DIGEST_PIN_ORACLE", "Gepetto/E3/elsewhere/test_pin.py")
+        plan = plan_of(catalog, WORLDS)
+        assert is_global(catalog, plan)
+        assert primaries(plan, WORLDS) == ("CATALOG_CHANGE",)
+
+
+
+class TestTheApTwoApThreeReplay:
+    """MUST 2: the AP-2/AP-3 dirty set, bounded vs GLOBAL under the new rule."""
+
+    @staticmethod
+    def rows():
+        return [
+            (_KINDS[status], path)
+            for status, path in (
+                line.split("\t") for line in REPLAY.read_text(encoding="utf-8").splitlines()
+            )
+        ]
+
+    def test_the_fixture_is_the_whole_commit(self):
+        assert sorted(path for _, path in self.rows()) == sorted(REPLAYED)
+
+    def test_each_file_plans_as_tabled(self, catalog):
+        for kind, path in self.rows():
+            plan = plan_of(catalog, path, kind=kind)
+            gate = "GLOBAL" if is_global(catalog, plan) else plan.requested_gate.value
+            assert (gate, primaries(plan)) == REPLAYED[path], path
+
+    def test_the_whole_set_is_still_global(self, catalog):
+        """It changed the catalog and the machinery, so R3 bounds nothing of it."""
+        plan = plan_development(
+            changeset(catalog, *(snapshot_entry(p, kind=k) for k, p in self.rows())), catalog
+        )
+        assert is_global(catalog, plan)

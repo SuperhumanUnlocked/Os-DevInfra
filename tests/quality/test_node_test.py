@@ -1,0 +1,232 @@
+"""Real Node provider proofs and adversarial evidence controls."""
+
+import io
+import json
+import shutil
+import sys
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from gepetto_devinfra.quality import (
+    EvidenceCatalog,
+    ExecutionReceipt,
+    IntegrationBundle,
+    IntegrationPolicy,
+    ProviderContext,
+    ProviderOutcome,
+    build_provider_invocation,
+    execute_integration_batch,
+    execute_plan_batch,
+    execution,
+    plan_integration,
+    validate_integration_bundle,
+    validate_plan_satisfaction,
+)
+from gepetto_devinfra.quality.identity import ContractError
+from gepetto_devinfra.quality.node_test import (
+    NODE_TEST_PROVIDER,
+    node_selectors,
+    parse_node_results,
+    resolve_node_runtime,
+)
+
+from .test_quality_execution import changeset, context, family, plan_for
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURE = 'tests/quality/fixtures/node_minimal.test.cjs'
+
+
+def node_catalog(root=ROOT, selectors=(FIXTURE,)):
+    ctx = replace(context(), worktree_identity=str(root.resolve()))
+    families = tuple(family(
+        f'test.node{i}', 'bounded.py', f'node_test:{selector}', NODE_TEST_PROVIDER,
+    ) for i, selector in enumerate(selectors))
+    return EvidenceCatalog(1, families, (ProviderContext(NODE_TEST_PROVIDER, ctx),), ())
+
+
+def execute_node(catalog, root=ROOT, runner=None, **kwargs):
+    plan = plan_for(catalog)
+    batch = plan.batches[0]
+    arguments = dict(
+        plan=plan, catalog=catalog, invocation_gate=plan.requested_gate,
+        batch_id=batch.id, actual_context=batch.required_context,
+        lane_root=root, canonical_python=Path(sys.executable), powershell_path=Path('pwsh'),
+        source_probe=lambda: plan.source_identity, timing=False,
+    )
+    if runner is not None:
+        arguments['runner'] = runner
+    arguments.update(kwargs)
+    return plan, execute_plan_batch(**arguments)
+
+
+def xml(root, name='test', status='', file=FIXTURE):
+    from xml.sax.saxutils import escape
+    path = escape(str(root / file), {'"': '&quot;'})
+    failure = ' failure="failed"' if '<failure' in status else ''
+    return f'<testsuites><testcase name="{name}" time="0.1" classname="test" file="{path}"{failure}>{status}</testcase></testsuites>'
+
+
+def test_real_node_fixture_and_receipt():
+    path, version = resolve_node_runtime()
+    assert Path(path).is_absolute()
+    catalog = node_catalog()
+    plan, receipt = execute_node(catalog)
+    assert receipt.provider_result.outcome is ProviderOutcome.PASS
+    assert path.replace('\\', '\\\\') in receipt.provider_result.detail
+    assert version in receipt.provider_result.detail
+    assert 'PASS=1 FAIL=0 SKIP=1' in receipt.provider_result.detail
+    assert ExecutionReceipt.from_dict(receipt.to_dict()) == receipt
+    validate_plan_satisfaction(plan=plan, catalog=catalog, receipts=(receipt,), fresh_source_identity=plan.source_identity)
+
+
+@pytest.mark.parametrize('runtime', [('C:/node-a.exe', 'v24.19.0'), ('C:/node-b.exe', 'v24.19.0'), ('C:/node-a.exe', 'v24.20.0')])
+def test_runtime_identity_changes_invocation(monkeypatch, runtime):
+    catalog = node_catalog()
+    plan = plan_for(catalog)
+    args = dict(plan=plan, batch=plan.batches[0], actual_context=plan.batches[0].required_context,
+                lane_root=ROOT, canonical_python=Path(sys.executable), powershell_path=Path('pwsh'))
+    monkeypatch.setattr(execution, 'resolve_node_runtime', lambda: ('C:/node-a.exe', 'v24.19.0'))
+    baseline = build_provider_invocation(**args)
+    monkeypatch.setattr(execution, 'resolve_node_runtime', lambda: runtime)
+    other = build_provider_invocation(**args)
+    assert (baseline.identity == other.identity) == (runtime == baseline.runtime_identity)
+    assert other.argv[0] == runtime[0]
+    assert other.argv[1:4] == ('--test', '--test-reporter=junit', '--')
+
+
+@pytest.mark.parametrize('output', ['', 'ok', '<testsuites/>', '<unknown/>', '<testsuites><unknown/></testsuites>',
+    '<testsuites><testcase/></testsuites>', '<testsuites>', '<!DOCTYPE a><testsuites/>'])
+def test_malformed_unknown_empty_forced_red(output):
+    catalog = node_catalog()
+    _, receipt = execute_node(catalog, runner=lambda *_: SimpleNamespace(returncode=0, stdout=output))
+    assert receipt.provider_result.outcome is ProviderOutcome.EXECUTION_ERROR
+    assert all(a.outcome is ProviderOutcome.EXECUTION_ERROR for a in receipt.attestations)
+
+
+@pytest.mark.parametrize('status', ['<unknown/>', '<skipped type="unknown" message="x"/>',
+    '<failure type="unknown" message="x"/>', '<skipped type="skipped" message="x"/><skipped type="skipped" message="x"/>'])
+def test_unknown_status_forced_red(status):
+    with pytest.raises(ContractError):
+        parse_node_results(xml(ROOT, status=status), ROOT)
+
+
+@pytest.mark.parametrize('code,status,expected', [
+    (0, '', ProviderOutcome.PASS),
+    (1, '', ProviderOutcome.EXECUTION_ERROR),
+    (0, '<failure type="testCodeFailure" message="failed">assertion</failure>', ProviderOutcome.FAIL),
+    (1, '<failure type="testCodeFailure" message="failed">assertion</failure>', ProviderOutcome.FAIL),
+    (0, '<skipped type="skipped" message="x"/>', ProviderOutcome.EXECUTION_ERROR),
+    (0, '<skipped type="todo" message="x"/>', ProviderOutcome.EXECUTION_ERROR),
+    (None, '', ProviderOutcome.EXECUTION_ERROR),
+])
+def test_exit_code_never_substitutes_for_structured_evidence(code, status, expected):
+    catalog = node_catalog()
+    _, receipt = execute_node(catalog, runner=lambda *_: SimpleNamespace(returncode=code, stdout=xml(ROOT, status=status)))
+    assert receipt.provider_result.outcome is expected
+
+
+def test_missing_member_forced_red(tmp_path):
+    for name in ('first.test.js', 'second.test.js'):
+        (tmp_path/name).write_text('// fixture')
+    catalog = node_catalog(tmp_path, ('first.test.js', 'second.test.js'))
+    _, receipt = execute_node(catalog, tmp_path, runner=lambda *_: SimpleNamespace(
+        returncode=0, stdout=xml(tmp_path, file='first.test.js')))
+    assert receipt.provider_result.outcome is ProviderOutcome.EXECUTION_ERROR
+    assert 'second.test.js' in receipt.provider_result.detail
+
+
+@pytest.mark.parametrize('source,expected,detail', [
+    ("const {test}=require('node:test'); test('assertion',()=>require('node:assert/strict').equal(1,2));", ProviderOutcome.FAIL, 'structured test failure'),
+    ("require('nonexistent-bl144-package');", ProviderOutcome.EXECUTION_ERROR, 'environment/file'),
+    ('// empty file', ProviderOutcome.EXECUTION_ERROR, 'no reported tests'),
+    ("const {test}=require('node:test'); test('skipped',{skip:true},()=>{});", ProviderOutcome.EXECUTION_ERROR, 'only SKIP'),
+    ("const {test}=require('node:test'); test('todo',{todo:true},()=>{});", ProviderOutcome.EXECUTION_ERROR, 'only SKIP'),
+    ("const {describe,it}=require('node:test'); describe('suite',()=>{it('nested',()=>{});});", ProviderOutcome.PASS, 'PASS=1'),
+])
+def test_real_node_negative_and_nested_controls(tmp_path, source, expected, detail):
+    (tmp_path/'control.test.cjs').write_text(source, encoding='utf-8')
+    _, receipt = execute_node(node_catalog(tmp_path, ('control.test.cjs',)), tmp_path)
+    assert receipt.provider_result.outcome is expected, receipt.provider_result.detail
+    assert detail in receipt.provider_result.detail
+
+
+@pytest.mark.parametrize('selector', ['../escape.js', '/absolute.js', 'C:/absolute.js', '--test.js', '*.js', 'folder', 'a.py', './test.js', 'a/../test.js', 'a\\test.js'])
+def test_node_members_are_existing_repo_relative_js_files(tmp_path, selector):
+    catalog = node_catalog(tmp_path, (selector,))
+    with pytest.raises(ContractError):
+        node_selectors(plan_for(catalog).batches[0], tmp_path)
+
+
+def test_node_environment_failure(monkeypatch):
+    monkeypatch.setattr(shutil, 'which', lambda *_: None)
+    with pytest.raises(ContractError, match='environment error'):
+        resolve_node_runtime()
+
+
+def test_no_pytest_progress_for_node():
+    output = io.StringIO()
+    _, receipt = execute_node(node_catalog(), timing=True, timing_stream=output)
+    assert receipt.provider_result.passed
+    assert 'collected' not in output.getvalue()
+    assert 'pytest nodes' not in output.getvalue()
+
+
+@pytest.mark.parametrize('failed', [False, True])
+def test_simulated_integration_dispatch_real_node(tmp_path, failed):
+    source = "const {test}=require('node:test'); test('test',()=>require('node:assert/strict').equal(1,%s));" % (2 if failed else 1)
+    (tmp_path/'integration.test.cjs').write_text(source, encoding='utf-8')
+    catalog = node_catalog(tmp_path, ('integration.test.cjs',))
+    candidate = 'a' * 64  # synthetic candidate; no controller or live T3 operation
+    policy = IntegrationPolicy.OFF
+    plan = plan_integration(changeset(catalog, 'bounded.py'), catalog, candidate, policy=policy)
+    batch = plan.batches[0]
+    receipt = execute_integration_batch(
+        plan=plan, catalog=catalog, candidate_fingerprint=candidate, policy=policy,
+        batch_id=batch.id, actual_context=batch.required_context, lane_root=tmp_path,
+        canonical_python=Path(sys.executable), powershell_path=Path('pwsh'),
+        candidate_probe=lambda: candidate, timing=False,
+    )
+    assert receipt.provider_result.outcome is (ProviderOutcome.FAIL if failed else ProviderOutcome.PASS)
+    if not failed:
+        bundle = IntegrationBundle.create(plan=plan, policy=policy, receipts=(receipt,))
+        validate_integration_bundle(plan=plan, catalog=catalog, candidate_fingerprint=candidate, policy=policy, bundle=bundle)
+
+
+
+
+@pytest.mark.parametrize('version,code', [('v18.15.0', 0), ('v24.11.0', 0), ('unknown', 0), ('v24.19.0', 1)])
+def test_runtime_probe_rejects_unsupported_or_failed_measurement(monkeypatch, version, code):
+    from gepetto_devinfra.quality import node_test
+    monkeypatch.setattr(node_test.shutil, 'which', lambda _: str(Path(sys.executable)))
+    monkeypatch.setattr(node_test.subprocess, 'run', lambda *a, **k: SimpleNamespace(stdout=version, returncode=code))
+    with pytest.raises(ContractError, match='environment error'):
+        resolve_node_runtime()
+
+
+@pytest.mark.parametrize('mutation', [
+    lambda text: text.replace('time="0.1"', 'time="nan"'),
+    lambda text: text.replace('classname="test"', 'classname="unknown"'),
+    lambda text: text.replace('</testcase>', '<error/></testcase>'),
+    lambda text: text.replace('<testcase', '<testcase status="unknown"'),
+    lambda text: text.replace('<testsuites>', '<testsuites>garbage'),
+])
+def test_malformed_attributes_and_statuses_forced_red(mutation):
+    with pytest.raises(ContractError):
+        parse_node_results(mutation(xml(ROOT)), ROOT)
+
+
+def test_node_ignores_inherited_preload_flags(monkeypatch):
+    monkeypatch.setenv('NODE_OPTIONS', '--require=missing-bl144-preload')
+    _, receipt = execute_node(node_catalog())
+    assert receipt.provider_result.passed
+
+
+def test_two_real_members_must_each_run(tmp_path):
+    (tmp_path/'first.test.cjs').write_text("require('node:test').test('runs',()=>{});", encoding='utf-8')
+    (tmp_path/'second.test.cjs').write_text("require('node:test').test('skips',{skip:true},()=>{});", encoding='utf-8')
+    _, receipt = execute_node(node_catalog(tmp_path, ('first.test.cjs', 'second.test.cjs')), tmp_path)
+    assert receipt.provider_result.outcome is ProviderOutcome.EXECUTION_ERROR
+    assert 'second.test.cjs' in receipt.provider_result.detail

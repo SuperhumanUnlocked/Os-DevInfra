@@ -5,7 +5,12 @@ requires-python = ">=3.14,<3.15"
 dependencies = []
 
 [dependency-groups]
-dev = ["pytest"]
+dev = [
+    "pytest",
+    "grimp",
+    "psutil",
+    "pytest-xdist>=3.8.0",
+]
 
 [tool.uv]
 package = false
@@ -13,3 +18,4 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = "--basetemp=.pytest-tmp"

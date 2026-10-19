@@ -1,0 +1,119 @@
+"""Per-test isolation of the system temp root.
+
+THE DEFECT THIS CLOSES (BL-138 AP-6 WO-2b, measured in WO-2).
+`member_coverage.node_trace_path` derives a MACHINE-GLOBAL path from the plan
+digest and the batch token alone:
+
+    <tempfile.gettempdir()>/gepetto-node-trace/<plan digest[-16:]>-<token>.nodeids
+
+Two tests that build the same plan therefore address the same file, and
+`prepare_node_trace` UNLINKS it before every invocation. Run serially they take
+turns and nothing shows; run under `-n auto` they are on different workers at
+the same moment, and one deletes the trace the other is about to be judged on.
+Measured at `befbe186` with the AP-6 edits removed: `Gepetto/E3/quality -n auto`
+failed 3 of 4 runs, each on a *different* test, while serial was clean. 1,921
+stale traces had accumulated in that root; nothing ever cleans it.
+
+It is a TEST-ISOLATION defect and not a production one -- a real gate runs one
+batch per plan per lane, so the production path never collides -- which is why
+the fix is here and `node_trace_path` is untouched.
+
+WHY THE TEMP ROOT AND NOT THE TRACE FUNCTION. Patching
+`member_coverage.node_trace_path` would fix the trace and leave its siblings:
+`integration.py` derives its T3 basetemp under `<gettempdir()>/gepetto-t3` from
+the same plan digest, and `gate_timing` puts its store under
+`<gettempdir()>/gepetto-gate-timing`. All three are the same FI-1 class -- a
+test writing to a shared location outside its `tmp_path` -- and all three follow
+`tempfile.gettempdir()`, which is read at call time. Redirecting the root closes
+the class in one place instead of chasing each derivation as it is added.
+"""
+
+from __future__ import annotations
+
+import tempfile
+
+import pytest
+
+#: The real system temp root, captured before any test redirects it. A test that
+#: needs to assert something about the true location asks for `real_temp_root`,
+#: which also opts it out of the redirect below.
+REAL_TEMP_ROOT = tempfile.gettempdir()
+
+
+@pytest.fixture
+def real_temp_root() -> str:
+    """The unredirected system temp root; requesting it disables the redirect.
+
+    For a test whose subject IS the absolute location -- "the store is outside
+    every worktree", say -- where asserting against a redirected root would
+    prove only that the fixture ran.
+    """
+    return REAL_TEMP_ROOT
+
+
+#: The environment variables `tempfile.gettempdir()` consults in a FRESH
+#: process, in its own order. A child does not inherit `tempfile.tempdir` --
+#: that is an in-process global -- so a test that spawns one needs these too.
+_TEMPDIR_VARIABLES = ("TMPDIR", "TEMP", "TMP")
+
+
+@pytest.fixture(autouse=True)
+def isolated_temp_root(request, tmp_path_factory, monkeypatch):
+    """Point `tempfile.gettempdir()` at a directory of this test's own.
+
+    Autouse and opt-out rather than opt-in: the collision is between tests that
+    never reference each other, so any module left out reintroduces it for every
+    module that opted in. `tempfile.tempdir` is the documented override and is
+    consulted on every `gettempdir()` call, so every derivation follows without
+    a single production import being patched. `monkeypatch` restores it.
+
+    BL-138 AP-X-3-FIX (F138-06) adds the environment half. Patching
+    `tempfile.tempdir` alone redirects this interpreter and nothing it spawns:
+    measured, `E3/devtools/tests/test_lane_exec.py` drove three real gate
+    batches per run whose CHILDREN resolved the true `%TEMP%`, writing six node
+    traces and six rows into the operator's gate-timing store on every run. The
+    store keeps a window of three per basis, and one of those bases is shared
+    with real elevated gate runs -- so a mocked 0.0027 s batch sat in the same
+    three-row window as two genuine 7 s ones, displacing a real measurement.
+    Setting the variables the child reads closes that half. The basetemp roots
+    the wrapper owns are hard-coded literals, never `%TEMP%`, so nothing that
+    asserts on those moves.
+    """
+    if "real_temp_root" in request.fixturenames:
+        return None
+    # From the factory, not from `tmp_path`: a test's own `tmp_path` is
+    # something tests look INSIDE -- `test_drill_harness.py` asserts the exact
+    # entry list of the directory its fixtures built there -- and a redirect
+    # that leaves a `systemp/` in it fails those for a reason that has nothing
+    # to do with what they check. The factory hands out a sibling under the
+    # session basetemp instead, so the redirect is invisible to every test that
+    # is not asking for it.
+    root = tmp_path_factory.mktemp("systemp")
+    monkeypatch.setattr(tempfile, "tempdir", str(root))
+    for variable in _TEMPDIR_VARIABLES:
+        monkeypatch.setenv(variable, str(root))
+    return root
+
+
+@pytest.fixture
+def real_state_roots() -> None:
+    """Requesting it lets the session state bracket discover real data dirs."""
+    return None
+
+
+@pytest.fixture(autouse=True)
+def isolated_state_roots(request, monkeypatch):
+    """Keep the executor's state bracket (BL-147 AP-3) off real lanes' live data.
+
+    The synthetic plans here run `execute_plan_batch` with a `lane_root` that is
+    a real lane path on the development host (`D:/Gepetto_Os_Worktrees/lane-2`
+    in `test_quality_execution.py`), so the bracket would snapshot another lane's
+    live `Gepetto/**/data` and a concurrent gate there could flip a unit test.
+    Discovery answers "none" instead; the temp-root half already follows the
+    `isolated_temp_root` redirect above. Opt out with `real_state_roots`.
+    """
+    if "real_state_roots" in request.fixturenames:
+        return
+    from gepetto_devinfra.quality import execution
+
+    monkeypatch.setattr(execution, "state_data_directories", lambda lane_root: ())

@@ -13,3 +13,7 @@ coverage.xml
 build/
 dist/
 *.egg-info/
+.pytest-tmp/
+.test-tmp/
+.migration-work/
+.product-contract-tmp/

@@ -1,0 +1,627 @@
+"""Bind pytest-family batch members to one invocation's reported node ids.
+
+The pytest plugin itself is the stdlib module ``gepetto_node_trace``, loaded by
+explicit ``-p`` after the quality directory is placed on PYTHONPATH.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import tempfile
+from collections.abc import Sequence
+from pathlib import Path
+from typing import NamedTuple
+
+from .catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER
+from .catalog_devinfra import ELEVATED_PYTEST_PROVIDER
+from .contracts import (
+    EvidencePlan, ExecutionContext, PrivilegeLevel, ProviderBatch, ProviderOutcome,
+)
+from .gepetto_node_trace import (
+    OUTCOMES,
+    PASSED,
+    PLUGIN_MODULE,
+    PROGRESS_SCHEMA,
+    SKIPPED,
+    TRACE_OPTION,
+    TRACE_SCHEMA,
+    progress_path,
+)
+from .identity import ContractError
+from .worlds import WORLD_MEMBER_PREFIXES, WORLD_PROVIDERS
+
+PLUGIN_DIR = Path(__file__).resolve().parent
+PYTEST_FAMILY_PROVIDERS = frozenset({
+    PYTEST_PROVIDER, ELEVATED_PYTEST_PROVIDER, FULL_PYTEST_PROVIDER,
+    # BL-147 AP-1b: a dependency world runs pytest too, under its own interpreter.
+    *WORLD_PROVIDERS,
+})
+_ELEVATED_PREFIX = "pytest-elevated:"
+_PYTEST_PREFIX = "pytest:"
+#: Every member-id prefix that names a pytest selector. Each carries its colon,
+#: so no prefix is a prefix of another and the order is immaterial.
+_PYTEST_FAMILY_PREFIXES: tuple[str, ...] = (
+    _PYTEST_PREFIX, _ELEVATED_PREFIX,
+    *(f"{prefix}:" for prefix in WORLD_MEMBER_PREFIXES.values()),
+)
+
+
+#: BL-147 AP-4 WO-4-D (PL R3). A batch's FAIL/ERROR traces are RETAINED_ON_FAIL:
+#: the newest this many per lane key survive for diagnosis, and the next run of
+#: that lane key prunes the rest (`prepare_node_trace`). Three, the gate-timing
+#: window: enough to compare a failure with the two runs before it.
+RETAINED_FAIL_TRACES = 3
+NODE_TRACE_ROOT = "gepetto-node-trace"
+_LANE_ID = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+def lane_key(context: ExecutionContext) -> str:
+    """`lane-<id>[-elevated]`: the per-lane, per-privilege subtree of a shared
+    temp root (BL-147 AP-4 WO-4-D, PL R4). Lane- and privilege-separated for the
+    reason `lane-exec` separates its basetemps: a concurrent gate on another lane
+    writes into its own subtree, which this lane's bracket excludes by rule, and
+    an elevated run never leaves a file a standard run must prune.
+    """
+    if not _LANE_ID.fullmatch(context.lane_id) or context.lane_id in (".", ".."):
+        raise ContractError(f"lane id {context.lane_id!r} cannot key a temp subtree")
+    elevated = context.privilege is PrivilegeLevel.ELEVATED
+    return f"lane-{context.lane_id}" + ("-elevated" if elevated else "")
+
+
+def node_trace_path(plan: EvidencePlan, batch: ProviderBatch) -> Path:
+    """External trace path derived from plan digest, batch identity and lane.
+
+    The same identities already travel with an elevated T3 run (plan file +
+    batch id in control state). Nothing extra is transcribed across shells.
+    """
+    token = batch.id.partition(":")[2]
+    if not token:
+        raise ContractError(f"provider batch {batch.id!r} has no deterministic identity token")
+    return (
+        Path(tempfile.gettempdir())
+        / NODE_TRACE_ROOT
+        / lane_key(batch.required_context)
+        / f"{plan.plan_digest[-16:]}-{token}.nodeids"
+    )
+
+
+def _trace_group(path: Path) -> str | None:
+    """The `<x>.nodeids` a trace file or companion belongs to."""
+    name = path.name
+    if name.endswith(".nodeids"):
+        return name
+    head, marker, _tail = name.partition(".nodeids.")
+    return head + ".nodeids" if marker else None
+
+
+def prune_retained_traces(directory: Path, keep: int = RETAINED_FAIL_TRACES,
+                          current: str | None = None) -> tuple[Path, ...]:
+    """Keep the newest `keep` trace groups in one lane subtree; remove the rest.
+
+    Producer-owned and exact: only files that belong to a `<x>.nodeids` group are
+    touched, anything else in the subtree is left for its owner. A file this
+    privilege cannot remove is left, never an error -- retention is bounded by
+    the next run that can, not enforced by failing a gate.
+    """
+    if not directory.is_dir():
+        return ()
+    groups: dict[str, list[Path]] = {}
+    for path in directory.iterdir():
+        group = _trace_group(path)
+        if group is not None and group != current and path.is_file():
+            groups.setdefault(group, []).append(path)
+
+    def newest(group: str) -> float:
+        return max(item.stat().st_mtime for item in groups[group])
+
+    removed = []
+    for group in sorted(groups, key=newest, reverse=True)[max(keep, 0):]:
+        for path in groups[group]:
+            try:
+                path.unlink()
+                removed.append(path)
+            except OSError:
+                pass
+    return tuple(removed)
+
+
+def trace_plugin_argv(plan: EvidencePlan, batch: ProviderBatch) -> tuple[str, ...]:
+    """Explicit plugin load + trace path, placed immediately after ``-m pytest``."""
+    return (
+        "-p", PLUGIN_MODULE,
+        f"{TRACE_OPTION}={node_trace_path(plan, batch)}",
+    )
+
+
+def prepare_node_trace(plan: EvidencePlan, batch: ProviderBatch) -> Path | None:
+    """Drop a stale trace so a previous PASS cannot cover this invocation.
+
+    The progress file and the workers' collected markers are cleared for the
+    same reason the trace is: a previous run's completed 100% left in place
+    would be read as this invocation's, and a stale denominator is a worse
+    display than none at all.
+    """
+    if batch.provider not in PYTEST_FAMILY_PROVIDERS:
+        return None
+    path = node_trace_path(plan, batch)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # RETAINED_ON_FAIL (WO-4-D): this run is the next same-lane run, so it bounds
+    # what earlier FAIL/ERROR runs left before adding its own.
+    prune_retained_traces(path.parent, current=path.name)
+    if path.is_file():
+        path.unlink()
+    for shard in path.parent.glob(path.name + ".shard.*"):
+        shard.unlink()
+    progress = progress_path(path)
+    if progress.is_file():
+        progress.unlink()
+    for marker in path.parent.glob(path.name + ".collected.*"):
+        marker.unlink()
+    return path
+
+
+def _trace_stamp(path: Path) -> tuple[int, int, str]:
+    info = path.lstat()
+    if path.is_symlink() or getattr(info, "st_file_attributes", 0) & 0x400:
+        raise ContractError(f"trace retirement refuses a reparse point: {path}")
+    return info.st_ino, info.st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def trace_retirement_candidates(plan: EvidencePlan, batch: ProviderBatch
+                                ) -> tuple[tuple[Path, tuple[int, int, str]], ...]:
+    """Snapshot only validated invocation files after all in-process consumers."""
+    if batch.provider not in PYTEST_FAMILY_PROVIDERS:
+        return ()
+    path = node_trace_path(plan, batch)
+    if path.parent.resolve() != path.parent.absolute():
+        raise ContractError(f"trace retirement refuses a redirected parent: {path.parent}")
+    require_bound_member_coverage(plan, batch)
+    paths = [path, progress_path(path), *path.parent.glob(path.name + ".shard.*"),
+             *path.parent.glob(path.name + ".collected.*")]
+    return tuple((item, _trace_stamp(item)) for item in paths if item.exists())
+
+
+def retire_node_trace(candidates: tuple[tuple[Path, tuple[int, int, str]], ...]) -> None:
+    """Called only after durable PASS publication; changed files remain untouched."""
+    for path, stamp in candidates:
+        if _trace_stamp(path) != stamp:
+            raise ContractError(f"trace changed before retirement: {path}")
+    for path, _stamp in candidates:
+        path.unlink()
+
+
+def trace_path_from_argv(argv: Sequence[str]) -> Path | None:
+    prefix = TRACE_OPTION + "="
+    for item in argv:
+        if item.startswith(prefix):
+            return Path(item[len(prefix):])
+    return None
+
+
+def member_selector(member_id: str) -> str:
+    """Strip the provider prefix (plain, elevated, or a dependency world's)."""
+    prefix = next((p for p in _PYTEST_FAMILY_PREFIXES if member_id.startswith(p)), None)
+    if prefix is None:
+        raise ContractError(
+            f"member {member_id!r} is not a pytest-family selector"
+        )
+    selector = member_id[len(prefix):]
+    if not selector:
+        raise ContractError(f"member {member_id!r} has an empty selector")
+    return selector.replace("\\", "/")
+
+
+def selector_matches_nodeid(selector: str, nodeid: str) -> bool:
+    """Whether a catalog selector picks up one reported node id.
+
+    The four shapes a member may take -- a directory, a file, a ``file::Class``,
+    and a ``file::[Class::]test`` with or without a parametrise suffix -- and
+    nothing looser: the separator is always required, so ``TestX`` cannot
+    swallow ``TestXY`` and ``Gepetto/E3/tests`` cannot swallow
+    ``Gepetto/E3/testsuite``.
+    """
+    node = nodeid.replace("\\", "/")
+    target = selector.replace("\\", "/")
+    return (
+        node == target
+        or node.startswith(target + "::")
+        or node.startswith(target + "[")
+        or node.startswith(target + "/")
+    )
+
+
+def member_selectors(batch: ProviderBatch) -> tuple[str, ...]:
+    return tuple(
+        member_selector(item.member_id)
+        for item in batch.members
+        if item.member_id.startswith(_PYTEST_FAMILY_PREFIXES)
+    )
+
+
+def write_node_trace(
+    path: Path,
+    nodeids: Sequence[str],
+    outcome: str = PASSED,
+    *,
+    seconds: float = 0.0,
+    workers: int = 0,
+    wall: float = 0.0,
+) -> None:
+    """Write a v3 trace giving every listed node the same outcome and duration.
+
+    The uniform outcome is what a mocked run wants; a real run writes per-node
+    outcomes and durations from the plugin instead. The duration defaults to
+    zero because a mocked run measured nothing, and a fabricated number would
+    enter the timing store indistinguishable from one that was observed.
+    """
+    if outcome not in OUTCOMES:
+        raise ContractError(f"pytest node trace outcome {outcome!r} is not declarable")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(
+        {
+            "nodes": {
+                nodeid: {"outcome": outcome, "seconds": float(seconds)}
+                for nodeid in sorted(set(nodeids))
+            },
+            "schema": TRACE_SCHEMA,
+            "session": {"wall": float(wall), "workers": int(workers)},
+        },
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    temporary = path.with_name(path.name + f".{os.getpid()}.tmp")
+    try:
+        temporary.write_bytes(payload)
+        os.replace(temporary, path)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+
+def write_covering_trace_from_argv(argv: Sequence[str], batch: ProviderBatch) -> None:
+    """Test/fixture helper: write selectors as node ids for a mocked PASS run."""
+    path = trace_path_from_argv(argv)
+    if path is None:
+        return
+    write_node_trace(path, member_selectors(batch))
+
+
+class NodeRecord(NamedTuple):
+    """One reported node: what it did, and how long it took doing it."""
+
+    outcome: str
+    seconds: float
+
+
+class TraceSession(NamedTuple):
+    """Invocation-level facts. ``workers`` is 0 when the run was serial.
+
+    R18: both numbers are RECORDED and neither is judged here. A batch that
+    declared itself parallel and ran with one worker is a slow batch, not an
+    invalid one, and no coverage decision reads these fields.
+    """
+
+    workers: int
+    wall: float
+
+
+class NodeTrace(NamedTuple):
+    session: TraceSession
+    nodes: dict[str, NodeRecord]
+
+
+def _finite(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    if number != number or number in (float("inf"), float("-inf")) or number < 0.0:
+        return None
+    return number
+
+
+def load_node_trace(path: Path) -> NodeTrace:
+    """The invocation's whole trace: session facts and one record per node.
+
+    Fail-closed on every shape that is not exactly v3. A v1 or v2 file is
+    malformed here for the same reason a v1 file was malformed to a v2 reader:
+    it carries no duration, and admitting one would report a measured zero.
+    """
+    if not path.is_file():
+        raise ContractError(f"pytest node trace is missing: {path}")
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise ContractError(f"pytest node trace is unreadable: {error}") from error
+    if not isinstance(raw, dict) or raw.get("schema") != TRACE_SCHEMA:
+        raise ContractError("pytest node trace is malformed")
+
+    session = raw.get("session")
+    workers = session.get("workers") if isinstance(session, dict) else None
+    wall = _finite(session.get("wall")) if isinstance(session, dict) else None
+    if (
+        not isinstance(session, dict)
+        or set(session) != {"wall", "workers"}
+        or isinstance(workers, bool)
+        or not isinstance(workers, int)
+        or workers < 0
+        or wall is None
+    ):
+        raise ContractError("pytest node trace session is malformed")
+
+    nodes = raw.get("nodes")
+    if not isinstance(nodes, dict):
+        raise ContractError("pytest node trace nodes are malformed")
+    records: dict[str, NodeRecord] = {}
+    for key, value in nodes.items():
+        seconds = _finite(value.get("seconds")) if isinstance(value, dict) else None
+        if (
+            not (isinstance(key, str) and key)
+            or not isinstance(value, dict)
+            or set(value) != {"outcome", "seconds"}
+            or value["outcome"] not in OUTCOMES
+            or seconds is None
+        ):
+            raise ContractError("pytest node trace nodes are malformed")
+        records[key] = NodeRecord(value["outcome"], seconds)
+    return NodeTrace(TraceSession(workers, wall), records)
+
+
+def load_reported_nodes(path: Path) -> dict[str, str]:
+    """The invocation's reported nodes, each mapped to its outcome.
+
+    A projection of the v3 trace, kept because it is what the coverage refusal
+    consumes -- that rule is about whether a member ran, never about how long.
+    """
+    return {
+        nodeid: record.outcome
+        for nodeid, record in load_node_trace(path).nodes.items()
+    }
+
+
+def load_reported_durations(path: Path) -> dict[str, float]:
+    """Seconds per node, keyed by the EXACT reported node id.
+
+    The same string `selector_matches_nodeid` consumes, so a caller folding
+    these into members and families uses one identity throughout and never
+    reconciles two producers' spellings of one node.
+    """
+    return {
+        nodeid: record.seconds
+        for nodeid, record in load_node_trace(path).nodes.items()
+    }
+
+
+def load_reported_nodeids(path: Path) -> tuple[str, ...]:
+    return tuple(sorted(load_node_trace(path).nodes))
+
+
+def load_trace_progress(path: Path) -> tuple[int, int, float]:
+    """Live ``(reported, collected, elapsed)`` for a running invocation.
+
+    Best-effort by design and never raising: it is read while a child process is
+    writing it, and a display that could refuse a run would be worse than no
+    display. ``(0, 0, 0.0)`` means "nothing to show yet".
+    """
+    try:
+        raw = json.loads(progress_path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return (0, 0, 0.0)
+    if not isinstance(raw, dict) or raw.get("schema") != PROGRESS_SCHEMA:
+        return (0, 0, 0.0)
+    reported = raw.get("reported")
+    collected = raw.get("collected")
+    elapsed = _finite(raw.get("elapsed"))
+    if not isinstance(reported, int) or not isinstance(collected, int):
+        return (0, 0, 0.0)
+    return (max(0, reported), max(0, collected), elapsed or 0.0)
+
+
+class LiveProgress(NamedTuple):
+    """What the live line may say about a running invocation (BL-147 AP-5, R2).
+
+    `completed` counts call/teardown reports, never setup; `in_flight` names the
+    oldest nodes still running with their wall-clock start (epoch seconds);
+    `first_report_epoch` is None until the first node reported, which is how a
+    reader tells collection from execution.
+    """
+
+    reported: int
+    completed: int
+    collected: int
+    in_flight: tuple[tuple[str, float], ...]
+    in_flight_count: int
+    first_report_epoch: float | None
+
+
+def load_live_progress(path: Path) -> LiveProgress | None:
+    """The v2 progress file, or None. Best-effort and never raising, like
+    `load_trace_progress`: it is read while the child is writing it."""
+    try:
+        raw = json.loads(progress_path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(raw, dict) or raw.get("schema") != PROGRESS_SCHEMA:
+        return None
+    counts = [raw.get(key) for key in ("reported", "completed", "collected", "in_flight_count")]
+    if not all(isinstance(item, int) and not isinstance(item, bool) for item in counts):
+        return None
+    flight: list[tuple[str, float]] = []
+    for item in raw.get("in_flight") or []:
+        if (isinstance(item, list) and len(item) == 2 and isinstance(item[0], str)
+                and _finite(item[1]) is not None):
+            flight.append((item[0], float(item[1])))
+    first = raw.get("first_report_epoch")
+    return LiveProgress(
+        max(0, counts[0]), max(0, counts[1]), max(0, counts[2]), tuple(flight),
+        max(0, counts[3]), float(first) if _finite(first) is not None else None,
+    )
+
+
+def require_bound_member_coverage(plan: EvidencePlan, batch: ProviderBatch) -> None:
+    """Refuse PASS when a bound member reported no node, or only skipped ones.
+
+    Two refusals, one rule: a member satisfies its Family only by really running.
+
+    The second is BL-138's. A member every one of whose nodes skipped executed
+    nothing, and pytest still exits 0 -- so before v2 it was attested PASS. The
+    rule is deliberately COARSE: one non-skipped node is enough. A per-node rule
+    would refuse `TestEvidencePlanCutover`, whose two basetemp cases skip by
+    design to protect the live session's tmp tree while its other five really
+    run, and refusing that is a green gate blocked for the wrong reason.
+    Narrowing it further needs plan-time applicability, not a stricter count.
+    """
+    if batch.provider not in PYTEST_FAMILY_PROVIDERS:
+        return
+    reported = load_reported_nodes(node_trace_path(plan, batch))
+    uncovered: list[str] = []
+    all_skipped: list[str] = []
+    for reference in batch.members:
+        selector = member_selector(reference.member_id)
+        seen = False
+        live = False
+        for node, outcome in reported.items():
+            if not selector_matches_nodeid(selector, node):
+                continue
+            seen = True
+            if outcome != SKIPPED:
+                # One non-skipped node settles this member; a full-pytest batch
+                # scans 142 selectors against thousands of nodes, so stop here
+                # exactly as the pre-BL-138 `any(...)` did.
+                live = True
+                break
+        if not seen:
+            uncovered.append(reference.member_id)
+        elif not live:
+            all_skipped.append(reference.member_id)
+    if uncovered:
+        raise ContractError(
+            "bound pytest-family members reported no pytest node: "
+            + ", ".join(uncovered)
+        )
+    if all_skipped:
+        raise ContractError(
+            "bound pytest-family members reported only SKIPPED pytest nodes and "
+            "cannot satisfy their Family: " + ", ".join(all_skipped)
+        )
+
+
+def enforce_bound_member_coverage(
+    plan: EvidencePlan, batch: ProviderBatch, outcome: ProviderOutcome,
+) -> None:
+    if outcome is not ProviderOutcome.PASS:
+        return
+    require_bound_member_coverage(plan, batch)
+
+
+def plant_member_stubs(lane_root: Path) -> None:
+    """Write collectable stub tests for catalog members missing from a fixture tree.
+
+    Disposable T3 repos mirror the quality package but not the suite. Pytest
+    and Node batches still bind catalog members, so the fixture must report a
+    node for every bound selector or coverage refuses PASS. These stubs are
+    orchestration fixtures, not product evidence. Existing files stay untouched.
+    """
+    from .catalog import representative_catalog
+    from .contracts import ExecutionContext, PrivilegeLevel
+
+    context = ExecutionContext(
+        lane_id="fixture",
+        worktree_identity=str(lane_root.resolve()),
+        privilege=PrivilegeLevel.STANDARD,
+        interpreter_identity="fixture|0",
+        execution_owner="fixture",
+        serialized=False,
+    )
+    planted: dict[str, tuple[set[str], dict[str, set[str]]]] = {}
+    root = lane_root.resolve()
+    for family in representative_catalog(context).families:
+        for member in family.members:
+            if not member.required:
+                continue
+            member_id = member.id
+            if member.provider == "node_test":
+                # Disposable orchestration evidence only, like the pytest stubs
+                # below. Product UI evidence always executes the owned suites.
+                relative = member_id.removeprefix("node_test:")
+                target = (root / relative).resolve()
+                if not target.is_relative_to(root):
+                    raise ContractError("Node fixture member escapes disposable root")
+                if not target.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(
+                        "// Disposable-repo member stub. Not product evidence.\n"
+                        "require('node:test').test('fixture member', () => {});\n",
+                        encoding="utf-8",
+                    )
+                continue
+            if not member_id.startswith(_PYTEST_FAMILY_PREFIXES):
+                continue
+            selector = member_selector(member_id)
+            path_part, _, rest = selector.partition("::")
+            path_part = path_part.replace("\\", "/").rstrip("/")
+            if not path_part.endswith(".py"):
+                path_part = path_part + "/test_coverage_stub.py"
+            functions, classes = planted.setdefault(path_part, (set(), {}))
+            if not rest:
+                functions.add("test_coverage_stub")
+                continue
+            head, _, tail = rest.partition("::")
+            head = head.split("[", 1)[0]
+            if tail or head.startswith("Test"):
+                methods = classes.setdefault(head, set())
+                method = tail.split("[", 1)[0] if tail else "test_coverage_stub"
+                methods.add(method or "test_coverage_stub")
+            else:
+                functions.add(head)
+    for relative, (functions, classes) in planted.items():
+        target = root / relative
+        if target.exists():
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        current = target.parent
+        while current != root and root in current.parents:
+            init = current / "__init__.py"
+            if not init.exists():
+                init.write_text("", encoding="utf-8")
+            current = current.parent
+        gepetto_init = root / "Gepetto" / "__init__.py"
+        if gepetto_init.parent.is_dir() and not gepetto_init.exists():
+            gepetto_init.write_text("", encoding="utf-8")
+        lines = [
+            "# Disposable-repo coverage stub. Not production evidence.\n",
+        ]
+        for name in sorted(functions):
+            lines.append(f"def {name}() -> None:\n    assert True\n")
+        for class_name, methods in sorted(classes.items()):
+            body = "\n".join(
+                f"    def {method}(self) -> None:\n        assert True\n"
+                for method in sorted(methods)
+            )
+            lines.append(f"class {class_name}:\n{body}")
+        if not functions and not classes:
+            lines.append("def test_coverage_stub() -> None:\n    assert True\n")
+        target.write_text("\n".join(lines), encoding="utf-8")
+
+
+def provider_pythonpath(cwd: Path) -> str:
+    """Quality dir first so ``-p gepetto_node_trace`` imports the stdlib plugin."""
+    parts = [str(PLUGIN_DIR), str(Path(cwd).resolve())]
+    existing = os.environ.get("PYTHONPATH", "")
+    if existing:
+        parts.append(existing)
+    return os.pathsep.join(parts)
+
+
+def provider_environment(cwd: Path, *, inherit_addopts: bool) -> dict[str, str]:
+    """Env for a pytest-family child. Never inherit an outer xdist worker id."""
+    environment = dict(os.environ)
+    if not inherit_addopts:
+        environment.pop("PYTEST_ADDOPTS", None)
+    for key in list(environment):
+        if key.startswith("PYTEST_XDIST_"):
+            environment.pop(key, None)
+    environment["PYTHONPATH"] = provider_pythonpath(cwd)
+    return environment
