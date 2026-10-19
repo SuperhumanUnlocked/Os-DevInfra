@@ -1665,7 +1665,7 @@ class TestTimeoutTable:
     """PL R5: the values live in ONE table; the wrapper restates its rows."""
 
     def test_the_wrapper_restates_exactly_the_wrapper_rows(self):
-        text = (reference().root / "tools" / "lane-exec.ps1").read_text(
+        text = (Path(__file__).resolve().parents[2] / "tools" / "lane-exec.ps1").read_text(
             encoding="utf-8"
         )
         block = re.search(r"\$WrapperTimeouts = @\{(.*?)\}", text, re.S)

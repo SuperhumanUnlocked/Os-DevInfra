@@ -1,0 +1,914 @@
+<#
+.SYNOPSIS
+    Runs focused T0/NoTest commands or one plan-authorized T1/T2 evidence batch.
+
+.DESCRIPTION
+    Sets cwd to the explicit product root and PYTHONPATH to product root then tool root, proves the lane
+    binding with gepetto_devinfra.devtools.provenance via the CANONICAL interpreter.
+    T1/T2 are intrinsically plan-bound: they forbid -Command and derive execution
+    only from the named authorized ProviderBatch. T0 and NoTest retain the
+    caller-selected command path and cannot accept evidence parameters.
+
+    The canonical interpreter is <LaneRoot>\.venv\Scripts\python.exe for the
+    primary lane. A non-primary lane owns no .venv (D23), so pass
+    -CanonicalPython pointing at the primary lane's interpreter.
+
+    -Command always runs in a PowerShell 7 child, resolved once to an absolute
+    path and reported before the child starts. The caller's own edition is never
+    inherited and there is no fallback to Windows PowerShell: an executor run has
+    to be reproducible from any shell, and the shell it used has to be a stated
+    fact in the output.
+
+    EXECUTION CONTEXT (master.md section 3). Every run declares a gate, and for a
+    test gate a lane. From those labels AND the caller's privilege level the
+    wrapper derives the basetemp itself and OWNS it: it removes it before the run
+    and hands it to the child as PYTEST_ADDOPTS. T1/T2 also receive the controlled
+    `-n auto` xdist default from this same wrapper-owned variable; T0 does not.
+    A plan-authorized batch is serial only when its validated execution context
+    sets `serialized=true`. The basetemp map below is
+    executable policy carried in this file - it is never parsed out of master.md,
+    and there is no parameter, no environment variable and no test hook that can
+    redirect it.
+
+        -Gate T0     -> D:\Temp\pytest-scoped-lane-<Lane>
+        -Gate T1     -> D:\Temp\pytest-exec-t1-lane-<Lane>
+        -Gate T2     -> D:\Temp\pytest-exec-t2-lane-<Lane>
+        -Gate NoTest -> no basetemp, PYTEST_ADDOPTS left untouched
+
+    T1 and T2 have SEPARATE leaves (BL-138). They shared `pytest-exec-lane-<Lane>`
+    until this AP, and section 5 below deletes the leaf it is given: a T1 child
+    spawned from a suite running under the T2 gate of the same lane therefore
+    targeted the directory that suite was keeping its tmp_paths in. The test
+    that exercises the T1 path had to skip rather than delete it, and a skip is
+    not evidence. Separating the leaf removes the collision at its source.
+
+    An ELEVATED caller gets the same name with "-elevated" appended, and the
+    printed basetemp line always states which one was chosen.
+
+    PRIVILEGE SEPARATION, not prohibition. What master.md section 3 requires is
+    that privilege levels and lanes never SHARE a basetemp: an elevated run
+    otherwise leaves a directory the executor can neither read nor delete, which
+    blocks its next gate (F31). Separated names enforce that by construction, so
+    an elevated caller needs no refusal - it gets its own directory and runs. The
+    difference matters for the gates themselves: a refusal would have to be
+    skipped over by every test that exercises it, and the canonical elevated T3
+    runs at every integration. Separation costs that gate no coverage. -Gate
+    NoTest owns no basetemp and is therefore privilege-independent.
+
+    A CLI --basetemp beats PYTEST_ADDOPTS, and a merged PYTEST_ADDOPTS is just a
+    slower bypass, so for a test gate both are refused outright rather than
+    reconciled: --basetemp in a T0 command, and any non-empty inherited
+    PYTEST_ADDOPTS. T1/T2 never accept a caller command, so their xdist policy
+    has one authority. -Command is never rewritten or appended to. The variable
+    belongs to one run: it is cleared again once the child exits, so
+    running the wrapper twice from the same shell does not trip its own guard.
+
+    -Gate NoTest is a CALLER DECLARATION, not a proof. -Command is a free
+    PowerShell string; deciding whether such a string will end up invoking pytest
+    is NOT decidable here and is NOT guaranteed. The NoTest check rejects obvious
+    pytest tokens as misuse protection only. Declaring NoTest for a run that does
+    invoke pytest gets a run with no owned basetemp - the caller owns that
+    mistake.
+
+.PARAMETER LaneRoot
+    Assigned lane root (worktree). Required.
+
+.PARAMETER Command
+    Caller-selected command executed after provenance passes. Required only for
+    T0 and NoTest; forbidden for T1/T2.
+
+.PARAMETER EvidencePlanPath
+    Validated DEVELOPMENT EvidencePlan. Mandatory for T1/T2 and forbidden for
+    T0/NoTest.
+
+.PARAMETER BatchId
+    ProviderBatch identity to execute from the EvidencePlan.
+
+.PARAMETER AttestationOutput
+    Outside-worktree destination for the transient execution receipt.
+
+.PARAMETER Gate
+    Execution gate: T0, T1, T2 or NoTest. Required - there is no default, because
+    a defaulted gate is a silently chosen basetemp.
+
+.PARAMETER Lane
+    Lane number, 1 or 2. Required for T0/T1/T2, ignored for NoTest. Lane 3+ is
+    deferred and rejected. -Lane is a LABEL used to build the basetemp; the
+    checked property of the lane stays -NonPrimary, and the two must agree:
+    -Lane 1 with -NonPrimary and -Lane 2 without -NonPrimary are both refused.
+
+.PARAMETER CanonicalPython
+    Interpreter used for the provenance check and inherited by -Command.
+    Defaults to <LaneRoot>\.venv\Scripts\python.exe.
+
+.PARAMETER NonPrimary
+    Lane 2+: additionally assert the lane owns no local .venv.
+
+.PARAMETER PowerShellPath
+    Absolute path to the PowerShell 7 executable that runs -Command. Defaults to
+    the resolved `pwsh`. Anything reporting a major version below 7 is refused.
+
+.EXAMPLE
+    & D:\Gepetto_DevInfra\tools\lane-exec.ps1 -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe -Gate T0 -Lane 1 `
+        -Command "python -m pytest Gepetto\M2\tests\test_profiles.py -q"
+
+.EXAMPLE
+    & D:\Gepetto_DevInfra\tools\lane-exec.ps1 -RepoRoot D:\Gepetto_Os_Worktrees\lane-2 -NonPrimary `
+        -Gate T1 -Lane 2 -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe `
+        -EvidencePlanPath D:\Temp\t1-plan.json -BatchId batch:abc `
+        -AttestationOutput D:\Temp\t1-receipt.json -ExecutionOwner EX2
+
+.EXAMPLE
+    & D:\Gepetto_DevInfra\tools\lane-exec.ps1 -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe -Gate NoTest -Command "python -V"
+#>
+
+param(
+    [Parameter(Mandatory = $true)][Alias("RepoRoot")][string]$LaneRoot,
+    [string]$Command,
+    [string]$Gate,
+    [string]$Lane,
+    [string]$CanonicalPython,
+    [switch]$NonPrimary,
+    [string]$PowerShellPath,
+    [string]$EvidencePlanPath,
+    [string]$BatchId,
+    [string]$AttestationOutput,
+    [string]$ExecutionOwner,
+    [switch]$Serialized,
+    [string]$TargetIdentity,
+    [string]$BasetempRoot = 'D:\Temp'
+)
+
+Set-StrictMode -Version 2.0
+$ErrorActionPreference = 'Stop'
+
+$ValidGates = @('T0', 'T1', 'T2', 'NoTest')
+$TestGates = @('T0', 'T1', 'T2')
+$ValidLanes = @('1', '2')
+$ToolRoot = Split-Path -Parent $PSScriptRoot
+# Declared up here, not at the basetemp section, because Complete-Run reads it
+# and Complete-Run is reachable from the very first argument refusal - under
+# Set-StrictMode 2.0 an unassigned variable would throw inside the exit path.
+$Basetemp = ''
+
+# BL-138 AP-6. Same rule, same reason: Complete-Run reads both, and it is
+# reachable before the gate is even parsed. L4 - the GATE TOTAL - is the wall
+# clock of this whole script, which is deliberately NOT any batch's wall time:
+# it also covers provenance, shell resolution and basetemp removal, which no
+# batch owns.
+$PlanBoundExecution = $false
+$RunStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+
+# D8: one identity per run, minted here so it exists on every terminal path -
+# including the ones that refuse before any child is spawned. A plan-bound run
+# hands the same value to the execution module (`--run-id`), so the wrapper's
+# block and the child's block name one run rather than two.
+$RunId = 'run:' + [guid]::NewGuid().ToString('N')
+
+# BL-147 AP-5 (PL R5). Every child this wrapper starts is bounded. These are the
+# `wrapper:*` rows of gepetto_devinfra.quality.execution.TIMEOUT_TABLE, restated here
+# because this script runs before any interpreter is proven; a test asserts the
+# two tables agree. The execution child's bound is the batch's own provider
+# bound (asked of the store) plus the 'wrapper:execution_child' margin.
+$WrapperTimeouts = @{
+    'wrapper:provenance'      = 300
+    'wrapper:shell_probe'     = 60
+    'wrapper:timeout_query'   = 120
+    'wrapper:execution_child' = 900
+    'wrapper:close'           = 120
+    'wrapper:command'         = 3600
+}
+
+function ConvertTo-NativeArgument([string]$Value) {
+    <# One argv element as the MSVC runtime reads it back (CommandLineToArgvW):
+       the Windows PowerShell 5.1 host has no ProcessStartInfo.ArgumentList. #>
+    if ($Value -ne '' -and $Value -notmatch '[\s"]') { return $Value }
+    $escaped = [regex]::Replace($Value, '(\\*)"', '$1$1\"')
+    $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
+    return '"' + $escaped + '"'
+}
+
+function Stop-ChildTree {
+    <#
+        Kill a child and EVERY process below it; returns how many pids the tree
+        held. The descendants are enumerated from ONE Win32_Process snapshot
+        BEFORE anything is killed -- the technique tools\dev-lanes.core.ps1
+        Stop-ProcessTree uses. .NET Process.Kill($true) walks the tree while
+        killing it and was measured (BL-147 AP-5d F1) leaving a venv python
+        launcher's interpreter alive: once the launcher is dead its child is no
+        longer found through it. Only when no snapshot can be taken does this
+        fall back to the host's own tree kill.
+    #>
+    param([Parameter(Mandatory = $true)][System.Diagnostics.Process]$Process)
+    $rootId = $Process.Id
+    $table = @(Get-CimInstance -ClassName Win32_Process -Property ProcessId, ParentProcessId `
+        -ErrorAction SilentlyContinue)
+    if ($table.Count -eq 0) {
+        if ($PSVersionTable.PSVersion.Major -ge 6) {
+            try { $Process.Kill($true) } catch { }
+        } else {
+            try { & taskkill.exe /T /F /PID $rootId 2>&1 | Out-Null } catch { }
+        }
+        return 1
+    }
+    $tree = New-Object System.Collections.Generic.List[int]
+    $tree.Add($rootId)
+    for ($index = 0; $index -lt $tree.Count; $index++) {
+        foreach ($row in $table) {
+            $id = [int]$row.ProcessId
+            if ([int]$row.ParentProcessId -eq $tree[$index] -and $id -ne $tree[$index] -and -not $tree.Contains($id)) {
+                $tree.Add($id)
+            }
+        }
+    }
+    foreach ($id in $tree) {
+        try { Stop-Process -Id $id -Force -ErrorAction Stop } catch { }
+    }
+    return $tree.Count
+}
+
+function Invoke-BoundedChild {
+    <#
+        Start one child with a hard bound. On expiry the WHOLE process tree is
+        killed through Stop-ChildTree -- never just the direct child -- and
+        TimedOut says so. -Capture reads stdout and stderr privately and returns their
+        lines; without it the child writes straight to this script's own
+        handles, which is how the live line reaches the operator.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string[]]$Arguments = @(),
+        [Parameter(Mandatory = $true)][int]$TimeoutSeconds,
+        [switch]$Capture
+    )
+    $info = New-Object System.Diagnostics.ProcessStartInfo $FilePath
+    $modernHost = $PSVersionTable.PSVersion.Major -ge 6
+    if ($modernHost) {
+        foreach ($argument in $Arguments) { $info.ArgumentList.Add([string]$argument) }
+    } else {
+        $info.Arguments = (@($Arguments | ForEach-Object { ConvertTo-NativeArgument ([string]$_) }) -join ' ')
+    }
+    $info.UseShellExecute = $false
+    $info.WorkingDirectory = (Get-Location).Path
+    if ($Capture) {
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardError = $true
+    }
+    $process = [System.Diagnostics.Process]::Start($info)
+    $stdout = $null
+    $stderr = $null
+    if ($Capture) {
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+    }
+    $finished = $process.WaitForExit([int]([math]::Min([double]$TimeoutSeconds * 1000, [int]::MaxValue)))
+    if (-not $finished) {
+        $null = Stop-ChildTree -Process $process
+        $null = $process.WaitForExit(30000)
+    } else {
+        # The parameterless wait also drains the asynchronous readers.
+        $process.WaitForExit()
+    }
+    $lines = @()
+    if ($Capture) {
+        foreach ($task in @($stdout, $stderr)) {
+            if ($task.Wait(30000)) {
+                $lines += @(([string]$task.Result) -split "\r?\n" | Where-Object { $_ -ne '' })
+            }
+        }
+    }
+    $code = -1
+    if ($finished) { $code = $process.ExitCode }
+    return [pscustomobject]@{ TimedOut = (-not $finished); ExitCode = $code; Lines = $lines }
+}
+
+function Get-T0ParallelDecision {
+    <#
+        D12. Whether a T0 -Command deserves the wrapper's `-n auto`.
+
+        WHY THIS EXISTS. T0 is the only serial pytest path this repo offers, and
+        AP-5 measured what that costs: every one of the 35 archived gate receipts
+        ran parallel, and the 319-461 s "serial suite" figures came from T0
+        commands that no receipt records. An executor timing the suite through T0
+        measures roughly 4.5x the gate and has no way to know it.
+
+        WHAT IT MAY NOT DO. -Command is never rewritten - that rule predates this
+        and survives it. The wrapper already OWNS PYTEST_ADDOPTS for T0 (it puts
+        the basetemp there), so the only thing added is one more token in a
+        variable this script already writes. The caller's string is untouched.
+
+        THE RULE. Parallel when the command targets a whole tree - a directory,
+        several paths, or no path at all (which means pytest's rootdir, i.e. the
+        whole suite, and is the case that produced the 4.5x). Serial when it
+        targets one file or one node id, where xdist's worker startup costs more
+        than it saves. Never when the caller has already spoken: an explicit
+        -n / --numprocesses / -p no:xdist is a decision, not an omission.
+
+        Returns a hashtable: Parallel (bool) and Reason (string, for the line
+        printed to the operator).
+    #>
+    param([string]$CommandText, [string]$Root)
+
+    $decision = @{ Parallel = $false; Reason = 'not a pytest command' }
+    if (-not ($CommandText -match '(?i)(?:^|\s)(?:[^\s]*[\\/])?pytest(?:\.exe)?(?=\s|$)')) {
+        return $decision
+    }
+
+    # Quoted segments survive as single tokens; anything else splits on space.
+    $tokens = @()
+    foreach ($match in [regex]::Matches($CommandText, '"[^"]*"|''[^'']*''|\S+')) {
+        $tokens += $match.Value.Trim('"', "'")
+    }
+
+    if ($tokens -match '^(?:-n|--numprocesses(?:=.*)?|--dist(?:=.*)?)$' -or
+        ($tokens -join ' ') -match '(?i)(?:^|\s)-p\s+no:xdist(?:\s|$)' -or
+        ($tokens -join ' ') -match '(?i)--numprocesses') {
+        return @{ Parallel = $false; Reason = 'the command already states its own xdist policy' }
+    }
+
+    # Options that consume the NEXT token, so an expression like `-k not_slow`
+    # is never mistaken for a path.
+    $valueOptions = @('-k', '-m', '-p', '-c', '-o', '-W', '--rootdir', '--dist', '--junitxml')
+    $targets = @()
+    $skipNext = $false
+    $seenPytest = $false
+    foreach ($token in $tokens) {
+        if ($skipNext) { $skipNext = $false; continue }
+        if (-not $seenPytest) {
+            if ($token -match '(?i)^(?:[^\s]*[\\/])?pytest(?:\.exe)?$') { $seenPytest = $true }
+            continue
+        }
+        if ($valueOptions -contains $token) { $skipNext = $true; continue }
+        if ($token.StartsWith('-')) { continue }
+        $targets += $token
+    }
+
+    if ($targets.Count -eq 0) {
+        return @{ Parallel = $true; Reason = 'no path given, so pytest collects the whole rootdir' }
+    }
+    if ($targets.Count -gt 1) {
+        return @{ Parallel = $true; Reason = "$($targets.Count) paths" }
+    }
+
+    $only = $targets[0]
+    if ($only.Contains('::')) {
+        return @{ Parallel = $false; Reason = 'a single node id' }
+    }
+    # Disk first, because it is the truth when it is available. Then a lexical
+    # fallback, because it often is not: a path is resolved against the LANE
+    # root, and the same command is legitimately run against a disposable lane
+    # that carries only a fraction of the tree. Deciding purely on existence
+    # would make one command parallel in one lane and serial in another, which
+    # is the kind of invisible difference this whole BL exists to remove.
+    $resolved = $only
+    if (-not [System.IO.Path]::IsPathRooted($resolved)) {
+        $resolved = Join-Path $Root $only
+    }
+    if (Test-Path -LiteralPath $resolved -PathType Container) {
+        return @{ Parallel = $true; Reason = 'a directory' }
+    }
+    if (Test-Path -LiteralPath $resolved -PathType Leaf) {
+        return @{ Parallel = $false; Reason = 'a single file' }
+    }
+    if ($only -match '(?i)\.py$') {
+        return @{ Parallel = $false; Reason = 'a single file' }
+    }
+    return @{ Parallel = $true; Reason = 'a directory' }
+}
+
+function Write-ResultLine {
+    <#
+        The verdict line, coloured: green PASS, red FAIL and BLOCKED, yellow
+        ERROR. The twin of the controller's helper, and deliberately a copy -
+        this script is launched on its own and shares no module with it, exactly
+        as the result block it belongs to is already a copy.
+
+        The colour is console STATE, never bytes. The write is the same
+        Write-Host it always was and the console attribute is set around it, so
+        a redirected or piped run - which is how the orchestrator and this
+        tool's own suite read the block - captures the bytes it captured before.
+        `-ForegroundColor` would let the host choose the rendering instead, and
+        on a VT terminal that rendering is escape sequences in the same stream
+        as the text. The restore runs in `finally` so no colour survives the
+        line, and a host with no console to set is skipped rather than raised.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('PASS', 'FAIL', 'BLOCKED', 'ERROR')]
+        [string]$Result
+    )
+    $colour = switch ($Result) {
+        'PASS' { [ConsoleColor]::Green }
+        'FAIL' { [ConsoleColor]::Red }
+        'BLOCKED' { [ConsoleColor]::Red }
+        'ERROR' { [ConsoleColor]::Yellow }
+    }
+    $restore = $null
+    if (-not [Console]::IsOutputRedirected) {
+        try {
+            $restore = [Console]::ForegroundColor
+            [Console]::ForegroundColor = $colour
+        } catch {
+            $restore = $null
+        }
+    }
+    try {
+        Write-Host "RESULT=$Result"
+    } finally {
+        if ($null -ne $restore) {
+            try { [Console]::ForegroundColor = $restore } catch { }
+        }
+    }
+}
+
+function Complete-Run {
+    <#
+        The single terminal exit of this script. Every path ends here, whether it
+        passed, failed, was refused, or crashed - before D8 a refusal and a red
+        batch were told apart only by an exit code nobody could see, and the last
+        line on screen was a *progress* line that operators read as the verdict.
+
+        Four short, self-contained lines. A console that hard-wraps child output
+        mid-phrase must not be able to split one fact across two lines, so no fact
+        shares a line with another; the exit code and the receipt remain the
+        machine truth behind them.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('PASS', 'FAIL', 'BLOCKED', 'ERROR')]
+        [string]$Result,
+        [Parameter(Mandatory = $true)][int]$ExitCode,
+        [string]$ReceiptPath = ''
+    )
+    if ($Basetemp) { Remove-Item -LiteralPath 'env:PYTEST_ADDOPTS' -ErrorAction SilentlyContinue }
+
+    # BL-147 AP-4 WO-4-D (PL R3). The leaf is TRANSIENT on PASS: its producer
+    # removes it at gate close. After FAIL, BLOCKED or ERROR it is RETAINED_ON_FAIL
+    # with N=1 -- the failing run's own leaf, for diagnosis -- until the next
+    # same-leaf run removes it in section 5, as it always has. A leaf this caller
+    # cannot remove is reported and left; the verdict below is unaffected.
+    if ($Basetemp -and $Result -eq 'PASS' -and (Test-Path -LiteralPath $Basetemp)) {
+        try { Remove-Item -LiteralPath $Basetemp -Recurse -Force -ErrorAction Stop } catch { }
+        if (Test-Path -LiteralPath $Basetemp) {
+            Write-Host "[WARN] Basetemp retained after PASS (not removable): $Basetemp"
+        }
+    }
+
+    # L4, BL-138 AP-6. ABOVE the block and never inside it: the four lines below
+    # are asserted byte for byte, ANSI-free and CRLF-terminated, and nothing may
+    # join them. Uncoloured for the same reason - a single escape byte anywhere
+    # in this stream fails assert_block_bytes.
+    #
+    # The whole emission is wrapped, and the persist half is guarded further,
+    # because this function is reachable from the very first argument refusal:
+    # an unvalidated interpreter or a store defect must not make a BLOCKED run
+    # die inside its own exit path. A gate total that cannot be recorded is
+    # simply not recorded.
+    try {
+        $RunStopwatch.Stop()
+        $GateSeconds = [math]::Round($RunStopwatch.Elapsed.TotalSeconds, 2)
+        Write-Host "[*] Gate total: $GateSeconds s"
+        if ($PlanBoundExecution -and $CanonicalPython -and
+            (Test-Path -LiteralPath $CanonicalPython -PathType Leaf)) {
+            # BL-147 AP-5 (PL R3): the batch's closure is written beside its
+            # receipt and printed here, at gate close, above the block.
+            $closeArgs = @('-m', 'gepetto_devinfra.quality.gate_timing', '--close',
+                           '--run-id', $RunId, '--seconds', [string]$GateSeconds)
+            if ($AttestationOutput) {
+                $sidecar = [System.IO.Path]::ChangeExtension($AttestationOutput, '.timing.json')
+                if (Test-Path -LiteralPath $sidecar -PathType Leaf) { $closeArgs += @('--sidecar', $sidecar) }
+            }
+            $closed = Invoke-BoundedChild -FilePath $CanonicalPython -Arguments $closeArgs `
+                -TimeoutSeconds $WrapperTimeouts['wrapper:close'] -Capture
+            foreach ($line in $closed.Lines) { Write-Host $line }
+            if ($closed.TimedOut) { Write-Host "[WARN] gate close exceeded $($WrapperTimeouts['wrapper:close']) s; not recorded" -ForegroundColor Yellow }
+        }
+    } catch {
+        # Recorded or not, the verdict below is unaffected.
+    }
+
+    Write-ResultLine -Result $Result
+    Write-Host "EXIT_CODE=$ExitCode"
+    Write-Host "RUN_ID=$RunId"
+    Write-Host "RECEIPT_PATH=$ReceiptPath"
+    exit $ExitCode
+}
+
+function Block {
+    param([Parameter(Mandatory = $true)][string[]]$Reason)
+    Write-Host "[BLOCKED] $($Reason[0])" -ForegroundColor Red
+    for ($i = 1; $i -lt $Reason.Count; $i++) {
+        Write-Host "          $($Reason[$i])" -ForegroundColor Cyan
+    }
+    Write-Host "          Command NOT executed." -ForegroundColor Cyan
+    Complete-Run -Result BLOCKED -ExitCode 2
+}
+
+$GateGiven = ''
+if ($Gate) { $GateGiven = $Gate.Trim() }
+$LaneGiven = ''
+if ($Lane) { $LaneGiven = $Lane.Trim() }
+
+# === 1. privilege ===
+# Read before anything can name a directory: the privilege level is an INPUT to
+# the basetemp, not a veto over it. Determining it is fail-closed - if the
+# identity cannot be read at all, $ErrorActionPreference terminates the script
+# here rather than letting the run pick a directory it cannot justify.
+$IsElevated = (New-Object Security.Principal.WindowsPrincipal(
+    [Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+$PrivilegeLabel = if ($IsElevated) { 'elevated' } else { 'standard' }
+
+# === 2. gate and lane ===
+$GateName = ''
+foreach ($candidate in $ValidGates) { if ($candidate -eq $GateGiven) { $GateName = $candidate } }
+
+if (-not $GateGiven) {
+    Block @("-Gate is mandatory: T0 | T1 | T2 | NoTest.",
+            "A run without a declared gate has no basetemp and no privilege",
+            "level - both are execution context, not defaults.")
+}
+if (-not $GateName) {
+    Block @("Unknown -Gate '$GateGiven'. Allowed: T0 | T1 | T2 | NoTest.")
+}
+
+if ($LaneGiven -and ($ValidLanes -notcontains $LaneGiven)) {
+    Block @("Unknown -Lane '$LaneGiven'. Allowed: 1 | 2.",
+            "Lane 3+ is deferred; it owns no basetemp in master.md section 3.")
+}
+if (($TestGates -contains $GateName) -and (-not $LaneGiven)) {
+    Block @("-Lane is mandatory for -Gate $GateName. Allowed: 1 | 2.",
+            "The basetemp is per lane; there is no lane-agnostic test run.")
+}
+# -Lane is the label, -NonPrimary is the checked property. Disagreement is a
+# mislabelled run, and a mislabelled run writes into the wrong lane's basetemp.
+if (($LaneGiven -eq '1') -and $NonPrimary) {
+    Block @("-Lane 1 with -NonPrimary: lane 1 IS the primary lane.")
+}
+if (($LaneGiven -eq '2') -and (-not $NonPrimary)) {
+    Block @("-Lane 2 without -NonPrimary: lane 2 owns no .venv (D23) and must",
+            "be proven non-primary by the provenance preflight.")
+}
+
+$PlanBoundExecution = $GateName -in @('T1', 'T2')
+if ($PlanBoundExecution) {
+    if ($Command) {
+        Block @("-Command is forbidden for plan-bound $GateName.",
+                "Evidence is derived only from the authorized ProviderBatch.")
+    }
+    if (-not $EvidencePlanPath) { Block @("-EvidencePlanPath is mandatory for $GateName.") }
+    if (-not $BatchId) { Block @("-BatchId is mandatory for $GateName.") }
+    if (-not $AttestationOutput) {
+        Block @("-AttestationOutput is mandatory for $GateName.")
+    }
+    if (-not $ExecutionOwner) {
+        Block @("-ExecutionOwner is mandatory for $GateName.")
+    }
+    if (-not (Test-Path -LiteralPath $EvidencePlanPath -PathType Leaf)) {
+        Block @("-EvidencePlanPath not found: $EvidencePlanPath")
+    }
+} else {
+    if (-not $Command) {
+        Block @("-Command is mandatory for $GateName.")
+    }
+    if ($EvidencePlanPath -or $BatchId -or $AttestationOutput -or $ExecutionOwner -or
+        $Serialized -or $TargetIdentity) {
+        Block @("Evidence parameters are forbidden for $GateName.")
+    }
+}
+$ParallelPytest = (($GateName -eq 'T1') -or ($GateName -eq 'T2')) -and
+    (-not $Serialized)
+
+# === 3. basetemp collisions ===
+$InheritedAddopts = ''
+if (Test-Path -LiteralPath 'env:PYTEST_ADDOPTS') {
+    $InheritedAddopts = ([string]$env:PYTEST_ADDOPTS).Trim()
+}
+
+if ($TestGates -contains $GateName) {
+    if ((-not $PlanBoundExecution) -and ($Command -match '--basetemp')) {
+        Block @("--basetemp in -Command. The wrapper owns the basetemp for $GateName.",
+                "A CLI --basetemp beats PYTEST_ADDOPTS, so this is not merged and",
+                "not rewritten - remove it from -Command.")
+    }
+    if ($InheritedAddopts) {
+        Block @("Inherited PYTEST_ADDOPTS is not empty: '$InheritedAddopts'.",
+                "Any inherited value is a bypass of the owned basetemp; there is",
+                "no merge. Clear PYTEST_ADDOPTS and re-run.")
+    }
+} else {
+    # Misuse protection only - see the NoTest paragraph in .DESCRIPTION.
+    if (($Command -match '(?i)(?:^|\s)(?:[^\s]*[\\/])?pytest(?:\.exe)?(?=\s|$)') -or
+        ($Command -match '--basetemp')) {
+        Block @("-Gate NoTest but -Command looks like a pytest invocation.",
+                "NoTest owns no basetemp, so such a run would inherit whatever",
+                "the environment offers. Declare T0, T1 or T2 instead.")
+    }
+}
+
+# === 4. lane binding ===
+if (-not (Test-Path -LiteralPath $LaneRoot -PathType Container)) {
+    Write-Host "[FATAL] Lane root not found: $LaneRoot" -ForegroundColor Red
+    Complete-Run -Result BLOCKED -ExitCode 2
+}
+$LaneRoot = (Resolve-Path -LiteralPath $LaneRoot).Path
+
+if (-not $CanonicalPython) {
+    Block @('Explicit -CanonicalPython is required; no interpreter fallback is permitted.')
+}
+if (-not (Test-Path -LiteralPath $CanonicalPython -PathType Leaf)) {
+    Write-Host "[FATAL] Canonical interpreter not found: $CanonicalPython" -ForegroundColor Red
+    Write-Host "        A non-primary lane owns no .venv (D23) - pass -CanonicalPython." -ForegroundColor Cyan
+    Complete-Run -Result BLOCKED -ExitCode 2
+}
+$CanonicalPython = (Resolve-Path -LiteralPath $CanonicalPython).Path
+
+# The lane binding IS cwd + PYTHONPATH; set both before proving anything.
+Set-Location -LiteralPath $LaneRoot
+$env:PYTHONPATH = $LaneRoot + [IO.Path]::PathSeparator + $ToolRoot
+
+# === 5. own the basetemp ===
+$Basetemp = ''
+if ($TestGates -contains $GateName) {
+    # The GATE is part of the name too (BL-138), so T1 and T2 of one lane never
+    # share a directory that section 5 is about to delete.
+    $leaf = if ($GateName -eq 'T0') {
+        "pytest-scoped-lane-$LaneGiven"
+    } else {
+        "pytest-exec-$($GateName.ToLowerInvariant())-lane-$LaneGiven"
+    }
+    # The privilege level is part of the NAME, which is what keeps an elevated
+    # run from ever leaving a directory in the executor's path (F31). Nothing
+    # downstream has to check privilege again.
+    if ($IsElevated) { $leaf = $leaf + '-elevated' }
+    $Basetemp = Join-Path $BasetempRoot $leaf
+
+    Write-Host "[*] Gate: $GateName lane $LaneGiven ($PrivilegeLabel)" -ForegroundColor Cyan
+    Write-Host "[*] Basetemp: $Basetemp" -ForegroundColor Cyan
+
+    # What has to hold afterwards is that the directory is gone; whether the
+    # cmdlet also raised is secondary. Judging the postcondition instead of the
+    # error keeps a concurrent remover from being reported as a failure, while
+    # still stopping dead on the case that matters - a directory this privilege
+    # level cannot delete.
+    if (Test-Path -LiteralPath $Basetemp) {
+        $removalError = ''
+        try {
+            Remove-Item -LiteralPath $Basetemp -Recurse -Force -ErrorAction Stop
+        } catch {
+            $removalError = $_.Exception.Message
+        }
+        if (Test-Path -LiteralPath $Basetemp) {
+            Write-Host "[FATAL] Basetemp removal failed: $Basetemp" -ForegroundColor Red
+            if ($removalError) { Write-Host "        $removalError" -ForegroundColor Cyan }
+            Write-Host "        The name is separated per privilege level and lane, so this is" -ForegroundColor Cyan
+            Write-Host "        not a foreign owner - something still holds the directory open." -ForegroundColor Cyan
+            Write-Host "        Command NOT executed." -ForegroundColor Cyan
+            Complete-Run -Result BLOCKED -ExitCode 2
+        }
+    }
+
+    # pytest reads PYTEST_ADDOPTS through shlex.split in POSIX mode, where a
+    # backslash escapes the next character - an unquoted D:\Temp\... arrives as
+    # D:Temp... The quotes are load-bearing, not decoration.
+    $env:PYTEST_ADDOPTS = '--basetemp="' + $Basetemp + '"'
+    if ($ParallelPytest) { $env:PYTEST_ADDOPTS += ' -n auto' }
+    # D12 (BL-138 AP-6). T0 is caller-selected, so its xdist policy is a
+    # HEURISTIC over the command rather than a plan-derived fact - which is why
+    # it announces itself on a line of its own instead of applying silently.
+    if ($GateName -eq 'T0') {
+        $t0 = Get-T0ParallelDecision -CommandText $Command -Root $LaneRoot
+        if ($t0.Parallel) {
+            $env:PYTEST_ADDOPTS += ' -n auto'
+            Write-Host "[*] T0 parallel: -n auto applied ($($t0.Reason))"
+        } else {
+            Write-Host "[*] T0 serial: no -n auto ($($t0.Reason))"
+        }
+    }
+    Write-Host "[*] PYTEST_ADDOPTS: $env:PYTEST_ADDOPTS" -ForegroundColor Cyan
+} else {
+    Write-Host "[*] Gate: NoTest ($PrivilegeLabel; no basetemp owned, PYTEST_ADDOPTS untouched)" -ForegroundColor Cyan
+}
+
+# === 6. provenance ===
+$provenanceArgs = @('-m', 'gepetto_devinfra.devtools.provenance', '--lane-root', $LaneRoot, '--tool-root', $ToolRoot)
+if ($NonPrimary) { $provenanceArgs += '--non-primary' }
+
+Write-Host "[*] Provenance: $LaneRoot" -ForegroundColor Cyan
+# The provenance module reports itself with a bare "PASS" on stdout. Streamed
+# straight through, that word became the last thing an operator saw before a
+# failing run ended - and it has twice been read as that run's verdict.
+# It is a NON-TERMINAL check, so its output is captured and restated under this
+# script's own prefix; only Complete-Run may print a verdict.
+$provenanceRun = Invoke-BoundedChild -FilePath $CanonicalPython -Arguments $provenanceArgs `
+    -TimeoutSeconds $WrapperTimeouts['wrapper:provenance'] -Capture
+$provenanceOutput = @($provenanceRun.Lines)
+$provenanceExit = $provenanceRun.ExitCode
+if ($provenanceRun.TimedOut) {
+    $provenanceOutput += "provenance exceeded $($WrapperTimeouts['wrapper:provenance']) s; process tree killed"
+    $provenanceExit = 2
+}
+
+if ($provenanceExit -ne 0) {
+    Write-Host "[BLOCKED] Provenance failed (exit $provenanceExit) - command NOT executed." -ForegroundColor Red
+    foreach ($line in $provenanceOutput) {
+        $text = ([string]$line).Trim()
+        if ($text) { Write-Host "          $text" -ForegroundColor Cyan }
+    }
+    Complete-Run -Result BLOCKED -ExitCode $provenanceExit
+}
+Write-Host "[*] Provenance: OK" -ForegroundColor Green
+
+# A bare "python" in -Command must never resolve to whatever PATH happens to
+# offer: lane 2 owns no .venv, so the system interpreter would silently run the
+# command without the project's dependencies (D23).
+$CanonicalScripts = Split-Path -Parent $CanonicalPython
+$env:PATH = $CanonicalScripts + ';' + $env:PATH
+
+# PowerShell 7 is the canonical automation shell (operator ruling 2026-08-06).
+# Resolve it ONCE to an absolute path: PATH resolution at spawn time, or the
+# caller's own edition, would make the same work order run differently depending
+# on who launched it. There is deliberately NO fallback to Windows PowerShell -
+# a missing 7 blocks the command rather than silently downgrading it.
+$Pwsh = ''
+if ($PowerShellPath) {
+    if (-not (Test-Path -LiteralPath $PowerShellPath -PathType Leaf)) {
+        Write-Host "[FATAL] -PowerShellPath not found: $PowerShellPath" -ForegroundColor Red
+        Write-Host "        Command NOT executed." -ForegroundColor Cyan
+        Complete-Run -Result BLOCKED -ExitCode 2
+    }
+    $Pwsh = (Resolve-Path -LiteralPath $PowerShellPath).Path
+} else {
+    $found = Get-Command -Name 'pwsh' -CommandType Application -ErrorAction SilentlyContinue
+    if (-not $found) {
+        Write-Host "[FATAL] PowerShell 7 (pwsh) not found - command NOT executed." -ForegroundColor Red
+        Write-Host "        PowerShell 7 is the canonical automation shell; there is no" -ForegroundColor Cyan
+        Write-Host "        fallback to Windows PowerShell. Install it, or pass" -ForegroundColor Cyan
+        Write-Host "        -PowerShellPath <absolute path>." -ForegroundColor Cyan
+        Complete-Run -Result BLOCKED -ExitCode 2
+    }
+    $Pwsh = @($found)[0].Source
+}
+
+# Asking the executable for its own version proves three things at once: the path
+# is runnable, it really is 7+, and the number we print is measured rather than
+# assumed. An override aimed at powershell.exe fails here, as it should.
+$PwshVersion = ''
+try {
+    $probe = Invoke-BoundedChild -FilePath $Pwsh `
+        -Arguments @('-NoProfile', '-NonInteractive', '-Command', '$PSVersionTable.PSVersion.ToString()') `
+        -TimeoutSeconds $WrapperTimeouts['wrapper:shell_probe'] -Capture
+    if (-not $probe.TimedOut) { $PwshVersion = (@($probe.Lines) | Select-Object -Last 1) }
+} catch {
+    $PwshVersion = ''
+}
+$PwshMajor = 0
+if ($PwshVersion) {
+    try { $PwshMajor = ([version](([string]$PwshVersion).Trim())).Major } catch { $PwshMajor = 0 }
+}
+if ($PwshMajor -lt 7) {
+    Write-Host "[FATAL] Not a usable PowerShell 7 executable: $Pwsh" -ForegroundColor Red
+    Write-Host "        Reported version: '$PwshVersion' - command NOT executed." -ForegroundColor Cyan
+    Write-Host "        There is no fallback to Windows PowerShell." -ForegroundColor Cyan
+    Complete-Run -Result BLOCKED -ExitCode 2
+}
+
+Write-Host "[*] Shell: $Pwsh (PowerShell $PwshVersion)" -ForegroundColor Cyan
+if ($PlanBoundExecution) {
+    $planPath = (Resolve-Path -LiteralPath $EvidencePlanPath).Path
+    # node_test uses the same plan-bound dispatcher; Python measures Node and
+    # validates structured per-member evidence before producing a receipt.
+    try {
+        $dispatchPlan = Get-Content -LiteralPath $planPath -Raw | ConvertFrom-Json
+        $dispatchBatch = @($dispatchPlan.batches | Where-Object { $_.id -eq $BatchId })
+        if ($dispatchBatch.Count -eq 1 -and $dispatchBatch[0].provider -eq 'node_test') {
+            Write-Host '[*] Node dispatch: built-in node --test / JUnit member evidence' -ForegroundColor Cyan
+        }
+    } catch {
+        # The executor below owns malformed-plan refusal and the result block.
+    }
+    $serializedValue = if ($Serialized) { 'true' } else { 'false' }
+    $executionArgs = @(
+        '-m', 'gepetto_devinfra.quality.execution',
+        '--plan', $planPath,
+        '--gate', $GateName,
+        '--batch', $BatchId,
+        '--lane-root', $LaneRoot,
+        '--lane', $LaneGiven,
+        '--canonical-python', $CanonicalPython,
+        '--powershell', $Pwsh,
+        '--privilege', $PrivilegeLabel,
+        '--execution-owner', $ExecutionOwner,
+        '--serialized', $serializedValue,
+        '--output', $AttestationOutput,
+        '--run-id', $RunId
+    )
+    if ($TargetIdentity) { $executionArgs += @('--target-identity', $TargetIdentity) }
+    # BL-147 AP-5 (PL R5). The child's bound: this batch's provider bound as the
+    # store derives it, plus the declared margin, so the executor's own timeout
+    # fires first and writes its BLOCKED receipt. A query that cannot answer
+    # falls back to the largest provider floor plus the margin.
+    $childTimeout = 3600 + $WrapperTimeouts['wrapper:execution_child']
+    $query = Invoke-BoundedChild -FilePath $CanonicalPython -Arguments @(
+        '-m', 'gepetto_devinfra.quality.gate_timing', '--timeout-for',
+        '--plan', $planPath, '--batch', $BatchId, '--gate', $GateName
+    ) -TimeoutSeconds $WrapperTimeouts['wrapper:timeout_query'] -Capture
+    $answered = 0
+    if ((-not $query.TimedOut) -and $query.ExitCode -eq 0 -and
+        [int]::TryParse([string](@($query.Lines) | Select-Object -Last 1), [ref]$answered) -and
+        $answered -gt 0) {
+        $childTimeout = $answered
+    }
+    Write-Host "[*] Running authorized ProviderBatch: $BatchId (bound $childTimeout s)" -ForegroundColor Cyan
+    $child = Invoke-BoundedChild -FilePath $CanonicalPython -Arguments $executionArgs `
+        -TimeoutSeconds $childTimeout
+    $ChildExit = $child.ExitCode
+    if ($child.TimedOut) {
+        Write-Host "[BLOCKED] execution child exceeded $childTimeout s; process tree killed" -ForegroundColor Red
+        $ChildExit = 2
+    }
+} else {
+    Write-Host "[*] Running: $Command" -ForegroundColor Cyan
+    $commandTimeout = $WrapperTimeouts['wrapper:command']
+    if ($GateName -eq 'T0') {
+        # Capture test output privately; the command and its exit code stay intact.
+        $testRun = Invoke-BoundedChild -FilePath $Pwsh `
+            -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $Command) `
+            -TimeoutSeconds $commandTimeout -Capture
+        $testOutput = @($testRun.Lines)
+        $ChildExit = $testRun.ExitCode
+        if ($testRun.TimedOut) {
+            Write-Host "[BLOCKED] T0 command exceeded $commandTimeout s; process tree killed" -ForegroundColor Red
+            $ChildExit = 2
+        }
+        if ($ChildExit -eq 0) {
+            Write-Host '[OK] T0 command completed; no completeness claim' -ForegroundColor Green
+        } else {
+            Write-Host '[FAIL] T0 command failed; failing node unavailable' -ForegroundColor Red
+            # BL-147 AP-5 (PL R4). The complete output goes to disk in the leaf,
+            # which is RETAINED_ON_FAIL; the excerpt is the TAIL, where pytest
+            # prints its summary, not the header.
+            try {
+                if (-not (Test-Path -LiteralPath $Basetemp)) { New-Item -ItemType Directory -Path $Basetemp -Force | Out-Null }
+                $outputLog = Join-Path $Basetemp 't0-output.log'
+                [System.IO.File]::WriteAllLines($outputLog, [string[]]$testOutput, [System.Text.UTF8Encoding]::new($false))
+                Write-Host "[*] T0 full output: $outputLog" -ForegroundColor Gray
+            } catch { }
+            $budget = 4000
+            $tail = @()
+            foreach ($line in @($testOutput | Select-Object -Last 19)) {
+                $escaped = '| ' + (ConvertTo-Json -InputObject ([string]$line) -Compress)
+                $escaped = [regex]::Replace($escaped, '[^\x20-\x7e]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
+                $tail += $escaped
+            }
+            $kept = @()
+            for ($i = $tail.Count - 1; $i -ge 0 -and $budget -gt 0; $i--) {
+                $line = $tail[$i]
+                if ($line.Length -gt $budget) { $line = $line.Substring(0, $budget) }
+                $kept = @($line) + $kept
+                $budget -= $line.Length + 1
+            }
+            Write-Host ('| omitted_lines=' + [math]::Max(0, $testOutput.Count - $kept.Count)) -ForegroundColor Gray
+            foreach ($line in $kept) { Write-Host $line -ForegroundColor Gray }
+        }
+        $testOutput = $null
+    } else {
+        $noTest = Invoke-BoundedChild -FilePath $Pwsh `
+            -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $Command) `
+            -TimeoutSeconds $commandTimeout
+        $ChildExit = $noTest.ExitCode
+        if ($noTest.TimedOut) {
+            Write-Host "[BLOCKED] command exceeded $commandTimeout s; process tree killed" -ForegroundColor Red
+            $ChildExit = 2
+        }
+    }
+}
+
+# The exit code keeps its meaning exactly; the block only says out loud what it
+# already meant. A plan-bound child speaks the same codes as this script - 0 pass,
+# 1 red batch, 2 refusal, 3 defect - so the mapping is a translation, not a policy.
+# A caller-selected T0/NoTest command has no such contract: anything non-zero is
+# reported as FAIL, because the wrapper cannot tell a failing test from a crash.
+$ResultLabel = 'ERROR'
+if ($PlanBoundExecution) {
+    switch ($ChildExit) {
+        0 { $ResultLabel = 'PASS' }
+        1 { $ResultLabel = 'FAIL' }
+        2 { $ResultLabel = 'BLOCKED' }
+        default { $ResultLabel = 'ERROR' }
+    }
+} elseif ($ChildExit -eq 0) {
+    $ResultLabel = 'PASS'
+} else {
+    $ResultLabel = 'FAIL'
+}
+
+# Only a run that reached a provider can have produced a receipt, and only if the
+# file is really there - naming a path that was never written would be worse than
+# naming none. PYTEST_ADDOPTS is cleared inside Complete-Run, on every path.
+$ReceiptPath = ''
+if ($PlanBoundExecution -and $AttestationOutput -and (Test-Path -LiteralPath $AttestationOutput -PathType Leaf)) {
+    $ReceiptPath = (Resolve-Path -LiteralPath $AttestationOutput).Path
+}
+
+Complete-Run -Result $ResultLabel -ExitCode $ChildExit -ReceiptPath $ReceiptPath

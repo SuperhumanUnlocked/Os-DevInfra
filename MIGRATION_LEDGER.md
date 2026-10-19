@@ -1,4 +1,4 @@
-# AP-2a / AP-2b migration ledger
+# AP-2a / AP-2b / AP-2c migration ledger
 
 Source root: D:\Gepetto_Os at 19172a1513cdffeab3973f8d16da9f5e0fe77887. Destination root: D:\Gepetto_DevInfra, foundation base 1f30d7a42107a8dae0296772ce2ce13893a09649; AP-2b starts from 3532ca480e1c9263a104e2820ea24688e945c0b7. Copies only; product originals are unchanged. Runtime package is gepetto_devinfra, never Gepetto.*.
 
@@ -77,7 +77,7 @@ Ignored product bytecode/cache artifacts are not source-copy candidates.
 | Full source nodeid | Owner | Baseline nodes | Reason |
 |---|---|---:|---|
 | Gepetto/E3/quality/tests/test_quality_refinement.py::TestWorldsIsBoundedWhileTheDigestHolds::test_the_map_pins_the_digest_it_was_rendered_from | resolved → AP-2b | 1 | Restored in the existing DevInfra refinement module; pins the rendered catalog digest. |
-| Gepetto/E3/quality/tests/test_node_test.py::test_development_wrapper_dispatch_real_node | deferred → AP-2c | 1 | PL/PM ruling for WO-2-A: controller/wrapper harness belongs to AP-2c only. Other independent node-provider tests are copied. |
+| Gepetto/E3/quality/tests/test_node_test.py::test_development_wrapper_dispatch_real_node | resolved → AP-2c | 1 | Restored with the copied wrapper harness; deliberate catalog mutation uses a separate disposable tool fixture outside the synthetic product. |
 
 ## AP-2a baseline reconciliation (historical input to AP-2b)
 
@@ -120,7 +120,7 @@ Source paths below are relative to `D:\Gepetto_Os`; destinations to `D:\Gepetto_
 
 The digest node `Gepetto/E3/quality/tests/test_quality_refinement.py::TestWorldsIsBoundedWhileTheDigestHolds::test_the_map_pins_the_digest_it_was_rendered_from` is restored at `tests/quality/test_quality_refinement.py` (one node, existing copied file). The six rows above extend the AP-2a 51-copy ledger to 57 copied files (22 engine/generator modules, 28 test modules, two support modules, two fixtures, one helper and two documents). Package markers and new DevInfra-specific support/tests are additions, not product copies.
 
-## Current count reconciliation and remaining owner
+## AP-2b delivered count reconciliation (historical)
 
 | Item | Nodes |
 |---|---:|
@@ -133,7 +133,7 @@ The digest node `Gepetto/E3/quality/tests/test_quality_refinement.py::TestWorlds
 | Included quality source baseline nodes | 1,572 / 1,573 |
 | AP-2c-only wrapper/harness node still deferred | 1 |
 
-Only `catalog_consumers.json` is an uncopied quality source artifact (KEEP product). Only `Gepetto/E3/quality/tests/test_node_test.py::test_development_wrapper_dispatch_real_node` is a remaining omitted source node; owner AP-2c, never AP-3b. No AP-2b item remains deferred. Controller/devtools/drill/provider work stays with its declared later AP.
+At AP-2b delivery, catalog_consumers.json stayed product-owned and one wrapper-dispatch node remained AP-2c-owned. AP-2c below restores that node. No AP-2b item remains deferred; real-provider integration remains AP-3b.
 
 ## AP-2b adaptation/equivalence boundary
 
@@ -149,3 +149,96 @@ Only `catalog_consumers.json` is an uncopied quality source artifact (KEEP produ
 The first full suite exposed four boundary-adaptation failures; none required a product edit or weakening an assertion. The process proof's local `reference` loop variable shadows a same-named accessor, so its import is aliased `product_inputs`. The synthetic lock-delta repository now includes a committed copy of the explicit reference map before taking its base snapshot; the previous global fixture had incorrectly supplied product data even for that empty scratch candidate. `plan_integration` accepts/forwards `product_root`, and its existing CLI passes its already-explicit candidate root; this changes no controller wiring or authority. The UI source-consumer ledger keeps the old FACT_SHEET source path because that test inspects the unchanged product tree; runtime document pins remain relocated to DevInfra. The domain-delta T3 test now passes its explicit product root. All original node assertions remain.
 
 The next full run found 19 failures from one missed accessor rename in the shared collection helper (`reference().python`); this was corrected to `product_inputs().python`. The entire catalog test module, not just the original shadowed method, is checked before terminal verification. No node or assertion is removed.
+
+## AP-2c copy / split ledger
+
+Development input: master a1f66a9b9943409967ca9e4be6cd1aa1e980b887. Product reference remains 19172a1513cdffeab3973f8d16da9f5e0fe77887. Product originals are unchanged migration sources until AP-4. Paths are relative to their explicit repository roots. Forty-two source files are represented below; no file in this WO's MOVE set is omitted.
+
+| Product source | DevInfra destination | Disposition |
+|---|---|---|
+| tools/dev-lanes.core.ps1 | tools/dev-lanes.core.ps1 | MOVE |
+| tools/dev-lanes.integrate.ps1 | tools/dev-lanes.integrate.ps1 | MOVE |
+| tools/dev-lanes.lifecycle.ps1 | tools/dev-lanes.lifecycle.ps1 | MOVE |
+| tools/dev-lanes.preflight.ps1 | tools/dev-lanes.preflight.ps1 | MOVE |
+| tools/dev-lanes.ps1 | tools/dev-lanes.ps1 | MOVE |
+| tools/dev-lanes.recover.ps1 | tools/dev-lanes.recover.ps1 | MOVE |
+| tools/dev-lanes.selfcheck.ps1 | tools/dev-lanes.selfcheck.ps1 | MOVE |
+| tools/dev-lanes.status.ps1 | tools/dev-lanes.status.ps1 | MOVE |
+| tools/lane-exec.ps1 | tools/lane-exec.ps1 | MOVE |
+| tools/dev-lanes.FACT_SHEET.md | tools/dev-lanes.FACT_SHEET.md | MOVE |
+| Gepetto/E3/devtools/provenance.py | gepetto_devinfra/devtools/provenance.py | MOVE |
+| Gepetto/E3/devtools/env_guard.py | gepetto_devinfra/devtools/env_guard.py | MOVE |
+| Gepetto/E3/devtools/tests/test_dev_lanes_dependency.py | tests/devtools/test_dev_lanes_dependency.py | MOVE |
+| Gepetto/E3/devtools/tests/test_dev_lanes_fact_sheet.py | tests/devtools/test_dev_lanes_fact_sheet.py | MOVE |
+| Gepetto/E3/devtools/tests/test_dev_lanes_forbidden.py | tests/devtools/test_dev_lanes_forbidden.py | MOVE |
+| Gepetto/E3/devtools/tests/test_dev_lanes_gate.py | tests/devtools/test_dev_lanes_gate.py | MOVE |
+| Gepetto/E3/devtools/tests/test_dev_lanes_hooks.py | tests/devtools/test_dev_lanes_hooks.py | MOVE |
+| Gepetto/E3/devtools/tests/test_dev_lanes_mutation.py | tests/devtools/test_dev_lanes_mutation.py | MOVE |
+| Gepetto/E3/devtools/tests/test_dev_lanes_state.py | tests/devtools/test_dev_lanes_state.py | MOVE |
+| Gepetto/E3/devtools/tests/dev_lanes_harness.py | tests/devtools/dev_lanes_harness.py | MOVE |
+| Gepetto/E3/devtools/tests/test_lane_exec.py | tests/devtools/test_lane_exec.py | MOVE |
+| Gepetto/E3/devtools/tests/test_env_guard.py | tests/devtools/test_env_guard.py | MOVE |
+| Gepetto/E3/devtools/tests/test_provenance.py | tests/devtools/test_provenance.py | MOVE |
+| Gepetto/E3/devtools/tests/test_mirror_parity.py | tests/devtools/test_mirror_parity.py | MOVE |
+| Gepetto/E3/devtools/tests/test_ownership_ratchet.py | tests/devtools/test_ownership_ratchet.py | MOVE |
+| Gepetto/E3/devtools/tests/__init__.py | tests/devtools/__init__.py | SPLIT |
+| Gepetto/E3/devtools/tests/conftest.py | tests/devtools/conftest.py | SPLIT |
+| Gepetto/E3/devtools/tests/test_dep_surface.py | tests/devtools/test_dep_surface.py | SPLIT |
+| Gepetto/E3/tests/__init__.py | tests/drills/__init__.py | MOVE |
+| Gepetto/E3/tests/conftest.py | tests/drills/conftest.py | MOVE |
+| Gepetto/E3/tests/drill_harness.py | tests/drills/drill_harness.py | MOVE |
+| Gepetto/E3/tests/test_assign_sync_drills.py | tests/drills/test_assign_sync_drills.py | MOVE |
+| Gepetto/E3/tests/test_control_state_drills.py | tests/drills/test_control_state_drills.py | MOVE |
+| Gepetto/E3/tests/test_dependency_drills.py | tests/drills/test_dependency_drills.py | MOVE |
+| Gepetto/E3/tests/test_drill_harness.py | tests/drills/test_drill_harness.py | MOVE |
+| Gepetto/E3/tests/test_hook_drills.py | tests/drills/test_hook_drills.py | MOVE |
+| Gepetto/E3/tests/test_lifecycle_drills.py | tests/drills/test_lifecycle_drills.py | MOVE |
+| Gepetto/E3/tests/test_park_drills.py | tests/drills/test_park_drills.py | MOVE |
+| Gepetto/E3/tests/test_retire_recover_drills.py | tests/drills/test_retire_recover_drills.py | MOVE |
+| Gepetto/E3/tests/test_selfcheck_drills.py | tests/drills/test_selfcheck_drills.py | MOVE |
+| Gepetto/E3/tests/test_t3_orchestration_drills.py | tests/drills/test_t3_orchestration_drills.py | MOVE |
+| Gepetto/E3/tests/test_write_boundary.py | tests/drills/test_write_boundary.py | MOVE |
+
+Partial file restored: `Gepetto/E3/quality/tests/test_node_test.py::test_development_wrapper_dispatch_real_node` -> `tests/quality/test_node_test.py::test_development_wrapper_dispatch_real_node` (one node). No AP-2c source node remains deferred.
+
+New support: `tests/process_support.py` (explicit synthetic product/tool roots, live hook-byte fixture and fixture interpreters) and `tests/test_controller_separation.py` (eleven focused boundary proofs). These are authored files, not copied product files.
+
+### SPLIT ownership and later owners
+
+| Source / surface | Copied DevInfra property | Kept / later owner |
+|---|---|---|
+| devtools/tests/__init__.py | DevInfra test-package marker | Product package marker remains for product-owned tests. |
+| devtools/tests/conftest.py | Controller matrix fixtures, process marker, shared temp isolation | Product conftest remains product-owned for its remaining suite; no product edit. |
+| devtools/tests/test_dep_surface.py | TestClassify/TestScan/TestChangedFiles/TestRender (29 nodes), plus classify assertion of TestWorldLockParity::test_the_mx_edge_survives_the_guard_exemption (new DevInfra node) | Five whole product parity nodes plus the shared MX node's parity assertion/functions/imports stay product-owned. DevInfra imports no packaging/world-parity support from this split. |
+| tools/fetch_dev_binaries.py, tools/bin/manifest.toml, devtools/tests/test_fetch_dev_binaries.py (19 nodes) | None; not AP-2c extraction work | AP-2d. Pinned shell lookup in harnesses uses the explicit read-only product reference until AP-2d. |
+| Real provider context / trace loading | No real-provider implementation change | AP-3b; per-world canonical interpreters, wrong root/world refusals and trace integration remain there. Fixture interpreter facades are self-test inputs only. |
+| Product tools wrappers / hooks | No source edit | AP-3/AP-4. AP-3c keeps run-state atomicity, real hook/pre-push fingerprint/MERGE_HEAD and recovery route semantics. |
+
+### Exact node reconciliation
+
+| Group | Nodes |
+|---|---:|
+| WO-2-B delivered baseline | 1,592 |
+| Controller matrix (98) + wrapper matrix (76) | +174 |
+| Provenance (18), env_guard (19), mirror parity (8), ownership ratchet (4) | +49 |
+| Drills | +265 |
+| Write boundary | +3 |
+| Dependency-surface four classes | +29 |
+| Restored quality wrapper-dispatch node | +1 |
+| Split MX classify assertion | +1 |
+| New separation/adapter proofs | +11 |
+| Current expected Lane-9 collection | 2,125 |
+
+The supplied AP-0 groups total 540 (174+68+265+3+29+1). The 68 helper group includes 19 fetch-binaries nodes held for AP-2d: 68-19=49. The newly separated MX classify assertion adds one node. Thus this WO migrates/restores 540-19+1=522 nodes; eleven new boundary tests yield 1,592+522+11=2,125. Source collection was verified read-only under the canonical product interpreter; test_fetch_dev_binaries.py collects exactly 19 nodes. No deletion/skip weakens the stated source properties.
+
+### Controller / harness contracts and PM rulings
+
+- Controller siblings and executable path resolve from their own tools location; product Git/state operations always use explicit -RepoRoot. -CanonicalPython is explicit with no primary/local/DevInfra-venv fallback. Canonical Python children run in the product cwd and restore caller cwd/environment afterwards.
+- PL/PM ruling 1: PYTHONPATH is product root first, then DevInfra root. Existing five product provenance checks remain intact; the minimal adapter also requires the declared DevInfra root in the second slot and verifies gepetto_devinfra.__file__ beneath it. Four new red/green cases cover correct order, reversed order, missing root and foreign tool origin. Broader real-provider context stays AP-3b.
+- PL/PM ruling 2: only continuation text changes: absolute controller + explicit product root + canonical Python. The recovery matrix and all bound fields/phase/abort rules remain unchanged, including refuse-after-merge. A focused comparison executes original and moved route functions over all 19 declared phases, five kinds and two entry forms (190 combinations), checks every non-command field equal, and normalizes only the approved command-binding differences. No run-state/plan/receipt field or schema changes.
+- PL/PM ruling 3: every temporary pre-push hook is built from current product bytes. Exactly one `Gepetto.E3.quality.integration` token must exist before substituting `gepetto_devinfra.quality.integration`; 0 or >1 fails loudly before any destination write. All other bytes/checks and fingerprint logic are identical. AP-3c removal item: delete this fixture substitution and its exact-occurrence tripwire when the real hook changes. The product hook remains untouched.
+- Old mirror lists now declare the external DevInfra import closure, not files copied into a product. The eight parity/closure/non-vacuity proofs check the new layout. Candidates contain product namespace markers and actual provenance oracle fixtures/generated oracle stubs; no engine/helper implementation is embedded. Test-only mutation of the node dispatch catalog uses a separate disposable tool fixture under pytest tmp.
+- Synthetic candidates get their own pytest.ini to preserve candidate-relative trace node IDs. Fixture-created canonical/world interpreter facades live under the synthetic product and share only the installed self-test libraries via a local .pth; no real product/provider environment is provisioned or qualified. Real provider resolution code is unchanged.
+- Wrapper -BasetempRoot is an explicit test-containment input. Its operational default remains D:\Temp; gate/lane/privilege leaf names, collision checks, cleanup and result blocks retain their protected properties. All wrapper self-tests pass a root inside DevInfra. -RepoRoot aliases the wrapper's retained -LaneRoot parameter.
+- Dependency preflight delegates through Invoke-CanonicalPython so it gets the same explicit import/cwd binding and timeout. The exhaustive external-call proof now pins two direct bounded starters (Invoke-Git / Invoke-CanonicalPython) and separately requires Invoke-DepSurface to delegate to the latter; no unbounded native path is allowed.
+- Mandatory WO-2-C cleanup removes own scratch/diagnostic files, including prior ignored evidence snapshots. Final evidence is recorded in the lane mailbox; no retained XML, log, receipt, screenshot or diagnostic evidence files are part of this delivery.

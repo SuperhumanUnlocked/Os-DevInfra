@@ -230,3 +230,52 @@ def test_two_real_members_must_each_run(tmp_path):
     _, receipt = execute_node(node_catalog(tmp_path, ('first.test.cjs', 'second.test.cjs')), tmp_path)
     assert receipt.provider_result.outcome is ProviderOutcome.EXECUTION_ERROR
     assert 'second.test.cjs' in receipt.provider_result.detail
+
+
+def test_development_wrapper_dispatch_real_node(tmp_path, tmp_path_factory, monkeypatch):
+    from tests.devtools import test_lane_exec as shell
+    from gepetto_devinfra.quality import collect_development_changeset, plan_development
+    root = shell.lane.__wrapped__(tmp_path)
+    fixture = root / FIXTURE
+    fixture.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / FIXTURE, fixture)
+    node_family = replace(node_catalog().families[0], triggers=('Gepetto/E3/devtools/provenance.py',))
+    # A disposable catalog isolates provider dispatch from product mapping.
+    from tests.process_support import TOOL_ROOT
+    tool = tmp_path / 'tool'
+    shutil.copytree(TOOL_ROOT / 'gepetto_devinfra', tool / 'gepetto_devinfra')
+    shutil.copytree(TOOL_ROOT / 'tools', tool / 'tools')
+    monkeypatch.setattr(shell, '_TOOL', tool / 'tools/lane-exec.ps1')
+    catalog_file = tool / 'gepetto_devinfra/quality/catalog.py' 
+    with catalog_file.open('a', encoding='utf-8') as stream:
+        stream.write('\ndef representative_catalog(required_context):\n')
+        stream.write(f'    family = EvidenceFamily.from_dict({node_family.to_dict()!r})\n')
+        stream.write("    return EvidenceCatalog(1, (family,), (ProviderContext('node_test', required_context),), ())\n")
+    with shell._exclusive_basetemps():
+        # BL-147 AP-X: like every basetemp-owning case in test_lane_exec, never
+        # when T1 lane 1 is the live session's own basetemp - the wrapper would
+        # have to remove the directory this suite is running in.
+        shell._basetemp_guard(tmp_path_factory)(shell.expected_basetemp('T1', 1))
+        shell.make_plan(root, tmp_path)
+        ctx = replace(context(), lane_id='1', worktree_identity=str(root.resolve()),
+                      interpreter_identity=f'{Path(sys.executable).resolve()}|{sys.version_info.major}.{sys.version_info.minor}',
+                      privilege=shell.PrivilegeLevel.STANDARD)
+        catalog = EvidenceCatalog(1, (node_family,), (ProviderContext(NODE_TEST_PROVIDER, ctx),), ())
+        change = collect_development_changeset(root, catalog.digest)
+        plan = plan_development(change, catalog)
+        assert plan.requested_gate.value == 'T1'
+        plan_file = tmp_path / 'node-plan.json'
+        plan_file.write_text(json.dumps(plan.to_dict()), encoding='utf-8')
+        output = tmp_path / 'node-receipt.json'
+        result = shell.run_plan_tool(shell._PWSH, root, plan_file, plan.batches[0].id, output)
+    if shell._ELEVATED:
+        assert result.returncode == 2
+        assert not output.exists()
+        return
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'Node dispatch:' in result.stdout
+    receipt = ExecutionReceipt.from_dict(json.loads(output.read_text(encoding='utf-8')))
+    assert receipt.provider_result.passed
+    assert 'reporter=junit' in receipt.provider_result.detail
+    validate_plan_satisfaction(plan=plan, catalog=catalog, receipts=(receipt,),
+                              fresh_source_identity=collect_development_changeset(root, catalog.digest).development_identity)
