@@ -2,7 +2,7 @@
 
 ## BL-171 AP-2c extraction boundary
 
-Status: **External hooks and shared state ready; final product wiring remains AP-4**. Lane 9 is under the BL-171
+Status: **Verified exports/binary store and PL activation present; run-bound launcher integration remains WO-4-B/4-C**. Lane 9 is under the BL-171
 MX hold. Executable root: `D:\Gepetto_DevInfra`; product Git/state operations
 always target the explicit `-RepoRoot`; canonical engine Python is supplied
 through `-CanonicalPython`. Siblings resolve beside the running facade.
@@ -21,10 +21,10 @@ PowerShell 7 invocation shape (paths are explicit; choose an authorized candidat
 | Printed continuations | Absolute DevInfra controller path plus explicit -RepoRoot and -CanonicalPython. Route selection, bound fields, phase/abort restrictions and refuse-after-merge semantics are unchanged. |
 | Run-state/evidence | Same Git-common-dir gepetto-run-state.json and archive; state, plan and receipt contracts unchanged. No tool revision field is introduced by this adapter. |
 | Harness product candidates | Built under pytest tmp roots with markers, hooks and oracle fixtures. Engine/helper implementations are loaded externally from DevInfra. A deliberate catalog mutation uses a separate disposable tool fixture, never an engine inside the candidate. |
-| Hook fixtures | Byte-identical current product hook bytes; no token substitution/tripwire. Disposable repositories configure common-local gepetto.devinfraRoot. Discovery is separate from PL activation and immutable run binding (AP-4a). |
+| Hook fixtures | Byte-identical current product hook bytes; no token substitution/tripwire. Disposable repositories configure common-local gepetto.devinfraRoot. Discovery and implemented PL activation are separate from future immutable run binding (WO-4-B/4-C). |
 | Wrapper basetemp fixtures | -BasetempRoot permits explicitly contained test roots. Operational default remains D:\Temp; lane/gate/privilege leaf naming, collision refusals, ownership and cleanup semantics are retained. Self-tests use only a root below DevInfra. -RepoRoot is accepted as an alias for the existing -LaneRoot wrapper argument. |
 | Developer binary harness | DevInfra tools/bin/manifest.toml is authoritative; tools/fetch_dev_binaries.py resolves from its own location and verifies all bundle members before use. Missing/corrupt payloads fail closed; no ambient shell or product-bin fallback. Controller/wrapper have no direct developer-binary lookup. |
-| Later ownership | AP-4a PL activation/run executable binding and final product wrapper integration. Current hooks use external fingerprinting; merge state is common-dir and MERGE_HEAD is worktree-dir. State/plan/receipt schemas and recovery semantics are unchanged. |
+| Later ownership | WO-4-B/4-C: state/plan/receipt run binding, launcher/hook selection and export cleanup. PL activation/export building is implemented separately in tools/devinfra-revision.ps1; no controller command changed. |
 
 Original source line/revision references below describe the migration source;
 the overlay above governs location and explicit-input details after extraction.
@@ -565,3 +565,9 @@ still `VERIFIED` and its only continuation is `release`. Once local `master` or
 `origin/master` contains the verified candidate, the controller refuses `abort` and
 `recover abort -Apply` (`BLOCKED`, nothing touched, `release` named; §7). Never roll a published mutation back
 by hand.
+
+## PL revision activation interface
+
+Canonical export/activation contract and procedure: `../FACT_SHEET.md`, "Verified revision exports and PL activation". Entry file: `tools/devinfra-revision.ps1`. Required parameters: `RepoRoot` and `CanonicalPython`; `Action` is `Activate` or `Status`. Activation additionally requires `Revision` (full tested SHA) and the `PL` switch, with explicit `SourceRoot` for bootstrap and `BinarySource` only for provisioning verified payloads. Status is read-only and requires no PL switch.
+
+The product common local config exclusively owns gepetto.devinfraRoot (source Git repository) and gepetto.devinfraRevision (PL-selected tested commit). Export: `<common>/gepetto-devinfra/<sha>/`; binaries: `<common>/gepetto-devinfra/bin-store/<manifest-asset-sha256>/`, with original bundle layout and every member hash verified. No DevInfra venv is copied. Failed verification leaves config unchanged; config.lock plus a byte-snapshot comparison and one atomic replacement publish both keys together. Current controller state/recovery/receipt/plan behaviour remains unchanged; activation is not run binding, and the existing hook/launcher seam is not switched in this WO.

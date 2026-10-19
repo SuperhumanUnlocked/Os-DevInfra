@@ -1,0 +1,436 @@
+"""Revision publication and PL activation against disposable Git repositories."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+import threading
+
+import pytest
+
+from gepetto_devinfra import revisions as rev
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def git(root, *args):
+    result = subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return result.stdout.strip()
+
+
+def init(root):
+    root.mkdir()
+    git(root, 'init', '-b', 'master')
+    git(root, 'config', '--local', 'user.name', 'Synthetic PL')
+    git(root, 'config', '--local', 'user.email', 'pl@example.invalid')
+    git(root, 'config', '--local', 'core.autocrlf', 'false')
+
+
+@pytest.fixture
+def candidate(tmp_path, monkeypatch):
+    global_config = tmp_path / 'global.config'
+    global_config.write_text('', encoding='utf-8')
+    monkeypatch.setenv('GIT_CONFIG_GLOBAL', str(global_config))
+    monkeypatch.setenv('GIT_CONFIG_NOSYSTEM', '1')
+    for key in list(os.environ):
+        if key.startswith('GIT_') and key not in ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM'):
+            monkeypatch.delenv(key)
+    source = tmp_path / 'source'
+    product = tmp_path / 'product'
+    init(source)
+    init(product)
+    package = source / 'gepetto_devinfra'
+    package.mkdir()
+    (package / '__init__.py').write_text('"""Synthetic tool revision."""\n', encoding='utf-8')
+    (source / 'engine.txt').write_text('committed engine bytes\n', encoding='utf-8')
+    manifest = source / 'tools/bin/manifest.toml'
+    manifest.parent.mkdir(parents=True)
+    solo = b'audited single executable'
+    shell = b'audited bundle executable'
+    runtime = b'audited adjacent runtime'
+    manifest.write_text(f'''[[binary]]
+name = "solo"
+version = "1"
+exe = "solo.exe"
+sha256 = "{digest(b'single asset')}"
+exe_sha256 = "{digest(solo)}"
+[[binary]]
+name = "shell"
+version = "1"
+exe = "shell/usr/bin/sh.exe"
+bundle_dir = "shell"
+sha256 = "{digest(b'bundle asset')}"
+archive_members = [
+ {{path="usr/bin/sh.exe", sha256="{digest(shell)}"}},
+ {{path="usr/bin/runtime.dll", sha256="{digest(runtime)}"}},
+]
+''', encoding='utf-8')
+    payload = tmp_path / 'payloads'
+    (payload / 'shell/usr/bin').mkdir(parents=True)
+    (payload / 'solo.exe').write_bytes(solo)
+    (payload / 'shell/usr/bin/sh.exe').write_bytes(shell)
+    (payload / 'shell/usr/bin/runtime.dll').write_bytes(runtime)
+    git(source, 'add', '.')
+    git(source, 'commit', '-m', 'synthetic tested tool')
+    (product / 'product.txt').write_text('product\n', encoding='utf-8')
+    git(product, 'add', '.')
+    git(product, 'commit', '-m', 'synthetic product')
+    return source, git(source, 'rev-parse', 'HEAD'), product, product / '.git', payload
+
+
+def publish(candidate):
+    source, sha, product, common, payload = candidate
+    export = rev.build_export(source, sha, common)
+    return export
+
+
+def test_publish_verify_and_deterministic_identity(candidate, tmp_path):
+    source, sha, product, common, payload = candidate
+    first = publish(candidate)
+    assert first.path == common / 'gepetto-devinfra' / sha
+    assert first == rev.verify_export(source, sha, first.path)
+    assert first == publish(candidate)
+    other = tmp_path / 'other-common'
+    other.mkdir()
+    second = rev.build_export(source, sha, other)
+    assert second.identity == first.identity
+    assert (second.path / rev.EXPORT_MARKER).read_bytes() == (first.path / rev.EXPORT_MARKER).read_bytes()
+
+
+def test_uncommitted_source_is_never_exported(candidate):
+    source, sha, product, common, payload = candidate
+    (source / 'engine.txt').write_text('UNCOMMITTED', encoding='utf-8')
+    export = publish(candidate)
+    assert (export.path / 'engine.txt').read_text() == 'committed engine bytes\n'
+
+
+@pytest.mark.parametrize('damage', ['changed', 'missing', 'extra', 'marker', 'extra-directory'])
+def test_existing_tampered_export_refuses_without_repair(candidate, damage):
+    source, sha, product, common, payload = candidate
+    export = publish(candidate)
+    target = export.path / 'engine.txt'
+    if damage == 'changed':
+        target.write_text('tampered', encoding='utf-8')
+    elif damage == 'missing':
+        target.unlink()
+    elif damage == 'extra':
+        (export.path / 'unexpected.py').write_text('foreign', encoding='utf-8')
+    elif damage == 'extra-directory':
+        (export.path / 'unexpected').mkdir()
+    else:
+        (export.path / rev.EXPORT_MARKER).write_text('{}', encoding='utf-8')
+    with pytest.raises(rev.RevisionError, match='EXPORT_'):
+        publish(candidate)
+    if damage == 'changed':
+        assert target.read_text() == 'tampered'
+
+
+@pytest.mark.parametrize('revision', ['master', 'abc1234', '0' * 40])
+def test_only_existing_full_commit_sha_is_accepted(candidate, revision):
+    source, sha, product, common, payload = candidate
+    with pytest.raises(rev.RevisionError):
+        rev.build_export(source, revision, common)
+    assert not (common / 'gepetto-devinfra').exists()
+
+
+def test_blob_revision_is_refused(candidate):
+    source, sha, product, common, payload = candidate
+    blob = git(source, 'rev-parse', 'HEAD:engine.txt')
+    with pytest.raises(rev.RevisionError, match='REVISION_NOT_COMMIT'):
+        rev.build_export(source, blob, common)
+
+
+def test_archive_attribute_cannot_hide_committed_code(candidate):
+    source, sha, product, common, payload = candidate
+    (source / '.gitattributes').write_text('engine.txt export-ignore\n', encoding='utf-8')
+    git(source, 'add', '.')
+    git(source, 'commit', '-m', 'unexportable tree')
+    sha = git(source, 'rev-parse', 'HEAD')
+    with pytest.raises(rev.RevisionError, match='EXPORT_CONTENT_MISMATCH'):
+        rev.build_export(source, sha, common)
+    assert not (common / 'gepetto-devinfra' / sha).exists()
+
+
+def test_same_sha_concurrent_builds_publish_one_complete_export(candidate):
+    source, sha, product, common, payload = candidate
+    code = "from pathlib import Path; import sys; from gepetto_devinfra.revisions import build_export; print(build_export(Path(sys.argv[1]),sys.argv[2],Path(sys.argv[3])).identity)"
+    children = [subprocess.Popen([sys.executable, '-B', '-c', code, str(source), sha, str(common)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
+    results = [child.communicate(timeout=60) for child in children]
+    assert all(child.returncode == 0 for child in children), results
+    assert results[0][0] == results[1][0]
+    verified = rev.verify_export(source, sha, common / 'gepetto-devinfra' / sha)
+    assert results[0][0].strip() == verified.identity
+    assert sorted(p.name for p in (common / 'gepetto-devinfra').iterdir()) == [sha]
+
+
+def test_interrupted_process_never_publishes_a_trusted_export(candidate):
+    source, sha, product, common, payload = candidate
+    code = '''import os,sys
+from pathlib import Path
+from gepetto_devinfra import revisions as r
+def interrupted(source, revision, stage, entries):
+ (stage / "partial.py").write_text("partial")
+ os._exit(73)
+r._materialize=interrupted
+r.build_export(Path(sys.argv[1]),sys.argv[2],Path(sys.argv[3]))
+'''
+    child = subprocess.run([sys.executable, '-B', '-c', code, str(source), sha, str(common)], capture_output=True)
+    assert child.returncode == 73
+    root = common / 'gepetto-devinfra'
+    assert list(root.glob('.export-*'))
+    assert not (root / sha).exists()
+    with pytest.raises(rev.RevisionError, match='EXPORT_MISSING'):
+        rev.verify_export(source, sha, root / sha)
+    with pytest.raises(rev.RevisionError, match='PUBLICATION_BUSY'):
+        with rev._publication_lock(root, sha, timeout=0):
+            pytest.fail('interrupted lock must not be stolen')
+
+
+def test_binary_store_uses_export_manifest_and_preserves_bundle_layout(candidate):
+    source, sha, product, common, payload = candidate
+    export = publish(candidate)
+    paths = rev.populate_binaries(export, common, payload)
+    assert paths['solo'].parent.name == digest(b'single asset')
+    assert paths['shell'].relative_to(common / 'gepetto-devinfra/bin-store').as_posix() == digest(b'bundle asset') + '/shell/usr/bin/sh.exe'
+    assert (paths['shell'].parent / 'runtime.dll').read_bytes() == b'audited adjacent runtime'
+    shutil.rmtree(payload)
+    assert rev.resolve_binaries(export, common) == paths
+
+
+def test_missing_binary_never_falls_back_to_source_or_path(candidate, monkeypatch):
+    source, sha, product, common, payload = candidate
+    export = publish(candidate)
+    monkeypatch.setenv('PATH', str(payload))
+    with pytest.raises(rev.RevisionError, match='BINARY_MISSING'):
+        rev.resolve_binaries(export, common)
+
+
+@pytest.mark.parametrize('damage', ['missing', 'mismatch', 'extra', 'marker'])
+def test_store_tamper_refuses_even_with_valid_source(candidate, damage):
+    source, sha, product, common, payload = candidate
+    export = publish(candidate)
+    paths = rev.populate_binaries(export, common, payload)
+    target = paths['solo']
+    if damage == 'missing':
+        target.unlink()
+    elif damage == 'mismatch':
+        target.write_bytes(b'wrong')
+    elif damage == 'extra':
+        (target.parent / 'foreign.exe').write_bytes(b'foreign')
+    else:
+        (target.parent / rev.BINARY_MARKER).write_bytes(b'{}')
+    with pytest.raises(rev.RevisionError, match='BINARY_'):
+        rev.populate_binaries(export, common, payload)
+
+
+def test_bundle_all_sources_verified_before_slot_publication(candidate):
+    source, sha, product, common, payload = candidate
+    export = publish(candidate)
+    (payload / 'shell/usr/bin/runtime.dll').write_bytes(b'tampered')
+    with pytest.raises(rev.RevisionError, match='BINARY_SOURCE_HASH_MISMATCH'):
+        rev.populate_binaries(export, common, payload)
+    assert not (common / 'gepetto-devinfra/bin-store' / digest(b'bundle asset')).exists()
+
+
+def test_manifest_tamper_cannot_redirect_resolution(candidate):
+    source, sha, product, common, payload = candidate
+    export = publish(candidate)
+    (export.path / 'tools/bin/manifest.toml').write_text('', encoding='utf-8')
+    with pytest.raises(rev.RevisionError, match='EXPORT_CONTENT_MISMATCH'):
+        rev.resolve_binaries(export, common)
+
+
+@pytest.mark.parametrize('failure', ['no-pl', 'revision', 'binary', 'source-hash', 'config-lock'])
+def test_activation_refusals_leave_config_byte_identical(candidate, failure):
+    source, sha, product, common, payload = candidate
+    before = (common / 'config').read_bytes()
+    if failure == 'source-hash':
+        (payload / 'solo.exe').write_bytes(b'wrong')
+    if failure == 'config-lock':
+        (common / 'config.lock').write_bytes(b'other writer')
+    with pytest.raises(rev.RevisionError):
+        rev.activate(product, '0' * 40 if failure == 'revision' else sha,
+                     source_root=source, binary_source=None if failure == 'binary' else payload,
+                     pl=failure != 'no-pl')
+    assert (common / 'config').read_bytes() == before
+    if failure == 'config-lock':
+        assert (common / 'config.lock').read_bytes() == b'other writer'
+
+
+def test_activation_and_status_with_common_local_discovery(candidate):
+    source, sha, product, common, payload = candidate
+    git(product, 'config', '--local', rev.ROOT_KEY, str(source))
+    before = (common / 'config').read_bytes()
+    result = rev.activate(product, sha, binary_source=payload, pl=True)
+    assert result['activated_revision'] == sha
+    assert git(product, 'config', '--file', str(common / 'config'), rev.ROOT_KEY) == str(source)
+    assert git(product, 'config', '--file', str(common / 'config'), rev.REVISION_KEY) == sha
+    assert (common / 'config').read_bytes() != before
+    state = rev.status(product)
+    assert state['export_state'] == state['binary_store_state'] == 'VERIFIED'
+    assert state['export_identity'] == result['export_identity']
+
+
+def test_status_is_read_only_and_ignores_global_config(candidate, tmp_path):
+    source, sha, product, common, payload = candidate
+    global_config = Path(os.environ['GIT_CONFIG_GLOBAL'])
+    global_config.write_text(f'[gepetto]\n devinfraRoot = "{source.as_posix()}"\n devinfraRevision = {sha}\n', encoding='utf-8')
+    before = (common / 'config').read_bytes()
+    state = rev.status(product)
+    assert state['source_root'] is None and state['activated_revision'] is None
+    assert 'ACTIVATION_UNCONFIGURED' in state['reason']
+    assert (common / 'config').read_bytes() == before
+    assert not (common / 'gepetto-devinfra').exists()
+
+
+def test_linked_worktree_override_and_includes_are_ignored(candidate, tmp_path):
+    source, sha, product, common, payload = candidate
+    rev.activate(product, sha, source_root=source, binary_source=payload, pl=True)
+    linked = tmp_path / 'linked'
+    git(product, 'worktree', 'add', '-b', 'lane', str(linked))
+    git(product, 'config', '--local', 'extensions.worktreeConfig', 'true')
+    git(linked, 'config', '--worktree', rev.ROOT_KEY, str(tmp_path / 'foreign'))
+    git(linked, 'config', '--worktree', rev.REVISION_KEY, '0' * 40)
+    includes = tmp_path / 'included.config'
+    includes.write_text('[gepetto]\n devinfraRoot = /foreign\n devinfraRevision = ' + '0' * 40 + '\n', encoding='utf-8')
+    git(product, 'config', '--local', 'include.path', str(includes))
+    state = rev.status(linked)
+    assert state['source_root'] == str(source) and state['activated_revision'] == sha
+    assert state['export_state'] == 'VERIFIED'
+    assert rev.common_directory(linked) == common
+    assert rev.activate(linked, sha, pl=True)['source_root'] == str(source)
+
+
+def test_config_compare_and_swap_preserves_concurrent_edit(candidate, monkeypatch):
+    source, sha, product, common, payload = candidate
+    original = rev._activate_config
+    def changed(root, common, before, source, revision):
+        git(root, 'config', '--local', 'synthetic.concurrent', 'retained')
+        return original(root, common, before, source, revision)
+    monkeypatch.setattr(rev, '_activate_config', changed)
+    with pytest.raises(rev.RevisionError, match='CONFIG_CHANGED'):
+        rev.activate(product, sha, source_root=source, binary_source=payload, pl=True)
+    assert git(product, 'config', '--local', 'synthetic.concurrent') == 'retained'
+    assert rev.status(product)['activated_revision'] is None
+    assert not (common / 'config.lock').exists()
+
+
+def test_status_reports_export_and_binary_tamper(candidate):
+    source, sha, product, common, payload = candidate
+    result = rev.activate(product, sha, source_root=source, binary_source=payload, pl=True)
+    export = rev.verify_export(source, sha, Path(result['export']))
+    paths = rev.resolve_binaries(export, common)
+    paths['solo'].write_bytes(b'wrong')
+    state = rev.status(product)
+    assert state['export_state'] == 'VERIFIED' and state['binary_store_state'] == 'REFUSED'
+    (export.path / 'engine.txt').write_bytes(b'wrong')
+    assert rev.status(product)['export_state'] == 'REFUSED'
+
+
+def test_ps_command_requires_pl_and_uses_explicit_roots(candidate):
+    source, sha, product, common, payload = candidate
+    wrapper = Path(__file__).resolve().parents[1] / 'tools/devinfra-revision.ps1'
+    args = [shutil.which('pwsh'), '-NoProfile', '-File', str(wrapper), '-Action', 'Activate', '-RepoRoot', str(product), '-CanonicalPython', sys.executable, '-SourceRoot', str(source), '-Revision', sha, '-BinarySource', str(payload)]
+    before = (common / 'config').read_bytes()
+    refused = subprocess.run(args, capture_output=True, text=True)
+    assert refused.returncode == 2 and 'PL_AUTHORIZATION_REQUIRED' in refused.stderr
+    assert (common / 'config').read_bytes() == before
+    allowed = subprocess.run([*args, '-PL'], capture_output=True, text=True)
+    assert allowed.returncode == 0, allowed.stdout + allowed.stderr
+    assert json.loads(allowed.stdout)['activated_revision'] == sha
+
+def test_config_readers_never_observe_a_mixed_activation_pair(candidate, tmp_path):
+    source, sha, product, common, payload = candidate
+    rev.activate(product, sha, source_root=source, binary_source=payload, pl=True)
+    before = (common / 'config').read_bytes()
+    second = tmp_path / 'second-source'
+    shutil.copytree(source, second)
+    (second / 'engine.txt').write_text('next tested revision', encoding='utf-8')
+    git(second, 'add', '.')
+    git(second, 'commit', '-m', 'second tested tool')
+    next_sha = git(second, 'rev-parse', 'HEAD')
+    observed = {before}
+    stop = threading.Event()
+    errors = []
+    def reader():
+        while not stop.is_set():
+            try:
+                observed.add((common / 'config').read_bytes())
+            except OSError as error:
+                errors.append(error)
+            time.sleep(0.001)
+    thread = threading.Thread(target=reader)
+    thread.start()
+    try:
+        rev.activate(product, next_sha, source_root=second, pl=True)
+    finally:
+        stop.set()
+        thread.join(timeout=10)
+    after = (common / 'config').read_bytes()
+    observed.add(after)
+    assert before != after and not errors
+    assert observed == {before, after}
+    assert rev.status(product)['activated_revision'] == next_sha
+
+
+def test_git_symlink_entry_is_refused_without_materialization(candidate):
+    source, sha, product, common, payload = candidate
+    blob = git(source, 'rev-parse', 'HEAD:engine.txt')
+    git(source, 'update-index', '--add', '--cacheinfo', '120000,' + blob + ',link')
+    git(source, 'commit', '-m', 'unsupported symlink entry')
+    revision = git(source, 'rev-parse', 'HEAD')
+    with pytest.raises(rev.RevisionError, match='UNSUPPORTED_TREE_ENTRY'):
+        rev.build_export(source, revision, common)
+    assert not (common / 'gepetto-devinfra').exists()
+
+
+def test_git_replace_refs_cannot_redirect_a_pinned_commit(candidate):
+    source, sha, product, common, payload = candidate
+    (source / 'engine.txt').write_text('replacement code', encoding='utf-8')
+    git(source, 'add', '.')
+    git(source, 'commit', '-m', 'replacement revision')
+    replacement = git(source, 'rev-parse', 'HEAD')
+    git(source, 'replace', sha, replacement)
+    export = rev.build_export(source, sha, common)
+    assert export.revision == sha
+    assert (export.path / 'engine.txt').read_text() == 'committed engine bytes\n'
+
+def test_ambient_git_routing_cannot_redirect_activation(candidate, tmp_path, monkeypatch):
+    source, sha, product, common, payload = candidate
+    foreign = tmp_path / 'foreign-product'
+    init(foreign)
+    before = (foreign / '.git/config').read_bytes()
+    monkeypatch.setenv('GIT_DIR', str(foreign / '.git'))
+    monkeypatch.setenv('GIT_WORK_TREE', str(foreign))
+    monkeypatch.setenv('GIT_OBJECT_DIRECTORY', str(foreign / '.git/objects'))
+    monkeypatch.setenv('GIT_CONFIG_COUNT', '1')
+    monkeypatch.setenv('GIT_CONFIG_KEY_0', rev.ROOT_KEY)
+    monkeypatch.setenv('GIT_CONFIG_VALUE_0', str(foreign))
+    result = rev.activate(product, sha, source_root=source, binary_source=payload, pl=True)
+    assert result['export'].startswith(str(common))
+    assert rev.status(product)['source_root'] == str(source)
+    assert (foreign / '.git/config').read_bytes() == before
+
+
+def test_staging_cleanup_failure_precedes_config_commit(candidate, monkeypatch):
+    source, sha, product, common, payload = candidate
+    before = (common / 'config').read_bytes()
+    unlink = Path.unlink
+    refused = []
+    def fail_once(path, *args, **kwargs):
+        if path.name.startswith('.gepetto-config-') and not refused:
+            refused.append(path)
+            raise OSError('synthetic staging lock')
+        return unlink(path, *args, **kwargs)
+    monkeypatch.setattr(Path, 'unlink', fail_once)
+    with pytest.raises(OSError, match='synthetic staging lock'):
+        rev.activate(product, sha, source_root=source, binary_source=payload, pl=True)
+    assert refused and (common / 'config').read_bytes() == before
+    assert not (common / 'config.lock').exists()
+    assert not list(common.glob('.gepetto-config-*'))
