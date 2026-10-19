@@ -286,3 +286,40 @@ No AP-2d MOVE file remains. AP-2 is complete in DevInfra, not wired to product;
 real provider/world/trace interfaces remain AP-3b, hook/state interfaces AP-3c,
 and final product integration/full suite AP-4a. The AP-3c temporary-hook substitution
 removal item from AP-2c remains unchanged.
+
+
+## AP-3b provider interfaces (no additional MOVE files)
+
+Baseline: DevInfra master f65efbb22ea23ed7cf7566b934fe6e36f7a791ef; read-only product
+cbfa5804ba6f711fd31dff32e6e02cf8a096b027. No product changes or frozen schema changes.
+
+| Site | Resolution |
+|---|---|
+| member_coverage.provider_pythonpath: quality-dir-first import shortcut | Product root first, self-resolved tool root second; no bare plugin directory injection. |
+| gepetto_node_trace.PLUGIN_MODULE / provider trace argv | Fully qualified gepetto_devinfra.quality.gepetto_node_trace; explicit -p required by real launch. |
+| execution.build_provider_invocation pytest root discovery | Explicit candidate --rootdir binds candidate-relative IDs in the invocation argv/identity. |
+| execution.provider_launch / integration shared launch call | Explicit canonical input reaches run_product_pytest; context product root checked; strict runtime product-world binding, no tool-venv fallback. Injected unit runners remain synthetic transports. |
+| worlds.world_interpreter / measure_world_identity projection | Pure catalog derivation/version measurement remains based on supplied canonical input, preserving catalog semantics. Before any real run resolve_product_world validates explicit candidate project/lock and canonical product anchor; central-anchor lock mismatch refuses. No tool-location/primary guessing. |
+| provenance product-only/minimal tool adapter | New provider check verifies exact package roots, namespace module origins, selected executable/prefix, Python 3.14 and lock hash. Absolute-file preflight rejects a counterfeit tool namespace before plugin import. Startup/finish guards retain immutable bindings. |
+| inherited worker/provider environment | Existing xdist scrub retained; nested plain environments also discard prior provider bindings. |
+
+PL/PM ruling: no device provider context, no device-specific resolution and no
+catalog/digest/selection change. Device selectors remain root pytest; PM files F171-05
+as a separate BL candidate. Cross/node routing is unchanged. No plan/receipt/run-state
+field or schema changed; only invocation argv gains explicit rootdir/plugin identity.
+
+Changed runtime: worlds.py, execution.py, integration.py, member_coverage.py,
+gepetto_node_trace.py, devtools/provenance.py. Integration test fixture now has explicit
+synthetic product markers, locks and fixture interpreters; it still exercises the real
+CLI/receipt assembly/independent validation, without a tool venv posing as product Python.
+Product reference is never written. tests/provider_smoke.py exercises the same real launch
+boundary under canonical product Python without building a plan.
+
+Added tests/quality/test_product_provider_roots.py: 26 nodes (binding, missing/malformed/
+escaped worlds, central-lock parity, child provenance, nested environment, mandatory
+interpreter/plugin, foreign package preflight, immutable child guard). Existing nodes
+unchanged in count: **2,157 + 26 = 2,183**. Focused T0 modules are listed in FACT_SHEET:
+execution, worlds, member coverage/trace, integration, provenance, provider roots and
+import contract, expected **265 nodes**, plus one read-only product provider smoke.
+No full-suite execution, product gate or acceptance plan. Scratch/evidence removed before
+mailbox delivery. AP-3c hook/state/removal items and AP-4 product wiring remain unchanged.

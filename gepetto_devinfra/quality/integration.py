@@ -740,7 +740,7 @@ def execute_integration_batch(
                     None if globals()["_default_runner"] is _BOUNDED_DEFAULT
                     else globals()["_default_runner"]
                 ),
-                inherit_addopts=False, timeout=bound,
+                inherit_addopts=False, timeout=bound, canonical_python=canonical_python,
             ),
             progress=progress,
             state_lane_root=state_lane_root or lane_root,

@@ -1,7 +1,7 @@
 """Bind pytest-family batch members to one invocation's reported node ids.
 
-The pytest plugin itself is the stdlib module ``gepetto_node_trace``, loaded by
-explicit ``-p`` after the quality directory is placed on PYTHONPATH.
+The pytest plugin is loaded by its full tool-package name with product root first
+and tool root second on PYTHONPATH.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from .gepetto_node_trace import (
 from .identity import ContractError
 from .worlds import WORLD_MEMBER_PREFIXES, WORLD_PROVIDERS
 
-PLUGIN_DIR = Path(__file__).resolve().parent
+TOOL_ROOT = Path(__file__).resolve().parents[2]
 PYTEST_FAMILY_PROVIDERS = frozenset({
     PYTEST_PROVIDER, ELEVATED_PYTEST_PROVIDER, FULL_PYTEST_PROVIDER,
     # BL-147 AP-1b: a dependency world runs pytest too, under its own interpreter.
@@ -607,11 +607,11 @@ def plant_member_stubs(lane_root: Path) -> None:
 
 
 def provider_pythonpath(cwd: Path) -> str:
-    """Quality dir first so ``-p gepetto_node_trace`` imports the stdlib plugin."""
-    parts = [str(PLUGIN_DIR), str(Path(cwd).resolve())]
-    existing = os.environ.get("PYTHONPATH", "")
-    if existing:
-        parts.append(existing)
+    """Product imports win; the unique tool namespace resolves from its own root."""
+    parts = [str(Path(cwd).resolve()), str(TOOL_ROOT)]
+    for entry in os.environ.get("PYTHONPATH", "").split(os.pathsep):
+        if entry and entry not in parts:
+            parts.append(entry)
     return os.pathsep.join(parts)
 
 
@@ -621,7 +621,23 @@ def provider_environment(cwd: Path, *, inherit_addopts: bool) -> dict[str, str]:
     if not inherit_addopts:
         environment.pop("PYTEST_ADDOPTS", None)
     for key in list(environment):
-        if key.startswith("PYTEST_XDIST_"):
+        if key.startswith("PYTEST_XDIST_") or key.startswith("GEPETTO_PROVIDER_"):
             environment.pop(key, None)
     environment["PYTHONPATH"] = provider_pythonpath(cwd)
     return environment
+
+
+def product_provider_environment(product_root: Path, canonical_python: Path, world: str,
+                                 *, inherit_addopts: bool) -> tuple[dict[str, str], Path]:
+    """Bind the real child guard to product-owned interpreter and lock bytes."""
+    from .worlds import resolve_product_world
+    binding = resolve_product_world(product_root, canonical_python, world)
+    environment = provider_environment(product_root, inherit_addopts=inherit_addopts)
+    environment.update({
+        "GEPETTO_PROVIDER_PRODUCT_ROOT": str(binding.root),
+        "GEPETTO_PROVIDER_TOOL_ROOT": str(TOOL_ROOT),
+        "GEPETTO_PROVIDER_PYTHON": str(binding.interpreter),
+        "GEPETTO_PROVIDER_LOCK": str(binding.lock),
+        "GEPETTO_PROVIDER_LOCK_SHA256": hashlib.sha256(binding.lock.read_bytes()).hexdigest(),
+    })
+    return environment, binding.interpreter

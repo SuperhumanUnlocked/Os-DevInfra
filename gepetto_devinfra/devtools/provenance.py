@@ -154,6 +154,58 @@ def check(
     return ProvenanceResult(FAIL, tuple(reasons)) if reasons else ProvenanceResult(PASS)
 
 
+def check_provider(product_root, tool_root, *, expected_python, lock_path, lock_sha256,
+                   actual_python=None, actual_prefix=None, modules=None) -> ProvenanceResult:
+    """Prove both namespaces, selected interpreter and unchanged world lock in the child."""
+    import hashlib
+    product, tool = _resolve(product_root), _resolve(tool_root)
+    def tool_spec():
+        from importlib.util import find_spec
+        spec = find_spec("gepetto_devinfra")
+        module = ModuleType("gepetto_devinfra")
+        module.__file__ = None if spec is None else spec.origin
+        return module
+    result = check(product, tool_root=tool, tool_importer=tool_spec)
+    reasons = list(result.reasons)
+    origin = getattr(tool_spec(), "__file__", None)
+    if not origin or _resolve(origin) != tool / "gepetto_devinfra/__init__.py":
+        reasons.append(f"gepetto_devinfra resolves outside the declared tool package: {origin}")
+    actual = _resolve(actual_python if actual_python is not None else sys.executable)
+    expected = _resolve(expected_python)
+    prefix = _resolve(actual_prefix if actual_prefix is not None else sys.prefix)
+    if prefix != expected.parent.parent:
+        reasons.append(f"provider world prefix mismatch: {prefix} != {expected.parent.parent}")
+    if sys.version_info[:2] != (3, 14):
+        reasons.append(f"provider Python world version mismatch: {sys.version_info[:2]} != (3, 14)")
+    if actual != expected:
+        reasons.append(f"provider interpreter mismatch: {actual} != {expected}")
+    lock = _resolve(lock_path)
+    if not _is_within(lock, product):
+        reasons.append(f"provider lock outside product root: {lock}")
+    else:
+        try:
+            got = hashlib.sha256(lock.read_bytes()).hexdigest()
+            if got != lock_sha256:
+                reasons.append(f"provider world lock changed: {lock}")
+        except OSError as error:
+            reasons.append(f"provider world lock unreadable: {lock}: {error}")
+    for name, module in list((sys.modules if modules is None else modules).items()):
+        owner = product / "Gepetto" if name == "Gepetto" or name.startswith("Gepetto.") else (
+            tool / "gepetto_devinfra" if name == "gepetto_devinfra" or name.startswith("gepetto_devinfra.") else None
+        )
+        if owner is None:
+            continue
+        origin = getattr(module, "__file__", None)
+        if name in ("Gepetto", "gepetto_devinfra") and (
+                not origin or _resolve(origin) != owner / "__init__.py"):
+            reasons.append(f"provider top-level package origin mismatch: {name}: {origin}")
+        namespace = list(getattr(module, "__path__", ())) if not origin else []
+        origins = [origin] if origin else namespace
+        if not origins or any(not _is_within(_resolve(path), owner) for path in origins):
+            reasons.append(f"provider module origin mismatch: {name}: {origins} not under {owner}")
+    return ProvenanceResult(FAIL, tuple(reasons)) if reasons else ProvenanceResult(PASS)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     import argparse
 
@@ -168,9 +220,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Lane 2+: additionally assert no lane-local .venv exists (D23).",
     )
     parser.add_argument("--tool-root", required=True, help="Explicit DevInfra checkout root.")
+    parser.add_argument("--expected-python")
+    parser.add_argument("--lock-path")
+    parser.add_argument("--lock-sha256")
     args = parser.parse_args(argv)
 
-    result = check(args.lane_root, is_primary=not args.non_primary, tool_root=args.tool_root)
+    provider_args = (args.expected_python, args.lock_path, args.lock_sha256)
+    if any(provider_args) and not all(provider_args):
+        parser.error("provider provenance requires expected-python, lock-path and lock-sha256")
+    result = (check_provider(args.lane_root, args.tool_root,
+        expected_python=args.expected_python, lock_path=args.lock_path,
+        lock_sha256=args.lock_sha256) if all(provider_args) else
+        check(args.lane_root, is_primary=not args.non_primary, tool_root=args.tool_root))
     print(result.render())
     return 0 if result.ok else 1
 

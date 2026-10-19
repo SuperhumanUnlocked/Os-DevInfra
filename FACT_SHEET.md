@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Separate development infrastructure from the Gepetto product repository. |
 | Ownership | Lane 9 under BL-171's MX hold; governance: D:\Gepetto_PM\master.md §2.8. The future Lane-9 rule is not yet operative. |
-| Status | AP-2 complete: engine, map, controller, binaries present; not wired to product |
+| Status | AP-3b provider interfaces present; not wired to product |
 | Repository | D:\Gepetto_DevInfra |
 | Package | gepetto_devinfra; never Gepetto.* |
 | Python | >=3.14,<3.15; .python-version selects 3.14 (minor pin, not an exact patch pin). |
@@ -56,27 +56,31 @@ uv run python -B tools/fetch_dev_binaries.py --check
 if ($LASTEXITCODE -ne 0) { throw 'Pinned developer binary verification failed' }
 ~~~
 
-WO-2-D focused entry check after setup, in the same shell (132 nodes; full suite reserved for AP-4a):
+WO-3-B focused entry check (265 nodes; no full suite; full suite remains AP-4a):
 
 ~~~powershell
 $env:PYTHONDONTWRITEBYTECODE = '1'
-$env:TEMP = 'D:\Gepetto_DevInfra\.test-tmp'
+$env:TEMP = 'D:\Gepetto_DevInfra\.wo3b-scratch\temp'
 $env:TMP = $env:TEMP
 $env:TMPDIR = $env:TEMP
 New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
 $modules = @(
-    'tests/devtools/test_fetch_dev_binaries.py',
-    'tests/devtools/test_dev_lanes_dependency.py',
-    'tests/devtools/test_dev_lanes_fact_sheet.py',
-    'tests/devtools/test_dev_lanes_forbidden.py',
-    'tests/devtools/test_dev_lanes_gate.py',
-    'tests/devtools/test_dev_lanes_hooks.py',
-    'tests/devtools/test_dev_lanes_mutation.py',
-    'tests/devtools/test_dev_lanes_state.py',
+    'tests/quality/test_quality_execution.py',
+    'tests/quality/test_dependency_worlds.py',
+    'tests/quality/test_member_coverage.py',
+    'tests/quality/test_quality_integration.py',
+    'tests/devtools/test_provenance.py',
+    'tests/quality/test_product_provider_roots.py',
     'tests/test_import_contract.py'
 )
+uv sync --locked
+if ($LASTEXITCODE -ne 0) { throw 'Locked setup failed' }
 uv run pytest -q @modules
-if ($LASTEXITCODE -ne 0) { throw 'DevInfra self-tests failed' }
+if ($LASTEXITCODE -ne 0) { throw 'Focused provider self-tests failed' }
+# Exactly one product pytest node; no planner, plan, receipt or product gate.
+$env:PYTHONPATH = 'D:\Gepetto_Os;D:\Gepetto_DevInfra'
+& D:\Gepetto_Os\.venv\Scripts\python.exe -B -m tests.provider_smoke --product-root D:\Gepetto_Os --canonical-python D:\Gepetto_Os\.venv\Scripts\python.exe --scratch D:\Gepetto_DevInfra\.wo3b-scratch\smoke
+if ($LASTEXITCODE -ne 0) { throw 'Read-only product provider smoke failed' }
 ~~~
 
 Reproducibility contract: after removing only this repository's .venv, repeat the setup block.
@@ -207,3 +211,39 @@ The nineteen copied offline nodes plus thirteen resolver/root/fail-closed proofs
 collection from 2,125 to 2,157. The module-scoped acceptance above covers all seven
 controller-matrix modules sharing the changed harness, including the two modules that
 invoke its shell helpers, and the import-contract module. No full suite runs in this WO.
+
+
+## AP-3b real-provider boundary
+
+Existing provider routing/catalog identities are unchanged. PL/PM ruled that device
+selectors stay on root pytest; no device provider or device-specific resolver was added.
+PM owns the separate F171-05 observation. Root pytest (including cross/elevated/Full) and
+Assessment are the Python provider worlds; Node and PowerShell retain their existing
+runtime/context contracts and do not acquire Python-module provenance semantics.
+
+The engine entrypoint still requires canonical Python equality. Runtime world resolution
+uses explicit product root plus canonical Python, never the tool venv or a guessed primary.
+Candidate project/lock paths come from the product root. A supplied central canonical
+interpreter is supported without guessing: its product anchor is verified and its world
+lock bytes must equal the candidate's. Catalog world identity projection stays unchanged;
+real execution validates this binding before launch. Missing, malformed, escaped or unequal
+world inputs fail closed with named root/world reasons. No world is provisioned here.
+
+Real pytest launch runs a bounded absolute-tool-file provenance preflight under the selected
+product-world interpreter before plugin import. It checks exact product/tool package origins,
+all loaded namespace modules, executable, venv prefix, Python 3.14 and the unchanged candidate
+lock hash. Foreign tool package __init__ is not executed by lookup. Preflight consumes the
+existing provider timeout; only the remaining budget reaches pytest. No schema changes.
+
+Children receive product-root-first/tool-root-second PYTHONPATH, explicit
+-p gepetto_devinfra.quality.gepetto_node_trace and explicit candidate --rootdir. The plugin
+rechecks provenance at startup/session finish with its immutable startup binding. Nested
+plain provider environments discard inherited provider bindings. Trace schema/content and
+candidate-relative node semantics remain intact; invocation identity naturally includes
+the explicit argv. Product originals, hooks and controller wiring remain later work.
+
+Smoke node: Gepetto/E3/devtools/tests/test_dep_surface.py::TestWorldLockParity::test_a_divergent_version_is_caught.
+It reads product/Assessment locks and mutates only parsed in-memory data. Its one-node trace,
+basetemp, caches and all smoke outputs stay under DevInfra scratch and are removed before
+reporting. No release metadata oracle is needed by this smoke. The 26 new boundary proofs
+bring collection from 2,157 to 2,183; no old nodes are removed.

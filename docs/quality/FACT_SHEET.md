@@ -538,7 +538,7 @@ before/after, so a write is attributed to exactly the batch that made it. There 
 switch. `ProviderOutcome` is closed: `PASS` / `FAIL` / `EXECUTION_ERROR`
 (`contracts.py:315-318`).
 
-**Member coverage.** Every pytest-family batch runs with the `gepetto_node_trace` plugin
+**Member coverage.** Every pytest-family batch runs with the `gepetto_devinfra.quality.gepetto_node_trace` plugin
 (`TRACE_OPTION = --gepetto-node-trace`, `TRACE_SCHEMA = gepetto-node-trace-v3`,
 `gepetto_node_trace.py:37-38`). The v3 trace carries outcome **and** duration per node;
 `load_node_trace` fails closed on any shape that is not exactly v3 — a v1 or v2 file is
@@ -687,8 +687,10 @@ which way it went** on a line of its own (`tools/lane-exec.ps1:680-685`):
 
 **Child environment.** `provider_environment` (`member_coverage.py:638`) drops
 `PYTEST_ADDOPTS` unless inherited deliberately and sweeps every `PYTEST_XDIST_*` key, so a
-child never inherits an outer worker id; `PYTHONPATH` is set quality-dir-first so
-`-p gepetto_node_trace` resolves (`member_coverage.py:629-635`).
+child never inherits an outer worker id; `PYTHONPATH` is product-root-first/tool-root-second. The fully qualified tool trace
+plugin is loaded explicitly; provider startup and finish verify both namespaces and world.
+Runtime locks come from the explicit product candidate; central canonical anchors require
+identical world locks. The engine CLI canonical-interpreter equality check remains unchanged.
 
 **Temp roots**, each with one producer and one class:
 

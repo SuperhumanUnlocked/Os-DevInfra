@@ -1,9 +1,4 @@
-"""Record exact reported pytest node ids, outcomes and durations for one invocation.
-
-Imported as the top-level module ``gepetto_node_trace`` (the quality directory is
-put on PYTHONPATH by the provider runner) so a stub ``Gepetto`` tree in cwd
-cannot shadow the plugin.
-"""
+"""Record candidate-relative pytest outcomes from the explicitly loaded tool plugin."""
 
 from __future__ import annotations
 
@@ -25,7 +20,7 @@ TRACE_SCHEMA = "gepetto-node-trace-v3"
 PROGRESS_SCHEMA = "gepetto-node-progress-v2"
 #: How many in-flight nodes the progress file names (the oldest ones).
 _IN_FLIGHT_SHOWN = 3
-PLUGIN_MODULE = "gepetto_node_trace"
+PLUGIN_MODULE = "gepetto_devinfra.quality.gepetto_node_trace"
 
 # BL-138. v1 recorded node ids and nothing else, so a member whose every node
 # skipped was indistinguishable from one that really ran: `owned_basetemps` in
@@ -459,9 +454,36 @@ def _worker_identity(config: object) -> tuple[str | None, int]:
 
 
 def pytest_configure(config: object) -> None:
+    _check_provider_origin()
     path_text = config.getoption("gepetto_node_trace", default=None)  # type: ignore[attr-defined]
     if not path_text:
         return
     worker_id, workers = _worker_identity(config)
     plugin = _NodeTracePlugin(Path(path_text), worker_id, workers)
     config.pluginmanager.register(plugin, "gepetto-node-trace")  # type: ignore[attr-defined]
+
+
+_PROVIDER_BINDING = None
+
+
+def _check_provider_origin():
+    global _PROVIDER_BINDING
+    if _PROVIDER_BINDING is None:
+        root = os.environ.get("GEPETTO_PROVIDER_PRODUCT_ROOT")
+        _PROVIDER_BINDING = ({name: os.environ["GEPETTO_PROVIDER_" + name]
+            for name in ("PRODUCT_ROOT", "TOOL_ROOT", "PYTHON", "LOCK", "LOCK_SHA256")}
+            if root else {})
+    if not _PROVIDER_BINDING:
+        return
+    from gepetto_devinfra.devtools.provenance import check_provider
+    binding = _PROVIDER_BINDING
+    result = check_provider(binding["PRODUCT_ROOT"], binding["TOOL_ROOT"],
+        expected_python=binding["PYTHON"], lock_path=binding["LOCK"],
+        lock_sha256=binding["LOCK_SHA256"])
+    if not result.ok:
+        raise RuntimeError("provider provenance failed: " + result.render())
+
+
+def pytest_sessionfinish(session, exitstatus):
+    # Collection and fixtures can import modules after the startup guard.
+    _check_provider_origin()

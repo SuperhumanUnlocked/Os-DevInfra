@@ -373,3 +373,61 @@ def dependency_deltas(root: Path, *, base: str = "HEAD") -> DependencyDeltas:
             if old != new:
                 files[path] = (old, new)
     return dependency_deltas_between(files)
+
+
+@dataclass(frozen=True)
+class ProductWorld:
+    name: str
+    root: Path
+    interpreter: Path
+    project: Path
+    lock: Path
+
+
+def resolve_product_world(product_root: Path, canonical_python: Path, world: str) -> ProductWorld:
+    """Resolve runtime inputs only from explicit product and canonical bindings."""
+    root = Path(product_root).resolve()
+    tool_root = Path(__file__).resolve().parents[2]
+    if root == tool_root or not (root / "Gepetto/__init__.py").is_file():
+        raise ContractError(f"invalid product root: {root}")
+    canonical = Path(canonical_python).resolve()
+    shapes = [tuple(part.lower() for part in shape) for shape in _VENV_INTERPRETERS]
+    if tuple(part.lower() for part in canonical.parts[-3:]) not in shapes:
+        raise ContractError(f"canonical product interpreter has no declared venv shape: {canonical}")
+    anchor = canonical.parents[2]
+    if anchor == tool_root or not (anchor / "Gepetto/__init__.py").is_file():
+        raise ContractError(f"canonical interpreter is not product-owned: {canonical}")
+    if not canonical.is_file():
+        raise ContractError(f"root world interpreter missing: {canonical}")
+    roots = {ROOT_WORLD: "", **WORLD_ROOTS}
+    if world not in roots:
+        raise ContractError(f"unknown product dependency world: {world}")
+    location = root / roots[world]
+    python = canonical if world == ROOT_WORLD else anchor.joinpath(roots[world], *canonical.parts[-3:])
+    if not python.resolve().is_relative_to(anchor / roots[world]):
+        raise ContractError(f"{world} world interpreter escapes canonical world: {python}")
+    if not python.is_file():
+        raise ContractError(f"{world} world interpreter missing: {python}")
+    project, lock = location / "pyproject.toml", location / "uv.lock"
+    for kind, path in (("project", project), ("lock", lock)):
+        if not path.resolve().is_relative_to(root):
+            raise ContractError(f"{world} world {kind} escapes product root: {path}")
+        if not path.is_file():
+            raise ContractError(f"{world} world {kind} missing: {path}")
+        try:
+            parsed = tomllib.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise ContractError(f"{world} world {kind} unreadable: {path}: {error}") from error
+        if kind == "project" and not isinstance(parsed.get("project"), dict):
+            raise ContractError(f"{world} world project has no project table: {path}")
+        if kind == "lock" and not isinstance(parsed.get("package"), list):
+            raise ContractError(f"{world} world lock has no package inventory: {path}")
+    anchor_lock = anchor / roots[world] / "uv.lock"
+    try:
+        if not anchor_lock.resolve().is_relative_to(anchor):
+            raise ContractError(f"{world} canonical world lock escapes product root: {anchor_lock}")
+        if anchor_lock.read_bytes() != lock.read_bytes():
+            raise ContractError(f"{world} canonical world lock differs from product candidate: {anchor_lock} != {lock}")
+    except OSError as error:
+        raise ContractError(f"{world} canonical world lock unreadable: {anchor_lock}") from error
+    return ProductWorld(world, root, python, project, lock)

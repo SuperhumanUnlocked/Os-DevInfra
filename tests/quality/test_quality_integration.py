@@ -284,6 +284,15 @@ class TestProductionBundleCLI:
         evidence.parent.mkdir(parents=True)
         evidence.write_text("def test_cli_evidence():\n    assert True\n", encoding="utf-8")
         (root / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+        from tests.process_support import seed_product, install_fixture_interpreters
+        seed_product(root)
+        canonical = install_fixture_interpreters(root)
+        for relative in ("", *WORLD_ROOTS.values()):
+            location = root / relative
+            (location / "pyproject.toml").write_text("[project]\nname='synthetic'\n", encoding="utf-8")
+            (location / "uv.lock").write_text("package=[]\nversion=1\n", encoding="utf-8")
+        # Model the canonical executor process without changing the test runner's venv.
+        monkeypatch.setattr(sys, "executable", str(canonical))
         catalog = production_catalog(root)
         plan = plan_integration(
             changeset(catalog), catalog, CANDIDATE, policy=policy

@@ -75,6 +75,7 @@ from .member_coverage import (
     node_trace_path,
     prepare_node_trace,
     provider_environment,
+    product_provider_environment,
     trace_plugin_argv,
     trace_retirement_candidates,
     retire_node_trace,
@@ -721,7 +722,7 @@ def build_provider_invocation(
         (f"--basetemp={pytest_basetemp.resolve()}",)
         if pytest_basetemp is not None else ()
     )
-    pytest_policy = basetemp_policy + (
+    pytest_policy = basetemp_policy + ("--rootdir", str(lane_root.resolve())) + (
         ("-q", "-n", "auto") if parallel_pytest else ("-q",)
     )
     runtime_identity = None
@@ -1546,6 +1547,7 @@ def provider_launch(
     *,
     inherit_addopts: bool,
     timeout: TimeoutDecision,
+    canonical_python: Path | None = None,
 ) -> Callable[[], Any]:
     """The launch both executors hand to `run_bracketed_batch` (PL R6).
 
@@ -1560,6 +1562,19 @@ def provider_launch(
         return lambda: run_bounded(
             invocation.argv, lane_root, env=node_environment(), timeout=timeout,
             encoding="utf-8",
+        )
+    if batch.provider in PYTEST_FAMILY_PROVIDERS:
+        if Path(batch.required_context.worktree_identity).resolve() != lane_root.resolve():
+            raise ContractError("provider product root differs from required context")
+        world = WORLD_PROVIDERS.get(batch.provider, "root")
+        canonical = canonical_python
+        if canonical is None:
+            if world != "root":
+                raise ContractError("world provider requires explicit canonical product Python")
+            canonical = Path(invocation.argv[0])
+        return lambda: run_product_pytest(
+            invocation.argv, lane_root, canonical, world,
+            inherit_addopts=inherit_addopts, timeout=timeout,
         )
     return lambda: run_bounded(
         invocation.argv, lane_root,
@@ -2278,7 +2293,7 @@ def execute_plan_batch(
             batch=batch,
             lane_root=lane_root,
             launch=provider_launch(
-                invocation, batch, lane_root, runner, inherit_addopts=True, timeout=bound,
+                invocation, batch, lane_root, runner, inherit_addopts=True, timeout=bound, canonical_python=canonical_python,
             ),
             progress=progress,
             state_lane_root=state_lane_root or lane_root,
@@ -2555,6 +2570,42 @@ def _cli(argv: Sequence[str] | None = None) -> int:
         return emit_result_block(
             _RESULT_ERROR, EXIT_ERROR, run_id, "", suppressed=owned_by_wrapper
         )
+
+
+
+
+def run_product_pytest(argv, product_root: Path, canonical_python: Path, world: str,
+                       *, inherit_addopts: bool, timeout):
+    """The real pytest provider boundary, also usable for a plan-free bounded smoke."""
+    environment, expected = product_provider_environment(
+        product_root, canonical_python, world, inherit_addopts=inherit_addopts,
+    )
+    if Path(argv[0]).resolve() != expected.resolve():
+        raise ContractError(f"{world} provider interpreter mismatch: {argv[0]} != {expected}")
+    if tuple(argv[1:3]) != ("-m", "pytest"):
+        raise ContractError("product pytest provider requires explicit -m pytest")
+    from .gepetto_node_trace import PLUGIN_MODULE
+    plugins = [argv[i + 1] for i, item in enumerate(argv[:-1]) if item == "-p"]
+    if PLUGIN_MODULE not in plugins or "no:" + PLUGIN_MODULE in plugins:
+        raise ContractError("product provider requires the explicit tool trace plugin")
+    tool_root = Path(environment["GEPETTO_PROVIDER_TOOL_ROOT"])
+    probe = (str(expected), "-B", str(tool_root / "gepetto_devinfra/devtools/provenance.py"),
+        "--lane-root", str(Path(product_root).resolve()), "--tool-root", str(tool_root),
+        "--expected-python", str(expected), "--lock-path", environment["GEPETTO_PROVIDER_LOCK"],
+        "--lock-sha256", environment["GEPETTO_PROVIDER_LOCK_SHA256"])
+    started = time.monotonic()
+    probe_bound = TimeoutDecision(min(120.0, timeout.seconds) if timeout else 120.0,
+                                  "provider provenance within provider bound")
+    measured = run_bounded(probe, Path(product_root).resolve(), env=environment, timeout=probe_bound)
+    if measured.returncode != 0:
+        raise ContractError("provider provenance preflight failed: " + measured.stdout + measured.stderr)
+    remaining = None
+    if timeout:
+        seconds = timeout.seconds - (time.monotonic() - started)
+        if seconds <= 0:
+            raise ContractError("provider provenance exhausted provider timeout")
+        remaining = TimeoutDecision(seconds, timeout.source)
+    return run_bounded(tuple(argv), Path(product_root).resolve(), env=environment, timeout=remaining)
 
 
 if __name__ == "__main__":
