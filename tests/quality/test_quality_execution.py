@@ -166,7 +166,7 @@ def changeset(catalog, path):
 
 
 def plan_for(catalog, path="bounded.py"):
-    return plan_development(changeset(catalog, path), catalog)
+    return plan_development(changeset(catalog, path), catalog, product_root=reference().root)
 
 
 def passing(returncode=0, stdout="ok", stderr=""):

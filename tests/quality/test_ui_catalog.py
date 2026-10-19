@@ -164,7 +164,7 @@ def test_unmapped_new_product_path_forced_red():
     with pytest.raises(AssertionError, match="partition mismatch"):
         prove_partition(catalog(), inventory() | {UI_PREFIX + "js/new-product.js"})
     cat = catalog()
-    plan = plan_development(changeset(cat, snapshot_entry(UI_PREFIX + "js/new-product.js")), cat)
+    plan = plan_development(changeset(cat, snapshot_entry(UI_PREFIX + "js/new-product.js")), cat, product_root=reference().root)
     assert plan.requested_gate is GateLevel.T2
     assert {m.member_id for b in plan.batches if b.provider == "node_test" for m in b.members} == {
         "node_test:" + UI_PREFIX + "js/panels/" + file for file in REQUIRED.values()}
@@ -188,7 +188,7 @@ def test_stale_trigger_or_member_forced_red(damage):
 @pytest.mark.parametrize("relative", [p for p, (kind, _, _) in UI_PATHS.items() if kind in {"product source", "test"}])
 def test_each_product_and_test_path_selects_its_node_properties(relative):
     cat = catalog()
-    plan = plan_development(changeset(cat, snapshot_entry(UI_PREFIX + relative)), cat)
+    plan = plan_development(changeset(cat, snapshot_entry(UI_PREFIX + relative)), cat, product_root=reference().root)
     assert plan.requested_gate is GateLevel.T1
     selected = {m.member_id for b in plan.batches if b.provider == "node_test" for m in b.members}
     assert selected == {"node_test:" + UI_PREFIX + UI_SUITES[key] for key in UI_PATHS[relative][1]}
@@ -196,7 +196,7 @@ def test_each_product_and_test_path_selects_its_node_properties(relative):
 
 def ui_batch():
     cat = catalog()
-    plan = plan_development(changeset(cat, snapshot_entry(UI_PREFIX + "index.html")), cat)
+    plan = plan_development(changeset(cat, snapshot_entry(UI_PREFIX + "index.html")), cat, product_root=reference().root)
     return next(b for b in plan.batches if b.provider == "node_test")
 
 
@@ -226,7 +226,7 @@ def test_ui_batch_member_evidence_cannot_be_vacuous(damage):
 
 def test_global_full_pytest_never_substitutes_node():
     cat = catalog()
-    plan = plan_development(changeset(cat, snapshot_entry("Gepetto/E3/quality/catalog.py")), cat)
+    plan = plan_development(changeset(cat, snapshot_entry("Gepetto/E3/quality/catalog.py")), cat, product_root=reference().root)
     assert plan.requested_gate is GateLevel.T2
     assert any(b.provider == "full_pytest" for b in plan.batches)
     assert {m.member_id for b in plan.batches if b.provider == "node_test" for m in b.members} == {

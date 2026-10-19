@@ -10,6 +10,7 @@ rule, which is the table the WO asked for.
 
 from __future__ import annotations
 
+from gepetto_devinfra.quality.catalog_map import CATALOG_MAP, context
 from tests.product_reference import reference
 
 import subprocess
@@ -50,8 +51,8 @@ WORLDS = "Gepetto/E3/quality/worlds.py"
 #: The classes of every non-test file in the package, pinned by hand: deriving
 #: them from `quality_surface_class` could not notice it moving a file.
 DECLARED = {
-    "Gepetto/E3/quality/CATALOG_MAP.md": QUALITY_BOUNDED,
-    "Gepetto/E3/quality/FACT_SHEET.md": QUALITY_BOUNDED,
+    "docs/quality/CATALOG_MAP.md": QUALITY_BOUNDED,
+    "docs/quality/FACT_SHEET.md": QUALITY_BOUNDED,
     "Gepetto/E3/quality/__init__.py": QUALITY_UNKNOWN,
     "Gepetto/E3/quality/catalog.py": QUALITY_CATALOG,
     # BL-147 AP-4 WO-4-C: the generated consumer map is catalog data (PL R3).
@@ -83,8 +84,8 @@ DECLARED = {
 #: before AP-4. GLOBAL means all Families plus the Full-pytest substitution.
 REPLAYED = {
     "Gepetto/E3/devtools/tests/test_import_boundaries.py": ("T1", ()),
-    "Gepetto/E3/quality/CATALOG_MAP.md": ("T1", ()),
-    "Gepetto/E3/quality/FACT_SHEET.md": ("T1", ()),
+    "docs/quality/CATALOG_MAP.md": ("T1", ()),
+    "docs/quality/FACT_SHEET.md": ("T1", ()),
     **{
         f"Gepetto/E3/quality/{name}.py": ("GLOBAL", ("CATALOG_CHANGE",))
         for name in (
@@ -123,7 +124,8 @@ def catalog() -> EvidenceCatalog:
 
 def plan_of(catalog, *paths, kind=ChangeKind.MODIFIED):
     return plan_development(
-        changeset(catalog, *(snapshot_entry(path, kind=kind) for path in paths)), catalog
+        changeset(catalog, *(snapshot_entry(path, kind=kind) for path in paths)), catalog,
+        product_root=reference().root,
     )
 
 
@@ -159,7 +161,7 @@ class TestTheClassification:
             cwd=ROOT, text=True,
         ).splitlines()))
         actual = {
-            path: quality_surface_class(path) for path in tracked
+            path.replace("Gepetto/E3/quality/CATALOG_MAP.md", "docs/quality/CATALOG_MAP.md").replace("Gepetto/E3/quality/FACT_SHEET.md", "docs/quality/FACT_SHEET.md"): quality_surface_class(path.replace("Gepetto/E3/quality/CATALOG_MAP.md", "docs/quality/CATALOG_MAP.md").replace("Gepetto/E3/quality/FACT_SHEET.md", "docs/quality/FACT_SHEET.md")) for path in tracked
             if not path.startswith("Gepetto/E3/quality/tests/")
         }
         assert actual == DECLARED
@@ -248,7 +250,7 @@ class TestTestsAndDocumentsAreBounded:
         assert "dev.quality_engine_tests" in plan.family_ids
 
     def test_the_fact_sheet_needs_no_gate(self, catalog):
-        plan = plan_of(catalog, "Gepetto/E3/quality/FACT_SHEET.md")
+        plan = plan_of(catalog, "docs/quality/FACT_SHEET.md")
         assert plan.family_ids == plan.batches == ()
 
     def test_the_catalog_map_runs_its_oracle_only(self, catalog):
@@ -279,6 +281,11 @@ class TestWorldsIsBoundedWhileTheDigestHolds:
 
 
 
+    def test_the_map_pins_the_digest_it_was_rendered_from(self):
+        pinned = representative_catalog(context()).digest
+        assert f"Catalog digest (map context): `{pinned}`" in CATALOG_MAP.read_text(encoding="utf-8")
+
+
 class TestTheApTwoApThreeReplay:
     """MUST 2: the AP-2/AP-3 dirty set, bounded vs GLOBAL under the new rule."""
 
@@ -287,7 +294,7 @@ class TestTheApTwoApThreeReplay:
         return [
             (_KINDS[status], path)
             for status, path in (
-                line.split("\t") for line in REPLAY.read_text(encoding="utf-8").splitlines()
+                line.split("\t") for line in REPLAY.read_text(encoding="utf-8").replace("Gepetto/E3/quality/CATALOG_MAP.md", "docs/quality/CATALOG_MAP.md").replace("Gepetto/E3/quality/FACT_SHEET.md", "docs/quality/FACT_SHEET.md").splitlines()
             )
         ]
 
@@ -303,6 +310,7 @@ class TestTheApTwoApThreeReplay:
     def test_the_whole_set_is_still_global(self, catalog):
         """It changed the catalog and the machinery, so R3 bounds nothing of it."""
         plan = plan_development(
-            changeset(catalog, *(snapshot_entry(p, kind=k) for k, p in self.rows())), catalog
+            changeset(catalog, *(snapshot_entry(p, kind=k) for k, p in self.rows())), catalog,
+            product_root=reference().root,
         )
         assert is_global(catalog, plan)

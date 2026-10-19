@@ -263,7 +263,8 @@ def plan_for(catalog, paths, kind=ChangeKind.MODIFIED):
             entries=entries, catalog_digest=catalog.digest,
         ),
         catalog,
-    )
+         product_root=reference().root,
+     )
 
 
 class TestBoundaryRegistration:

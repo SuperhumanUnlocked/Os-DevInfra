@@ -102,7 +102,7 @@ class TestUntrackedStaysInTheChangeset:
         """Each untracked path either names a reason or is matched by a selected
         Family's trigger. Neither an exemption nor a silent skip exists."""
         changeset = collect_development_changeset(repository, catalog.digest)
-        plan = plan_development(changeset, catalog)
+        plan = plan_development(changeset, catalog, product_root=reference().root)
         surfaces = {reason.affected_surface for reason in plan.reasons}
         for path in (UNTRACKED_TEST, UNTRACKED_BUNDLE):
             assert path in surfaces or any(
@@ -115,7 +115,7 @@ class TestUntrackedStaysInTheChangeset:
 class TestTheRatchetSeesUntrackedTests:
     def test_an_untracked_test_module_triggers_the_ratchet(self, catalog, repository):
         changeset = collect_development_changeset(repository, catalog.digest)
-        plan = plan_development(changeset, catalog)
+        plan = plan_development(changeset, catalog, product_root=reference().root)
         assert "dev.ownership_ratchet" in plan.family_ids
         assert "dev.ownership_ratchet" in plan.triggered_family_ids
 

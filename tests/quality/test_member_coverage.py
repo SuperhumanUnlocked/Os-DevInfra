@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.product_reference import reference
+
 import json
 import subprocess
 import sys
@@ -233,7 +235,8 @@ def pair_plan(catalog, token: bytes = b"pair"):
             catalog_digest=catalog.digest,
         ),
         catalog,
-    )
+         product_root=reference().root,
+     )
 
 
 def write_pair(root: Path) -> None:

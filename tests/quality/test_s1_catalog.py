@@ -226,7 +226,7 @@ class TestS1ConsumerMembers:
         """Measured on `fd1739a0`, before the repair: `path_resolver.py` T1 19n
         ran 1 of 4 -- the smallest bounded plan in S1 -- `write_executor.py` 1 of
         3, and `pending_maintenance.py` 0 of 1."""
-        plan = plan_development(changeset(catalog, entry(module)), catalog)
+        plan = plan_development(changeset(catalog, entry(module)), catalog, product_root=reference().root)
         selectors = bound_selectors(plan)
         missing = [c for c in CONSUMED_MODULES[module] if not runs(selectors, c)]
         assert missing == [], (
@@ -238,7 +238,7 @@ class TestS1ConsumerMembers:
     def test_the_repair_kept_the_plan_bounded(self, catalog, module):
         """The other half of the trade: restoring the consumers must not hand
         back the GLOBAL cost these Families exist to avoid."""
-        plan = plan_development(changeset(catalog, entry(module)), catalog)
+        plan = plan_development(changeset(catalog, entry(module)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert "pytest" in {batch.provider for batch in plan.batches}
         assert {batch.provider for batch in plan.batches} <= BOUNDED_PROVIDERS
@@ -288,7 +288,7 @@ class TestRelocation:
         "Gepetto/E3/quality/catalog/new.py",
     ])
     def test_every_catalog_module_is_a_catalog_change(self, catalog, path):
-        plan = plan_development(changeset(catalog, entry(path)), catalog)
+        plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert tuple((reason.code, reason.affected_surface) for reason in plan.reasons) == (
             (ReasonCode.CATALOG_CHANGE, path),
@@ -323,7 +323,8 @@ class TestRelocation:
         `contracts.py` beside it is a shared global surface (and forces the sweep
         for its own reason, as a machinery path)."""
         plan = plan_development(
-            changeset(catalog, entry("Gepetto/E3/quality/source.py")), catalog
+            changeset(catalog, entry("Gepetto/E3/quality/source.py")), catalog,
+            product_root=reference().root,
         )
         assert tuple(reason.code for reason in plan.reasons) == (
             ReasonCode.SHARED_GLOBAL_SURFACE,
@@ -386,7 +387,7 @@ class TestS1Planning:
     def test_exact_lane_provenance_trigger_remains_bounded_t1(self, catalog):
         plan = plan_development(changeset(
             catalog, entry("Gepetto/E3/devtools/provenance.py")
-        ), catalog)
+        ), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert plan.family_ids == planned_with_additions(
             catalog, {"dev.lane_provenance"}, "Gepetto/E3/devtools/provenance.py",
@@ -395,7 +396,7 @@ class TestS1Planning:
 
     def test_unknown_devtools_surface_fails_closed_to_global_t2(self, catalog):
         path = "Gepetto/E3/devtools/new_quality_helper.py"
-        plan = plan_development(changeset(catalog, entry(path)), catalog)
+        plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert set(plan.family_ids) == {family.id for family in catalog.families}
         assert tuple((reason.code, reason.affected_surface) for reason in plan.reasons) == (
@@ -409,7 +410,7 @@ class TestS1Planning:
     def test_bounded_s1_change_selects_only_complete_family(self, catalog):
         plan = plan_development(changeset(
             catalog, entry("Gepetto/EC/file_service/path_resolver.py")
-        ), catalog)
+        ), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert plan.family_ids == planned_with_additions(
             catalog, {"s1.workspace_path_containment"}, "Gepetto/EC/file_service/path_resolver.py",
@@ -425,7 +426,7 @@ class TestS1Planning:
             catalog,
             entry("Gepetto/EC/file_service/path_resolver.py"),
             entry("Gepetto/EC/file_service/write_executor.py"),
-        ), catalog)
+        ), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert plan.family_ids == planned_with_additions(
             catalog, {"s1.pending_write_integrity", "s1.workspace_path_containment"},
@@ -437,7 +438,7 @@ class TestS1Planning:
         complete; an INCOMPLETE S1 edge with an `OWNER:S1` fallback now plans
         S1 owner containment -- blocking plus peer Families, pytest only."""
         path = "Gepetto/EC/file_service/file_ops.py"
-        plan = plan_development(changeset(catalog, entry(path)), catalog)
+        plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         boundary = catalog.boundary("S1")
         assert plan.requested_gate is GateLevel.T2
         assert plan.family_ids == planned_with_additions(
@@ -452,7 +453,7 @@ class TestS1Planning:
         """The red half, kept: the same catalog with `complete=False` falls back
         to GLOBAL, so the containment above is bought by the flag alone."""
         path = "Gepetto/EC/file_service/known_owner_neighbor.py"
-        contained = plan_development(changeset(catalog, entry(path)), catalog)
+        contained = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         boundary = catalog.boundary("S1")
         assert contained.family_ids == planned_with_additions(
             catalog, boundary.blocking_family_ids + boundary.peer_family_ids, path,
@@ -470,7 +471,8 @@ class TestS1Planning:
             catalog.machine_consumed_documents,
         )
         incomplete = plan_development(
-            changeset(incomplete_catalog, entry(path)), incomplete_catalog
+            changeset(incomplete_catalog, entry(path)), incomplete_catalog,
+            product_root=reference().root,
         )
         assert set(incomplete.family_ids) == {family.id for family in catalog.families}
         assert_global_substitution_shape(incomplete_catalog, incomplete)
@@ -482,7 +484,7 @@ class TestS1Planning:
                 "Gepetto/EC/file_service/path_resolver.py",
                 kind=ChangeKind.DELETED,
             ),
-        ), catalog)
+        ), catalog, product_root=reference().root)
         # Rename target moved off `adapters/http_common.py` for the same reason
         # as the union case above: BL-138 R8 broadens the HTTP adapter modules.
         renamed = plan_development(changeset(
@@ -492,7 +494,7 @@ class TestS1Planning:
                 kind=ChangeKind.RENAMED,
                 old_path="Gepetto/EC/file_service/path_resolver.py",
             ),
-        ), catalog)
+        ), catalog, product_root=reference().root)
         # BL-147 AP-4 WO-4-C: deleting or renaming away a module breaks its
         # importers, so the consumer closure applies to the old path too.
         assert deleted.requested_gate is GateLevel.T1
@@ -666,8 +668,8 @@ class TestCatalogValidation:
         assert serialize(reordered) == serialize(catalog)
         assert reordered.digest == catalog.digest
         path = "Gepetto/EC/file_service/path_resolver.py"
-        assert serialize(plan_development(changeset(catalog, entry(path)), catalog)) == serialize(
-            plan_development(changeset(reordered, entry(path)), reordered)
+        assert serialize(plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)) == serialize(
+            plan_development(changeset(reordered, entry(path)), reordered, product_root=reference().root)
         )
 
     def test_family_metadata_mutation_changes_catalog_digest(self, catalog):

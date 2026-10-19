@@ -229,7 +229,7 @@ DECLARED_DOCUMENTATION = frozenset({
     "CLAUDE.md",
     "Gepetto/E3/assessment/FACT_SHEET.md",
     "Gepetto/E3/comms_harness/README.md",
-    "Gepetto/E3/quality/FACT_SHEET.md",
+    "docs/quality/FACT_SHEET.md",
     "Gepetto/EC/bootstrap/FACT_SHEET.md",
     "Gepetto/EC/caddy/README.md",
     "Gepetto/EC/device_agents/FACT_SHEET.md",
@@ -250,11 +250,11 @@ DECLARED_DOCUMENTATION = frozenset({
 
 DOCUMENTATION_CONSUMERS: tuple[tuple[str, str], ...] = (
     (DEV_LANES_FACT_SHEET, "Gepetto/E3/devtools/tests/test_dev_lanes_fact_sheet.py"),
-    ("Gepetto/E3/quality/CATALOG_MAP.md", "Gepetto/E3/quality/tests/test_catalog_map.py"),
+    ("docs/quality/CATALOG_MAP.md", "Gepetto/E3/quality/tests/test_catalog_map.py"),
 )
 DOCUMENTATION_ORACLE_FAMILIES = {
     DEV_LANES_FACT_SHEET: "dev.lanes_fact_sheet_consistency",
-    "Gepetto/E3/quality/CATALOG_MAP.md": "dev.catalog_map_consistency",
+    "docs/quality/CATALOG_MAP.md": "dev.catalog_map_consistency",
 }
 DEV_LANES_HARNESS = "Gepetto/E3/devtools/tests/dev_lanes_harness.py"
 DEV_LANES_STATE = "Gepetto/E3/devtools/tests/test_dev_lanes_state.py"
@@ -805,7 +805,7 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
             # BL-147 AP-4 WO-4-D (PL R7): `dep_surface.py` feeds the catalog
             # digest, so editing it runs the digest pin this Family carries.
             (
-                "Gepetto/E3/quality/CATALOG_MAP.md", "Gepetto/E3/quality/tests/test_catalog_map.py",
+                "docs/quality/CATALOG_MAP.md", "Gepetto/E3/quality/tests/test_catalog_map.py",
                 "Gepetto/E3/devtools/dep_surface.py",
             ),
             EdgeQuality.EXPLICIT,

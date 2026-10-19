@@ -395,7 +395,7 @@ class TestContainment:
             entries=entries,
             catalog_digest=catalog.digest,
         )
-        return plan_development(changeset, catalog)
+        return plan_development(changeset, catalog, product_root=reference().root)
 
     def test_modifying_a_bootstrap_source_file_plans_bounded(self, catalog):
         # A module that reads no OS binds the prefix Family alone -- which is the

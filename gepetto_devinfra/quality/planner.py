@@ -343,7 +343,7 @@ class _Candidate:
 
 QUALITY_ROOT = "Gepetto/E3/quality/"
 QUALITY_TESTS_ROOT = "Gepetto/E3/quality/tests/"
-CATALOG_MAP_PATH = "Gepetto/E3/quality/CATALOG_MAP.md"
+CATALOG_MAP_PATH = "docs/quality/CATALOG_MAP.md"
 #: The oracle that pins the catalog digest (`tests/catalog_map.py` renders it
 #: into CATALOG_MAP.md; `tests/test_catalog_map.py` refuses any difference).
 DIGEST_PIN_ORACLE = "Gepetto/E3/quality/tests/test_catalog_map.py"
@@ -355,7 +355,7 @@ QUALITY_DIGEST_BOUND = "DIGEST_BOUND"
 QUALITY_UNKNOWN = "UNKNOWN"
 
 _QUALITY_BOUNDED_DOCUMENTS = frozenset({
-    "Gepetto/E3/quality/FACT_SHEET.md", CATALOG_MAP_PATH,
+    "docs/quality/FACT_SHEET.md", CATALOG_MAP_PATH,
 })
 #: BL-147 AP-4 WO-4-C (design §1 #3). Modules that cannot alter a receipt or a
 #: selection: `gate_timing.py` records durations into a diagnostic store after
@@ -382,6 +382,8 @@ def _catalog_module(path: str) -> bool:
 
 def quality_surface_class(path: str) -> str | None:
     """R3's class for a path under the quality package; None outside it."""
+    if path in _QUALITY_BOUNDED_DOCUMENTS:
+        return QUALITY_BOUNDED
     if not path.startswith(QUALITY_ROOT):
         return None
     if _catalog_module(path):
@@ -515,7 +517,9 @@ def _quality_bounded(
 # A consumer nothing runs is a HOLE. Holes and absence are never guessed
 # around: the surface keeps whatever broadening it had without the map.
 
-CONSUMER_MAP_PATH = Path(__file__).with_name("catalog_consumers.json")
+def consumer_map_path(product_root: Path) -> Path:
+    """The committed map belongs to the explicit product candidate, not this tool."""
+    return Path(product_root).resolve() / CONSUMER_MAP_DATA
 CONSUMER_MAP_SCHEMA = 1
 _CONSUMER_CLASSES = ("production", "providers", "tests")
 _PYTEST_LIKE_PROVIDERS = frozenset({PYTEST_PROVIDER, ELEVATED_PYTEST_PROVIDER, *WORLD_PROVIDERS})
@@ -699,17 +703,14 @@ def _test_only_map_families(
 
 
 @functools.lru_cache(maxsize=1)
-def committed_consumer_map() -> ConsumerMap:
-    """The map beside this module; unavailable (never guessed) when it is absent.
-
-    Absent in a disposable drill universe, which mirrors the quality modules but
-    not their data: there the planner behaves exactly as it did before the map.
-    """
-    try:
-        text = CONSUMER_MAP_PATH.read_text(encoding="utf-8")
-    except FileNotFoundError:
+def committed_consumer_map(product_root: Path | None) -> ConsumerMap:
+    """Read only the explicit candidate's map; absent or unreadable fails closed."""
+    if product_root is None:
         return ConsumerMap.unavailable()
-    return ConsumerMap.from_dict(json.loads(text))
+    try:
+        return ConsumerMap.from_dict(json.loads(consumer_map_path(product_root).read_text(encoding="utf-8")))
+    except (OSError, UnicodeError, ValueError, TypeError, AttributeError, ContractError):
+        return ConsumerMap.unavailable()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1093,7 +1094,7 @@ def plan_worktree(
     changeset = collect_development_changeset(root, catalog.digest, base_ref=base_ref)
     return plan_development(
         changeset, catalog, lock_deltas=production_dependency_deltas(root),
-        consumer_delta=production_consumer_map_delta(root),
+        consumer_delta=production_consumer_map_delta(root), product_root=root,
     )
 
 
@@ -1115,6 +1116,7 @@ def plan_development(
     *,
     lock_deltas: DependencyDeltas | None = None,
     consumers: ConsumerMap | None = None,
+    product_root: Path | None = None,
     consumer_delta: ConsumerMapDelta | None = None,
 ) -> EvidencePlan:
     """Plan bounded T1 or fail-closed T2 evidence; never emit development T3.
@@ -1123,7 +1125,7 @@ def plan_development(
     (`worlds.dependency_deltas`). A world lock in the change set without it plans
     GLOBAL; with it, every moved package resolves to the Families of its
     importers in that world (design §5.3, PL R4). `consumers`: the consumer map;
-    None reads the committed `catalog_consumers.json`. `consumer_delta`
+    None reads the committed `catalog_consumers.json` under explicit `product_root`; no root fails closed. `consumer_delta`
     (BL-160 AP-3, F160-01): what moved in that map; a tests-only diff plans its
     parity Family instead of CATALOG_CHANGE, and None keeps CATALOG_CHANGE.
     """
@@ -1135,7 +1137,7 @@ def plan_development(
         raise ContractError("ChangeSet catalog_digest does not match planning catalog content")
     if lock_deltas is not None and not isinstance(lock_deltas, DependencyDeltas):
         raise ContractError("planner lock_deltas must be DependencyDeltas")
-    consumers = committed_consumer_map() if consumers is None else consumers
+    consumers = committed_consumer_map(product_root) if consumers is None else consumers
     if not isinstance(consumers, ConsumerMap):
         raise ContractError("planner consumers must be a ConsumerMap")
     if consumer_delta is not None and not isinstance(consumer_delta, ConsumerMapDelta):

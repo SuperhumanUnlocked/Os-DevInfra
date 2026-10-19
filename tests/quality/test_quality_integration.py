@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.product_reference import reference
+
 import json
 import sys
 from dataclasses import replace
@@ -972,7 +974,7 @@ class TestBundleValidation:
         assert accepted[0].outcome is ProviderOutcome.PASS
 
     def test_development_receipt_cannot_satisfy_t3(self, catalog):
-        development = plan_development(changeset(catalog), catalog)
+        development = plan_development(changeset(catalog), catalog, product_root=reference().root)
         dev_batch = development.batches[0]
         dev_receipt = execute_plan_batch(
             plan=development,

@@ -328,15 +328,19 @@ def plan_integration(
     *,
     policy: IntegrationPolicy = IntegrationPolicy.OFF,
     lock_deltas: DependencyDeltas | None = None,
+    product_root: Path | None = None,
 ) -> EvidencePlan:
     """Translate existing impact semantics into a fresh candidate-bound T3 plan.
 
     `lock_deltas` (BL-147 AP-4 WO-4-D, PL R1): the candidate's world dependency
     deltas, passed to the architecture plan; None plans any world lock GLOBAL.
+    `product_root` selects the candidate-owned consumer map; absent stays fail-closed.
     """
     if not isinstance(policy, IntegrationPolicy):
         raise ContractError("policy must be an IntegrationPolicy")
-    architecture = plan_development(changeset, catalog, lock_deltas=lock_deltas)
+    architecture = plan_development(
+        changeset, catalog, lock_deltas=lock_deltas, product_root=product_root,
+    )
     triggered_family_ids = architecture.triggered_family_ids
     batches = list(architecture.batches)
     reasons = list(architecture.reasons)
@@ -1086,7 +1090,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             )
             plan = plan_integration(
                 changeset, catalog, live_candidate, policy=policy,
-                lock_deltas=production_dependency_deltas(root),
+                lock_deltas=production_dependency_deltas(root), product_root=root,
             )
             current_authority = _require_prepared_candidate(
                 root, live_candidate, policy, run_id=arguments.run_id,

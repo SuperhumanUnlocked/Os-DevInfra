@@ -79,7 +79,7 @@ def plan(catalog: EvidenceCatalog, *paths: str, lock_deltas=None):
             for path in paths
         ),
         catalog_digest=catalog.digest,
-    ), catalog, lock_deltas=lock_deltas)
+    ), catalog, lock_deltas=lock_deltas, product_root=reference().root)
 
 
 class TestDerivation:

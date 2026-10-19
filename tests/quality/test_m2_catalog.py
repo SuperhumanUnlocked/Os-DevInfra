@@ -563,7 +563,7 @@ class TestM2ConsumerMembers:
         """The finding, inverted. Measured on `fd1739a0`, before the repair:
         `routed_results.py` T1 96n ran 1 of 5, `dtos/ui/execute.py` T1 15n ran 1
         of 4, `policy/governance_bundle.py` T1 42n ran 2 of 5."""
-        plan = plan_development(changeset(catalog, entry(module)), catalog)
+        plan = plan_development(changeset(catalog, entry(module)), catalog, product_root=reference().root)
         selectors = bound_selectors(catalog, plan)
         missing = [c for c in CONSUMED_MODULES[module] if not runs(selectors, c)]
         assert missing == [], (
@@ -579,7 +579,7 @@ class TestM2ConsumerMembers:
         alternative for `m2.result_wire_contracts` -- T2 GLOBAL, 5/5 direct,
         13/13 transitive -- and rejected: only S1 is crossed, and its consumers
         enumerate."""
-        plan = plan_development(changeset(catalog, entry(module)), catalog)
+        plan = plan_development(changeset(catalog, entry(module)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert "pytest" in {batch.provider for batch in plan.batches}
         assert {batch.provider for batch in plan.batches} <= BOUNDED_PROVIDERS
@@ -591,7 +591,7 @@ class TestM2ConsumerMembers:
     ):
         """A direct-only proof cannot exempt the real callers one hop away."""
         family_id = TRANSITIVELY_CONSUMED[module]
-        plan = plan_development(changeset(catalog, entry(module)), catalog)
+        plan = plan_development(changeset(catalog, entry(module)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert plan.family_ids == planned_with_additions(catalog, {family_id}, module)
         assert any(
@@ -615,7 +615,8 @@ class TestM2ConsumerMembers:
         boundary = catalog.boundary("M2")
         assert boundary.complete is True
         plan = plan_development(
-            changeset(catalog, entry("Gepetto/M2/service.py")), catalog
+            changeset(catalog, entry("Gepetto/M2/service.py")), catalog,
+            product_root=reference().root,
         )
         assert plan.requested_gate is GateLevel.T2
         # BL-147 AP-2: plus the comms harness, which imports `service.py` and
@@ -647,8 +648,8 @@ class TestPortsIsNoLongerAnM2Surface:
     SIBLING = "Gepetto/EC/bootstrap/tests/test_startup_facts.py"
 
     def test_the_bootstrap_test_plans_like_its_siblings(self, catalog):
-        ports = plan_development(changeset(catalog, entry(self.PORTS)), catalog)
-        sibling = plan_development(changeset(catalog, entry(self.SIBLING)), catalog)
+        ports = plan_development(changeset(catalog, entry(self.PORTS)), catalog, product_root=reference().root)
+        sibling = plan_development(changeset(catalog, entry(self.SIBLING)), catalog, product_root=reference().root)
         assert ports.requested_gate is GateLevel.T1
         assert ports.family_ids == sibling.family_ids, (
             f"{self.PORTS} still plans differently from its own directory: "
@@ -687,7 +688,8 @@ class TestPortsIsNoLongerAnM2Surface:
         }
         assert "Gepetto/M2/tests/test_service_config.py" in oracles
         plan = plan_development(
-            changeset(catalog, entry("Gepetto/M2/service.py")), catalog
+            changeset(catalog, entry("Gepetto/M2/service.py")), catalog,
+            product_root=reference().root,
         )
         assert runs(
             bound_selectors(catalog, plan),
@@ -699,7 +701,7 @@ class TestM2Planning:
     def test_bounded_complete_change_selects_exact_family(self, catalog):
         plan = plan_development(changeset(
             catalog, entry("Gepetto/M2/flow/action_registry.py")
-        ), catalog)
+        ), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert plan.family_ids == planned_with_additions(
             catalog, {"m2.action_vocabulary"}, "Gepetto/M2/flow/action_registry.py",
@@ -711,7 +713,7 @@ class TestM2Planning:
             catalog,
             entry("Gepetto/M2/flow/action_registry.py"),
             entry("Gepetto/M2/caller_gate.py"),
-        ), catalog)
+        ), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert plan.family_ids == planned_with_additions(
             catalog, {"m2.action_vocabulary", "m2.caller_gate"},
@@ -731,7 +733,7 @@ class TestM2Planning:
         # never to "contained anyway", and no longer to every domain.
         catalog = incomplete_m2_boundary(catalog)
         path = "Gepetto/M2/flow/operation_router.py"
-        plan = plan_development(changeset(catalog, entry(path)), catalog)
+        plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert set(plan.family_ids) == set(planned_with_additions(
             catalog, domain_family_ids(catalog, EvidenceCategory.PRODUCT), path,
@@ -750,7 +752,7 @@ class TestM2Planning:
         """
         path = "Gepetto/M2/legacy_internal.py"
         pre = incomplete_m2_boundary(catalog)
-        incomplete = plan_development(changeset(pre, entry(path)), pre)
+        incomplete = plan_development(changeset(pre, entry(path)), pre, product_root=reference().root)
         assert incomplete.requested_gate is GateLevel.T2
         assert set(incomplete.family_ids) == {family.id for family in pre.families}
         assert {batch.provider for batch in incomplete.batches} == {
@@ -758,7 +760,7 @@ class TestM2Planning:
         }
         assert_global_substitution_shape(pre, incomplete)
 
-        contained = plan_development(changeset(catalog, entry(path)), catalog)
+        contained = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert contained.requested_gate is GateLevel.T2
         assert set(contained.family_ids) == set(planned_with_additions(
             catalog, catalog.boundary("M2").blocking_family_ids, path,
@@ -774,7 +776,7 @@ class TestM2Planning:
         # path falls closed to GLOBAL, which is what this half still proves.
         unmapped_path = "Gepetto/M2/new_module.py"
         pre = incomplete_m2_boundary(catalog)
-        unmapped = plan_development(changeset(pre, entry(unmapped_path)), pre)
+        unmapped = plan_development(changeset(pre, entry(unmapped_path)), pre, product_root=reference().root)
         assert unmapped.requested_gate is GateLevel.T2
         assert {batch.provider for batch in unmapped.batches} == {
             "full_pytest", "pytest_elevated", "node_test", "pytest_assessment"
@@ -782,7 +784,7 @@ class TestM2Planning:
         assert_global_substitution_shape(pre, unmapped)
         assert tuple(reason.code for reason in unmapped.reasons) == (ReasonCode.INCOMPLETE_EDGE,)
 
-        contained = plan_development(changeset(catalog, entry(unmapped_path)), catalog)
+        contained = plan_development(changeset(catalog, entry(unmapped_path)), catalog, product_root=reference().root)
         assert contained.requested_gate is GateLevel.T2
         assert {batch.provider for batch in contained.batches} <= BOUNDED_PROVIDERS
 
@@ -793,7 +795,7 @@ class TestM2Planning:
         structural_path = "Gepetto/M2/flow/new_provider.py"
         structural = plan_development(changeset(
             catalog, entry(structural_path, kind=ChangeKind.ADDED)
-        ), catalog)
+        ), catalog, product_root=reference().root)
         assert structural.requested_gate is GateLevel.T2
         assert tuple(reason.code for reason in structural.reasons) == (
             ReasonCode.INCOMPLETE_EDGE,
@@ -801,7 +803,7 @@ class TestM2Planning:
         assert "full_pytest" not in {batch.provider for batch in structural.batches}
         swept = plan_development(changeset(
             pre, entry(structural_path, kind=ChangeKind.ADDED)
-        ), pre)
+        ), pre, product_root=reference().root)
         assert ReasonCode.STRUCTURAL_EXPANSION in {reason.code for reason in swept.reasons}
         assert {batch.provider for batch in swept.batches} == {
             "full_pytest", "pytest_elevated", "node_test", "pytest_assessment"
@@ -812,7 +814,7 @@ class TestM2Planning:
         deleted = plan_development(changeset(
             catalog,
             entry("Gepetto/M2/flow/action_registry.py", kind=ChangeKind.DELETED),
-        ), catalog)
+        ), catalog, product_root=reference().root)
         assert deleted.requested_gate is GateLevel.T1
         assert deleted.family_ids == planned_with_additions(
             catalog, {"m2.action_vocabulary"}, "Gepetto/M2/flow/action_registry.py",
@@ -825,7 +827,7 @@ class TestM2Planning:
                 kind=ChangeKind.RENAMED,
                 old_path="Gepetto/M2/flow/action_registry.py",
             ),
-        ), catalog)
+        ), catalog, product_root=reference().root)
         assert renamed.requested_gate is GateLevel.T1
         # BL-138 AP-10 WO-B: the rename names a `test_*.py`, so the ownership
         # ratchet joins it; the delete above names production only and does not.
@@ -857,12 +859,12 @@ class TestM2CatalogInvariants:
             catalog,
             entry("Gepetto/M2/flow/action_registry.py"),
             entry("Gepetto/M2/caller_gate.py"),
-        ), catalog)
+        ), catalog, product_root=reference().root)
         reverse = plan_development(changeset(
             reordered,
             entry("Gepetto/M2/caller_gate.py"),
             entry("Gepetto/M2/flow/action_registry.py"),
-        ), reordered)
+        ), reordered, product_root=reference().root)
         assert serialize(forward) == serialize(reverse)
         assert forward.plan_digest == reverse.plan_digest
 
@@ -879,8 +881,8 @@ class TestM2CatalogInvariants:
         )
         assert mutated.digest != catalog.digest
         path = "Gepetto/M2/flow/action_registry.py"
-        assert plan_development(changeset(catalog, entry(path)), catalog).plan_digest != (
-            plan_development(changeset(mutated, entry(path)), mutated).plan_digest
+        assert plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root).plan_digest != (
+            plan_development(changeset(mutated, entry(path)), mutated, product_root=reference().root).plan_digest
         )
 
     def test_duplicate_family_and_unknown_boundary_reference_fail_closed(self, catalog):

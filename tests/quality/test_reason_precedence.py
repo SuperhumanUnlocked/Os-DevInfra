@@ -10,6 +10,8 @@ as the primary reason, still produces the plan shape it always did.
 
 from __future__ import annotations
 
+from tests.product_reference import reference
+
 import hashlib
 import itertools
 
@@ -64,7 +66,7 @@ def catalog() -> EvidenceCatalog:
 
 
 def plan_of(catalog, path, kind=ChangeKind.MODIFIED):
-    return plan_development(changeset(catalog, snapshot_entry(path, kind=kind)), catalog)
+    return plan_development(changeset(catalog, snapshot_entry(path, kind=kind)), catalog, product_root=reference().root)
 
 
 def codes_on(plan, path):
@@ -175,7 +177,8 @@ class TestEffectiveOrderIsTheTable:
             "Gepetto/M2/tests/conftest.py", "Gepetto/E3/__init__.py",
         )
         plan = plan_development(
-            changeset(catalog, *(snapshot_entry(path) for path in paths)), catalog
+            changeset(catalog, *(snapshot_entry(path) for path in paths)), catalog,
+            product_root=reference().root,
         )
         surfaces = [reason.affected_surface for reason in plan.reasons]
         assert sorted(surfaces) == sorted(paths)

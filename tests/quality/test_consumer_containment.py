@@ -664,7 +664,7 @@ def covers(actual, expected):
 
 
 def assert_relation(catalog, family_id, producer, selector):
-    plan = plan_development(changeset(catalog, snapshot_entry(producer)), catalog)
+    plan = plan_development(changeset(catalog, snapshot_entry(producer)), catalog, product_root=reference().root)
     family = catalog.family(family_id)
     assert family_id in plan.family_ids
     assert any(m.role is MemberRole.WIRING and m.required and
@@ -726,7 +726,7 @@ def test_losing_foreign_assertions_is_red(catalog, family, producer, consumer, s
 
 
 def test_access_service_reaches_existing_explicit_evidence(catalog):
-    plan = plan_development(changeset(catalog, snapshot_entry("Gepetto/EC/file_service/access_service.py")), catalog)
+    plan = plan_development(changeset(catalog, snapshot_entry("Gepetto/EC/file_service/access_service.py")), catalog, product_root=reference().root)
     assert {
         "m2.worker_policy_actions", "m2.identity_binding", "s1.workspace_root_isolation",
         "s1.pending_write_integrity", "governance.session_approval_poll",
@@ -737,7 +737,7 @@ def test_access_service_reaches_existing_explicit_evidence(catalog):
 
 
 def test_m2_service_keeps_its_foreign_consumers_and_fixture(catalog):
-    plan = plan_development(changeset(catalog, snapshot_entry("Gepetto/M2/service.py")), catalog)
+    plan = plan_development(changeset(catalog, snapshot_entry("Gepetto/M2/service.py")), catalog, product_root=reference().root)
     selectors = [r.member_id.removeprefix("pytest:") for b in plan.batches for r in b.members]
     for consumer in (
         "Gepetto/EC/workerbee/tests/integration/test_e2e.py",
@@ -791,7 +791,7 @@ ORACLE_RELATIONS = (('s1.workspace_root_isolation',
 @pytest.mark.parametrize("family,producer,consumer,selector,disposition,reason", ORACLE_RELATIONS)
 def test_existing_dedicated_oracles_remain_selected(catalog, family, producer, consumer, selector, disposition, reason):
     assert disposition == "ORACLE" and reason
-    plan = plan_development(changeset(catalog, snapshot_entry(producer)), catalog)
+    plan = plan_development(changeset(catalog, snapshot_entry(producer)), catalog, product_root=reference().root)
     assert any(m.role is MemberRole.ORACLE and covers(m.id.removeprefix("pytest:"), selector)
         for m in catalog.family(family).members)
     assert any(r.family_id == family and covers(r.member_id.removeprefix("pytest:"), selector)

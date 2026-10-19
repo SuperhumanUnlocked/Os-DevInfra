@@ -14,6 +14,8 @@ be exactly the surface this module is about.
 
 from __future__ import annotations
 
+from tests.product_reference import reference
+
 from dataclasses import replace
 
 import pytest
@@ -81,7 +83,8 @@ def plan(catalog: EvidenceCatalog, path: str, kind: ChangeKind = ChangeKind.MODI
             catalog_digest=catalog.digest,
         ),
         catalog,
-    )
+         product_root=reference().root,
+     )
 
 
 def providers(result) -> set[str]:

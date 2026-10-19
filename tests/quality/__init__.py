@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.product_reference import reference
+
 from typing import Any
 
 #: Every semantic owner the catalog declares. Pinned here and asserted from four
@@ -165,7 +167,7 @@ def consumer_additions(catalog: Any, *paths: str) -> set[str]:
     """
     from gepetto_devinfra.quality.planner import committed_consumer_map, consumer_closure
 
-    consumers = committed_consumer_map()
+    consumers = committed_consumer_map(reference().root)
     added: set[str] = set()
     for path in paths:
         closure = consumer_closure(catalog, consumers, path)

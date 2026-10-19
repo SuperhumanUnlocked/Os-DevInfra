@@ -277,7 +277,7 @@ class TestCrossDomainPlanning:
         # stood in for the consumers; the consumer map names them. T2, never
         # substituted, and the relation's own Family plus the closure.
         path = "Gepetto/EC/contracts/tool_catalog.py"
-        plan = plan_development(changeset(catalog, entry(path)), catalog)
+        plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert tuple(reason.code for reason in plan.reasons) == (ReasonCode.INCOMPLETE_EDGE,)
         assert "full_pytest" not in {batch.provider for batch in plan.batches}
@@ -300,7 +300,7 @@ class TestCrossDomainPlanning:
         # is the module of the package nothing outside it imports, so it is what
         # a bounded-complete cross-domain relation still looks like.
         path = "Gepetto/EC/contracts/facet_model.py"
-        plan = plan_development(changeset(catalog, entry(path)), catalog)
+        plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert plan.family_ids == planned_with_additions(
             catalog, {"cross.action_parameter_parity", "ec_contracts.declaration_authority"}, path,
@@ -324,7 +324,7 @@ class TestCrossDomainPlanning:
         a GLOBAL fallback, so the module is back on the full run.
         """
         path = "Gepetto/EC/contracts/tool_failure_contract.py"
-        plan = plan_development(changeset(catalog, entry(path)), catalog)
+        plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert "cross.tool_failure_surface" in plan.triggered_family_ids
         # BL-147 AP-4 WO-4-C: back from the full run to its consumers -- the
@@ -339,14 +339,14 @@ class TestCrossDomainPlanning:
         covered = ("cross.action_parameter_parity", "ec_contracts.declaration_authority")
         deleted = plan_development(changeset(
             catalog, entry(production, kind=ChangeKind.DELETED)
-        ), catalog)
+        ), catalog, product_root=reference().root)
         assert deleted.requested_gate is GateLevel.T1
         assert deleted.family_ids == planned_with_additions(catalog, covered, production)
 
         renamed = plan_development(changeset(
             catalog,
             entry(evidence, kind=ChangeKind.RENAMED, old_path=production),
-        ), catalog)
+        ), catalog, product_root=reference().root)
         assert renamed.requested_gate is GateLevel.T1
         # BL-138 AP-10 WO-B: only the RENAME names a `test_*.py`, so only it
         # picks up the ownership ratchet. The delete above is unchanged, which
@@ -360,7 +360,7 @@ class TestCrossDomainPlanning:
         path = "Gepetto/EC/contracts/provider/new_contract.py"
         plan = plan_development(changeset(
             catalog, entry(path, kind=ChangeKind.ADDED)
-        ), catalog)
+        ), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert tuple(reason.code for reason in plan.reasons) == (
             ReasonCode.STRUCTURAL_EXPANSION,
@@ -450,8 +450,8 @@ class TestCrossDomainCatalogInvariants:
         )
         assert serialize(reordered) == serialize(catalog)
         path = "Gepetto/EC/contracts/tool_failure_contract.py"
-        forward = plan_development(changeset(catalog, entry(path)), catalog)
-        reverse = plan_development(changeset(reordered, entry(path)), reordered)
+        forward = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
+        reverse = plan_development(changeset(reordered, entry(path)), reordered, product_root=reference().root)
         assert serialize(forward) == serialize(reverse)
         assert forward.plan_digest == reverse.plan_digest
 

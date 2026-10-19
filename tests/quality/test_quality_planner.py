@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.product_reference import reference
+
 from dataclasses import replace
 
 import pytest
@@ -107,7 +109,7 @@ def with_complete_boundary(catalog: EvidenceCatalog, owner: str) -> EvidenceCata
 class TestBoundedSelection:
     def test_bounded_mapped_change_is_t1(self, catalog):
         change = changeset(catalog, snapshot_entry("Gepetto/EC/file_service/path_resolver.py"))
-        plan = plan_development(change, catalog)
+        plan = plan_development(change, catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert plan.lifecycle is PlanLifecycle.DEVELOPMENT
         # BL-147 AP-4 WO-4-C (PL R1, F-C): plus the Families running the module's
@@ -146,7 +148,7 @@ class TestBoundedSelection:
             snapshot_entry("Gepetto/E3/devtools/provenance.py"),
             snapshot_entry("Gepetto/EC/file_service/tests/test_path_resolver.py"),
         )
-        plan = plan_development(change, catalog)
+        plan = plan_development(change, catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         # BL-138 AP-10 WO-B: the third path is a `test_*.py`, so the ownership
         # ratchet joins the union. Still bounded, still no duplicates, which is
@@ -189,7 +191,7 @@ class TestBoundedSelection:
             catalog,
             snapshot_entry("Gepetto/EC/file_service/path_resolver.py"),
             snapshot_entry("Gepetto/EC/file_service/access-service-factsheet.md"),
-        ), catalog)
+        ), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         # The prose neighbour adds nothing; the resolver adds its consumers.
         assert plan.family_ids == planned_with_additions(
@@ -202,7 +204,7 @@ class TestContainment:
         # E3, not S1: S1 earned `complete=True` in BL-147 AP-2, so E3 is the
         # representative incomplete owner now.
         path = "Gepetto/E3/devtools/legacy_internal.py"
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert set(plan.family_ids) == {family.id for family in catalog.families}
         assert reason_pairs(plan) == ((ReasonCode.INCOMPLETE_EDGE, path),)
@@ -216,7 +218,7 @@ class TestContainment:
     ):
         complete = with_complete_boundary(catalog, "S1")
         path = "Gepetto/EC/file_service/legacy_internal.py"
-        plan = plan_development(changeset(complete, snapshot_entry(path)), complete)
+        plan = plan_development(changeset(complete, snapshot_entry(path)), complete, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         boundary = complete.boundary("S1")
         assert plan.family_ids == planned_with_additions(
@@ -239,7 +241,7 @@ class TestContainment:
 
     def test_unmapped_path_uses_global_fallback(self, catalog):
         path = "Gepetto/new_unknown.py"
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert set(plan.family_ids) == {family.id for family in catalog.families}
         assert reason_pairs(plan) == ((ReasonCode.UNMAPPED_CHANGED_PATH, path),)
@@ -265,7 +267,7 @@ class TestContainment:
         """BL-147 AP-4 WO-4-C (design §3): the fallback's GLOBAL stood in for the
         consumers; the consumer map names them."""
         path = "Gepetto/EC/contracts/tool_catalog.py"
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert reason_pairs(plan) == ((ReasonCode.INCOMPLETE_EDGE, path),)
         assert not batches_for(plan, "full_pytest")
@@ -274,7 +276,8 @@ class TestContainment:
         path = "Gepetto/EC/contracts/tool_catalog.py"
         plan = plan_development(
             changeset(catalog, snapshot_entry(path)), catalog, consumers=ConsumerMap.unavailable(),
-        )
+             product_root=reference().root,
+         )
         assert plan.requested_gate is GateLevel.T2
         assert reason_pairs(plan) == ((ReasonCode.SHARED_GLOBAL_SURFACE, path),)
         assert len(batches_for(plan, "full_pytest")) == 1
@@ -297,7 +300,7 @@ class TestContainment:
             catalog.machine_consumed_documents,
         )
         path = "Gepetto/mystery.py"
-        plan = plan_development(changeset(custom, snapshot_entry(path)), custom)
+        plan = plan_development(changeset(custom, snapshot_entry(path)), custom, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert reason_pairs(plan) == ((ReasonCode.UNKNOWN_SEMANTIC_OWNER, path),)
         assert len(batches_for(plan, "full_pytest")) == 1
@@ -312,7 +315,7 @@ class TestContainment:
         ],
     )
     def test_specific_global_surfaces_explain_fallback(self, catalog, path, code):
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert reason_pairs(plan) == ((code, path),)
         assert len(batches_for(plan, "full_pytest")) == 1
@@ -364,7 +367,7 @@ class TestChangeKindsAndExpansion:
     def test_add_delete_rename_and_untracked_are_classified(
         self, catalog, entry, expected_gate, expected_reason_surface
     ):
-        plan = plan_development(changeset(catalog, entry), catalog)
+        plan = plan_development(changeset(catalog, entry), catalog, product_root=reference().root)
         assert plan.requested_gate is expected_gate
         if expected_reason_surface is None:
             assert plan.reasons == ()
@@ -379,7 +382,7 @@ class TestChangeKindsAndExpansion:
         path = "Gepetto/EC/file_service/adapters/new_adapter.py"
         plan = plan_development(changeset(catalog, snapshot_entry(
             path, kind=ChangeKind.ADDED, area=SnapshotArea.INDEX,
-        )), catalog)
+        )), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert reason_pairs(plan) == ((ReasonCode.INCOMPLETE_EDGE, path),)
         assert set(catalog.boundary("S1").blocking_family_ids) <= set(plan.family_ids)
@@ -390,7 +393,7 @@ class TestChangeKindsAndExpansion:
         path = "Gepetto/E3/devtools/adapters/new_adapter.py"
         plan = plan_development(changeset(catalog, snapshot_entry(
             path, kind=ChangeKind.ADDED, area=SnapshotArea.INDEX,
-        )), catalog)
+        )), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert reason_pairs(plan) == ((ReasonCode.STRUCTURAL_EXPANSION, path),)
         assert set(plan.family_ids) == {family.id for family in catalog.families}
@@ -411,8 +414,8 @@ class TestDeterminismAndValidation:
     def test_reason_order_and_changed_entry_order_are_deterministic(self, catalog):
         first = snapshot_entry("Gepetto/z_unknown.py")
         second = snapshot_entry("pytest.ini")
-        forward = plan_development(changeset(catalog, first, second), catalog)
-        reverse = plan_development(changeset(catalog, second, first), catalog)
+        forward = plan_development(changeset(catalog, first, second), catalog, product_root=reference().root)
+        reverse = plan_development(changeset(catalog, second, first), catalog, product_root=reference().root)
         assert serialize(forward) == serialize(reverse)
         assert forward.plan_digest == reverse.plan_digest
         assert reason_pairs(forward) == (
@@ -431,8 +434,8 @@ class TestDeterminismAndValidation:
         )
         assert reordered.digest == catalog.digest
         path = "Gepetto/EC/file_service/path_resolver.py"
-        left = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
-        right = plan_development(changeset(reordered, snapshot_entry(path)), reordered)
+        left = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
+        right = plan_development(changeset(reordered, snapshot_entry(path)), reordered, product_root=reference().root)
         assert serialize(left) == serialize(right)
 
     def test_catalog_mutation_changes_plan_identity(self, catalog):
@@ -449,8 +452,8 @@ class TestDeterminismAndValidation:
             catalog.machine_consumed_documents,
         )
         path = original.triggers[0]
-        old_plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
-        new_plan = plan_development(changeset(mutated, snapshot_entry(path)), mutated)
+        old_plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
+        new_plan = plan_development(changeset(mutated, snapshot_entry(path)), mutated, product_root=reference().root)
         assert catalog.digest != mutated.digest
         assert old_plan.plan_digest != new_plan.plan_digest
 
@@ -458,7 +461,7 @@ class TestDeterminismAndValidation:
         foreign = representative_catalog(replace(execution_context(), execution_owner="other"))
         change = changeset(catalog, snapshot_entry("Gepetto/E3/devtools/provenance.py"))
         with pytest.raises(ContractError, match="does not match"):
-            plan_development(change, foreign)
+            plan_development(change, foreign, product_root=reference().root)
 
     def test_global_fallback_without_full_pytest_provider_fails_closed(self, catalog):
         without_full = EvidenceCatalog(
@@ -476,7 +479,8 @@ class TestDeterminismAndValidation:
             plan_development(
                 changeset(without_full, snapshot_entry("Gepetto/unmapped.py")),
                 without_full,
-            )
+                 product_root=reference().root,
+             )
 
     def test_non_pytest_members_remain_separate_during_full_substitution(self, catalog):
         s1 = catalog.family("s1.workspace_path_containment")
@@ -498,7 +502,8 @@ class TestDeterminismAndValidation:
             catalog.machine_consumed_documents,
         )
         plan = plan_development(
-            changeset(custom, snapshot_entry("Gepetto/unmapped.py")), custom
+            changeset(custom, snapshot_entry("Gepetto/unmapped.py")), custom,
+            product_root=reference().root,
         )
         assert {batch.provider for batch in plan.batches} == {
             "full_pytest", "pytest_elevated", "python_validator", "node_test",
@@ -553,7 +558,7 @@ class TestDeterminismAndValidation:
             "Gepetto/unmapped.py",
         )
         plans = [
-            plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+            plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
             for path in paths
         ]
         assert {plan.requested_gate for plan in plans} <= {GateLevel.T1, GateLevel.T2}
@@ -563,7 +568,7 @@ class TestDeterminismAndValidation:
 class TestPositiveDocumentation:
     @pytest.mark.parametrize("path", sorted(DECLARED_DOCUMENTATION))
     def test_declared_prose_has_no_product_evidence(self, catalog, path):
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.family_ids == plan.batches == plan.triggered_family_ids == ()
 
     @pytest.mark.parametrize("path", (
@@ -574,7 +579,7 @@ class TestPositiveDocumentation:
     def test_unknown_and_runtime_markdown_fails_closed(self, catalog, path):
         from gepetto_devinfra.quality.planner import documentation_only
         assert not documentation_only(catalog, path)
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert plan.batches
 
@@ -585,21 +590,21 @@ class TestPositiveDocumentation:
         from gepetto_devinfra.quality.planner import documentation_only
         path = "Gepetto/E3/quality/tests/fixtures/input.md"
         assert not documentation_only(catalog, path)
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert "dev.quality_engine_tests" in plan.family_ids
         assert plan.batches
 
     @pytest.mark.parametrize("path", (".gitignore", ".gitattributes"))
     def test_git_controls_remain_global(self, catalog, path):
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert set(plan.family_ids) == {f.id for f in catalog.families}
         assert plan.requested_gate is GateLevel.T2
 
     def test_rename_from_unknown_to_document_does_not_hide_old_surface(self, catalog):
         plan = plan_development(changeset(catalog, snapshot_entry(
             "CLAUDE.md", kind=ChangeKind.RENAMED, old_path="data/runtime.md",
-        )), catalog)
+        )), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert plan.batches
 
@@ -625,7 +630,7 @@ class TestScopedConftest:
     ))
     def test_complete_member_set_and_ownership_narrows(self, catalog, path, expected):
         catalog = scoped_catalog(catalog)
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         from gepetto_devinfra.quality.execution import validate_development_plan
         validate_development_plan(plan, catalog)
@@ -661,7 +666,7 @@ class TestScopedConftest:
         """No complete owner holds the directory, or a Family outside the owner's
         blocking set names the file: nothing can contain it, so it sweeps."""
         catalog, path = self._ambiguous(catalog, ambiguity)
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert set(plan.family_ids) == {f.id for f in catalog.families}
         assert "full_pytest" in {b.provider for b in plan.batches}
@@ -673,7 +678,7 @@ class TestScopedConftest:
         complete boundary holds the directory, so the owner contains it -- the
         whole blocking set, never a narrowed one and never GLOBAL."""
         catalog, path = self._ambiguous(catalog, ambiguity)
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert plan.family_ids == catalog.boundary("Fixture").blocking_family_ids
         assert {b.provider for b in plan.batches} == {"pytest"}
@@ -682,7 +687,7 @@ class TestScopedConftest:
         )
 
     def test_root_conftest_remains_global(self, catalog):
-        plan = plan_development(changeset(catalog, snapshot_entry("conftest.py")), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry("conftest.py")), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert set(plan.family_ids) == {f.id for f in catalog.families}
 
@@ -697,7 +702,7 @@ class TestScopedConftest:
         family = replace(family, edge_quality=EdgeQuality.DERIVABLE_COMPLETE,
             members=(ordinary, elevated))
         catalog = replace(catalog, families=(family, catalog.families[1]))
-        plan = plan_development(changeset(catalog, snapshot_entry("fixture/a/conftest.py")), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry("fixture/a/conftest.py")), catalog, product_root=reference().root)
         validate_development_plan(plan, catalog)
         assert plan.family_ids == plan.triggered_family_ids == (family.id,)
         assert {r.member_id for b in plan.batches for r in b.members} == {ordinary.id, elevated.id}
@@ -711,7 +716,7 @@ class TestScopedConftest:
         catalog = scoped_catalog(catalog)
         sibling = replace(catalog.families[1], triggers=("fixture/a/conftest.py",))
         catalog = replace(catalog, families=(catalog.families[0], sibling))
-        plan = plan_development(changeset(catalog, snapshot_entry("fixture/a/conftest.py")), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry("fixture/a/conftest.py")), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert set(plan.family_ids) == {f.id for f in catalog.families}
         assert {b.provider for b in plan.batches} == {"pytest"}
@@ -720,12 +725,12 @@ class TestScopedConftest:
         catalog = scoped_catalog(catalog)
         plan = plan_development(changeset(catalog, snapshot_entry(
             "fixture/b/conftest.py", kind=ChangeKind.RENAMED, old_path="fixture/a/conftest.py",
-        )), catalog)
+        )), catalog, product_root=reference().root)
         assert plan.family_ids == plan.triggered_family_ids == ("fixture.a", "fixture.b")
 
     def test_declared_product_markdown_mapping_keeps_executable_evidence(self, catalog):
         catalog = scoped_catalog(catalog)
-        plan = plan_development(changeset(catalog, snapshot_entry("fixture/a/input.md")), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry("fixture/a/input.md")), catalog, product_root=reference().root)
         assert plan.family_ids == ("fixture.a",)
         assert len(plan.batches[0].members) == 1
 
@@ -739,15 +744,15 @@ class TestEmptyEvidenceRefusal:
                 for m in catalog.families[0].members))
         catalog = replace(catalog, families=(family, catalog.families[1]),
             owner_boundaries=(replace(catalog.owner_boundaries[0], blocking_family_ids=("fixture.b",)),))
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert plan.family_ids == plan.triggered_family_ids == (family.id,)
         assert plan.batches == ()
         # An unrelated unknown cannot borrow the diagnostic's zero-batch exception.
-        mixed = plan_development(changeset(catalog, snapshot_entry(path), snapshot_entry("unknown.json")), catalog)
+        mixed = plan_development(changeset(catalog, snapshot_entry(path), snapshot_entry("unknown.json")), catalog, product_root=reference().root)
         assert mixed.requested_gate is GateLevel.T2 and mixed.batches
         product = plan_development(changeset(catalog, snapshot_entry(path),
-            snapshot_entry("fixture/b/product.py")), catalog)
+            snapshot_entry("fixture/b/product.py")), catalog, product_root=reference().root)
         assert product.family_ids == ("fixture.a", "fixture.b")
         assert {m.family_id for batch in product.batches for m in batch.members} == {"fixture.b"}
         from gepetto_devinfra.quality import validate_plan_satisfaction
@@ -766,7 +771,7 @@ class TestEmptyEvidenceRefusal:
         catalog = replace(catalog, families=(family, catalog.families[1]),
             owner_boundaries=(replace(catalog.owner_boundaries[0], blocking_family_ids=("fixture.b",)),))
         with pytest.raises(ContractError, match="zero executable members"):
-            plan_development(changeset(catalog, snapshot_entry("fixture/a/product.py")), catalog)
+            plan_development(changeset(catalog, snapshot_entry("fixture/a/product.py")), catalog, product_root=reference().root)
 
     @pytest.mark.parametrize("path", ("fixture/a/product.py", "fixture/a/data.md", "fixture/a/config.json"))
     @pytest.mark.parametrize("role", (MemberRole.ORACLE, MemberRole.WIRING, MemberRole.NON_VACUITY))
@@ -778,7 +783,7 @@ class TestEmptyEvidenceRefusal:
         catalog = replace(catalog, families=(family, catalog.families[1]),
             owner_boundaries=(replace(catalog.owner_boundaries[0], blocking_family_ids=("fixture.b",)),))
         with pytest.raises(ContractError, match="zero executable members"):
-            plan_development(changeset(catalog, snapshot_entry(path)), catalog)
+            plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
 
     @pytest.mark.parametrize("with_document", (False, True))
     def test_no_bound_members_cannot_green(self, catalog, with_document):
@@ -792,16 +797,16 @@ class TestEmptyEvidenceRefusal:
             catalog.owner_boundaries[0], blocking_family_ids=(family.id,)),))
         entries = [snapshot_entry("fixture/unmapped.json")]
         if with_document:
-            entries.append(snapshot_entry("Gepetto/E3/quality/CATALOG_MAP.md"))
+            entries.append(snapshot_entry("docs/quality/CATALOG_MAP.md"))
         with pytest.raises(ContractError, match="zero executable members"):
-            plan_development(changeset(catalog, *entries), catalog)
+            plan_development(changeset(catalog, *entries), catalog, product_root=reference().root)
 
 
 class TestSharedDocumentationCompleteness:
     @pytest.mark.parametrize("boundary", ("bootstrap", "capability", "m2"))
     @pytest.mark.parametrize("path,exempt", (
         ("CLAUDE.md", True), ("tests/fixtures/input.md", False),
-        ("Gepetto/E3/quality/CATALOG_MAP.md", False),
+        ("docs/quality/CATALOG_MAP.md", False),
     ))
     def test_actual_completeness_checks_share_planner_predicate(self, catalog, monkeypatch, boundary, path, exempt):
         from gepetto_devinfra.quality import planner

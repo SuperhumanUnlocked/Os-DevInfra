@@ -59,7 +59,8 @@ def plan(catalog, *paths, kind=ChangeKind.MODIFIED, deltas=None):
     return plan_development(
         changeset(catalog, *(snapshot_entry(path, kind=kind) for path in paths)),
         catalog, lock_deltas=deltas,
-    )
+         product_root=reference().root,
+     )
 
 
 def is_global(result: EvidencePlan) -> bool:
@@ -362,7 +363,11 @@ class TestDependencyDeltas:
 
         git("init", "-q")
         (tmp_path / ROOT_LOCK).write_bytes(self.LOCK_OLD)
-        git("add", ROOT_LOCK)
+        from gepetto_devinfra.quality.planner import consumer_map_path
+        candidate_map = consumer_map_path(tmp_path)
+        candidate_map.parent.mkdir(parents=True, exist_ok=True)
+        candidate_map.write_bytes(consumer_map_path(reference().root).read_bytes())
+        git("add", ROOT_LOCK, "Gepetto/E3/quality/catalog_consumers.json")
         git("-c", "user.email=ex@example.invalid", "-c", "user.name=ex", "commit", "-q", "-m", "base")
         assert dependency_deltas(tmp_path) == DependencyDeltas()
         (tmp_path / ROOT_LOCK).write_bytes(self.LOCK_NEW)
@@ -522,7 +527,11 @@ class TestEveryProductionCallerPassesDeltas:
         lock.write_bytes(
             b'version = 1\n[[package]]\nname = "pydantic"\nversion = "2.1"\n'
         )
-        git("add", ROOT_LOCK)
+        from gepetto_devinfra.quality.planner import consumer_map_path
+        candidate_map = consumer_map_path(tmp_path)
+        candidate_map.parent.mkdir(parents=True, exist_ok=True)
+        candidate_map.write_bytes(consumer_map_path(reference().root).read_bytes())
+        git("add", ROOT_LOCK, "Gepetto/E3/quality/catalog_consumers.json")
         git("-c", "user.email=ex@example.invalid", "-c", "user.name=ex", "commit", "-q", "-m", "base")
         lock.write_bytes(lock.read_bytes().replace(b'"2.1"', b'"2.2"'))
         return tmp_path
@@ -555,9 +564,10 @@ class TestEveryProductionCallerPassesDeltas:
 
         source = inspect.getsource(integration._cli)
         assert "lock_deltas=production_dependency_deltas(root)" in source
+        assert "product_root=root" in source
         plan_t3 = integration.plan_integration(
             cs(catalog, snapshot_entry(ROOT_LOCK)), catalog, "a" * 64,
-            lock_deltas=moved((ROOT_LOCK, "pydantic")),
+            lock_deltas=moved((ROOT_LOCK, "pydantic")), product_root=reference().root,
         )
         assert plan_t3.lock_deltas == ("uv.lock#pydantic=1.0->1.1",)
         assert not any(b.provider == "full_pytest" for b in plan_t3.batches)
