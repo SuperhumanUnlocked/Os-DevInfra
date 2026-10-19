@@ -274,11 +274,7 @@ def _family(
     # BL-147 AP-1b. Selectors the Assessment dependency world executes -- same
     # ORACLE role, a different interpreter (`worlds.py`).
     assessment_selectors: tuple[str, ...] = (),
-    # BL-138 AP-10 WO-A. This module spans domains -- since BL-147 AP-2 one
-    # ASSESSMENT, five DEVINFRA and one PRODUCT builder call (plus the literal
-    # DEVINFRA `epoptis.real_observation_contract`) -- so the category is
-    # required per call rather than defaulted. `tests/test_evidence_category.py`
-    # re-derives every Family from its oracle and fails on any difference.
+    # Mixed protected domains require an explicit category at every call.
     evidence_category: EvidenceCategory,
     observation_scope: ObservationScope = ObservationScope.NOT_ASSESSED,
 ) -> EvidenceFamily:
@@ -537,15 +533,9 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             # `dev.dependency_surface_preflight`; naming them here too would claim
             # evidence this Family does not hold.
             extra_triggers=LOCKFILES,
-            # BL-147 AP-2 (R-A). Was CROSS because `Gepetto/Epoptis/` was reached
-            # by neither closure (BL-138 AP-10 WO-A); its launcher
-            # `Invoke-DependencyReport.ps1` is now a devinfra entry root (D-2).
-            # An observation-only reporter protects its own truth; the three
-            # lockfiles are reach triggers. BOUNDED: the refutation detector finds
-            # no repository read -- it reads the lockfiles it triggers on and the
-            # worlds' environments.
-            evidence_category=EvidenceCategory.DEVINFRA,
-            observation_scope=ObservationScope.BOUNDED,
+            # The reporter protects product observation truth; lockfiles are reach triggers.
+            evidence_category=EvidenceCategory.PRODUCT,
+            observation_scope=ObservationScope.NOT_ASSESSED,
         ),
         # BL-133 AP-4.5 WO-3. The shared persistence framework — the one engine
         # over all three managed DBs (registry, governance, access) — owned no
@@ -617,11 +607,8 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
                 "cache of a real observation and not a fake."
             ),
             owner="E3",
-            # BL-147 AP-2 (R-A). Was fail-closed CROSS (neither closure reached
-            # `Gepetto/Epoptis/`). Same reporter, real-host readings: DEVINFRA.
-            # BOUNDED: the refutation detector finds no repository read.
-            evidence_category=EvidenceCategory.DEVINFRA,
-            observation_scope=ObservationScope.BOUNDED,
+            evidence_category=EvidenceCategory.PRODUCT,
+            observation_scope=ObservationScope.NOT_ASSESSED,
             triggers=OBSERVATION_MODULES,
             edge_quality=EdgeQuality.DERIVABLE_COMPLETE,
             fallback="OWNER:E3",

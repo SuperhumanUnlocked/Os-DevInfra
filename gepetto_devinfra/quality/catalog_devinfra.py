@@ -895,19 +895,8 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
             ),
             non_vacuity_required=True,
         ),
-        # BL-162 AP-3 WO-3-B1. The oracle copies the script into a scratch
-        # repository in `tmp_path` and materializes into a scratch ProdRoot
-        # beside it; of the live repository it reads only the script and two
-        # pinned files it copies. Declared REPO_WIDE all the same: its digest
-        # oracle rebuilds the tree and venv listings with `rglob`, which the
-        # 6.7 detector refutes a BOUNDED claim on (the `assessment.evaluation_
-        # pipeline` precedent); over-declaring costs only an omission. The
-        # members drive pwsh, git and uv but run in seconds, so they carry no
-        # `process` marker -- that exemption is the dev-lanes and drill
-        # matrices' alone. WO-3-B2 added Caddy, the interpreter check and the
-        # seal to the materializer; WO-3-C1 the journaled cut-over, whose
-        # oracle runs the tools from this worktree against scratch ProdRoots
-        # with real junctions and a scratch instance on free ports.
+        # These oracles protect product release safety, despite their tooling directory.
+        # Scratch release roots keep their materialization and activation isolated.
         _family(
             "dev.release_tooling",
             "A release root is materialized only from a tag, only into a release directory that did not exist, and only as a whole: its release.json is exactly the manifest v1 the production reader accepts, naming the tag's full commit and the materializer's own tree; it carries exactly the Caddy binary caddy.lock pins (archive and executable hashes verified, a mismatching cache discarded, one download), was built on the uv-managed interpreter its .python-version pins, and is sealed against writes yet still runs; its file list and venv listing recompute to the recorded tree and venv digests; every refusal happens before anything is created, and a step that fails is named and leaves no partial release behind. A release becomes current only through the activation journal: activate and switch-back re-point previous then current by remove and create, refuse before any change when the journal is unparsable, the target fails full verification (naming the first mismatching path), is a rehearsal on the default ProdRoot, lacks an instance configuration, finds services running or a lifecycle lock held, or fails the interpreter check; every tool start finishes an interrupted cut-over from the journal alone; and no tool starts a service.",
@@ -933,6 +922,7 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
                 ),
             ),
             non_vacuity_required=True,
-            observation_scope=ObservationScope.REPO_WIDE,
+            evidence_category=EvidenceCategory.PRODUCT,
+            observation_scope=ObservationScope.NOT_ASSESSED,
         ),
     )

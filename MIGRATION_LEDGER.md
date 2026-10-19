@@ -341,3 +341,35 @@ WO-2-C temporary-hook substitution/removal item is RESOLVED. Earlier rows descri
 Collection delta: 2,183 - 3 prior substitution proofs + 2 byte-copy proofs + 19 new hook proofs = 2,201 nodes.
 
 Focused final DevInfra T0: locked sync PASS; nine modules / 208 nodes PASS in 397.88s (four isolated workers). Whole-tree collection only: 2,201. Product EOL T0 PASS through unchanged committed tools/lane-exec.ps1 (six source-defined nodes; wrapper RESULT=PASS, EXIT_CODE=0, run:77842938f5ef456b9fd1f65cc7651caa, 1.51s). PL/PM explicitly authorized the established D:\Temp\pytest-scoped-lane-1 mechanism; no modified wrapper was executed. Passed DevInfra tests were not repeated. All WO acceptance complete.
+
+## AP-3d evidence domains and relocation pins
+
+Baseline: master 732fbadbe5a322e633161bfef5120b53007b8fde; product 45230b633854657d18d604ed840a33ed0386fe77. Catalog map-context digest a18f8ced77c00f58f71a6f9d91ede7d55a356d4846fa27766b075f38f7183923; 111 families / 14 owner boundaries. No product source edit.
+
+| Anchor/pin | Current resolution / action | Deletion-coupled owner |
+|---|---|---|
+| Product Gepetto/Epoptis/dependency_reporting/dependency_manifest.yaml:359–361 | Only executable declaration anchor to a MOVE file: tools/lane-exec.ps1, text `$PwshMajor -lt`. Current product source:768 and extracted tool source:769 both contain exactly the same floor. Resolves today; unchanged. | AP-4 wrapper cutover must retain a valid authoritative source/anchor; external-root declaration support is not added here. |
+| Same manifest:78,326,370,394 | Prose references to the product wrapper/controller. Originals still exist; no executable resolution is performed for these notes. | AP-4 update to final wrapper/controller ownership. |
+| Same manifest:683,724,766 | Prose references to Gepetto/E3/devtools/dep_surface.py as world declaration authority; no anchor. | AP-4 qualify extracted tool authority at deletion; no product manifest mutation here. |
+| Same manifest:765 | Product-retained TestWorldLockParity oracle; not relocated. | KEEP; no change. |
+| Product Gepetto/E3/devtools/ownership_inventory.json:13 | Enforcement-note reference to moved test_ownership_ratchet.py. Inventory stays product-owned; note still resolves while original exists. | AP-4 update note to tool-qualified oracle when original is deleted; outside this WO product fence. |
+| Tool tests/quality/__init__.py:15,43 | CATALOG_OWNERS and OWNER_BOUNDARY_SHAPE semantic pins, including E3 (42, False). No physical path or category inference. | KEEP unchanged; category does not change semantic ownership. |
+| Tool catalog_devinfra.py:223,227–259 | Three relocated document paths and logical document-oracle declarations. Document paths already point at new layout. | Physical lookup now fixed below; logical registry selectors retained under the no-member-change rule. |
+| Tool tests/quality/test_catalog_map.py:149–174 | Both document consumers imported from actual tool namespaces; CATALOG_MAP/_SHEET must resolve to tool documents. Product-original importer dependency removed. | Fixed now. |
+| Same test:179–195 | Independent document/family/logical oracle pins. Catalog trigger/member identity preserved. | AP-4 physical member binding, not a category edit. |
+| Same test:197–217 | Tracked-document checks now use the owning tool/product repository directly. Two old product-document aliases removed; controller fact sheet also checked in tool root. | Fixed now. |
+| Tool tests/quality/test_quality_refinement.py:53–79,157–166 | Frozen logical source classification and product tracked-quality inventory still include MOVE originals. | AP-4 deletion must replace physical inventory source without altering its protected classification property. |
+| Tool planner.py:344–349 | QUALITY_ROOT/QUALITY_TESTS_ROOT and DIGEST_PIN_ORACLE retain logical product selector identities. | AP-4 final physical evidence routing; unchanged here. |
+| Tool tests/quality/test_quality_refinement.py:284–286 | Digest pin reads actual tool CATALOG_MAP. | Re-render after category ruling; no hard-coded digest replacement. |
+
+Detector: exact release oracle protected-subject declarations override neighboring gate-test location; Epoptis reporter entry is product-owned; seven new property/prefix/true-DevInfra regression cases. No ID-prefix classification. PM approved exactly three PRODUCT categories and their mandatory NOT_ASSESSED scopes, with pairing guard unchanged; PM defined existing category-driven T3 omission effects as intended proportionality, not trigger/member-routing changes.
+
+Full registry diff: dev.release_tooling category devinfra -> product, scope repo_wide -> not_assessed; epoptis.dependency_reporting and epoptis.real_observation_contract category devinfra -> product, scope bounded -> not_assessed. No other field changes across 111 families, 14 owner boundaries and all provider contexts. New map-context digest sha256:6ee888b20e9e89ec5eea30912d88f47af042831dfc6e83492a28372119df1c42. The omission-eligible supplement set remains exactly 23 families. Changed reach cases and policy semantics are documented in FACT_SHEET.md.
+
+The first focused T0 exposed the third family mismatch and two stale class/marker collection pins after the product AP-3a split. PM explicitly approved the third correction. tests/quality/test_devinfra_catalog.py now measures the four moved dep_surface classes under the tool interpreter and aliases only their node prefixes to the unchanged logical catalog selector; product parity nodes remain product-collected. Collection errors fail closed. No catalog member or marker declaration changed.
+
+| Additional relocation proof pin | Resolution |
+|---|---|
+| tests/quality/test_devinfra_catalog.py:842–883 | Four classes split in AP-3a are collected from tests/devtools/test_dep_surface.py under the tool interpreter and projected to unchanged logical selectors. Root collection excludes the declared Assessment world exactly as the runtime root provider does; collection errors fail closed with bounded diagnostics. |
+
+Final acceptance: uv sync --locked PASS; six focused modules / 333 nodes PASS in 73.64s. Collection total 2,208 (+7 regression nodes vs 2,201). No further declared-property/category contradiction across all 111 families. Source generator/renderer hashes are identical to a1f66a9; exact AP-3a-only consumer-map delta and category independence proved per PM ruling 4. Product JSON unchanged; refresh remains AP-4 on the final tree. No product file edit, hence no affected Epoptis or product EOL T0. Full proof details/current digests and omission effects: FACT_SHEET.md.

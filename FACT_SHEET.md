@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Separate development infrastructure from the Gepetto product repository. |
 | Ownership | Lane 9 under BL-171's MX hold; governance: D:\Gepetto_PM\master.md §2.8. The future Lane-9 rule is not yet operative. |
-| Status | AP-3c external hook/state interface present; final product wiring remains AP-4 |
+| Status | AP-3d product evidence categories and relocation pins present; final product wiring remains AP-4 |
 | Repository | D:\Gepetto_DevInfra |
 | Package | gepetto_devinfra; never Gepetto.* |
 | Python | >=3.14,<3.15; .python-version selects 3.14 (minor pin, not an exact patch pin). |
@@ -285,3 +285,69 @@ if ($LASTEXITCODE -ne 0) { throw 'Focused hook/state T0 failed' }
 ~~~
 
 Each process case uses an independent synthetic repository; worker concurrency does not share Git state. Collection-only total is 2,201 (=2,183 -3 substitution/tripwire nodes +2 byte-copy nodes +19 new hook nodes).
+
+## Evidence-domain relocation work
+
+Document guards resolve docs/quality/{CATALOG_MAP,FACT_SHEET}.md and tools/dev-lanes.FACT_SHEET.md from this tool repository, and import their actual tool-side test consumers. Logical catalog selector identities and owner/reach pins remain unchanged. MIGRATION_LEDGER.md contains the exact current/deletion-coupled Epoptis, document and owner pin inventory. PM approved the three product-property corrections with mandatory scope normalization and existing category-driven omission policy effects; no planner/contract/schema edit.
+
+## Evidence domain and omission contract
+
+| Family | Evidence category | Observation scope | Protected property |
+|---|---|---|---|
+| dev.release_tooling | PRODUCT | NOT_ASSESSED | Product release materialization, integrity and activation safety. The dev. ID and neighboring gate tests do not make it DevInfra evidence. |
+| epoptis.dependency_reporting | PRODUCT | NOT_ASSESSED | Product dependency observation/declaration/world truth. Gate invocation does not change the protected domain. |
+| epoptis.real_observation_contract | PRODUCT | NOT_ASSESSED | Product reporter real-host readings and observation fidelity. |
+
+Only these three categories and their mandatory scope normalizations change. Contracts retain the existing PRODUCT/NOT_ASSESSED pairing. IDs, property text, triggers, members, providers, owner/reach boundaries and all routing fields are unchanged. Full registry map-context digest changes from `sha256:a18f8ced77c00f58f71a6f9d91ede7d55a356d4846fa27766b075f38f7183923` to `sha256:6ee888b20e9e89ec5eea30912d88f47af042831dfc6e83492a28372119df1c42`.
+
+Observation scope is not read by trigger matching or member routing. Its one planner read is in the existing omission predicate, after a DEVINFRA category check; all three corrected PRODUCT families fail that check regardless of scope. Other reads validate/serialize declarations or render evidence documentation.
+
+The planner algorithm is unchanged. Let C={dev.release_tooling, epoptis.dependency_reporting, epoptis.real_observation_contract} and R be reached families. The exact changed omission cases are R intersect C nonempty and every family in R outside C already PRODUCT. Before, the incorrect DEVINFRA reach blocked omission; now the PRODUCT-only reach permits the same 23 eligible DevInfra supplements to be omitted. This includes each singleton, every nonempty subset of C, and those subsets with any other PRODUCT families. If R also reaches any remaining DEVINFRA, ASSESSMENT or CROSS family, omission remains blocked. Empty reach and reaches disjoint from C are unchanged. None of the corrected families was itself eligible for omission before; the eligible set is identical. This is the existing proportionality policy effect, not a trigger/member-routing change.
+
+Plans bind the new catalog digest and therefore have new identities; old catalog-bound evidence cannot be silently reused. When a batch contains any corrected family, execution.family_domains labels it product rather than devinfra in evidence/timing metadata. The regenerated map displays product and no assessed scope for those rows. No plan/receipt/run-state schema changes, acceptance plans or live planner runs are introduced.
+
+Category-domain containment uses the same unchanged planner lookup: domain_family_ids(PRODUCT) gains exactly the three corrected families, DEVINFRA loses exactly those three, and CROSS/ASSESSMENT sets are unchanged. Existing domain-GLOBAL containment therefore follows the corrected evidence labels. Trigger/member/provider and owner/reach declarations remain identical.
+
+## Evidence-domain acceptance and consumer-map handoff
+
+All 111 declared properties were reviewed; no further family's declared property contradicts its category. Final distribution: 74 PRODUCT, 34 DEVINFRA, 2 ASSESSMENT, 1 CROSS. The full registry diff contains exactly six fields: the three approved categories and their three mandatory scope normalizations; every other registry field is identical.
+
+Focused T0: locked sync PASS; 333 nodes PASS in 73.64s across test_quality_contracts (65), test_evidence_category (38), test_devinfra_catalog (145), test_quality_refinement (43), test_catalog_map (24), test_cross_domain_catalog (18). Collection only: 2,208 = 2,201 +7 new product-property/prefix/true-DevInfra regression nodes. No full suite. The catalog collection proof measures the four AP-3a split classes at the tool location, preserving logical catalog identities and marker declarations; its root collection uses the real root provider's existing WORLD_ROOTS exclusions.
+
+PM authorized an equivalent consumer-map proof instead of byte identity against the stale committed product JSON. The final AP-4 tree owns refresh after MOVE/scaffolding deletion. The product JSON remains untouched (531,707 bytes; SHA256 420843c0bacbe8677d660b0de2345abc92a1a2e51dae3c8839ae5185cf3b2fe6). Current generated bytes: 532,368; SHA256 b94e03466563a585325c3715561119330dcc66f0eb79850f561bcae27e3dbc4c.
+
+| Replacement proof | Result |
+|---|---|
+| consumer_map.py source since a1f66a9b9943409967ca9e4be6cd1aa1e980b887 | Byte-identical; SHA256 554b5461b427918cea01a77218d4a685f771008416a1f3cab5fdb36e081ba9da. |
+| catalog_map.py source since same revision | Byte-identical; SHA256 497867649e2c4b689e056f4cc1dee51634cf996ef3a15988f4b8f7400903d9fd. |
+| Complete JSON delta | Exact asserted transformation: three AP-3a module additions (product_fixtures.py, retained_independence.py, test_dep_surface_devinfra.py); eight existing importer rows reflecting their fixture/split closure; root pytest attribution replaces the old dep_surface test importer and adds product_fixtures/new split test. Every other JSON value is identical. |
+| Category independence | Rebuilt identical generated bytes with both public/catalog representative_catalog factories disabled and proved neither was consulted. Generator inputs remain product tree, ownership inventory and world metadata, not evidence categories. |
+
+Product Epoptis declarations/pins require no current edit: the one executable MOVE-related anchor still resolves to the retained wrapper; AP-4 deletion-coupled items are in MIGRATION_LEDGER.md. Product tests/EOL T0 are therefore not applicable to this WO. No product gate, live planner, acceptance plan or schema change.
+
+Current evidence-domain entry check (PowerShell 7):
+
+~~~powershell
+Set-Location -LiteralPath D:\Gepetto_DevInfra
+$env:UV_CACHE_DIR = 'D:\Gepetto_DevInfra\.uv-cache'
+$env:UV_PYTHON_INSTALL_DIR = 'D:\Gepetto_DevInfra\.uv-python'
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:TEMP = 'D:\Gepetto_DevInfra\.wo3d-scratch\temp'
+$env:TMP = $env:TEMP
+$env:TMPDIR = $env:TEMP
+New-Item -ItemType Directory -Force $env:TEMP | Out-Null
+$modules = @(
+ 'tests/quality/test_quality_contracts.py',
+ 'tests/quality/test_evidence_category.py',
+ 'tests/quality/test_devinfra_catalog.py',
+ 'tests/quality/test_quality_refinement.py',
+ 'tests/quality/test_catalog_map.py',
+ 'tests/quality/test_cross_domain_catalog.py'
+)
+uv sync --locked
+if ($LASTEXITCODE -ne 0) { throw 'Locked setup failed' }
+uv run pytest -q @modules
+if ($LASTEXITCODE -ne 0) { throw 'Focused category/catalog T0 failed' }
+~~~
+
+The original consumer-map --check reports the documented AP-3a drift until AP-4 refresh. WO-3-D uses the explicitly approved equivalent proof above; never repair product JSON implicitly.

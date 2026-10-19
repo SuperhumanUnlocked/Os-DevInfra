@@ -155,31 +155,19 @@ class TestDocumentationConsumersAreReal:
         reading it. Importing the module and looking at what its names actually
         resolve to is the check that means something.
         """
-        import json
-        import subprocess
+        import importlib
         from pathlib import Path
 
-        if document == "docs/quality/CATALOG_MAP.md":
-            # Import the migrated oracle in this environment; its imported constant
-            # must resolve the actual DevInfra document, not a matching string.
-            from tests.quality import test_catalog_map as module
-            assert module.CATALOG_MAP.is_file()
-            assert module.CATALOG_MAP == Path(__file__).resolve().parents[2] / document
-        else:
-            # The controller fact-sheet consumer remains product-owned until AP-2c.
-            # Resolve its constants under the canonical product interpreter without
-            # importing the product namespace into the DevInfra environment.
-            product = reference()
-            code = (
-                "import importlib,json; from pathlib import Path; "
-                f"m=importlib.import_module({consumer.removesuffix('.py').replace('/', '.')!r}); "
-                "print(json.dumps([str(v).replace(chr(92),'/') for v in vars(m).values() if isinstance(v,(str,Path))]))"
-            )
-            resolved = json.loads(subprocess.check_output(
-                [str(product.python), "-B", "-c", code], cwd=product.root, text=True,
-            ))
-            assert (product.root / document).is_file()
-            assert any(document in value for value in resolved), (document, consumer)
+        modules = {
+            "Gepetto/E3/quality/tests/test_catalog_map.py":
+                ("tests.quality.test_catalog_map", "CATALOG_MAP"),
+            "Gepetto/E3/devtools/tests/test_dev_lanes_fact_sheet.py":
+                ("tests.devtools.test_dev_lanes_fact_sheet", "_SHEET"),
+        }
+        module_name, constant = modules[consumer]
+        resolved = Path(getattr(importlib.import_module(module_name), constant))
+        assert resolved == Path(__file__).resolve().parents[2] / document
+        assert resolved.is_file()
 
     def test_each_consumed_document_is_declared_on_the_catalog(self, catalog):
         assert catalog.machine_consumed_documents == tuple(sorted(
@@ -211,17 +199,22 @@ class TestValidatedDocumentProtection:
         from gepetto_devinfra.quality.catalog_devinfra import DECLARED_DOCUMENTATION
         product = reference().root
         tool = CATALOG_MAP.resolve().parents[2]
-        tracked = set(subprocess.check_output(
-            ["git", "ls-files", "*.md", "*.MD"], cwd=product, text=True,
-        ).splitlines())
-        relocation = {
-            "docs/quality/CATALOG_MAP.md": "Gepetto/E3/quality/CATALOG_MAP.md",
-            "docs/quality/FACT_SHEET.md": "Gepetto/E3/quality/FACT_SHEET.md",
+        def tracked_documents(root):
+            return set(subprocess.check_output(
+                ["git", "ls-files", "*.md", "*.MD"], cwd=root, text=True,
+            ).splitlines())
+        product_tracked = tracked_documents(product)
+        tool_tracked = tracked_documents(tool)
+        relocated = {
+            "docs/quality/CATALOG_MAP.md",
+            "docs/quality/FACT_SHEET.md",
+            "tools/dev-lanes.FACT_SHEET.md",
         }
         documents = DECLARED_DOCUMENTATION | {d for d, _, _ in VALIDATED_DOCUMENT_ORACLES}
         for document in documents:
-            assert relocation.get(document, document) in tracked, document
-            assert ((tool if document in relocation else product) / document).is_file(), document
+            root, tracked = (tool, tool_tracked) if document in relocated else (product, product_tracked)
+            assert document in tracked, document
+            assert (root / document).is_file(), document
 
     @pytest.mark.parametrize("document,family,oracle", VALIDATED_DOCUMENT_ORACLES)
     def test_exactly_dedicated_oracle(self, catalog, document, family, oracle):

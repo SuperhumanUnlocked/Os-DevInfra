@@ -58,12 +58,21 @@ REPO_ROOT = reference().root
 # reader and the bootstrap's port and lock probes, by subprocess -- so they
 # declare product roots, not devinfra ones.
 PRODUCT_DECLARERS = ("Gepetto/bin/*", "Gepetto/EC/bootstrap/facts.py",
-                     "Gepetto/EC/bootstrap/spawn.py", "tools/release/*.ps1")
-# BL-147 AP-2 (D-2): the Epoptis launcher `Invoke-DependencyReport.ps1` drives the
-# reporter exactly as `tools/*.ps1` drive the gate, so it declares a devinfra root.
-# `:(glob)` keeps `*` inside one directory: a plain git pathspec `*` crosses `/`
-# and silently claimed `tools/release/` as well (BL-162 WO-3-C2).
-DEVINFRA_DECLARERS = (":(glob)tools/*.ps1", "Gepetto/Epoptis/**/*.ps1")
+                     "Gepetto/EC/bootstrap/spawn.py", "tools/release/*.ps1",
+                     "Gepetto/Epoptis/**/*.ps1")
+# Gate entry points are DevInfra; the observation reporter protects product truth.
+DEVINFRA_DECLARERS = (":(glob)tools/*.ps1",)
+
+# Oracle location is not ownership: retained release tests live beside gate tests.
+# These declarations name the implementation whose property each oracle protects.
+PROTECTED_SUBJECTS = {
+    "Gepetto/E3/devtools/tests/test_release_materialize.py": (
+        "P", ("tools/release/materialize.ps1",),
+    ),
+    "Gepetto/E3/devtools/tests/test_release_activate.py": (
+        "P", ("tools/release/activate.ps1", "tools/release/switch-back.ps1"),
+    ),
+}
 _MODULE_REF = re.compile(r"""(?:-m["']?[,\s]+["']?|from\s+)(Gepetto\.[A-Za-z0-9_.]+)""")
 _APP_REF = re.compile(r"""(Gepetto\.[A-Za-z0-9_.]+):app""")
 
@@ -341,6 +350,10 @@ def oracle_role(tracked, graph: _Graph, regions, role_of):
         return roles
 
     def resolve(path: str) -> str:
+        if path in PROTECTED_SUBJECTS:
+            domain, subjects = PROTECTED_SUBJECTS[path]
+            assert all((REPO_ROOT / subject).is_file() for subject in subjects), subjects
+            return domain
         for root in WORLD_ROOTS.values():
             if path == root or path.startswith(root + "/"):
                 return "A"
@@ -426,6 +439,23 @@ class TestEvidenceCategoryIsDerivedNotLabelled:
             "declared evidence_category differs from the structural derivation "
             f"for {len(mismatches)} Families: {mismatches}"
         )
+
+    @pytest.mark.parametrize("family_id", ["dev.release_tooling", "epoptis.dependency_reporting", "epoptis.real_observation_contract"])
+    def test_product_property_is_product_despite_oracle_location(self, catalog, tracked, oracle_role, family_id):
+        family = catalog.family(family_id)
+        assert family.evidence_category is EvidenceCategory.PRODUCT
+        assert _derive(family, tracked, oracle_role) is EvidenceCategory.PRODUCT
+
+    def test_dev_prefix_cannot_reclassify_a_product_property(self, catalog, tracked, oracle_role):
+        from dataclasses import replace
+        family = replace(catalog.family("ec_ui.behavior"), id="dev.product_property")
+        assert _derive(family, tracked, oracle_role) is EvidenceCategory.PRODUCT
+
+    @pytest.mark.parametrize("family_id", ["dev.quality_engine_core", "dev.lane_provenance", "dev.consumer_map_parity"])
+    def test_gate_properties_remain_devinfra(self, catalog, tracked, oracle_role, family_id):
+        family = catalog.family(family_id)
+        assert family.evidence_category is EvidenceCategory.DEVINFRA
+        assert _derive(family, tracked, oracle_role) is EvidenceCategory.DEVINFRA
 
     def test_the_derivation_classifies_every_family(self, catalog, tracked, oracle_role):
         """No Family may be left unclassified: 6.7 has no `unknown`."""
@@ -521,8 +551,7 @@ class TestEvidenceCategoryIsDerivedNotLabelled:
         assert "Gepetto.M2.service" in product, product
         assert "Gepetto.E3.quality.execution" in devinfra, devinfra
         assert "Gepetto.E3.devtools.provenance" in devinfra, devinfra
-        # BL-147 AP-2 (D-2): the Epoptis launcher declares its reporter.
-        assert "Gepetto.Epoptis.dependency_reporting.report" in devinfra, devinfra
+        assert "Gepetto.Epoptis.dependency_reporting.report" in product, product
         assert not set(product) & set(devinfra), "a root cannot declare both sides"
 
     def test_the_legacy_category_slug_is_retired(self, catalog):
@@ -639,9 +668,6 @@ class TestObservationScopeIsDeclaredAndPaired:
             "dev.quality_engine_tests",
             # BL-147 AP-4 WO-4-C: regenerates the consumer map from `git ls-files`.
             "dev.consumer_map_parity",
-            # BL-162 AP-3 WO-3-B1: rebuilds the release tree and venv listings
-            # of its scratch release with `rglob`.
-            "dev.release_tooling",
         } - {"dev.session_write_boundary"}
 
     def test_a_bounded_claim_outside_devinfra_is_refused_at_construction(self, catalog):

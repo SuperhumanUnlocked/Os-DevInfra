@@ -848,14 +848,37 @@ def collect(*arguments: str) -> set[str]:
     """
     completed = subprocess.run(
         [str(product_inputs().python), "-m", "pytest", "--collect-only", "-q",
-         "-p", "no:cacheprovider", *arguments],
+         "-p", "no:cacheprovider", *arguments,
+         *(f"--ignore={root}" for root in execution_module.WORLD_ROOTS.values())],
         cwd=str(REPO_ROOT), capture_output=True, text=True, check=False,
         env={**os.environ, "PYTHONPATH": str(REPO_ROOT)},
     )
-    return {
+    assert completed.returncode in (0, 5), completed.stdout[-6000:] + completed.stderr[-2000:]
+    nodes = {
         line.strip() for line in completed.stdout.splitlines()
         if "::" in line and not line.startswith(" ")
     }
+    # Catalog selectors keep their identity while split oracles live in the tool.
+    logical = "Gepetto/E3/devtools/tests/test_dep_surface.py"
+    requested = arguments[0] if arguments else "Gepetto"
+    if requested == "Gepetto" or requested.startswith(logical):
+        tool = Path(__file__).resolve().parents[2]
+        physical = "tests/devtools/test_dep_surface.py"
+        suffix = requested[len(logical):] if requested.startswith(logical) else ""
+        moved = subprocess.run(
+            [sys.executable, "-B", "-m", "pytest", "--collect-only", "-q",
+             "-p", "no:cacheprovider", physical + suffix, *arguments[1:]],
+            cwd=tool, capture_output=True, text=True, check=False,
+            env={**os.environ, "PYTHONPATH": str(tool)},
+        )
+        assert moved.returncode in (0, 5), moved.stdout[-6000:] + moved.stderr[-2000:]
+        classes = ("TestClassify", "TestScan", "TestChangedFiles", "TestRender")
+        for line in moved.stdout.splitlines():
+            node = line.strip()
+            if any(node.startswith(physical + "::" + name + "::") for name in classes):
+                nodes.add(logical + node[len(physical):])
+    return nodes
+
 
 
 def selects(selector: str, node: str) -> bool:
