@@ -1,4 +1,4 @@
-# AP-2a / AP-2b / AP-2c migration ledger
+# AP-2a / AP-2b / AP-2c / AP-2d migration ledger
 
 Source root: D:\Gepetto_Os at 19172a1513cdffeab3973f8d16da9f5e0fe77887. Destination root: D:\Gepetto_DevInfra, foundation base 1f30d7a42107a8dae0296772ce2ce13893a09649; AP-2b starts from 3532ca480e1c9263a104e2820ea24688e945c0b7. Copies only; product originals are unchanged. Runtime package is gepetto_devinfra, never Gepetto.*.
 
@@ -242,3 +242,47 @@ The supplied AP-0 groups total 540 (174+68+265+3+29+1). The 68 helper group incl
 - Wrapper -BasetempRoot is an explicit test-containment input. Its operational default remains D:\Temp; gate/lane/privilege leaf names, collision checks, cleanup and result blocks retain their protected properties. All wrapper self-tests pass a root inside DevInfra. -RepoRoot aliases the wrapper's retained -LaneRoot parameter.
 - Dependency preflight delegates through Invoke-CanonicalPython so it gets the same explicit import/cwd binding and timeout. The exhaustive external-call proof now pins two direct bounded starters (Invoke-Git / Invoke-CanonicalPython) and separately requires Invoke-DepSurface to delegate to the latter; no unbounded native path is allowed.
 - Mandatory WO-2-C cleanup removes own scratch/diagnostic files, including prior ignored evidence snapshots. Final evidence is recorded in the lane mailbox; no retained XML, log, receipt, screenshot or diagnostic evidence files are part of this delivery.
+
+
+## AP-2d binary-channel completion
+
+Baseline: master b41464d6fc57246a799a0b4bb8768c35e208f4b0; product migration source remains
+19172a1513cdffeab3973f8d16da9f5e0fe77887. Copies only; no product edit.
+
+| Source | Destination | Disposition |
+|---|---|---|
+| tools/fetch_dev_binaries.py | tools/fetch_dev_binaries.py | Copied; own-file BIN unchanged in shape, verified resolve_binary API added; normal local mismatch now refuses without repair as documented. |
+| tools/bin/manifest.toml | tools/bin/manifest.toml | Identical TOML data; LF normalization only. Five entries and every pin/name/version/member path unchanged. |
+| Gepetto/E3/devtools/tests/test_fetch_dev_binaries.py | tests/devtools/test_fetch_dev_binaries.py | Nineteen original offline nodes retained; test repo anchor changes parents[4] to parents[2]. Thirteen added boundary proofs; HTTP(S) blocked by module fixture. |
+
+AP-2c interim pinned-shell link is resolved: tests/devtools/dev_lanes_harness.py loads
+the fetcher by absolute TOOL_ROOT path and resolves only the verified DevInfra bundle.
+All members, including runtime DLLs and non-executable etc/fstab, remain required.
+Ambient PATH/git-adjacent fallbacks are removed: missing or corrupted pins raise rather
+than producing a skipped/green hook test. Shell environment prepends the verified usr/bin.
+Controller and lane-exec have no direct binary lookup; no PS1 change or provider change.
+Product logical catalog paths are retained; no catalog digest/selection semantic change.
+
+Binary setup for this WO used the existing product cache read-only: each source entry was
+verified against the unchanged copied manifest before copying its thirteen payloads into
+DevInfra, and every destination was verified again. No network provisioning or test-network
+access. Installed assets remain ignored local environment files, not source or evidence.
+
+| Collection reconciliation | Nodes |
+|---|---:|
+| WO-2-C baseline | 2,125 |
+| Original fetcher nodes | +19 |
+| Added resolver: complete/missing/entry/runtime bundle | +4 |
+| Added uncovered entry point; absent/ambiguous identity | +1 / +2 |
+| Added no-repair mismatch; cwd-independent install root | +1 / +1 |
+| Added harness: valid/missing/entry/runtime, no ambient fallback | +4 |
+| Current expected collection | **2,157** |
+
+Focused end-of-WO T0: locked sync; test_fetch_dev_binaries.py (32), all seven
+shared-harness controller modules (98: dependency 4, fact_sheet 7, forbidden 1,
+gate 11, hooks 2, mutation 7, state 66), import contract (2): **132 nodes**.
+Only collection covers the whole tree; no full-suite execution in this WO.
+No AP-2d MOVE file remains. AP-2 is complete in DevInfra, not wired to product;
+real provider/world/trace interfaces remain AP-3b, hook/state interfaces AP-3c,
+and final product integration/full suite AP-4a. The AP-3c temporary-hook substitution
+removal item from AP-2c remains unchanged.

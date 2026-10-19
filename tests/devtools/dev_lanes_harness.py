@@ -158,44 +158,22 @@ def _git(cwd, *args, check=True):
 
 
 def _pinned_sh_bin():
-    return reference().root / "tools" / "bin" / "posix_sh" / "usr" / "bin"
+    # Load by tool-root path so a candidate's tools namespace cannot shadow it.
+    import importlib.util
+    script = TOOL_ROOT / "tools/fetch_dev_binaries.py"
+    spec = importlib.util.spec_from_file_location("gepetto_fetch_dev_binaries", script)
+    fetcher = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fetcher)
+    return fetcher.resolve_binary("posix_sh").parent
 
 
 def _posix_sh():
-    # The pinned bundle first (BL-161 AP-1): a checksum-verified shell beats whatever the
-    # ambient PATH happens to expose. The two fallbacks below stay exactly as they were --
-    # a host without the bundle fetched still resolves a shell, and BL-147 owns any redesign.
-    # usr/bin/ is not decoration: msys puts its virtual root two levels above msys-2.0.dll,
-    # and only from there does the shell find its own date/tr/cat/uname (manifest.toml).
-    pinned = _pinned_sh_bin() / "sh.exe"
-    if pinned.is_file():
-        return str(pinned)
-    found = shutil.which("sh")
-    if found:
-        return found
-    git = shutil.which("git")
-    if git:
-        bundled = Path(git).resolve().parents[1] / "bin" / "sh.exe"
-        if bundled.is_file():
-            return str(bundled)
-    return None
+    """Require the complete verified tool-owned shell bundle; never use PATH."""
+    return str(_pinned_sh_bin() / "sh.exe")
 
 
 def _posix_sh_env():
-    """The environment `_posix_sh()`'s result must run under, or None to inherit unchanged.
-
-    Only the pinned bundle needs one. A relocated msys shell resolves programs from the
-    PATH it inherits -- it does not add its own directory -- so without this the hooks'
-    date/tr/cat/uname are simply not found, and `pre-push` then writes a break-glass audit
-    line with an empty timestamp and an empty reason while still exiting 0 (BL-161 AP-1).
-    Git for Windows hides this behind `bin/sh.exe`, a launcher that sets the same variables
-    before exec'ing bash; MinGit ships no launcher, so the caller sets them.
-
-    The two ambient fallbacks need nothing: `which("sh")` implies usr/bin is already on
-    PATH, and the git-wrapper launcher prepares its own environment.
-    """
-    if not (_pinned_sh_bin() / "sh.exe").is_file():
-        return None
+    """MinGit needs its verified utilities on PATH; it has no launcher to add them."""
     env = dict(os.environ)
     env["PATH"] = str(_pinned_sh_bin()) + os.pathsep + env.get("PATH", "")
     return env

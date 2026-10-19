@@ -638,16 +638,13 @@ no re-fetch can repair it. Members keep their archive-relative paths and are nev
 flattened: msys derives its virtual root two levels above `msys-2.0.dll`, so only
 `<bundle_dir>/usr/bin/` puts the shell where it can find its own `date`/`tr`/`cat`/`uname`.
 
-`dev_lanes_harness._posix_sh()` prefers that pinned bundle over the ambient PATH, then
-`which("sh")`, then a git-adjacent `bin/sh.exe`, and returns `None` if none resolves.
-**`_posix_sh_env()` is part of the same contract, not an optional extra:** MinGit ships no
-launcher to set up its own environment, so when the pinned shell is the one chosen the
-caller must run it under the env this returns (it prepends `<bundle_dir>/usr/bin` to PATH).
-It returns `None` for the two ambient fallbacks, which prepare themselves. Take the shell
-without the env and the hooks' utilities are simply not found — `pre-push` then writes a
-break-glass audit line with an empty timestamp and an empty reason **while still exiting
-0**. If the bundle has not been fetched, the hook tests still run, against a different
-shell: green here does not prove the pinned bundle works.
+`dev_lanes_harness._posix_sh()` requires the pinned bundle under the DevInfra
+`tools/bin/`; it never falls back to PATH or a git-adjacent shell. Every bundle member
+and the entry-point membership are verified by the tool-root fetcher resolver before
+use. Missing or hash-mismatched bytes fail closed. `_posix_sh_env()` prepends that verified
+bundle's `usr/bin` to PATH: MinGit has no launcher to add its own utilities. The product
+reference supplies no binaries. Setup: `uv run python -B tools/fetch_dev_binaries.py`;
+offline verification: append `--check`. Payload names, hashes and layout are unchanged.
 
 **`PYTEST_ADDOPTS` is wrapper-owned.** The wrapper writes `--basetemp="<path>"` — quoted,
 because pytest reads the variable through POSIX `shlex.split`, where an unquoted

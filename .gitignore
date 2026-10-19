@@ -17,3 +17,7 @@ dist/
 .test-tmp/
 .migration-work/
 .product-contract-tmp/
+
+# Pinned binary payloads are installed locally; only their manifest is tracked.
+tools/bin/*
+!tools/bin/manifest.toml

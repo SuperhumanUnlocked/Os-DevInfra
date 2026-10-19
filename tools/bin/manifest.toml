@@ -1,0 +1,109 @@
+# BL-120 AP-4 -- pinned development binaries.
+#
+# Tracked. The binaries themselves are NOT: `.gitignore` excludes tools/bin/*.exe
+# and tools/bin/*.zip. Fetch them with:
+#
+#     .venv\Scripts\python.exe tools\fetch_dev_binaries.py
+#     .venv\Scripts\python.exe tools\fetch_dev_binaries.py --check
+#
+# Every sha256 below was verified against the upstream release checksum file in
+# BL-120 AP-4 WO-a before the binary was ever executed. Runtime binaries do NOT
+# belong here -- they stay under Gepetto/EC/Tools/ (PL ruling 2026-09-10).
+#
+# `linux_arm64_*` are audited pins that nothing reads yet -- fetch_dev_binaries.py
+# fetches the Windows x64 asset only. Provenance, not residue: do not drop as unused.
+# They are OPTIONAL (BL-161 AP-1): absent means the capability is a host/system
+# component on Linux rather than a fetched artifact, which is not the same claim as
+# "not audited yet". `posix_sh` is the first entry where that distinction is real --
+# on Spark /bin/sh ships with the OS, so there is no aarch64 asset to pin.
+#
+# Two entry shapes. SINGLE-FILE: `exe` + `exe_sha256`, optionally one `archive_member`.
+# BUNDLE (BL-161 AP-1): `bundle_dir` + `archive_members`, each member carrying its own
+# sha256, and NO `exe_sha256` -- every digest lives exactly once, in `archive_members`.
+# `exe` then names the bundle's entry point relative to tools/bin/.
+
+[[binary]]
+name = "gitleaks"
+version = "8.30.1"
+exe = "gitleaks.exe"
+exe_sha256 = "17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c"
+url = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip"
+sha256 = "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e"
+archive_member = "gitleaks.exe"
+linux_arm64_url = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_arm64.tar.gz"
+linux_arm64_sha256 = "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
+
+[[binary]]
+name = "osv-scanner"
+version = "2.5.1"
+exe = "osv-scanner.exe"
+exe_sha256 = "25e42f5ef6711fd8c0fb45390972205891dd44c6bd02ac93f0f63e8e98d9bfb6"
+url = "https://github.com/google/osv-scanner/releases/download/v2.5.1/osv-scanner_windows_amd64.exe"
+sha256 = "25e42f5ef6711fd8c0fb45390972205891dd44c6bd02ac93f0f63e8e98d9bfb6"
+linux_arm64_url = "https://github.com/google/osv-scanner/releases/download/v2.5.1/osv-scanner_linux_arm64"
+linux_arm64_sha256 = "3d0f5aa5a6baa8eb32bcef247388e149ef6030a6634ccae6fa0d62681fb27a6d"
+
+[[binary]]
+name = "lychee"
+version = "0.24.2"
+exe = "lychee.exe"
+exe_sha256 = "2d15a3f78ac680103720b0c59667dc6f1da7de35f7e9c95171bdf4b76fb6829b"
+url = "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-pc-windows-msvc.zip"
+sha256 = "32975d1493ee1a975d6bb41e4fb56fe419cb442ded628bb772ba2e614acfacad"
+archive_member = "lychee-x86_64-pc-windows-msvc/lychee.exe"
+linux_arm64_url = "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-aarch64-unknown-linux-gnu.tar.gz"
+linux_arm64_sha256 = "91a7bd65685da41b90ccb9bc867a3d649a7818042dae04ff405e55a25bddee4c"
+
+[[binary]]
+name = "scc"
+version = "4.1.0"
+exe = "scc.exe"
+exe_sha256 = "b22c38e5bd888d98cdc3987cd125b0041fa1154ed4ef59238052d156461324e8"
+url = "https://github.com/boyter/scc/releases/download/v4.1.0/scc_Windows_x86_64.zip"
+sha256 = "4a433984f45ff29c94eeb3af6db5b511c58f5bf74063dccedafcbf473cb8ff31"
+archive_member = "scc.exe"
+linux_arm64_url = "https://github.com/boyter/scc/releases/download/v4.1.0/scc_Linux_arm64.tar.gz"
+linux_arm64_sha256 = "6e0d2a1f8d3540ba7df185477dec40bb7340f1b214bfd303147de5cad2bd7b8b"
+
+# BL-161 AP-1 -- POSIX sh for the dev-lanes hook harness, as a bundle.
+#
+# Git for Windows publishes no standalone `sh` asset, so the source is MinGit, whose
+# release-body SHA-256 is the audited pin below. Nine members, not one: sh.exe needs
+# msys-2.0.dll to start at all, and .githooks/pre-push + prepare-commit-msg call
+# date/tr/cat/uname, which are msys executables and not bash builtins. A one-file
+# "sh" entry would verify clean and then die at the first `date` -- measured: the
+# break-glass path wrote an audit line with an EMPTY timestamp and reason and still
+# exited 0, because printf is a builtin and only the values around it were missing.
+#
+# The member paths are kept as-is, not flattened: msys puts its virtual root two
+# levels above msys-2.0.dll, so usr/bin/ is what makes <bundle_dir>/ the root.
+#
+# MinGit ships no `bin/sh.exe`, and that is fine -- in Git for Windows that file is
+# the git-wrapper launcher, which works only because it sets PATH/MSYSTEM before
+# exec'ing bash. The bundle does the same job explicitly instead:
+# dev_lanes_harness._posix_sh_env() prepends <bundle_dir>/usr/bin to PATH. Without
+# that env the shell starts fine and then finds none of its own utilities.
+#
+# No linux_arm64_*: /bin/sh is a system component on Linux (see header).
+[[binary]]
+name = "posix_sh"
+version = "2.55.0.5"
+bundle_dir = "posix_sh"
+exe = "posix_sh/usr/bin/sh.exe"
+url = "https://github.com/git-for-windows/git/releases/download/v2.55.0.windows.5/MinGit-2.55.0.5-64-bit.zip"
+sha256 = "56d7b226b7693196cfc71fef26568f536c4a021ab6c37ff2db4287bed908e96e"
+archive_members = [
+    { path = "usr/bin/sh.exe", sha256 = "5490d0da5e7cf9d92068cc48fcc590f2bcf8564add8ff91c3b5fe541eb2d72e3" },
+    { path = "usr/bin/msys-2.0.dll", sha256 = "e55be2d89f2756f540a8f2acf18cd14bf275d1187a32d5189946ee5c896bcf03" },
+    { path = "usr/bin/cat.exe", sha256 = "f1b37048ee5c70fdc31dde509e562261c9b2d102d94c903393f55b45e883ef90" },
+    { path = "usr/bin/tr.exe", sha256 = "7cf90be63820ba9ec66a10c0c4af84f0a2e3ec90a722ea6904219ec0b93bf1c1" },
+    { path = "usr/bin/date.exe", sha256 = "743228ae082e1128a2aff02414e114dc45a51f7461775bc5750d89307f3ccdac" },
+    { path = "usr/bin/uname.exe", sha256 = "1cba275ff8e0c81f48898f017758c558ee5951cb0448c36628580beffdf4ef89" },
+    { path = "usr/bin/msys-iconv-2.dll", sha256 = "50012969ed96a5232220185d2fc1ac1e3abe5790f6b3027f4fc3c4cad3fd38f0" },
+    { path = "usr/bin/msys-intl-8.dll", sha256 = "50f7de0c712d867ddca2c9eb8562ca6ee2d69e120e798ec6126ad29dd1ed5402" },
+    # Not a binary: msys reads its mount table from <root>/etc/fstab, and without it every
+    # invocation prints `warning: could not find /tmp, please create!` to stderr -- noise
+    # sitting right next to a harness assertion that greps stderr. It also restores the
+    # /c/... drive spelling in place of the /cygdrive/c/... default.
+    { path = "etc/fstab", sha256 = "50718b489a9ef0d4590ef6725f903166c50b6291fb1d9a8c86ff8d221b921aea" },
+]

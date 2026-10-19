@@ -2,7 +2,7 @@
 
 ## BL-171 AP-2c extraction boundary
 
-Status: **controller present, not wired to product**. Lane 9 is under the BL-171
+Status: **AP-2 complete: engine, map, controller, binaries present; not wired to product**. Lane 9 is under the BL-171
 MX hold. Executable root: `D:\Gepetto_DevInfra`; product Git/state operations
 always target the explicit `-RepoRoot`; canonical engine Python is supplied
 through `-CanonicalPython`. Siblings resolve beside the running facade.
@@ -23,7 +23,8 @@ PowerShell 7 invocation shape (paths are explicit; choose an authorized candidat
 | Harness product candidates | Built under pytest tmp roots with markers, hooks and oracle fixtures. Engine/helper implementations are loaded externally from DevInfra. A deliberate catalog mutation uses a separate disposable tool fixture, never an engine inside the candidate. |
 | Hook fixture only | Each temporary pre-push hook is built from current product bytes, replacing exactly one Gepetto.E3.quality.integration token with gepetto_devinfra.quality.integration. Zero or multiple matches fail loudly. Every other byte/check and the fingerprint algorithm stay unchanged. AP-3c must remove this substitution/tripwire when the real hook changes. |
 | Wrapper basetemp fixtures | -BasetempRoot permits explicitly contained test roots. Operational default remains D:\Temp; lane/gate/privilege leaf naming, collision refusals, ownership and cleanup semantics are retained. Self-tests use only a root below DevInfra. -RepoRoot is accepted as an alias for the existing -LaneRoot wrapper argument. |
-| Later ownership | AP-2d binaries/manifest; AP-3b real provider/world context and trace loading; AP-3c state atomicity, real hook interface/pre-push fingerprint/MERGE_HEAD and recovery route semantics. Product tools/hooks remain untouched. |
+| Developer binary harness | DevInfra tools/bin/manifest.toml is authoritative; tools/fetch_dev_binaries.py resolves from its own location and verifies all bundle members before use. Missing/corrupt payloads fail closed; no ambient shell or product-bin fallback. Controller/wrapper have no direct developer-binary lookup. |
+| Later ownership | AP-3b real provider/world context and trace loading; AP-3c state atomicity, real hook interface/pre-push fingerprint/MERGE_HEAD and recovery route semantics. Product tools/hooks remain untouched. |
 
 Original source line/revision references below describe the migration source;
 the overlay above governs location and explicit-input details after extraction.
