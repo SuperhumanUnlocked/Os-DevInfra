@@ -1,4 +1,4 @@
-"""PL/PM-approved AP-2c dual-root and temporary-hook boundaries."""
+"""External controller import, hook and recovery boundaries."""
 from pathlib import Path
 from types import SimpleNamespace
 import os
@@ -28,27 +28,14 @@ def test_approved_dual_root_provenance(tmp_path, damage):
     assert result.ok == (damage is None), result.reasons
 
 
-def test_hook_copy_is_identical_except_the_approved_module_name(tmp_path, product_reference):
-    old = b"Gepetto.E3.quality.integration"
-    new = b"gepetto_devinfra.quality.integration"
-    source = product_reference.root / ".githooks/pre-push"
+@pytest.mark.parametrize("name", ["pre-push", "prepare-commit-msg"])
+def test_hook_copy_is_byte_identical(tmp_path, product_reference, name):
+    source = product_reference.root / ".githooks" / name
     before = source.read_bytes()
-    destination = tmp_path / "pre-push"
-    process_support.copy_product_hook("pre-push", destination)
-    assert before.count(old) == 1
-    assert destination.read_bytes() == before.replace(old, new)
+    destination = tmp_path / name
+    process_support.copy_product_hook(name, destination)
+    assert destination.read_bytes() == before
     assert source.read_bytes() == before
-
-
-@pytest.mark.parametrize("count", [0, 2])
-def test_hook_substitution_tripwire_rejects_source_drift(tmp_path, monkeypatch, count):
-    source = tmp_path / "source"
-    source.write_bytes(b"Gepetto.E3.quality.integration " * count)
-    monkeypatch.setattr(process_support, "hook_source", lambda name: source)
-    destination = tmp_path / "pre-push"
-    with pytest.raises(AssertionError, match="AP-3c tripwire"):
-        process_support.copy_product_hook("pre-push", destination)
-    assert not destination.exists()
 
 
 def test_synthetic_product_contains_no_embedded_engine(tmp_path):

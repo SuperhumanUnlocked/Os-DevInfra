@@ -29,10 +29,6 @@ def hook_source(name):
 
 def copy_product_hook(name, destination):
     raw = hook_source(name).read_bytes()
-    if name == "pre-push":
-        old = b"Gepetto.E3.quality.integration"
-        assert raw.count(old) == 1, "AP-3c tripwire: remove/update fixture substitution when live hook changes"
-        raw = raw.replace(old, b"gepetto_devinfra.quality.integration")
     Path(destination).write_bytes(raw)
 
 

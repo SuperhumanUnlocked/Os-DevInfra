@@ -2,7 +2,7 @@
 
 ## BL-171 AP-2c extraction boundary
 
-Status: **AP-2 complete: engine, map, controller, binaries present; not wired to product**. Lane 9 is under the BL-171
+Status: **External hooks and shared state ready; final product wiring remains AP-4**. Lane 9 is under the BL-171
 MX hold. Executable root: `D:\Gepetto_DevInfra`; product Git/state operations
 always target the explicit `-RepoRoot`; canonical engine Python is supplied
 through `-CanonicalPython`. Siblings resolve beside the running facade.
@@ -21,10 +21,10 @@ PowerShell 7 invocation shape (paths are explicit; choose an authorized candidat
 | Printed continuations | Absolute DevInfra controller path plus explicit -RepoRoot and -CanonicalPython. Route selection, bound fields, phase/abort restrictions and refuse-after-merge semantics are unchanged. |
 | Run-state/evidence | Same Git-common-dir gepetto-run-state.json and archive; state, plan and receipt contracts unchanged. No tool revision field is introduced by this adapter. |
 | Harness product candidates | Built under pytest tmp roots with markers, hooks and oracle fixtures. Engine/helper implementations are loaded externally from DevInfra. A deliberate catalog mutation uses a separate disposable tool fixture, never an engine inside the candidate. |
-| Hook fixture only | Each temporary pre-push hook is built from current product bytes, replacing exactly one Gepetto.E3.quality.integration token with gepetto_devinfra.quality.integration. Zero or multiple matches fail loudly. Every other byte/check and the fingerprint algorithm stay unchanged. AP-3c must remove this substitution/tripwire when the real hook changes. |
+| Hook fixtures | Byte-identical current product hook bytes; no token substitution/tripwire. Disposable repositories configure common-local gepetto.devinfraRoot. Discovery is separate from PL activation and immutable run binding (AP-4a). |
 | Wrapper basetemp fixtures | -BasetempRoot permits explicitly contained test roots. Operational default remains D:\Temp; lane/gate/privilege leaf naming, collision refusals, ownership and cleanup semantics are retained. Self-tests use only a root below DevInfra. -RepoRoot is accepted as an alias for the existing -LaneRoot wrapper argument. |
 | Developer binary harness | DevInfra tools/bin/manifest.toml is authoritative; tools/fetch_dev_binaries.py resolves from its own location and verifies all bundle members before use. Missing/corrupt payloads fail closed; no ambient shell or product-bin fallback. Controller/wrapper have no direct developer-binary lookup. |
-| Later ownership | AP-3b real provider/world context and trace loading; AP-3c state atomicity, real hook interface/pre-push fingerprint/MERGE_HEAD and recovery route semantics. Product tools/hooks remain untouched. |
+| Later ownership | AP-4a PL activation/run executable binding and final product wrapper integration. Current hooks use external fingerprinting; merge state is common-dir and MERGE_HEAD is worktree-dir. State/plan/receipt schemas and recovery semantics are unchanged. |
 
 Original source line/revision references below describe the migration source;
 the overlay above governs location and explicit-input details after extraction.

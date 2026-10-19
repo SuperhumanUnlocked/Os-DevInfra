@@ -323,3 +323,21 @@ execution, worlds, member coverage/trace, integration, provenance, provider root
 import contract, expected **265 nodes**, plus one read-only product provider smoke.
 No full-suite execution, product gate or acceptance plan. Scratch/evidence removed before
 mailbox delivery. AP-3c hook/state/removal items and AP-4 product wiring remain unchanged.
+
+## AP-3c external hook/state interface
+
+| Surface | Disposition / protected property |
+|---|---|
+| Product .githooks/pre-push | KEEP product; external fingerprint module, single common-local discovery resolver, exact namespace/module origins; original fingerprint algorithm and master verdict checks unchanged. |
+| Product .githooks/prepare-commit-msg | KEEP product; common-dir VERIFIED state, per-worktree MERGE_HEAD; no tool dependency/key requirement. |
+| Product .githooks/FACT_SHEET.md | Product-owned hook interface and discovery/activation/run-binding responsibilities. |
+| tests/process_support.py | Current product hook bytes copied unchanged; temporary substitution and occurrence tripwire removed. |
+| tests/test_controller_separation.py | Two byte-identity cases replace three substitution/tripwire cases (delta -1); dual-root, recovery matrix and wrapper properties retained. |
+| tests/devtools/dev_lanes_harness.py; tests/drills/drill_harness.py | Discovery configured in synthetic common local config only; no live config changes. |
+| tests/devtools/test_external_hooks.py | Nineteen new isolated cases: regular/linked merge state, absent key, discovery config-source/origin failures, lane bypass and linked controller/hooks/archive lifecycle. |
+| tools/dev-lanes.{core,integrate,recover}.ps1 | No edits: atomic state, schema, archive ordering and refuse-after-merge restrictions retained. Route matrix still compared to migration source. |
+
+WO-2-C temporary-hook substitution/removal item is RESOLVED. Earlier rows describe extraction evidence only. Discovery locates the tool; PL activation chooses a tested revision; AP-4a binds immutable executable revision to a run. No activation or run-binding schema is introduced here.
+Collection delta: 2,183 - 3 prior substitution proofs + 2 byte-copy proofs + 19 new hook proofs = 2,201 nodes.
+
+Focused final DevInfra T0: locked sync PASS; nine modules / 208 nodes PASS in 397.88s (four isolated workers). Whole-tree collection only: 2,201. Product EOL T0 PASS through unchanged committed tools/lane-exec.ps1 (six source-defined nodes; wrapper RESULT=PASS, EXIT_CODE=0, run:77842938f5ef456b9fd1f65cc7651caa, 1.51s). PL/PM explicitly authorized the established D:\Temp\pytest-scoped-lane-1 mechanism; no modified wrapper was executed. Passed DevInfra tests were not repeated. All WO acceptance complete.

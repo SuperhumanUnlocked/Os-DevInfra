@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Separate development infrastructure from the Gepetto product repository. |
 | Ownership | Lane 9 under BL-171's MX hold; governance: D:\Gepetto_PM\master.md §2.8. The future Lane-9 rule is not yet operative. |
-| Status | AP-3b provider interfaces present; not wired to product |
+| Status | AP-3c external hook/state interface present; final product wiring remains AP-4 |
 | Repository | D:\Gepetto_DevInfra |
 | Package | gepetto_devinfra; never Gepetto.* |
 | Python | >=3.14,<3.15; .python-version selects 3.14 (minor pin, not an exact patch pin). |
@@ -105,7 +105,7 @@ The entry command is the WO's approved direct check; it is not plan-bound gate e
 | Run-bound | Exact tool/catalog revision and product candidate captured for one run; continuation/evidence must reject incompatible drift. |
 
 These states are distinct. Development HEAD is not automatic activation; activation is not proof that an existing run is bound to it.
-No activation store, revision resolver, run-state writer or enforcement exists yet.
+The discovery resolver reads only the repository common local config. Discovery does not activate or bind a revision. PL activation and immutable run revision binding remain AP-4a; existing controller state writes remain unchanged.
 
 ## Product-map and test boundary
 
@@ -174,11 +174,7 @@ used only where a test deliberately mutates a catalog. Wrapper -BasetempRoot
 keeps all self-test writes inside DevInfra while the operational default D:\Temp
 and lane/gate/privilege naming remain unchanged.
 
-The temporary pre-push hook is constructed at test time from product bytes with
-exactly one module-name substitution; its zero/multiple occurrence tripwire is
-an explicit AP-3c removal item. Product hooks are unchanged. AP-3b retains real
-provider/world interpreter and trace loading work; AP-3c retains state atomicity,
-hook interface/MERGE_HEAD and recovery route semantics; AP-2d retains binaries.
+Temporary hooks are byte-identical copies of the current product hooks; no substitution or occurrence tripwire remains. Disposable repositories set their common local `gepetto.devinfraRoot` to the tool root. Product pre-push resolves this discovery key through one function, ignores global/system/worktree/command overrides and includes, proves the exact tool package/module origins without executing a foreign initializer, then fingerprints with the canonical product Python and product-first/tool-second PYTHONPATH. `prepare-commit-msg` has no DevInfra dependency: state comes from the Git common directory and MERGE_HEAD from the worktree Git directory. Run-state/plan/receipt schemas, atomic state operations and recovery routes are unchanged. Final activation/run revision binding and product wrapper wiring remain AP-4a.
 All acceptance remains direct own-venv tests; no DevInfra controller gates itself.
 
 The previously deferred wrapper-dispatch node is now restored under AP-2c.
@@ -240,10 +236,52 @@ Children receive product-root-first/tool-root-second PYTHONPATH, explicit
 rechecks provenance at startup/session finish with its immutable startup binding. Nested
 plain provider environments discard inherited provider bindings. Trace schema/content and
 candidate-relative node semantics remain intact; invocation identity naturally includes
-the explicit argv. Product originals, hooks and controller wiring remain later work.
+the explicit argv. Product engine originals and wrapper wiring remain AP-4 work; hooks now use the external interface.
 
 Smoke node: Gepetto/E3/devtools/tests/test_dep_surface.py::TestWorldLockParity::test_a_divergent_version_is_caught.
 It reads product/Assessment locks and mutates only parsed in-memory data. Its one-node trace,
 basetemp, caches and all smoke outputs stay under DevInfra scratch and are removed before
 reporting. No release metadata oracle is needed by this smoke. The 26 new boundary proofs
 bring collection from 2,157 to 2,183; no old nodes are removed.
+
+## External hooks and common state
+
+| Responsibility | Contract |
+|---|---|
+| Discovery | `gepetto.devinfraRoot` read only from `<git-common-dir>/config` with includes disabled; one resolver function in product pre-push. No tracked machine path. |
+| Activation | PL selects a tested tool revision; discovery alone grants no revision authority. AP-4a owns persistence/enforcement. |
+| Run binding | An active run must bind its immutable executable revision; AP-4a adds this without treating development HEAD as activated. No field added here. |
+| Merge hook | Product Python only, no tool key needed; VERIFIED schema-v1 integrate state in common dir, MERGE_HEAD in per-worktree git dir. |
+| Push hook | Existing protected master checks and fingerprint algorithm/verdicts; explicit external module and named discovery/root/origin failures. Lane pushes bypass tool discovery. |
+| State | One common `gepetto-run-state.json`, terminal `gepetto-run-archive`; atomic acquisition/rewrite/archive ordering and recover/abort restrictions unchanged. |
+| Drills | Real product hook bytes copied verbatim into synthetic candidates; discovery configured only in those repositories. |
+
+Focused hook/state entry check (208 nodes; no full suite):
+
+~~~powershell
+Set-Location -LiteralPath D:\Gepetto_DevInfra
+$env:UV_CACHE_DIR = 'D:\Gepetto_DevInfra\.uv-cache'
+$env:UV_PYTHON_INSTALL_DIR = 'D:\Gepetto_DevInfra\.uv-python'
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:TEMP = 'D:\Gepetto_DevInfra\.wo3c-scratch\temp'
+$env:TMP = $env:TEMP
+$env:TMPDIR = $env:TEMP
+New-Item -ItemType Directory -Force $env:TEMP | Out-Null
+$modules = @(
+ 'tests/devtools/test_dev_lanes_hooks.py',
+ 'tests/devtools/test_dev_lanes_state.py',
+ 'tests/devtools/test_external_hooks.py',
+ 'tests/drills/test_hook_drills.py',
+ 'tests/drills/test_control_state_drills.py',
+ 'tests/drills/test_retire_recover_drills.py',
+ 'tests/drills/test_drill_harness.py',
+ 'tests/test_controller_separation.py',
+ 'tests/test_import_contract.py'
+)
+uv sync --locked
+if ($LASTEXITCODE -ne 0) { throw 'Locked setup failed' }
+uv run pytest -q -n 4 @modules
+if ($LASTEXITCODE -ne 0) { throw 'Focused hook/state T0 failed' }
+~~~
+
+Each process case uses an independent synthetic repository; worker concurrency does not share Git state. Collection-only total is 2,201 (=2,183 -3 substitution/tripwire nodes +2 byte-copy nodes +19 new hook nodes).

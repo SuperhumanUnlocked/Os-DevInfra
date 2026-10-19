@@ -193,6 +193,7 @@ class Lanes:
         _git(".", "clone", str(self.origin), str(self.repo))
         _git(self.repo, "config", "user.email", "test@example.invalid")
         _git(self.repo, "config", "user.name", "Disposable Test")
+        _git(self.repo, "config", "--local", "gepetto.devinfraRoot", str(TOOL_ROOT))
 
         seed_product(self.repo)
         (self.repo / "pyproject.toml").write_text("[project]\nname='disposable'\n", encoding="utf-8")

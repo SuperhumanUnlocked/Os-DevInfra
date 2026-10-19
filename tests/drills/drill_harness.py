@@ -397,6 +397,7 @@ class DrillRepo:
             ("init.defaultBranch", DEFAULT_BRANCH),
             ("commit.gpgsign", "false"),
             ("core.autocrlf", "false"),
+            ("gepetto.devinfraRoot", str(TOOL_ROOT)),
         ):
             self.git(repo, "config", "--local", key, value)
 
