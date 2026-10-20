@@ -57,7 +57,7 @@ def test_recovery_routes_match_original_with_only_explicit_command_bindings(tmp_
     fixtures = tool / "tests/fixtures"
     import hashlib
     frozen = fixtures / "recovery_routes_19172a15.json"
-    assert hashlib.sha256(frozen.read_bytes()).hexdigest() == "24aaccce45ccd6729663c96f2e3317c800d0e1e8da2b2f30935b130479fa4ab5"
+    assert hashlib.sha256(frozen.read_bytes()).hexdigest() == "47b952083924c4241ef70d1e8094ec13615b22283fcdedaed9258398441ef2a2"
     expected = json.loads(frozen.read_text(encoding="utf-8"))
     assert hashlib.sha256((fixtures / "recovery_routes.ps1").read_bytes()).hexdigest() == expected["source"]["driver_sha256"]
     product = tmp_path / "synthetic-product"

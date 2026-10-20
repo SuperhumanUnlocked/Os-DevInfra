@@ -23,7 +23,7 @@ indentation and LF. Source identities and the generation-driver hash are embedde
 No live Git command was used. Original scratch sources were not retained.
 
 Frozen JSON SHA256:
-`24aaccce45ccd6729663c96f2e3317c800d0e1e8da2b2f30935b130479fa4ab5`.
+`47b952083924c4241ef70d1e8094ec13615b22283fcdedaed9258398441ef2a2`.
 Both JSON and driver hashes are checked by the comparator; changing expectations is an
 explicit reference-oracle change, not automatic regeneration from the current controller.
 
@@ -37,3 +37,10 @@ commit (preserving raw bytes), verify the hashes above, then invoke:
 The original implementation does not use the controller/Python binding arguments; the
 current implementation does. Normalize only the printed machine bindings, never route
 availability, reasons, required fields or the state domain.
+
+The byte-pinned driver is LF-only, with a path-specific `text eol=lf` attribute.
+Its canonical SHA256 is `4b8647df947efab9794ec08e0b640195ceb2349bd5880a8222b8e42792f46d95`.
+Only the driver's EOL and its metadata hash were normalized: its normalized bytes
+are exactly the previously committed driver blob; all 285 expected route values,
+state combinations and original source identities are unchanged. The frozen JSON
+hash changes solely because source.driver_sha256 now names those canonical bytes.

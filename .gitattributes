@@ -23,3 +23,6 @@
 *.pdf binary
 *.zip binary
 *.bin binary
+
+# Byte-pinned reference driver must match its canonical blob in checkout and export.
+tests/fixtures/recovery_routes.ps1 text eol=lf

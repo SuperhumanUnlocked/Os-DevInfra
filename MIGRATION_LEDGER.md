@@ -641,3 +641,22 @@ fake uses receipt v2 and valid tool identity while preserving both drift refusal
 
 Qualification of this repaired source state is recorded in the current Lane-9 mailbox;
 PL commit selection and activation remain separate from that self-proof.
+
+## Canonical export transport
+
+Exports contain exact committed Git blob bytes, independent of Windows checkout EOL
+rules. The builder archives through a disposable bare Git metadata directory inside
+its unpublished stage, reading only the source object store. A private highest-priority
+`* -text` attribute disables Git archive's checkout text conversion. The child ignores
+ambient Git configuration/attribute routing. Committed export-ignore/substitution rules
+still cannot bypass the complete inventory and exact blob-hash checks; unsupported
+transformations fail closed. There is no post-extraction normalization or relaxed check.
+Existing export re-verification and schema/content-identity fields are unchanged.
+
+At baseline 45d2b520, ordinary Windows archive conversion changed 13 LF blobs: the frozen
+driver, ten Tool PowerShell scripts, a .txt fixture and a .cjs fixture. Exact blob/archive
+comparison refused the first path. The driver worktree also had a single final CRLF,
+while its committed blob was entirely LF; it now has an explicit LF attribute exception
+because its bytes are pinned. Its canonical bytes equal the previous committed driver
+blob. Only source.driver_sha256 metadata and the JSON/hash pin change; all 285 frozen
+routes, their state domain and original source identities are unchanged.

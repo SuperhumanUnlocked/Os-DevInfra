@@ -249,10 +249,35 @@ def _write(path, raw, mode=0o644):
     path.chmod(mode)
 
 
+def _canonical_archive(source, revision, stage):
+    """Archive committed blob bytes, independent of checkout EOL policy."""
+    objects = _git(source, "rev-parse", "--path-format=absolute", "--git-path", "objects").decode().strip()
+    # Git archive applies checkout text conversion. A private highest-priority
+    # -text attribute disables that transport conversion; the exact blob and
+    # export identity checks below remain binding, including on re-verification.
+    with tempfile.TemporaryDirectory(prefix=".archive-git-", dir=stage) as temporary:
+        git_dir = Path(temporary)
+        for directory in ("objects", "refs", "info"):
+            (git_dir / directory).mkdir()
+        (git_dir / "HEAD").write_text("ref: refs/heads/archive\n", encoding="utf-8")
+        (git_dir / "config").write_text("[core]\nrepositoryformatversion = 0\nbare = true\n", encoding="utf-8")
+        (git_dir / "info/attributes").write_text("* -text\n", encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(GIT_OBJECT_DIRECTORY=objects, GIT_CONFIG_NOSYSTEM="1",
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM="1", GIT_OPTIONAL_LOCKS="0")
+        result = subprocess.run([
+            "git", "--no-replace-objects", "--git-dir=" + str(git_dir),
+            "-c", "core.attributesFile=", "archive", "--format=tar", revision,
+        ], env=env, capture_output=True, check=False)
+        if result.returncode:
+            _fail("GIT_REFUSED", result.stderr.decode(errors="replace").strip()[-2000:])
+        return result.stdout
+
+
 def _materialize(source, revision, stage, entries):
     expected = {name: (mode, blob) for name, mode, blob in entries}
     emitted = set()
-    archive_bytes = _git(source, "archive", "--format=tar", revision)
+    archive_bytes = _canonical_archive(source, revision, stage)
     with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:") as archive:
         for member in archive:
             name = _relative(member.name.rstrip("/"))
