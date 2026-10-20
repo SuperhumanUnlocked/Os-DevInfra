@@ -117,3 +117,11 @@ def isolated_state_roots(request, monkeypatch):
     from gepetto_devinfra.quality import execution
 
     monkeypatch.setattr(execution, "state_data_directories", lambda lane_root: ())
+
+
+@pytest.fixture(autouse=True)
+def synthetic_tool_identity(monkeypatch):
+    from gepetto_devinfra.quality import contracts, execution
+    identity = lambda product_root=None: ('1' * 40, 'sha256:' + '2' * 64)
+    monkeypatch.setattr(contracts, 'executed_tool_identity', identity)
+    monkeypatch.setattr(execution, 'executed_tool_identity', identity)

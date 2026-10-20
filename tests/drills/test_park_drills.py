@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.process_support import fixture_binding
+
 import json
 from pathlib import Path
 
@@ -88,6 +90,7 @@ def _write_park_state(
     }
     state = {
         "schema_version": 1,
+        "devinfra": fixture_binding(repo.root),
         "run_id": "run:" + "p" * 32,
         "operation_kind": "park",
         "phase": phase,

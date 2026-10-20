@@ -1,4 +1,4 @@
-from tests.process_support import product_pythonpath
+from tests.process_support import verified_product_pythonpath
 """State-machine matrix against disposable git repositories."""
 
 import os
@@ -70,7 +70,7 @@ class TestHappyPath:
 class TestPreconditions:
     def test_direct_plan_without_active_controller_creates_no_artifact(self, lanes):
         """Actual CLI + Git fingerprint: a clean developer checkout is not T3."""
-        env = dict(os.environ, PYTHONPATH=product_pythonpath(lanes.repo))
+        env = dict(os.environ, PYTHONPATH=verified_product_pythonpath(lanes.repo))
         entry = [str(lanes.canonical_python), "-m", "gepetto_devinfra.quality.integration"]
         probe = subprocess.run(
             [*entry, "fingerprint", "--repo-root", str(lanes.repo)],
@@ -1044,19 +1044,19 @@ class TestMasterPushGuard:
         assert "reason=recover verified release" in audit
 
     def test_zero_remote_master_tuple_blocks_and_other_ref_passes(self, lanes):
-        shell = _posix_sh()
+        shell = _posix_sh(lanes.repo)
         assert shell is not None, "Git POSIX sh is required for hook smoke"
         hook = lanes.repo / ".githooks" / "pre-push"
         local = lanes.sha("HEAD")
         zero = "0" * 40
         blocked = subprocess.run(
-            [shell, str(hook)], cwd=lanes.repo, capture_output=True, env=_posix_sh_env(),
+            [shell, str(hook)], cwd=lanes.repo, capture_output=True, env=_posix_sh_env(lanes.repo),
             input=f"refs/heads/master {local} refs/heads/master {zero}\n".encode(),
         )
         assert blocked.returncode != EXIT_OK
         assert b"creation/replacement" in blocked.stderr
         allowed = subprocess.run(
-            [shell, str(hook)], cwd=lanes.repo, capture_output=True, env=_posix_sh_env(),
+            [shell, str(hook)], cwd=lanes.repo, capture_output=True, env=_posix_sh_env(lanes.repo),
             input=f"refs/heads/topic {local} refs/heads/topic {zero}\n".encode(),
         )
         assert allowed.returncode == EXIT_OK, (allowed.stdout + allowed.stderr).decode()

@@ -581,7 +581,7 @@ function Get-StatePayload($state) {
 }
 
 function ConvertTo-StateJson($state) {
-    return ($state | ConvertTo-Json -Depth 8)
+    return ($state | ConvertTo-Json -Depth 8 -EscapeHandling EscapeNonAscii)
 }
 
 function New-ControlStateAcquisition($state) {
@@ -589,20 +589,15 @@ function New-ControlStateAcquisition($state) {
        itself arbitrates, so two acquirers racing on one common dir cannot both
        win. A rewrite could never do this - it would overwrite the other run's
        state and leave both processes believing they hold the lock. #>
-    $payload = [System.Text.Encoding]::UTF8.GetBytes((ConvertTo-StateJson $state) + [Environment]::NewLine)
-    try {
-        $stream = [System.IO.File]::Open(
-            $script:StatePath, [System.IO.FileMode]::CreateNew,
-            [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
-    } catch [System.IO.IOException] {
+    $entry = Join-Path $script:ToolRoot 'gepetto_devinfra/revisions.py'
+    $result = Invoke-CanonicalPython @($entry, 'acquire', '--repo-root', $script:Root,
+        '--executing-root', $script:ToolRoot, '--state-json', (ConvertTo-StateJson $state)) -Quiet
+    if ($result.Code -ne 0) {
+        foreach ($line in $result.Lines) { Write-Bad $line }
         return $false
     }
-    try {
-        $stream.Write($payload, 0, $payload.Length)
-        $stream.Flush($true)
-    } finally {
-        $stream.Dispose()
-    }
+    $bound = ($result.Lines -join "`n") | ConvertFrom-Json
+    Add-Member -InputObject $state -NotePropertyName devinfra -NotePropertyValue $bound.devinfra
     return $true
 }
 
@@ -775,6 +770,23 @@ function Read-ControlState {
                    "by this build (expects $CONTROL_SCHEMA_VERSION): $script:StatePath")
         Exit-Controller -Code $EXIT_ILLEGAL -Result 'BLOCKED'
     }
+    $entry = Join-Path $script:ToolRoot 'gepetto_devinfra/revisions.py'
+    $verified = Invoke-CanonicalPython @($entry, 'resolve', '--repo-root', $script:Root, '--require-run') -Quiet
+    if ($verified.Code -ne 0) {
+        foreach ($line in $verified.Lines) { Write-Bad $line }
+        Exit-Controller -Code $EXIT_ILLEGAL -Result 'BLOCKED'
+    }
+    $selected = ($verified.Lines -join "`n") | ConvertFrom-Json
+    foreach ($field in @('source_root','revision','export_identity')) {
+        if ([string]$state.devinfra.$field -cne [string]$selected.binding.$field) {
+            Write-Bad 'RUN_BINDING_CHANGED: control binding changed during read'
+            Exit-Controller -Code $EXIT_ILLEGAL -Result 'BLOCKED'
+        }
+    }
+    if ([IO.Path]::GetFullPath($selected.export) -cne [IO.Path]::GetFullPath($script:ToolRoot)) {
+        Write-Bad 'EXECUTED_EXPORT_MISMATCH: controller is not the run-bound export'
+        Exit-Controller -Code $EXIT_ILLEGAL -Result 'BLOCKED'
+    }
     return $state
 }
 
@@ -842,13 +854,13 @@ function Test-StateHashBinding($state, [string]$Continuation, [string[]]$Fields)
 function Assert-NoLegacyLock {
     <# The legacy lock is a flat file with no run id, no owner and no state
        hashes, so no command can continue on it - and none may ignore it either,
-       because an active legacy run is a real run. Named migration only. #>
+       because an active legacy run is a real run. Missing provenance refuses. #>
     $legacy = Get-LegacyLockPath
     if (-not (Test-Path -LiteralPath $legacy)) { return }
     Write-Bad "legacy integration lock present (pre-BL-129 format): $legacy"
     Write-Host "        It carries no run id, owner or state hashes, so no command can" -ForegroundColor Yellow
     Write-Host "        continue on it and none of them will silently discard it." -ForegroundColor Yellow
-    Write-Host "        Named migration: & '$script:ToolPath' recover lock -RepoRoot '$script:Root' -CanonicalPython '$(Resolve-CanonicalPython)'" -ForegroundColor Yellow
+    Write-Host "        LEGACY_UNBOUND_RUN; no automatic conversion. Inspect refusal: & '$script:ToolPath' recover lock -RepoRoot '$script:Root' -CanonicalPython '$(Resolve-CanonicalPython)'" -ForegroundColor Yellow
     Exit-Controller -Code $EXIT_ILLEGAL -Result 'BLOCKED'
 }
 
@@ -894,6 +906,7 @@ function Invoke-CanonicalPython {
         non-zero code means for the step it was running.
     #>
     param([string[]]$Arguments, [switch]$Quiet, [string]$Site = 'python')
+    $Arguments = @('-B') + $Arguments
     $py = Resolve-CanonicalPython
     if (-not (Test-Path -LiteralPath $py -PathType Leaf)) {
         Write-Bad "canonical python not found ($py)"
@@ -909,6 +922,11 @@ function Invoke-CanonicalPython {
         }
     }
     $env:PYTHONPATH = $paths -join [IO.Path]::PathSeparator
+    $hadBytecodeFlag = Test-Path Env:\PYTHONDONTWRITEBYTECODE
+    $oldBytecodeFlag = $env:PYTHONDONTWRITEBYTECODE
+    $env:PYTHONDONTWRITEBYTECODE = '1'
+    $oldProductRoot = $env:GEPETTO_PRODUCT_ROOT
+    $env:GEPETTO_PRODUCT_ROOT = $script:Root
     # Relay each line as it arrives while retaining the same captured output
     # for callers. Write-Host uses the information stream, never the return.
     $relay = $null
@@ -931,6 +949,9 @@ function Invoke-CanonicalPython {
                 -Label ('python ' + ((@($Arguments) | Select-Object -First 4) -join ' '))
         } finally { Pop-Location }
     } finally {
+        if ($hadBytecodeFlag) { $env:PYTHONDONTWRITEBYTECODE = $oldBytecodeFlag }
+        else { Remove-Item Env:\PYTHONDONTWRITEBYTECODE -ErrorAction SilentlyContinue }
+        $env:GEPETTO_PRODUCT_ROOT = $oldProductRoot
         if ($hadPath) { $env:PYTHONPATH = $previousPath }
         else { Remove-Item Env:\PYTHONPATH -ErrorAction SilentlyContinue }
     }

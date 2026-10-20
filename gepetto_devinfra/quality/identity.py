@@ -16,6 +16,18 @@ class ContractError(ValueError):
     """A quality contract is malformed or unsupported."""
 
 
+def parse_contract_json(raw: str) -> Any:
+    """Duplicate keys cannot choose between two schema or executable identities."""
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ContractError(f"duplicate JSON contract key: {key}")
+            result[key] = value
+        return result
+    return json.loads(raw, object_pairs_hook=unique)
+
+
 def _json_value(value: Any, *, path: str = "$") -> Any:
     """Return a closed JSON value, rejecting ambiguous Python encodings."""
     if value is None or isinstance(value, (str, bool, int)):

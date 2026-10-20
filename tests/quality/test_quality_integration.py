@@ -525,6 +525,7 @@ class TestProductionBundleCLI:
         )
         state = {
             "schema_version": 1,
+            "devinfra": {"source_root": str(root), "revision": "1" * 40, "export_identity": "sha256:" + "2" * 64},
             "operation_kind": "integrate",
             "phase": "INTEGRATING",
             "integrate": {
@@ -571,6 +572,7 @@ class TestProductionBundleCLI:
         )
         state = {
             "schema_version": 1,
+            "devinfra": {"source_root": str(root), "revision": "1" * 40, "export_identity": "sha256:" + "2" * 64},
             "operation_kind": kind,
             "phase": "INTEGRATING",
             kind: {"branch": "Lane1_Feature_BL999_Whatever"},
@@ -592,7 +594,8 @@ class TestPrePlanAdmission:
         common.mkdir(parents=True)
         state_path = common / integration_module.CONTROL_STATE_FILENAME
         state = {
-            "schema_version": 1, "run_id": "prepared-run",
+            "schema_version": 1,
+            "devinfra": {"source_root": str(root), "revision": "1" * 40, "export_identity": "sha256:" + "2" * 64}, "run_id": "prepared-run",
             "operation_kind": "integrate", "phase": "INTEGRATING",
             "state_hashes": {
                 "head": "1" * 40, "target_tip": "2" * 40,

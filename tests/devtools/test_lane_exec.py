@@ -1,4 +1,4 @@
-from tests.process_support import TOOL_ROOT, product_pythonpath, seed_product, hook_source
+from tests.process_support import install_fixture_interpreters, install_tool_export, TOOL_ROOT, product_pythonpath, seed_product, hook_source
 from tests.product_reference import reference
 """Shell-resolution and execution-context guards for the lane executor wrapper."""
 
@@ -108,6 +108,7 @@ pytestmark = [
 # External tool import-closure manifest; no entry is copied into a product candidate.
 _MIRRORED = (
     'gepetto_devinfra/__init__.py',
+    'gepetto_devinfra/revisions.py',
     'gepetto_devinfra/devtools/__init__.py',
     'gepetto_devinfra/devtools/dep_surface.py',
     'gepetto_devinfra/devtools/env_guard.py',
@@ -139,12 +140,21 @@ _MIRRORED = (
 EXIT_OK, EXIT_PROVENANCE, EXIT_FATAL = 0, 1, 2
 
 
+def _canonical_python(lane):
+    return Path(lane).parent / 'primary/.venv/Scripts/python.exe'
+
+
 @pytest.fixture
 def lane(tmp_path):
     """A disposable lane root that passes provenance."""
     root = tmp_path / "lane"
     seed_product(root)
-    (root / "pyproject.toml").write_text("[project]\nname='disposable'\n", encoding="utf-8")
+    primary = tmp_path / 'primary'
+    seed_product(primary)
+    install_fixture_interpreters(primary)
+    for world_root in (root, primary):
+        (world_root / "uv.lock").write_text(f'[[package]]\nname="pytest"\nversion="{pytest.__version__}"\n', encoding="utf-8")
+        (world_root / "pyproject.toml").write_text("[project]\nname='disposable'\n", encoding="utf-8")
     return root
 
 
@@ -177,13 +187,14 @@ def make_plan(lane, tmp_path, *, serialized=False):
                 f"def {node or 'test_parity_stub'}():\n    pass\n", encoding="utf-8"
             )
     (lane / ".gitignore").write_text(
-        "__pycache__/\n*.pyc\n.pytest_cache/\n", encoding="utf-8"
+        "__pycache__/\n*.pyc\n.pytest_cache/\n.venv/\n", encoding="utf-8"
     )
     _git(lane, "init", "-b", "master")
     _git(lane, "config", "user.email", "test@example.invalid")
     _git(lane, "config", "user.name", "Disposable Test")
     _git(lane, "add", "-A")
     _git(lane, "commit", "-m", "baseline")
+    install_tool_export(lane)
     provenance = lane / "Gepetto/E3/devtools/provenance.py"
     provenance.write_text(
         provenance.read_text(encoding="utf-8") + "\n# planned test mutation\n",
@@ -196,7 +207,7 @@ def make_plan(lane, tmp_path, *, serialized=False):
             PrivilegeLevel.ELEVATED if _ELEVATED else PrivilegeLevel.STANDARD
         ),
         interpreter_identity=(
-            f"{Path(sys.executable).resolve()}|"
+            f"{_canonical_python(lane).resolve()}|"
             f"{sys.version_info.major}.{sys.version_info.minor}"
         ),
         execution_owner="EX2/Codex",
@@ -232,10 +243,9 @@ def _tool_invocation(launcher, lane, command, *extra, gate="NoTest", lane_no=Non
     same invocation: a byte-identity case that assembled its own command line
     would be comparing two different runs and calling the difference a defect.
     """
-    # sys.executable IS the canonical interpreter under pytest; using it keeps the
-    # test honest about which python the wrapper is asked to bind.
+    # A product-shaped interpreter facade keeps the real provider ownership guard intact.
     args = [launcher, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_TOOL),
-            "-LaneRoot", str(lane), "-CanonicalPython", sys.executable, "-BasetempRoot", str(_BASETEMP_ROOT),
+            "-LaneRoot", str(lane), "-CanonicalPython", str(_canonical_python(lane)), "-BasetempRoot", str(_BASETEMP_ROOT),
             "-Command", command]
     if gate is not None:
         args += ["-Gate", gate]
@@ -286,7 +296,7 @@ def run_tool_bytes(launcher, lane, command, *extra, gate="NoTest", lane_no=None,
 def run_plan_tool(launcher, lane, plan_path, batch_id, output, *extra, gate="T1"):
     args = [
         launcher, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_TOOL),
-        "-LaneRoot", str(lane), "-CanonicalPython", sys.executable, "-BasetempRoot", str(_BASETEMP_ROOT),
+        "-LaneRoot", str(lane), "-CanonicalPython", str(_canonical_python(lane)), "-BasetempRoot", str(_BASETEMP_ROOT),
         "-Gate", gate, "-Lane", "1",
         "-EvidencePlanPath", str(plan_path),
         "-BatchId", batch_id,
@@ -561,7 +571,7 @@ class TestWrapperContract:
     def test_canonical_python_still_precedes_path_for_the_child(self, lane):
         r = run_tool(_PWSH, lane, "(Get-Command python).Source")
         assert r.returncode == EXIT_OK, r.stdout + r.stderr
-        assert os.path.normcase(sys.executable) in os.path.normcase(r.stdout)
+        assert os.path.normcase(str(_canonical_python(lane))) in os.path.normcase(r.stdout)
 
     def test_lane_binding_reaches_the_child(self, lane):
         r = run_tool(_PWSH, lane, "$env:PYTHONPATH")

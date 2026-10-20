@@ -241,6 +241,169 @@ param(
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
+function Invoke-BindingProbe {
+    param([string]$FilePath, [string[]]$Arguments, [int]$Seconds = 120)
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = $FilePath
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $info.StandardErrorEncoding = [Text.Encoding]::UTF8
+    if ($null -ne $info.PSObject.Properties['ArgumentList']) {
+        foreach ($arg in $Arguments) { $info.ArgumentList.Add($arg) }
+    } else {
+        $quoted = foreach ($arg in $Arguments) {
+            if ($arg -ne '' -and $arg -notmatch '[\s"]') { $arg; continue }
+            $escaped = [regex]::Replace($arg, '(\\*)"', '$1$1\"')
+            $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
+            '"' + $escaped + '"'
+        }
+        $info.Arguments = $quoted -join ' '
+    }
+    $process = [Diagnostics.Process]::new()
+    $process.StartInfo = $info
+    try {
+        [void]$process.Start()
+        $out = $process.StandardOutput.ReadToEndAsync()
+        $err = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit($Seconds * 1000)) {
+            try { $process.Kill($true) } catch { }
+            throw 'BINDING_PROBE_TIMEOUT: bootstrap child exceeded its declared bound'
+        }
+        if (-not ($out.Wait(1000) -and $err.Wait(1000))) {
+            throw 'BINDING_PROBE_PIPE_TIMEOUT: inherited pipe did not close'
+        }
+        return [pscustomobject]@{ Code = $process.ExitCode; Text = $out.Result.Trim(); Error = $err.Result.Trim() }
+    } catch {
+        return [pscustomobject]@{ Code = 2; Text = ''; Error = $_.Exception.Message }
+    } finally { $process.Dispose() }
+}
+
+function Invoke-ExportSelection {
+    param([string]$Python, [string]$Common, [string]$ProductRoot)
+    # Only Git-verified verifier bytes may run before full export validation.
+    $bootstrap = @'
+import json, os, pathlib, re, stat, subprocess, sys
+try:
+    common=pathlib.Path(sys.argv[1]).resolve()
+    product=pathlib.Path(sys.argv[2]).resolve()
+    env={k:v for k,v in os.environ.items() if not k.startswith("GIT_")}
+    def git(root,*args):
+        return subprocess.run(["git","--no-replace-objects","-C",str(root),*args],env=env,capture_output=True,timeout=120)
+    def config(key):
+        result=git(product,"config","--no-includes","--file",str(common/"config"),"-z","--get-all",key)
+        if result.returncode==1: return None
+        if result.returncode: raise ValueError("CONFIG_INVALID")
+        values=result.stdout.rstrip(b"\0").split(b"\0")
+        if len(values)!=1 or not values[0]: raise ValueError("CONFIG_AMBIGUOUS")
+        return values[0].decode("utf-8")
+    def unique(pairs):
+        result={}
+        for key,value in pairs:
+            if key in result: raise ValueError("duplicate control-state key: "+key)
+            result[key]=value
+        return result
+    state=common/"gepetto-run-state.json"
+    if state.exists() or state.is_symlink():
+        try:
+            value=json.loads(state.read_text(encoding="utf-8"),object_pairs_hook=unique)
+        except Exception as error:
+            raise ValueError("control state is unreadable/corrupt: "+str(error))
+        if not isinstance(value,dict): raise ValueError("control state is unreadable/corrupt")
+        binding=value.get("devinfra")
+        if not isinstance(binding,dict): raise ValueError("RUN_BINDING_MISSING")
+        source=binding.get("source_root"); sha=binding.get("revision")
+    else:
+        source=config("gepetto.devinfraRoot"); sha=config("gepetto.devinfraRevision")
+        if not source or not sha: raise ValueError("ACTIVATION_UNCONFIGURED")
+    if not isinstance(source,str) or not pathlib.Path(source).is_absolute(): raise ValueError("SOURCE_ROOT_REQUIRED")
+    if not isinstance(sha,str) or not re.fullmatch(r"[0-9a-f]{40}",sha): raise ValueError("RUN_BINDING_INVALID")
+    verifier=common/"gepetto-devinfra"/sha/"gepetto_devinfra/revisions.py"
+    for path in (verifier,*verifier.parents):
+        if path==common.parent: break
+        if path.is_symlink() or path.is_junction(): raise ValueError("EXPORT_CONTENT_MISMATCH: linked verifier path")
+    if not verifier.is_file() or not stat.S_ISREG(verifier.lstat().st_mode): raise ValueError("EXPORT_MISSING: verifier")
+    raw=git(source,"show",sha+":gepetto_devinfra/revisions.py")
+    if raw.returncode or verifier.read_bytes()!=raw.stdout: raise ValueError("EXPORT_CONTENT_MISMATCH: verifier differs from Git")
+    child=subprocess.run([sys.executable,"-I","-B",str(verifier),"resolve","--repo-root",str(product)],env=env,capture_output=True,text=True,timeout=240)
+    sys.stdout.write(child.stdout); sys.stderr.write(child.stderr)
+    raise SystemExit(child.returncode)
+except Exception as error:
+    print("BLOCK: RUN_BOUND_EXPORT_REFUSED: "+str(error),file=sys.stderr)
+    raise SystemExit(2)
+'@
+    $result = Invoke-BindingProbe -FilePath $Python -Arguments @('-I', '-B', '-c', $bootstrap, $Common, $ProductRoot) -Seconds 300
+    if ($result.Code -eq 0) {
+        try {
+            $payload = ConvertFrom-Json -InputObject $result.Text -ErrorAction Stop
+            if ($null -eq $payload -or $null -eq $payload.PSObject.Properties['export'] -or
+                $payload.export -isnot [string] -or -not [IO.Path]::IsPathRooted($payload.export)) {
+                throw 'missing absolute export path'
+            }
+        } catch {
+            return [pscustomobject]@{ Code = 2; Text = ''; Error = 'BINDING_PROBE_INVALID: verifier returned no valid export selection' }
+        }
+    }
+    return $result
+}
+
+# A refusal cannot load mutable siblings when no verifier can run.
+if ($RepoRoot -and (-not $CanonicalPython -or -not (Test-Path -LiteralPath $CanonicalPython -PathType Leaf))) {
+    $reason = 'Explicit -CanonicalPython is required; no interpreter fallback is permitted'
+    if ($CanonicalPython) { $reason = "canonical python not found ($CanonicalPython)" }
+    Write-Host ("[BLOCK] CANONICAL_PYTHON_REQUIRED: " + $reason)
+    Write-Host 'RESULT=BLOCKED'; Write-Host 'EXIT_CODE=2'
+    Write-Host ('RUN_ID=run:' + [guid]::NewGuid().ToString('N')); Write-Host 'RECEIPT_PATH='
+    exit 2
+}
+
+# Resolve before loading controller siblings; a continuation cannot load a newer implementation.
+if ($RepoRoot -and $CanonicalPython -and (Test-Path -LiteralPath $CanonicalPython -PathType Leaf)) {
+    $commonProbe = Invoke-BindingProbe -FilePath git -Arguments @('-C', $RepoRoot, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    $common = $commonProbe.Text
+    if ($commonProbe.Code -eq 0) {
+        $hasRun = Test-Path -LiteralPath (Join-Path ([string]$common) 'gepetto-run-state.json')
+        $acquires = ($Command -eq 'prepare' -or ($Command -eq 'integrate' -and $Action -eq 'start') -or
+            ($Apply -and $Command -in @('assign','sync','retire','park')))
+        if ($hasRun -or $acquires) {
+            # Registration precedes activation, just as the mutation guard does.
+            $trees = Invoke-BindingProbe -FilePath git -Arguments @('-C', $RepoRoot, 'worktree', 'list', '--porcelain')
+            $registered = $false; $matching = $false; $bare = $false
+            $repoFull = [IO.Path]::GetFullPath($RepoRoot).TrimEnd('\', '/')
+            foreach ($line in ($trees.Text -split "\r?\n")) {
+                if ($line.StartsWith('worktree ')) {
+                    $reported = [IO.Path]::GetFullPath($line.Substring(9)).TrimEnd('\', '/')
+                    $matching = ($reported -ieq $repoFull)
+                    if ($matching) { $registered = $true }
+                } elseif ($matching -and $line.Trim() -ceq 'bare') { $bare = $true }
+            }
+            if ($trees.Code -ne 0 -or -not $registered -or $bare) {
+                $detail = "not in git worktree list: $RepoRoot"
+                if ($bare) { $detail = "bare: $RepoRoot" }
+                Write-Host ("[BLOCK] REGISTERED - " + $detail)
+                Write-Host 'RESULT=BLOCKED'; Write-Host 'EXIT_CODE=2'
+                Write-Host ('RUN_ID=run:' + [guid]::NewGuid().ToString('N')); Write-Host 'RECEIPT_PATH='
+                exit 2
+            }
+            $probe = Invoke-ExportSelection -Python $CanonicalPython -Common $common -ProductRoot $RepoRoot
+            if ($probe.Code -ne 0) {
+                Write-Host ("[BLOCK] RUN_BOUND_EXPORT_REFUSED: " + $probe.Error)
+                Write-Host 'RESULT=BLOCKED'; Write-Host 'EXIT_CODE=2'
+                Write-Host ('RUN_ID=run:' + [guid]::NewGuid().ToString('N')); Write-Host 'RECEIPT_PATH='
+                exit 2
+            }
+            $selected = ($probe.Text | ConvertFrom-Json)
+            $boundController = Join-Path $selected.export 'tools/dev-lanes.ps1'
+            if ([IO.Path]::GetFullPath($boundController) -cne [IO.Path]::GetFullPath($PSCommandPath)) {
+                & $boundController @PSBoundParameters
+                exit $LASTEXITCODE
+            }
+        }
+    }
+}
+
 $script:ControllerHome = $PSScriptRoot
 if (-not $script:ControllerHome) {
     $script:ControllerHome = Split-Path -Parent $MyInvocation.MyCommand.Path

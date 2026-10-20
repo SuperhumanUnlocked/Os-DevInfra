@@ -1,4 +1,4 @@
-from tests.process_support import product_pythonpath
+from tests.process_support import verified_product_pythonpath
 """Gate-evidence matrix against disposable git repositories."""
 
 import json
@@ -98,7 +98,7 @@ class TestCandidateValidationAndProductionWorkflow:
         assert any(batch.provider == "full_pytest" for batch in plan.batches)
 
         env = dict(os.environ)
-        env["PYTHONPATH"] = product_pythonpath(production_lanes.repo)
+        env["PYTHONPATH"] = verified_product_pythonpath(production_lanes.repo, require_run=True)
         entry = "gepetto_devinfra.quality.integration"
         common = [
             "--repo-root", str(production_lanes.repo),

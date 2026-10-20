@@ -138,8 +138,9 @@ def test_the_common_block_is_exactly_the_declared_shape(lane: DrillRepo) -> None
 
     assert set(state) == {
         "schema_version", "run_id", "operation_kind", "phase", "owner",
-        "state_hashes", "timestamps", "integrate",
+        "state_hashes", "timestamps", "integrate", "devinfra",
     }
+    assert set(state["devinfra"]) == {"source_root", "revision", "export_identity"}
     assert set(state["owner"]) == {"pid", "host", "process_start_time"}
     assert set(state["state_hashes"]) == {
         "head", "target_tip", "return_tip", "origin_master", "index_state",
@@ -165,7 +166,7 @@ def test_the_common_block_is_exactly_the_declared_shape(lane: DrillRepo) -> None
 def test_the_run_state_lives_in_the_git_common_dir_and_the_payload_does_not(
     lane: DrillRepo,
 ) -> None:
-    """Only control data goes into the git dir; the payload goes to -OutputRoot."""
+    """Executable exports are control metadata; evidence stays under -OutputRoot."""
     root = lane.base / "payload-root"
     result = lane.run_dev_lanes(
         "prepare", "-Branch", TARGET, "-OutputRoot", str(root), "-ExecutionOwner", "EX1",
@@ -178,9 +179,10 @@ def test_the_run_state_lives_in_the_git_common_dir_and_the_payload_does_not(
     assert plan_path.is_file()
     assert root in plan_path.parents
     assert lane.root not in plan_path.parents
-    assert [entry.name for entry in lane.common_dir.glob("gepetto-*")] == [
-        "gepetto-run-state.json"
-    ]
+    assert {entry.name for entry in lane.common_dir.glob("gepetto-*")} == {
+        "gepetto-run-state.json", "gepetto-devinfra"
+    }
+    assert lane.common_dir not in plan_path.parents
 
 
 def test_a_plan_inside_the_worktree_is_refused(lane: DrillRepo) -> None:
@@ -232,32 +234,26 @@ def test_a_legacy_lock_is_never_silently_ignored(lane: DrillRepo, command: str) 
     assert lane.snapshot_refs() == before
 
 
-def test_recover_lock_migrates_a_legacy_lock_and_names_what_it_re_derived(
-    lane: DrillRepo,
+@pytest.mark.parametrize("phase", ["INTEGRATING", "VERIFIED"])
+@pytest.mark.parametrize("apply", [False, True])
+def test_recover_lock_refuses_legacy_unbound_run_without_adopting_activation(
+    lane: DrillRepo, phase: str, apply: bool,
 ) -> None:
     lane.git(lane.root, "switch", DEFAULT_BRANCH)
     legacy = lane.write_legacy_lock(
-        branch=TARGET, return_branch=RETURN_BRANCH, phase="INTEGRATING",
+        branch=TARGET, return_branch=RETURN_BRANCH, phase=phase,
     )
+    before = legacy.read_bytes()
+    refs = lane.snapshot_refs()
+    args = ("-Apply",) if apply else ()
+    result = lane.run_dev_lanes("recover", "lock", *args)
+    assert result.returncode == EXIT_BLOCKED, _output(result)
+    assert "LEGACY_UNBOUND_RUN" in _output(result)
+    assert legacy.read_bytes() == before
+    assert _state(lane) is None
+    assert not (lane.common_dir / CONTROL_STATE_ARCHIVE_DIRNAME).exists()
+    assert lane.snapshot_refs() == refs
 
-    result = lane.run_dev_lanes("recover", "lock", "-Apply")
-    text = _output(result)
-
-    assert result.returncode == EXIT_OK, text
-    assert not legacy.exists()
-    assert (lane.common_dir / CONTROL_STATE_ARCHIVE_DIRNAME).is_dir()
-    # D5: what the legacy file never recorded is re-derived, and SAID, not adopted.
-    assert "RE-DERIVED from live Git" in text
-    for field in ("HEAD", "TARGET_TIP", "RETURN_TIP", "ORIGIN_MASTER", "INDEX_STATE"):
-        assert f"MIGRATED_{field}:" in text
-
-    state = _state(lane)
-    assert state is not None
-    assert state["operation_kind"] == "integrate"
-    assert state["phase"] == "INTEGRATING"
-    assert state["integrate"]["branch"] == TARGET
-    assert state["integrate"]["return_branch"] == RETURN_BRANCH
-    assert state["state_hashes"]["return_tip"] == lane.sha(f"refs/heads/{RETURN_BRANCH}")
 
 
 def test_a_legacy_lock_beside_an_active_run_is_refused_not_merged(

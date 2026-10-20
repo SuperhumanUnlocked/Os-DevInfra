@@ -298,91 +298,16 @@ function Get-RecoverPlan([string]$action, $route) {
 }
 
 function Convert-LegacyLock {
-    <# The named migration Assert-NoLegacyLock points at. Everything the legacy
-       file actually recorded is carried over; everything it never recorded is
-       re-derived from live Git and PRINTED, so no hash is adopted silently
-       (D5). The legacy file is archived, never deleted. #>
+    <# A flat lock cannot prove which executable produced its evidence. Current
+       activation must never be adopted as provenance for an earlier run. #>
     $legacy = Get-LegacyLockPath
-    Write-Step 'migrate legacy integration lock'
-    try {
-        $old = Get-Content -LiteralPath $legacy -Raw | ConvertFrom-Json
-    } catch {
-        Write-Bad "legacy lock is unreadable/corrupt: $legacy"
-        Write-Host '        Nothing can be migrated from it. Inspect it by hand.' -ForegroundColor Yellow
-        return $EXIT_BLOCKED
-    }
+    Write-Bad "LEGACY_UNBOUND_RUN: legacy integration lock has no executable binding: $legacy"
     if (Test-Path -LiteralPath $script:StatePath) {
-        Write-Bad 'both a legacy lock and an active control state exist'
-        Write-Host "        legacy:  $legacy" -ForegroundColor Red
-        Write-Host "        control: $script:StatePath" -ForegroundColor Red
         Write-Host '        Two runs cannot be active. Resolve by hand; nothing was changed.' -ForegroundColor Yellow
-        return $EXIT_BLOCKED
     }
-    $branch = ''
-    $returnBranch = ''
-    if ($null -ne $old.PSObject.Properties['branch']) { $branch = ([string]$old.branch).Trim() }
-    if ($null -ne $old.PSObject.Properties['return_branch']) { $returnBranch = ([string]$old.return_branch).Trim() }
-    $phase = ''
-    if ($null -ne $old.PSObject.Properties['phase']) { $phase = ([string]$old.phase).Trim() }
-    if (@($PHASE_INTEGRATING, $PHASE_VERIFIED) -notcontains $phase) {
-        Write-Bad "legacy lock is in phase '$phase', which is not a continuable run"
-        Write-Host "        Remove it by hand once you have checked the worktree: $legacy" -ForegroundColor Yellow
-        return $EXIT_BLOCKED
-    }
-    if (-not (Test-LocalBranch $returnBranch)) {
-        Write-Bad "legacy lock's return branch '$returnBranch' is not a valid local branch"
-        return $EXIT_BLOCKED
-    }
-
-    $hashes = New-StateHashes $branch $returnBranch
-    Write-Warn 'the legacy lock recorded no state hashes; these are RE-DERIVED from live Git now:'
-    foreach ($field in @('head', 'target_tip', 'return_tip', 'origin_master', 'index_state')) {
-        Write-Field ('MIGRATED_' + $field.ToUpperInvariant()) ([string]$hashes.$field)
-    }
-    Write-Warn 'the pre-run SHA D16 restores to is therefore the CURRENT return-branch tip, not a recorded one'
-
-    if (-not $Apply) {
-        <# D4. The re-derivation above is read-only and is shown in full, because a
-           migration the operator cannot inspect before it happens is the silent
-           adoption D5 forbids - the preview IS where those hashes get read. #>
-        Write-PlannedCommands @(
-            "(write a schema $CONTROL_SCHEMA_VERSION control state at phase $phase from the fields above)",
-            "(archive $LEGACY_LOCK_NAME beside it; it is never deleted)"
-        )
-        return (Complete-Preview @())
-    }
-
-    $state = New-ControlState -Kind $KIND_INTEGRATE -Phase $phase -Lane $script:Root `
-        -Branch $branch -ReturnBranch $returnBranch -Hashes $hashes `
-        -Extra (New-IntegratePayload)
-    $state.run_id = $script:InvocationRunId
-    $payload = Get-StatePayload $state
-    if ($null -ne $old.PSObject.Properties['candidate']) { $payload.candidate = $old.candidate }
-    if ($null -ne $old.PSObject.Properties['t3_policy']) { $payload.policy = $old.t3_policy }
-    if ($null -ne $old.PSObject.Properties['t3_plan_digest'] -and $old.t3_plan_digest) {
-        $payload.plan = [pscustomobject]@{
-            path           = ''
-            plan_digest    = $old.t3_plan_digest
-            catalog_digest = $old.t3_catalog_digest
-        }
-        Write-Warn 'the legacy lock recorded no plan PATH; pass -EvidencePlanPath to verify'
-    }
-    if (-not (New-ControlStateAcquisition $state)) {
-        Write-Bad "another run acquired the control state during migration: $script:StatePath"
-        return $EXIT_BLOCKED
-    }
-    Set-BoundRunId $state
-
-    $archiveDir = Join-Path (Get-CommonDir) $CONTROL_ARCHIVE_DIR
-    if (-not (Test-Path -LiteralPath $archiveDir)) {
-        New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null
-    }
-    $archived = Join-Path $archiveDir ($LEGACY_LOCK_NAME + '.migrated-' + ($script:InvocationRunId -replace '[^0-9A-Za-z._-]', '-'))
-    Move-Item -LiteralPath $legacy -Destination $archived -Force
-    Write-Ok "legacy lock archived: $archived"
-    Write-Ok "run $($state.run_id) now holds the lane at phase $phase"
-    Show-GitResidue | Out-Null
-    return $EXIT_OK
+    Write-Host '        PL-only manual resolution is required; the legacy file is untouched.' -ForegroundColor Yellow
+    Write-Host '        Never assign current activation or reuse legacy VERIFIED evidence.' -ForegroundColor Yellow
+    return $EXIT_BLOCKED
 }
 
 function Cmd-Recover {
@@ -405,7 +330,7 @@ function Cmd-Recover {
     param([string]$action)
     if (Test-Path -LiteralPath (Get-LegacyLockPath)) {
         if ($action -cne 'lock') {
-            Write-Bad "a legacy integration lock is present; only 'recover lock' can migrate it"
+            Write-Bad "LEGACY_UNBOUND_RUN: a legacy integration lock is present; 'recover lock' explains the manual refusal"
             Write-Host "        $(Get-LegacyLockPath)" -ForegroundColor Yellow
             return $EXIT_ILLEGAL
         }

@@ -34,6 +34,8 @@ from .catalog_devinfra import ELEVATED_PYTEST_PROVIDER
 from .catalog_shared import POWERSHELL_SMOKE_PROVIDER
 from .contracts import (
     DESELECTABLE_MARKERS,
+    executed_tool_identity,
+    validate_tool_identity,
     SCHEMA_VERSION,
     Attestation,
     EvidencePlan,
@@ -59,6 +61,7 @@ from .gate_timing import (
 from .identity import (
     ContractError,
     canonical_json,
+    parse_contract_json,
     digest_payload,
     require_schema,
     require_text,
@@ -177,6 +180,15 @@ class ProviderInvocation:
         return cls(batch.id, batch.provider, argv, identity, runtime_identity)
 
 
+RECEIPT_SCHEMA_VERSION = 2
+
+
+def require_receipt_schema(value):
+    if type(value) is not int or value != RECEIPT_SCHEMA_VERSION:
+        raise ContractError(f"unsupported ExecutionReceipt schema_version {value}; supported=[2]; verified tool binding required")
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class ExecutionReceipt:
     """Versioned transient result for exactly one authorized ProviderBatch."""
@@ -192,6 +204,8 @@ class ExecutionReceipt:
     provider_result: ProviderResult
     attestations: tuple[Attestation, ...]
     receipt_digest: str
+    tool_revision: str
+    export_content_identity: str
     # BL-147 AP-3. What the session state bracket saw change outside the batch's
     # basetemp (`execute_plan_batch`). Empty on a clean batch; non-empty entries
     # make the batch BLOCKED and can never sit beside a PASS.
@@ -202,7 +216,8 @@ class ExecutionReceipt:
     phases: tuple[tuple[str, int, int], ...] = ()
 
     def __post_init__(self) -> None:
-        require_schema(self.schema_version, contract="ExecutionReceipt")
+        require_receipt_schema(self.schema_version)
+        validate_tool_identity(self.tool_revision, self.export_content_identity)
         for field in ("plan_digest", "catalog_digest", "source_identity"):
             validate_digest(getattr(self, field), field=f"execution_receipt.{field}")
         for field in ("batch_id", "provider", "invocation_identity"):
@@ -253,7 +268,7 @@ class ExecutionReceipt:
                 "execution_receipt.phases must be (phase, start_us, us) with non-negative integers"
             )
         validate_digest(self.receipt_digest, field="execution_receipt.receipt_digest")
-        if self.receipt_digest != digest_payload("execution-receipt-v1", self._payload()):
+        if self.receipt_digest != digest_payload("execution-receipt-v2", self._payload()):
             raise ContractError("receipt_digest does not match execution receipt content")
 
     def _payload(self) -> dict[str, Any]:
@@ -269,6 +284,8 @@ class ExecutionReceipt:
             "provider": self.provider,
             "provider_result": self.provider_result.to_dict(),
             "schema_version": self.schema_version,
+            "tool_revision": self.tool_revision,
+            "export_content_identity": self.export_content_identity,
             "source_identity": self.source_identity,
             "state_drift": list(self.state_drift),
         }
@@ -288,7 +305,11 @@ class ExecutionReceipt:
         attestations: tuple[Attestation, ...],
         state_drift: tuple[str, ...] = (),
         phases: tuple[tuple[str, int, int], ...] = (),
+        product_root: Path | None = None,
     ) -> Self:
+        actual = executed_tool_identity(product_root)
+        if actual != (plan.tool_revision, plan.export_content_identity):
+            raise ContractError("EXECUTED_EXPORT_MISMATCH: receipt/plan/executed identity")
         ordered = tuple(sorted(
             attestations, key=lambda value: (value.family_id, value.member_id)
         ))
@@ -301,17 +322,19 @@ class ExecutionReceipt:
             "plan_digest": plan.plan_digest,
             "provider": batch.provider,
             "provider_result": provider_result.to_dict(),
-            "schema_version": SCHEMA_VERSION,
+            "schema_version": RECEIPT_SCHEMA_VERSION,
+            "tool_revision": actual[0],
+            "export_content_identity": actual[1],
             "source_identity": plan.source_identity,
             "state_drift": list(state_drift),
         }
         if phases:
             payload["phases"] = _phases_to_list(tuple(phases))
         return cls(
-            SCHEMA_VERSION, plan.plan_digest, plan.catalog_digest, plan.source_identity,
+            RECEIPT_SCHEMA_VERSION, plan.plan_digest, plan.catalog_digest, plan.source_identity,
             batch.id, batch.provider, invocation.identity, execution_context,
-            provider_result, ordered, digest_payload("execution-receipt-v1", payload),
-            tuple(state_drift), tuple(phases),
+            provider_result, ordered, digest_payload("execution-receipt-v2", payload),
+            *actual, tuple(state_drift), tuple(phases),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -319,10 +342,13 @@ class ExecutionReceipt:
 
     @classmethod
     def from_dict(cls, value: Any) -> Self:
+        if isinstance(value, Mapping) and "schema_version" in value:
+            require_receipt_schema(value["schema_version"])
         required = (
             "schema_version", "plan_digest", "catalog_digest", "source_identity",
             "batch_id", "provider", "invocation_identity", "execution_context",
             "provider_result", "attestations", "receipt_digest", "state_drift",
+            "tool_revision", "export_content_identity",
         )
         if isinstance(value, Mapping) and "phases" in value:
             required += ("phases",)
@@ -332,7 +358,7 @@ class ExecutionReceipt:
         if not isinstance(item["state_drift"], list):
             raise ContractError("execution_receipt.state_drift must be an array")
         return cls(
-            require_schema(item["schema_version"], contract="ExecutionReceipt"),
+            require_receipt_schema(item["schema_version"]),
             validate_digest(item["plan_digest"], field="execution_receipt.plan_digest"),
             validate_digest(item["catalog_digest"], field="execution_receipt.catalog_digest"),
             validate_digest(item["source_identity"], field="execution_receipt.source_identity"),
@@ -343,6 +369,8 @@ class ExecutionReceipt:
             ProviderResult.from_dict(item["provider_result"]),
             tuple(Attestation.from_dict(value) for value in item["attestations"]),
             validate_digest(item["receipt_digest"], field="execution_receipt.receipt_digest"),
+            item["tool_revision"],
+            item["export_content_identity"],
             tuple(item["state_drift"]),
             _phases_from_list(item.get("phases", [])),
         )
@@ -1578,7 +1606,7 @@ def provider_launch(
         )
     return lambda: run_bounded(
         invocation.argv, lane_root,
-        env=provider_environment(lane_root, inherit_addopts=inherit_addopts),
+        env=provider_environment(lane_root, inherit_addopts=inherit_addopts) | {"PYTHONDONTWRITEBYTECODE": "1"},
         timeout=timeout,
     )
 
@@ -2126,6 +2154,7 @@ def assemble_receipt(
         attestations=attestations,
         state_drift=state_drift,
         phases=phases.receipt_phases(),
+        product_root=lane_root,
     )
 
 
@@ -2219,6 +2248,8 @@ def execute_plan_batch(
     provider output is written to `receipt_output` (default: `timing_output`)
     as `<receipt>.output.txt`; the measured phases are carried by the receipt.
     """
+    if executed_tool_identity(lane_root) != (plan.tool_revision, plan.export_content_identity):
+        raise ContractError("EXECUTED_EXPORT_MISMATCH: execution is not bound to this plan")
     phases = PhaseClock()
     with phases.phase("validate"):
         validate_development_plan(plan, catalog)
@@ -2370,7 +2401,9 @@ def validate_plan_satisfaction(
         if batch is None:
             raise ContractError(f"receipt batch {receipt.batch_id!r} is unauthorized")
         if (
-            receipt.plan_digest != plan.plan_digest
+            receipt.tool_revision != plan.tool_revision
+            or receipt.export_content_identity != plan.export_content_identity
+            or receipt.plan_digest != plan.plan_digest
             or receipt.catalog_digest != catalog.digest
             or receipt.source_identity != plan.source_identity
             or receipt.provider != batch.provider
@@ -2396,7 +2429,7 @@ def validate_plan_satisfaction(
 
 def _strict_json_file(path: Path) -> Mapping[str, Any]:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = parse_contract_json(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise ContractError(f"cannot load JSON contract {path}: {error}") from error
     if not isinstance(value, Mapping):
@@ -2483,6 +2516,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
     started_utc = _utc_now()
     try:
         lane_root = arguments.lane_root.resolve()
+        os.environ["GEPETTO_PRODUCT_ROOT"] = str(lane_root)
         canonical_python = arguments.canonical_python.resolve()
         if canonical_python != Path(sys.executable).resolve():
             raise ContractError("execution module is not running under canonical Python")
@@ -2580,6 +2614,7 @@ def run_product_pytest(argv, product_root: Path, canonical_python: Path, world: 
     environment, expected = product_provider_environment(
         product_root, canonical_python, world, inherit_addopts=inherit_addopts,
     )
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
     if Path(argv[0]).resolve() != expected.resolve():
         raise ContractError(f"{world} provider interpreter mismatch: {argv[0]} != {expected}")
     if tuple(argv[1:3]) != ("-m", "pytest"):

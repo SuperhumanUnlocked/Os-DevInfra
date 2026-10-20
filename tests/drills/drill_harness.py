@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from tests.process_support import TOOL_ROOT, product_pythonpath, seed_product, hook_source, copy_product_hook, install_fixture_interpreters
 from tests.product_reference import reference
+from tests.process_support import install_tool_export, fixture_binding
 
 import json
 import os
@@ -42,12 +43,10 @@ CONTROL_STATE_ARCHIVE_DIRNAME = "gepetto-run-archive"
 LEGACY_LOCK_FILENAME = "gepetto-integration.lock"
 CONTROL_STATE_SCHEMA_VERSION = 1
 
-# Concept sec.3 "Discriminated run state" common block: the seven keys every
-# operation_kind carries, which the controller validates in full before it will
-# act on a state. The per-kind payload hangs off the kind's own key.
+# Every operation carries the same authority block; kind-specific data stays separate.
 CONTROL_STATE_COMMON_KEYS = (
     "schema_version", "run_id", "operation_kind", "phase", "owner",
-    "state_hashes", "timestamps",
+    "state_hashes", "timestamps", "devinfra",
 )
 
 # Fixed clock so a rebuilt fixture yields the same SHAs: a drill that pins a SHA
@@ -68,6 +67,7 @@ CONTROLLER = LANE_ROOT / "tools" / "dev-lanes.ps1"
 # External tool import-closure manifest; no entry is copied into a product candidate.
 MIRRORED_MODULES = (
     'gepetto_devinfra/__init__.py',
+    'gepetto_devinfra/revisions.py',
     'gepetto_devinfra/devtools/__init__.py',
     'gepetto_devinfra/devtools/dep_surface.py',
     'gepetto_devinfra/devtools/env_guard.py',
@@ -654,6 +654,12 @@ class DrillRepo:
         # master guard refuses a direct commit on master, and a drill that worked
         # around its own repository's guards would be drilling nothing.
         if provider_stub:
+            from gepetto_devinfra.quality.worlds import WORLD_ROOTS
+            for world in (self.root, *(self.root / rel for rel in WORLD_ROOTS.values())):
+                world.mkdir(parents=True, exist_ok=True)
+                if world != self.root:
+                    (world / 'pyproject.toml').write_text('[project]\nname="drill-world"\n', encoding='utf-8')
+                (world / 'uv.lock').write_text(f'[[package]]\nname="pytest"\nversion="{pytest.__version__}"\n', encoding='utf-8')
             self.write(PROVIDER_STUB_PATH, PROVIDER_STUB_SOURCE)
             from gepetto_devinfra.quality.member_coverage import plant_member_stubs
             plant_member_stubs(self.root)
@@ -675,6 +681,7 @@ class DrillRepo:
         python_path = self.root / ".venv" / "Scripts" / "python.exe"
         if canonical_python:
             install_fixture_interpreters(self.root)
+            install_tool_export(self.root)
 
         self.git(self.root, "add", "-A")
         if hooks:
@@ -877,6 +884,7 @@ class DrillRepo:
         effective_owner = current_owner() if owner is None else owner
         payload: dict[str, object] = {
             "schema_version": CONTROL_STATE_SCHEMA_VERSION,
+            "devinfra": fixture_binding(self.root),
             "run_id": run_id,
             "operation_kind": operation_kind,
             "phase": phase,
@@ -952,6 +960,7 @@ class DrillRepo:
         hashes.update(hash_overrides or {})
         payload: dict[str, object] = {
             "schema_version": CONTROL_STATE_SCHEMA_VERSION,
+            "devinfra": fixture_binding(self.root),
             "run_id": run_id,
             "operation_kind": "integrate",
             "phase": phase,

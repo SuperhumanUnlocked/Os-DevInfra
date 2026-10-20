@@ -20,3 +20,9 @@ def product_reference():
         pytest.fail("Explicit product root and interpreter must exist")
     return product
 
+
+
+@pytest.fixture(scope='session', autouse=True)
+def verified_tool_fixture(tmp_path_factory):
+    from tests.process_support import initialize_revision_fixture
+    initialize_revision_fixture(tmp_path_factory.mktemp('verified-tools'))

@@ -519,7 +519,7 @@ class TestOutcomeAndSatisfaction:
 
     def test_unsupported_receipt_schema_fails_closed(self, catalog):
         receipt = execute(plan_for(catalog), catalog).to_dict()
-        receipt["schema_version"] = 2
+        receipt["schema_version"] = 3
         with pytest.raises(ContractError, match="unsupported"):
             ExecutionReceipt.from_dict(receipt)
 
@@ -1655,7 +1655,7 @@ class TestReceiptPhases:
         payload.pop("phases")
         # The pre-AP-5 shape: no key, and the digest over exactly that payload.
         rebuilt = ExecutionReceipt.from_dict(
-            payload | {"receipt_digest": execution_module.digest_payload("execution-receipt-v1", payload)}
+            payload | {"receipt_digest": execution_module.digest_payload("execution-receipt-v2", payload)}
         )
         assert rebuilt.phases == ()
         assert "phases" not in rebuilt.to_dict()
@@ -1734,3 +1734,35 @@ class TestTimeoutTable:
             "--gate", plan.requested_gate.value, "--db", str(database),
         ]) == 0
         assert capsys.readouterr().out.strip() == f"{expected:.0f}"
+
+
+
+@pytest.mark.parametrize('field,value', [('tool_revision', '3' * 40), ('export_content_identity', 'sha256:' + '4' * 64)])
+def test_foreign_tool_receipt_cannot_satisfy_plan(catalog, field, value):
+    plan = plan_for(catalog)
+    receipt = execute(plan, catalog)
+    payload = receipt.to_dict()
+    payload.pop('receipt_digest')
+    payload[field] = value
+    foreign = ExecutionReceipt.from_dict(payload | {'receipt_digest': execution_module.digest_payload('execution-receipt-v2', payload)})
+    with pytest.raises(ContractError, match='receipt binding'):
+        validate_plan_satisfaction(plan=plan, catalog=catalog, receipts=(foreign,), fresh_source_identity=plan.source_identity)
+
+
+def test_actual_export_must_match_plan_before_provider_runs(catalog, monkeypatch):
+    plan = plan_for(catalog)
+    monkeypatch.setattr(execution_module, 'executed_tool_identity', lambda root=None: ('f' * 40, plan.export_content_identity))
+    def forbidden(*args):
+        pytest.fail('provider launched before export identity validation')
+    with pytest.raises(ContractError, match='EXECUTED_EXPORT_MISMATCH'):
+        execute(plan, catalog, runner=forbidden)
+
+
+@pytest.mark.parametrize('field', ['tool_revision', 'export_content_identity'])
+def test_plan_and_receipt_require_tool_binding_fields(catalog, field):
+    plan = plan_for(catalog)
+    receipt = execute(plan, catalog)
+    for value, contract in ((plan.to_dict(), EvidencePlan), (receipt.to_dict(), ExecutionReceipt)):
+        del value[field]
+        with pytest.raises(ContractError):
+            contract.from_dict(value)

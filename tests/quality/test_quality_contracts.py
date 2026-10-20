@@ -491,9 +491,7 @@ class TestCatalogPlanAndAttestationIdentity:
                 outcome=ProviderOutcome.PASS,
             ).to_dict(),
         }
-        # 3, not 2: 2 is the live EvidencePlan schema since D26, so probing with
-        # it would test acceptance rather than refusal for that contract.
-        raw = values[contract_name] | {"schema_version": 3}
+        raw = values[contract_name] | {"schema_version": 4}
         contract = {
             "ProviderBatch": ProviderBatch,
             "ProviderResult": ProviderResult,
@@ -570,7 +568,7 @@ class TestPlanSelectionProvenance:
         return EvidencePlan.create(**(arguments | overrides))
 
     def test_the_plan_schema_moved_and_only_the_plan_schema_moved(self):
-        assert PLAN_SCHEMA_VERSION == 2
+        assert PLAN_SCHEMA_VERSION == 3
         assert SCHEMA_VERSION == 1
         plan = self.build()
         assert plan.schema_version == PLAN_SCHEMA_VERSION
@@ -602,22 +600,20 @@ class TestPlanSelectionProvenance:
             self.build(triggered_family_ids=value)
 
     def test_a_pre_provenance_plan_is_refused_and_told_how_to_migrate(self):
-        """The refusal a stale plan on disk must produce. A v1 plan records no
-        provenance, so which `process` evidence it binds cannot be recovered from
-        it -- reinterpreting it as v2 would silently pick one answer."""
+        """Version refusal precedes shape checks; absent binding cannot be inferred."""
         raw = self.build().to_dict()
         del raw["triggered_family_ids"]
         raw["schema_version"] = 1
         with pytest.raises(ContractError) as failure:
             EvidencePlan.from_dict(raw)
         message = str(failure.value)
-        assert "schema_version 1 predates selection provenance" in message
-        assert "plan_development" in message
-        assert "never reinterpreted" in message
+        assert "unsupported EvidencePlan schema_version 1" in message
+        assert "verified tool binding required" in message
+        assert "supported=[3]" in message
 
     def test_a_v1_plan_that_kept_the_field_is_still_refused_by_version(self):
         """Shape is not version. A file claiming v1 is refused on the version
         alone, before anything in it is read as provenance."""
         raw = self.build().to_dict() | {"schema_version": 1}
-        with pytest.raises(ContractError, match="predates selection provenance"):
+        with pytest.raises(ContractError, match="unsupported EvidencePlan"):
             EvidencePlan.from_dict(raw)

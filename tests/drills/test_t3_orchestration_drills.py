@@ -14,7 +14,7 @@ proven by this AP's own gate, not here.
 
 from __future__ import annotations
 
-from tests.process_support import TOOL_ROOT
+from tests.process_support import bound_controller
 
 import json
 import re
@@ -215,7 +215,7 @@ def test_a_standard_only_plan_runs_start_to_verified_in_one_invocation(
     assert "Operator commands (this tool never runs them):" in text
     assert f"git -C {standard_lane.root} commit --no-edit" in text
     operator = next(line for line in text.splitlines() if f"release -Branch {TARGET}" in line)
-    assert str(TOOL_ROOT / 'tools/dev-lanes.ps1') in operator
+    assert str(bound_controller(standard_lane.root)) in operator
     assert f"-RepoRoot '{standard_lane.root}'" in operator
     assert f"-CanonicalPython '{standard_lane.root / '.venv/Scripts/python.exe'}'" in operator
 
@@ -240,7 +240,7 @@ def test_the_payload_lands_under_the_output_root_and_the_git_dir_stays_control_o
         assert standard_lane.root not in produced.parents
     assert bundle.name == BUNDLE_NAME
     assert {entry.name for entry in standard_lane.common_dir.glob("gepetto-*")} == {
-        CONTROL_STATE_FILENAME
+        CONTROL_STATE_FILENAME, "gepetto-devinfra"
     }
 
 
@@ -285,7 +285,7 @@ def test_the_printed_handoff_carries_the_run_id_and_nothing_else(
     tokens = [token.strip("'") for token in command.split(" ") if token]
     assert tokens == [
         "&",
-        str(Path(__file__).resolve().parents[2] / "tools" / "dev-lanes.ps1"),
+        str(bound_controller(lane.root)),
         "integrate", "elevated",
         "-RepoRoot", str(lane.root),
         "-RunId", state["run_id"],

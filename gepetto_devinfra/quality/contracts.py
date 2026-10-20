@@ -27,33 +27,29 @@ SCHEMA_VERSION = 1
 # provider's own `-m` expression from it, so the two cannot drift apart.
 DESELECTABLE_MARKERS: tuple[str, ...] = ("live", "process")
 
-# D26. The EvidencePlan carries per-Family selection provenance, which every
-# earlier plan lacks. A v1 plan is not a v2 plan missing a field -- it is a plan
-# whose `process` evidence cannot be told apart from swept evidence, so it is
-# refused rather than reinterpreted. Only the plan moved; every other contract in
-# this module is still v1, which is why this version is its own.
-PLAN_SCHEMA_VERSION = 2
+# Plan and receipt versions are independent of catalog and attestation schemas.
+PLAN_SCHEMA_VERSION = 3
 
 
 def require_plan_schema(value: Any) -> int:
-    """Accept only the current plan schema; name the migration for older ones."""
-    if type(value) is not int:
-        raise ContractError("EvidencePlan schema_version must be an integer")
-    if value == PLAN_SCHEMA_VERSION:
-        return value
-    if value < PLAN_SCHEMA_VERSION:
-        raise ContractError(
-            f"EvidencePlan schema_version {value} predates selection provenance "
-            f"(D26); supported=[{PLAN_SCHEMA_VERSION}]. A v{value} plan records no "
-            "per-Family provenance, so which `process` evidence it binds cannot be "
-            "recovered from it. Rebuild the plan with plan_development(...) against "
-            "the current catalog; it is never reinterpreted as "
-            f"v{PLAN_SCHEMA_VERSION}."
-        )
-    raise ContractError(
-        f"unsupported EvidencePlan schema_version {value}; "
-        f"supported=[{PLAN_SCHEMA_VERSION}]"
-    )
+    if type(value) is not int or value != PLAN_SCHEMA_VERSION:
+        raise ContractError(f"unsupported EvidencePlan schema_version {value}; supported=[3]; verified tool binding required")
+    return value
+
+
+def validate_tool_identity(revision: str, identity: str) -> None:
+    import re
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ContractError("tool_revision must be a full lowercase commit SHA")
+    validate_digest(identity, field="export_content_identity")
+
+
+def executed_tool_identity(product_root=None) -> tuple[str, str]:
+    from gepetto_devinfra import revisions
+    try:
+        return revisions.executing_identity(product_root)
+    except (revisions.RevisionError, OSError, ValueError) as error:
+        raise ContractError(str(error)) from error
 
 
 def trigger_matches(trigger: str, path: str) -> bool:
@@ -1017,6 +1013,8 @@ class EvidencePlan:
     reasons: tuple[PlanReason, ...]
     batches: tuple[ProviderBatch, ...]
     plan_digest: str
+    tool_revision: str
+    export_content_identity: str
     # BL-147 AP-4 R2. The reasons that ALSO matched a surface but lost to its
     # primary under the planner's declared precedence (`planner.
     # REASON_PRECEDENCE`). Diagnostic only: no plan-shape effect, never read by
@@ -1033,6 +1031,7 @@ class EvidencePlan:
 
     def __post_init__(self) -> None:
         require_plan_schema(self.schema_version)
+        validate_tool_identity(self.tool_revision, self.export_content_identity)
         if not isinstance(self.requested_gate, GateLevel):
             raise ContractError("plan.requested_gate must be a GateLevel")
         if not isinstance(self.lifecycle, PlanLifecycle):
@@ -1097,7 +1096,7 @@ class EvidencePlan:
         if list(self.lock_deltas) != sorted(self.lock_deltas):
             raise ContractError("plan.lock_deltas must be sorted")
         validate_digest(self.plan_digest, field="plan.plan_digest")
-        if self.plan_digest != digest_payload("evidence-plan-v2", self._payload()):
+        if self.plan_digest != digest_payload("evidence-plan-v3", self._payload()):
             raise ContractError("plan_digest does not match plan content")
 
     def _payload(self) -> dict[str, Any]:
@@ -1111,6 +1110,8 @@ class EvidencePlan:
             )],
             "requested_gate": self.requested_gate.value,
             "schema_version": self.schema_version,
+            "tool_revision": self.tool_revision,
+            "export_content_identity": self.export_content_identity,
             "source_identity": self.source_identity,
             "triggered_family_ids": sorted(self.triggered_family_ids),
         } | _secondary_payload(self.secondary_reasons) | _lock_delta_payload(self.lock_deltas)
@@ -1133,7 +1134,12 @@ class EvidencePlan:
         batches: tuple[ProviderBatch, ...],
         secondary_reasons: tuple[PlanReason, ...] = (),
         lock_deltas: tuple[str, ...] = (),
+        tool_revision: str | None = None,
+        export_content_identity: str | None = None,
     ) -> Self:
+        if tool_revision is None and export_content_identity is None:
+            tool_revision, export_content_identity = executed_tool_identity()
+        validate_tool_identity(tool_revision, export_content_identity)
         gate = requested_gate if isinstance(requested_gate, GateLevel) else GateLevel.parse(
             requested_gate, field="gate level"
         )
@@ -1163,19 +1169,19 @@ class EvidencePlan:
             "reasons": [reason.to_dict() for reason in fields[7]],
             "requested_gate": gate.value,
             "schema_version": PLAN_SCHEMA_VERSION,
+            "tool_revision": tool_revision,
+            "export_content_identity": export_content_identity,
             "source_identity": source_identity,
             "triggered_family_ids": list(fields[6]),
         } | _secondary_payload(secondary) | _lock_delta_payload(deltas)
-        return cls(*fields, digest_payload("evidence-plan-v2", payload), secondary, deltas)
+        return cls(*fields, digest_payload("evidence-plan-v3", payload), tool_revision, export_content_identity, secondary, deltas)
 
     def to_dict(self) -> dict[str, Any]:
         return self._payload() | {"plan_digest": self.plan_digest}
 
     @classmethod
     def from_dict(cls, value: Any) -> Self:
-        # Version before shape. A pre-provenance plan is missing a required field,
-        # and reporting that first would tell the operator to add one -- exactly
-        # the reinterpretation D26 forbids. The version says what the file is.
+        # Adding fields cannot upgrade an older contract; version precedes shape.
         if isinstance(value, Mapping) and "schema_version" in value:
             require_plan_schema(value["schema_version"])
         # `secondary_reasons` is present exactly when non-empty (`_payload`);
@@ -1189,7 +1195,7 @@ class EvidencePlan:
             required=(
                 "schema_version", "requested_gate", "lifecycle", "source_identity",
                 "catalog_digest", "family_ids", "triggered_family_ids", "reasons",
-                "batches", "plan_digest", *optional,
+                "batches", "plan_digest", "tool_revision", "export_content_identity", *optional,
             ),
             contract="EvidencePlan",
         )
@@ -1216,6 +1222,8 @@ class EvidencePlan:
                 item["batches"], field="plan.batches"
             )),
             validate_digest(item["plan_digest"], field="plan.plan_digest"),
+            item["tool_revision"],
+            item["export_content_identity"],
             secondary,
             deltas,
         )

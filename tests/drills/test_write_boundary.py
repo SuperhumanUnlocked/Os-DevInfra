@@ -57,6 +57,18 @@ from gepetto_devinfra.quality.catalog import (
 from gepetto_devinfra.quality.execution import STATE_TEMP_ROOTS, execute_plan_batch
 from gepetto_devinfra.quality.member_coverage import write_covering_trace_from_argv
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def synthetic_bracket_identity(monkeypatch):
+    # This in-process fake-provider oracle measures writes, not executable origin.
+    from gepetto_devinfra.quality import contracts, execution
+    identity = lambda product_root=None: ('1' * 40, 'sha256:' + '2' * 64)
+    monkeypatch.setattr(contracts, 'executed_tool_identity', identity)
+    monkeypatch.setattr(execution, 'executed_tool_identity', identity)
+
+
 MEMBER = "pytest:Gepetto/E3/tests/test_write_boundary.py::TestTheBracketBlocksAWrite"
 
 

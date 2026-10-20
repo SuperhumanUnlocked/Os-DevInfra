@@ -8,6 +8,18 @@ TOOL_ROOT = Path(__file__).resolve().parents[1]
 def product_pythonpath(product_root):
     return str(product_root) + os.pathsep + str(TOOL_ROOT)
 
+def verified_product_pythonpath(product_root, *, require_run=False):
+    """Real engine children use the selected export, never mutable fixture code."""
+    from gepetto_devinfra import revisions
+    selected = revisions.selected_binding(product_root, require_run=require_run)
+    return str(product_root) + os.pathsep + selected['export']
+
+
+def bound_controller(product_root):
+    from gepetto_devinfra import revisions
+    return Path(revisions.selected_binding(product_root, require_run=True)['export']) / 'tools/dev-lanes.ps1'
+
+
 def seed_product(root):
     root = Path(root)
     for rel in ("Gepetto/__init__.py", "Gepetto/E3/__init__.py", "Gepetto/E3/devtools/provenance.py"):
@@ -49,3 +61,97 @@ def install_fixture_interpreters(product_root):
         site.mkdir(parents=True, exist_ok=True)
         (site / "selftest-runtime.pth").write_text(sysconfig.get_paths()["purelib"] + "\n", encoding="utf-8")
     return Path(product_root) / ".venv/Scripts/python.exe"
+
+
+_FIXTURE_SOURCE = None
+_FIXTURE_SHA = None
+_FIXTURE_POOL = None
+_FIXTURE_DEFAULT = None
+_FIXTURE_CURRENT_PRODUCT = None
+_FIXTURE_INSTALLED = {}
+
+
+def initialize_revision_fixture(base):
+    import shutil
+    import subprocess
+    global _FIXTURE_SOURCE, _FIXTURE_SHA, _FIXTURE_POOL, _FIXTURE_DEFAULT
+    base = Path(base)
+    source = base / 'tool-source'
+    source.mkdir()
+    for directory in ('gepetto_devinfra', 'tests', 'docs'):
+        for path in (TOOL_ROOT / directory).rglob('*'):
+            if path.is_file() and path.suffix in ('.py', '.md'):
+                target = source / path.relative_to(TOOL_ROOT)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, target)
+    for path in (TOOL_ROOT / 'tools').glob('*'):
+        if path.is_file() and path.suffix in ('.ps1', '.py', '.md'):
+            target = source / path.relative_to(TOOL_ROOT)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+    manifest = source / 'tools/bin/manifest.toml'
+    manifest.parent.mkdir(parents=True)
+    shutil.copyfile(TOOL_ROOT / 'tools/bin/manifest.toml', manifest)
+    (source / '.gitattributes').write_text('* text=auto eol=lf\n*.ps1 text eol=lf\n', encoding='utf-8')
+    def git(root, *args):
+        result = subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout.strip()
+    git(source, 'init', '-b', 'master')
+    git(source, 'config', 'user.name', 'Synthetic tested tool')
+    git(source, 'config', 'user.email', 'tool@example.invalid')
+    git(source, 'add', '.')
+    git(source, '-c', 'core.hooksPath=NUL', 'commit', '-m', 'tested tool snapshot')
+    _FIXTURE_SOURCE = source
+    _FIXTURE_SHA = git(source, 'rev-parse', 'HEAD')
+    _FIXTURE_DEFAULT = base / 'shell-product'
+    _FIXTURE_DEFAULT.mkdir()
+    git(_FIXTURE_DEFAULT, 'init', '-b', 'master')
+    from gepetto_devinfra import revisions
+    common = revisions.common_directory(_FIXTURE_DEFAULT)
+    export = revisions.build_export(source, _FIXTURE_SHA, common)
+    revisions.populate_binaries(export, common, TOOL_ROOT / 'tools/bin')
+    _FIXTURE_POOL = common / 'gepetto-devinfra/bin-store'
+    install_tool_export(_FIXTURE_DEFAULT)
+
+
+def install_tool_export(product_root=None):
+    import shutil
+    from gepetto_devinfra import revisions
+    global _FIXTURE_CURRENT_PRODUCT
+    root = Path(product_root or _FIXTURE_DEFAULT).resolve()
+    _FIXTURE_CURRENT_PRODUCT = root
+    common = revisions.common_directory(root)
+    if common not in _FIXTURE_INSTALLED:
+        store = common / 'gepetto-devinfra/bin-store'
+        if store != _FIXTURE_POOL:
+            for path in _FIXTURE_POOL.rglob('*'):
+                target = store / path.relative_to(_FIXTURE_POOL)
+                if path.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                elif not target.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    # The pool is disposable test data, never the live source binaries.
+                    os.link(path, target)
+        revisions.activate(root, _FIXTURE_SHA, source_root=_FIXTURE_SOURCE, pl=True)
+        _FIXTURE_INSTALLED[common] = revisions.selected_binding(root)
+    return _FIXTURE_INSTALLED[common]
+
+
+def fixture_binding(product_root):
+    return install_tool_export(product_root)['binding']
+
+
+def fixture_binary(name, product_root=None):
+    from gepetto_devinfra import revisions
+    if product_root is None:
+        install_tool_export()
+    selected = revisions.selected_binding(product_root or _FIXTURE_DEFAULT, binary_names=(name,))
+    return Path(selected['binaries'][name])
+
+
+
+def inprocess_fixture_identity(product_root=None):
+    from gepetto_devinfra import revisions
+    selected = revisions.selected_binding(product_root or _FIXTURE_CURRENT_PRODUCT)
+    return selected['binding']['revision'], selected['binding']['export_identity']

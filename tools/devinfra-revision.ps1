@@ -1,10 +1,11 @@
 param(
-    [ValidateSet('Status','Activate')][string]$Action = 'Status',
+    [ValidateSet('Status','Activate','Cleanup')][string]$Action = 'Status',
     [Parameter(Mandatory = $true)][string]$RepoRoot,
     [Parameter(Mandatory = $true)][string]$CanonicalPython,
     [string]$Revision,
     [string]$SourceRoot,
     [string]$BinarySource,
+    [string]$Artifact,
     [switch]$PL
 )
 $ErrorActionPreference = 'Stop'
@@ -18,6 +19,7 @@ $ChildArgs = @('-B', $Entry, $Action.ToLowerInvariant(), '--repo-root', $RepoRoo
 if ($Revision) { $ChildArgs += @('--revision', $Revision) }
 if ($SourceRoot) { $ChildArgs += @('--source-root', $SourceRoot) }
 if ($BinarySource) { $ChildArgs += @('--binary-source', $BinarySource) }
+if ($Artifact) { $ChildArgs += @('--artifact', $Artifact) }
 if ($PL) { $ChildArgs += '--pl' }
 # An absolute entry file avoids a candidate package shadowing the activation tool.
 & $CanonicalPython @ChildArgs

@@ -1,8 +1,8 @@
-"""Verified Git revision exports and explicit PL activation; no run binding."""
+"""Verified Git exports, immutable run bindings and explicit PL administration."""
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 import hashlib
 import io
@@ -282,7 +282,7 @@ def build_export(source_root, revision, product_common):
     with _publication_lock(root, revision):
         if destination.exists() or destination.is_symlink():
             return verify_export(source, revision, destination)
-        stage = Path(tempfile.mkdtemp(prefix=".export-", dir=root))
+        stage = Path(tempfile.mkdtemp(prefix=f".export-{os.getpid()}-", dir=root))
         try:
             _materialize(source, revision, stage, entries)
             export, descriptor = _measure_export(stage, revision, tree, entries)
@@ -346,10 +346,14 @@ def _verify_binary(slot, asset, exe, members):
     return slot / exe
 
 
-def resolve_binaries(export, product_common):
+def resolve_binaries(export, product_common, *, names=None):
     store = Path(product_common).resolve() / "gepetto-devinfra/bin-store"
     _contained(store, Path(product_common).resolve())
-    return {name: _verify_binary(store / asset, asset, exe, members) for name, asset, exe, members in _manifest(export)}
+    manifest = _manifest(export)
+    if names is not None and set(names) - {row[0] for row in manifest}:
+        _fail('BINARY_UNKNOWN', str(names))
+    return {name: _verify_binary(store / asset, asset, exe, members)
+            for name, asset, exe, members in manifest if names is None or name in names}
 
 
 def populate_binaries(export, product_common, binary_source=None):
@@ -376,7 +380,7 @@ def populate_binaries(export, product_common, binary_source=None):
                 if _digest(raw) != expected:
                     _fail("BINARY_SOURCE_HASH_MISMATCH", relative)
                 payloads.append((relative, raw))
-            stage = Path(tempfile.mkdtemp(prefix=".binary-", dir=store))
+            stage = Path(tempfile.mkdtemp(prefix=f".binary-{os.getpid()}-", dir=store))
             try:
                 for relative, raw in payloads:
                     _write(stage / relative, raw, 0o755 if relative.endswith(".exe") else 0o644)
@@ -460,7 +464,10 @@ def activate(product_root, revision, *, source_root=None, binary_source=None, pl
     # Recheck before the single commit point; a failure never updates either key.
     verify_export(source, revision, export.path)
     resolve_binaries(export, common)
-    _activate_config(product_root, common, before, source, revision)
+    with _publication_lock(common / "gepetto-devinfra", "control"):
+        verify_export(source, revision, export.path)
+        resolve_binaries(export, common)
+        _activate_config(product_root, common, before, source, revision)
     return {"source_root": str(source), "activated_revision": revision, "export_identity": export.identity, "export": str(export.path), "binary_store": str(common / "gepetto-devinfra/bin-store")}
 
 
@@ -490,16 +497,310 @@ def status(product_root):
     return result
 
 
+
+_TERMINAL_PHASES = frozenset(('RELEASED', 'ABORTED', 'ASSIGNED', 'SYNCED', 'RETIRED', 'PARKED'))
+_RECOVERABLE_PHASES = frozenset(('INTEGRATING', 'VERIFIED', 'ASSIGNING',
+    'ASSIGN_LOCAL_CREATED_PENDING_PUSH', 'SYNC_PREPARING', 'SYNC_PREPARED',
+    'SYNC_CONFLICT', 'SYNC_COMMITTED_PENDING_PUSH', 'RETIRING',
+    'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE', 'PARKING', 'PARK_DETACHED_PENDING_CLOSE'))
+
+
+def _read_state(path):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                _fail('RUN_STATE_AMBIGUOUS', 'duplicate JSON key: ' + key)
+            result[key] = value
+        return result
+    try:
+        if not _regular(path):
+            _fail('RUN_STATE_AMBIGUOUS', path)
+        value = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique)
+    except (OSError, ValueError) as error:
+        _fail('RUN_STATE_AMBIGUOUS', 'control state is unreadable/corrupt: ' + str(error))
+    if not isinstance(value, dict):
+        _fail('RUN_STATE_AMBIGUOUS', 'control state is unreadable/corrupt')
+    for field in ('schema_version', 'run_id', 'operation_kind', 'phase', 'owner', 'state_hashes', 'timestamps'):
+        if field not in value:
+            _fail('RUN_STATE_AMBIGUOUS', f"control state is missing the required field '{field}'")
+    if type(value['schema_version']) is not int or value['schema_version'] != 1:
+        _fail('RUN_STATE_AMBIGUOUS', f"control state schema_version {value['schema_version']} is not understood by this build (expects 1)")
+    for field in ('operation_kind', 'phase'):
+        if not isinstance(value[field], str) or not value[field]:
+            _fail('RUN_STATE_AMBIGUOUS', 'invalid control state ' + field)
+    if not isinstance(value['run_id'], str) or not value['run_id']:
+        _fail('RUN_STATE_AMBIGUOUS', "control state is missing the required field 'run_id'")
+    for field in ('owner', 'state_hashes', 'timestamps'):
+        if not isinstance(value[field], dict):
+            _fail('RUN_STATE_AMBIGUOUS', 'invalid control state ' + field)
+    for field in ('pid', 'host', 'process_start_time'):
+        if field not in value['owner']:
+            _fail('RUN_STATE_AMBIGUOUS', f"control state owner is missing '{field}'")
+    for field in ('head', 'target_tip', 'return_tip', 'origin_master', 'index_state'):
+        if field not in value['state_hashes']:
+            _fail('RUN_STATE_AMBIGUOUS', f"control state state_hashes is missing '{field}'")
+    return value
+
+
+def verify_binding(product_root, binding):
+    if not isinstance(binding, dict) or set(binding) != {'source_root', 'revision', 'export_identity'}:
+        _fail('RUN_BINDING_MISSING', 'source_root, revision and export_identity required')
+    source, sha, identity = (binding[k] for k in ('source_root', 'revision', 'export_identity'))
+    if not isinstance(source, str) or not Path(source).is_absolute():
+        _fail('RUN_BINDING_INVALID', 'absolute bound source repository required')
+    if not isinstance(identity, str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', identity):
+        _fail('RUN_BINDING_INVALID', 'invalid bound export identity')
+    common = common_directory(product_root)
+    _contained(common / 'gepetto-devinfra' / _hash(sha, 40), common)
+    export = verify_export(source, sha, common / 'gepetto-devinfra' / sha)
+    if export.identity != identity:
+        _fail('RUN_BINDING_MISMATCH', 'export identity differs from run binding')
+    return export
+
+
+def selected_binding(product_root, *, require_run=False, binary_names=()):
+    common = common_directory(product_root)
+    state_path = common / 'gepetto-run-state.json'
+    if state_path.exists() or state_path.is_symlink():
+        state = _read_state(state_path)
+        binding = state.get('devinfra')
+        export = verify_binding(product_root, binding)
+    else:
+        if require_run:
+            _fail('RUN_BINDING_MISSING', 'no common-dir run state')
+        config, _ = _config_snapshot(common)
+        source = _config_value(product_root, config, ROOT_KEY)
+        sha = _config_value(product_root, config, REVISION_KEY)
+        if not source or not sha:
+            _fail('ACTIVATION_UNCONFIGURED', 'common-local activated revision required')
+        if not Path(source).is_absolute():
+            _fail('SOURCE_ROOT_REQUIRED', source)
+        _contained(common / 'gepetto-devinfra' / sha, common)
+        export = verify_export(source, _hash(sha, 40), common / 'gepetto-devinfra' / sha)
+        binding = {'source_root': str(Path(source).resolve()), 'revision': sha, 'export_identity': export.identity}
+    binaries = resolve_binaries(export, common, names=binary_names)
+    return {'binding': binding, 'export': str(export.path), 'binaries': {k: str(v) for k, v in binaries.items()}}
+
+
+def executing_identity(product_root=None):
+    root = product_root or os.environ.get('GEPETTO_PRODUCT_ROOT')
+    if not root:
+        _fail('PRODUCT_ROOT_REQUIRED', 'executed identity requires explicit product root')
+    selected = selected_binding(root)
+    export = Path(selected['export']).resolve()
+    if Path(__file__).resolve() != export / 'gepetto_devinfra/revisions.py':
+        _fail('EXECUTED_EXPORT_MISMATCH', 'engine must execute from the verified selected export')
+    for name, module in tuple(sys.modules.items()):
+        if name == 'gepetto_devinfra' or name.startswith('gepetto_devinfra.'):
+            origin = getattr(module, '__file__', None)
+            if origin is not None and not Path(origin).resolve().is_relative_to(export):
+                _fail('EXECUTED_MODULE_ORIGIN_MISMATCH', name)
+    binding = selected['binding']
+    return binding['revision'], binding['export_identity']
+
+
+def acquire_run(product_root, state, executing_root):
+    common = common_directory(product_root)
+    root = common / 'gepetto-devinfra'
+    _directory_under(root, common)
+    # Activation, cleanup and acquisition share a short control transaction.
+    with _publication_lock(root, 'control'):
+        target = common / 'gepetto-run-state.json'
+        if target.exists() or target.is_symlink():
+            _fail('RUN_ALREADY_ACQUIRED', target)
+        selected = selected_binding(product_root, binary_names=None)
+        if Path(executing_root).resolve() != Path(selected['export']).resolve():
+            _fail('EXECUTED_EXPORT_MISMATCH', 'activation changed before acquisition; retry')
+        if not isinstance(state, dict) or type(state.get('schema_version')) is not int or state['schema_version'] != 1 or 'devinfra' in state:
+            _fail('RUN_STATE_INVALID', 'new unbound schema-v1 state required')
+        required = {'run_id', 'operation_kind', 'phase', 'owner', 'state_hashes', 'timestamps'}
+        initial = {'integrate': 'INTEGRATING', 'assign': 'ASSIGNING', 'sync': 'SYNC_PREPARING', 'retire': 'RETIRING', 'park': 'PARKING'}
+        kind = state.get('operation_kind')
+        if not required <= state.keys() or not isinstance(kind, str) or kind not in initial or state.get('phase') != initial[kind] or not isinstance(state.get(kind), dict):
+            _fail('RUN_STATE_INVALID', 'complete initial operation state required')
+        if not isinstance(state['run_id'], str) or not state['run_id']:
+            _fail('RUN_STATE_INVALID', 'run identity required')
+        for field, keys in (('owner', {'pid', 'host', 'process_start_time'}), ('state_hashes', {'head', 'target_tip', 'return_tip', 'origin_master', 'index_state'}), ('timestamps', {'created', 'updated'})):
+            if not isinstance(state[field], dict) or not keys <= state[field].keys():
+                _fail('RUN_STATE_INVALID', 'incomplete initial ' + field)
+        state = state | {'devinfra': selected['binding']}
+        _write(target, _json(state))
+        return state
+
+
+
+@contextmanager
+def _cleanup_guard(root):
+    guard = root / '.cleanup.guard'
+    _contained(guard, root)
+    if guard.exists() and not _regular(guard):
+        _fail('CLEANUP_AMBIGUOUS', guard)
+    with guard.open('a+b') as stream:
+        if stream.tell() == 0:
+            stream.write(b'\0')
+            stream.flush()
+        stream.seek(0)
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            _fail('CLEANUP_BUSY', 'another PL cleanup holds the advisory guard')
+        try:
+            yield
+        finally:
+            stream.seek(0)
+            if os.name == 'nt':
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+
+def cleanup(product_root, revision=None, *, artifact=None, pl=False):
+    if not pl:
+        _fail('PL_AUTHORIZATION_REQUIRED', 'cleanup requires explicit PL authorization')
+    if revision is not None and artifact is not None:
+        _fail('CLEANUP_TARGET_AMBIGUOUS', 'choose one revision or one stale artifact')
+    common = common_directory(product_root)
+    root = common / 'gepetto-devinfra'
+    if not _directory(root):
+        _fail('EXPORT_MISSING', root)
+    with _cleanup_guard(root), (nullcontext() if artifact == 'control.lock' else _publication_lock(root, 'control')):
+        config, _ = _config_snapshot(common)
+        activated = _config_value(product_root, config, REVISION_KEY)
+        if not activated:
+            _fail('CLEANUP_AMBIGUOUS', 'activated revision is not configured')
+        _hash(activated, 40)
+        activation = status(product_root)
+        if activation.get('export_state') != 'VERIFIED' or activation.get('binary_store_state') != 'VERIFIED':
+            _fail('CLEANUP_AMBIGUOUS', 'activation cannot be verified')
+        legacy = common / 'gepetto-integration.lock'
+        if legacy.exists() or legacy.is_symlink():
+            _fail('CLEANUP_AMBIGUOUS', 'legacy unbound run requires manual PL resolution')
+        references = set()
+        active = common / 'gepetto-run-state.json'
+        archive = common / 'gepetto-run-archive'
+        states = [active] if active.exists() or active.is_symlink() else []
+        if archive.exists() or archive.is_symlink():
+            if not _directory(archive):
+                _fail('CLEANUP_AMBIGUOUS', archive)
+            for entry in archive.iterdir():
+                if not _regular(entry) or entry.suffix != '.json':
+                    _fail('CLEANUP_AMBIGUOUS', entry)
+                states.append(entry)
+        for path in states:
+            state = _read_state(path)
+            phase = state.get('phase')
+            if phase not in _TERMINAL_PHASES | _RECOVERABLE_PHASES:
+                _fail('CLEANUP_AMBIGUOUS', 'unknown phase in ' + str(path))
+            binding = state.get('devinfra')
+            # Malformed historical state cannot be guessed to be unreferenced.
+            if not isinstance(binding, dict) or set(binding) != {'source_root', 'revision', 'export_identity'}:
+                _fail('CLEANUP_AMBIGUOUS', 'missing binding in ' + str(path))
+            _hash(binding.get('revision'), 40)
+            if not isinstance(binding.get('source_root'), str) or not Path(binding['source_root']).is_absolute() or not isinstance(binding.get('export_identity'), str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', binding['export_identity']):
+                _fail('CLEANUP_AMBIGUOUS', 'invalid binding in ' + str(path))
+            phases = {
+                'integrate': {'INTEGRATING', 'VERIFIED', 'RELEASED', 'ABORTED'},
+                'assign': {'ASSIGNING', 'ASSIGN_LOCAL_CREATED_PENDING_PUSH', 'ASSIGNED'},
+                'sync': {'SYNC_PREPARING', 'SYNC_PREPARED', 'SYNC_CONFLICT', 'SYNC_COMMITTED_PENDING_PUSH', 'SYNCED', 'ABORTED'},
+                'retire': {'RETIRING', 'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE', 'RETIRED'},
+                'park': {'PARKING', 'PARK_DETACHED_PENDING_CLOSE', 'PARKED', 'ABORTED'},
+            }
+            if phase not in phases.get(state.get('operation_kind'), set()):
+                _fail('CLEANUP_AMBIGUOUS', 'unknown kind/phase combination in ' + str(path))
+            if path == active or phase in _RECOVERABLE_PHASES:
+                references.add(binding['revision'])
+        if artifact is not None:
+            if states and references:
+                _fail('CLEANUP_REFERENCED', 'recoverable control state exists')
+            relative = _relative(artifact)
+            target = root / relative
+            _contained(target, root)
+            name = target.name
+            if target.parent not in (root, root / 'bin-store'):
+                _fail('STALE_ARTIFACT_REFUSED', relative)
+            if name.endswith('.lock') and _regular(target):
+                pattern = r'[0-9a-f]{64}\.lock' if target.parent == root / 'bin-store' else r'(?:control|[0-9a-f]{40})\.lock'
+                if not re.fullmatch(pattern, name):
+                    _fail('STALE_ARTIFACT_AMBIGUOUS', relative)
+                try:
+                    pid = int(target.read_text(encoding='ascii'))
+                except (ValueError, OSError):
+                    _fail('STALE_ARTIFACT_AMBIGUOUS', relative)
+            else:
+                match = re.fullmatch(r'\.(?:export|binary)-(\d+)-[a-zA-Z0-9_]+', name)
+                if not match or not _directory(target):
+                    _fail('STALE_ARTIFACT_AMBIGUOUS', relative)
+                pid = int(match[1])
+            if pid <= 0 or time.time() - target.stat().st_mtime < 60:
+                _fail('STALE_ARTIFACT_AMBIGUOUS', relative)
+            if os.name == 'nt':
+                import ctypes
+                kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+                kernel.OpenProcess.restype = ctypes.c_void_p
+                kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+                handle = kernel.OpenProcess(0x1000, False, pid)
+                if handle:
+                    kernel.CloseHandle(handle)
+                    _fail('STALE_OWNER_ALIVE', str(pid))
+                if ctypes.get_last_error() != 87:
+                    _fail('STALE_ARTIFACT_AMBIGUOUS', 'cannot prove owner dead')
+            else:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    pass
+                except OSError:
+                    _fail('STALE_ARTIFACT_AMBIGUOUS', 'cannot prove owner dead')
+                else:
+                    _fail('STALE_OWNER_ALIVE', str(pid))
+            if target.is_dir():
+                shutil.rmtree(target)
+            else:
+                target.unlink()
+            return {'removed_artifact': relative}
+        sha = _hash(revision, 40)
+        if sha == activated:
+            _fail('CLEANUP_ACTIVATED', sha)
+        if sha in references:
+            _fail('CLEANUP_REFERENCED', sha)
+        if (root / (sha + '.lock')).exists():
+            _fail('CLEANUP_PUBLICATION_BUSY', sha)
+        target = root / sha
+        _contained(target, root)
+        if not _directory(target):
+            _fail('EXPORT_MISSING', sha)
+        shutil.rmtree(target)
+        return {'removed_export': sha}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("activate", "status"))
+    parser.add_argument("action", choices=("activate", "status", "resolve", "acquire", "cleanup"))
     parser.add_argument("--repo-root", type=Path, required=True)
     parser.add_argument("--revision")
     parser.add_argument("--source-root", type=Path)
     parser.add_argument("--binary-source", type=Path)
     parser.add_argument("--pl", action="store_true")
+    parser.add_argument("--require-run", action="store_true")
+    parser.add_argument("--executing-root", type=Path)
+    parser.add_argument("--artifact")
+    parser.add_argument("--state-json")
     args = parser.parse_args(argv)
     try:
+        if args.action == "resolve":
+            print(json.dumps(selected_binding(args.repo_root, require_run=args.require_run)))
+            return 0
+        if args.action == "acquire":
+            print(json.dumps(acquire_run(args.repo_root, json.loads(args.state_json) if args.state_json is not None else json.load(sys.stdin), args.executing_root)))
+            return 0
+        if args.action == "cleanup":
+            print(json.dumps(cleanup(args.repo_root, args.revision, artifact=args.artifact, pl=args.pl)))
+            return 0
         if args.action == "status":
             result = status(args.repo_root)
             print(json.dumps(result, sort_keys=True))

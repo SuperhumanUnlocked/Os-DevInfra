@@ -2,7 +2,7 @@
 
 ## BL-171 AP-2c extraction boundary
 
-Status: **Verified exports/binary store and PL activation present; run-bound launcher integration remains WO-4-B/4-C**. Lane 9 is under the BL-171
+Status: **Run-bound verified exports, versioned evidence and guarded cleanup present; product launcher cutover remains WO-4-C**. Lane 9 is under the BL-171
 MX hold. Executable root: `D:\Gepetto_DevInfra`; product Git/state operations
 always target the explicit `-RepoRoot`; canonical engine Python is supplied
 through `-CanonicalPython`. Siblings resolve beside the running facade.
@@ -19,12 +19,12 @@ PowerShell 7 invocation shape (paths are explicit; choose an authorized candidat
 | Python import roots | Product root first, then DevInfra root on PYTHONPATH (PL/PM WO-2-C ruling). Helpers/engine use gepetto_devinfra.* under the explicit canonical product interpreter. |
 | Provenance adapter | Existing five product checks retained. Additional check requires the DevInfra root in the second PYTHONPATH slot and gepetto_devinfra.__file__ under that tool root. Correct order passes; reversed/missing tool root and foreign tool origin fail closed. |
 | Printed continuations | Absolute DevInfra controller path plus explicit -RepoRoot and -CanonicalPython. Route selection, bound fields, phase/abort restrictions and refuse-after-merge semantics are unchanged. |
-| Run-state/evidence | Same Git-common-dir gepetto-run-state.json and archive; state, plan and receipt contracts unchanged. No tool revision field is introduced by this adapter. |
+| Run-state/evidence | Same Git-common-dir slot/archive; state schema 1 adds mandatory devinfra source_root/revision/export_identity. Plan schema 3 and receipt schema 2 bind tool_revision/export_content_identity; older versions refuse. |
 | Harness product candidates | Built under pytest tmp roots with markers, hooks and oracle fixtures. Engine/helper implementations are loaded externally from DevInfra. A deliberate catalog mutation uses a separate disposable tool fixture, never an engine inside the candidate. |
-| Hook fixtures | Byte-identical current product hook bytes; no token substitution/tripwire. Disposable repositories configure common-local gepetto.devinfraRoot. Discovery and implemented PL activation are separate from future immutable run binding (WO-4-B/4-C). |
+| Hook fixtures | Byte-identical current product hook bytes; no token substitution/tripwire. Disposable repositories configure common-local gepetto.devinfraRoot. Discovery, PL activation and immutable run binding are separate; temporary tested Git exports exercise the real binding. |
 | Wrapper basetemp fixtures | -BasetempRoot permits explicitly contained test roots. Operational default remains D:\Temp; lane/gate/privilege leaf naming, collision refusals, ownership and cleanup semantics are retained. Self-tests use only a root below DevInfra. -RepoRoot is accepted as an alias for the existing -LaneRoot wrapper argument. |
-| Developer binary harness | DevInfra tools/bin/manifest.toml is authoritative; tools/fetch_dev_binaries.py resolves from its own location and verifies all bundle members before use. Missing/corrupt payloads fail closed; no ambient shell or product-bin fallback. Controller/wrapper have no direct developer-binary lookup. |
-| Later ownership | WO-4-B/4-C: state/plan/receipt run binding, launcher/hook selection and export cleanup. PL activation/export building is implemented separately in tools/devinfra-revision.ps1; no controller command changed. |
+| Developer binary harness | The selected export manifest resolves verified common-dir hash slots; missing/corrupt payloads fail closed. Harnesses use the same resolver; source tools/bin is provisioning input only. Controller/wrapper have no direct developer-binary lookup. |
+| Later ownership | WO-4-C: product launcher cutover. Controller continuations already dispatch to bound exports; run routes and mutating command set remain unchanged. PL activation/cleanup remain separate from lifecycle commands. |
 
 Original source line/revision references below describe the migration source;
 the overlay above governs location and explicit-input details after extraction.
@@ -298,11 +298,18 @@ not a default — and so is an owner that is still running.
 Run `recover lock` with no `-Apply` first: it prints the owner verdict, the live git
 residue, and which recoveries this phase actually has.
 
-A legacy flat lock file (`gepetto-integration.lock`) is never silently ignored or
-discarded, and it blocks every other recovery action until it is handled: `recover lock`
-migrates it by name (archived as `.migrated-<id>`) when its phase is `INTEGRATING` or
-`VERIFIED` and its return branch is valid; otherwise it refuses with "remove it by hand",
-and a corrupt one with "inspect by hand".
+A legacy flat lock file (`gepetto-integration.lock`) has no immutable executable
+binding. `recover lock`, in preview and Apply, refuses `LEGACY_UNBOUND_RUN` and
+leaves its exact bytes untouched, including a legacy VERIFIED lock. No current
+activation is assigned and no legacy evidence is converted. Other recovery
+actions remain blocked; already-bound recovery routes are unchanged.
+
+**Manual break-glass (PL only):** inspect the legacy file and Git residue, then
+resolve the old operation with its original tools/evidence or establish a clean
+IDLE candidate. Only an explicit PL decision may manually archive the old file
+after that resolution. Never synthesize its binding or reuse its VERIFIED proof;
+start a fresh bound run. This command provides no automated bypass. Cutover is
+performed with no active run.
 
 ---
 
@@ -568,6 +575,6 @@ by hand.
 
 ## PL revision activation interface
 
-Canonical export/activation contract and procedure: `../FACT_SHEET.md`, "Verified revision exports and PL activation". Entry file: `tools/devinfra-revision.ps1`. Required parameters: `RepoRoot` and `CanonicalPython`; `Action` is `Activate` or `Status`. Activation additionally requires `Revision` (full tested SHA) and the `PL` switch, with explicit `SourceRoot` for bootstrap and `BinarySource` only for provisioning verified payloads. Status is read-only and requires no PL switch.
+Canonical export/activation contract and procedure: `../FACT_SHEET.md`, "Verified revision exports and PL activation". Entry file: `tools/devinfra-revision.ps1`. Required parameters: `RepoRoot` and `CanonicalPython`; `Action` is `Activate`, `Status` or PL-only `Cleanup`. Activation additionally requires `Revision` (full tested SHA) and the `PL` switch, with explicit `SourceRoot` for bootstrap and `BinarySource` only for provisioning verified payloads. Status is read-only and requires no PL switch.
 
-The product common local config exclusively owns gepetto.devinfraRoot (source Git repository) and gepetto.devinfraRevision (PL-selected tested commit). Export: `<common>/gepetto-devinfra/<sha>/`; binaries: `<common>/gepetto-devinfra/bin-store/<manifest-asset-sha256>/`, with original bundle layout and every member hash verified. No DevInfra venv is copied. Failed verification leaves config unchanged; config.lock plus a byte-snapshot comparison and one atomic replacement publish both keys together. Current controller state/recovery/receipt/plan behaviour remains unchanged; activation is not run binding, and the existing hook/launcher seam is not switched in this WO.
+The product common local config exclusively owns gepetto.devinfraRoot (source Git repository) and gepetto.devinfraRevision (PL-selected tested commit). Export: `<common>/gepetto-devinfra/<sha>/`; binaries: `<common>/gepetto-devinfra/bin-store/<manifest-asset-sha256>/`, with original bundle layout and every member hash verified. No DevInfra venv is copied. Failed verification leaves config unchanged; config.lock plus a byte-snapshot comparison and one atomic replacement publish both keys together. Acquisition stores a verified devinfra binding in common state schema 1. Later steps reverify and execute the bound export regardless of activation. EvidencePlan v3/ExecutionReceipt v2 bind the same revision/content identity; old versions refuse. Already-bound recovery routes and archive atomicity remain unchanged; legacy unbound conversion refuses LEGACY_UNBOUND_RUN. The pre-push seam selects this bound export; product launcher cutover remains separate. Cleanup refuses activated/referenced/ambiguous exports; canonical details and commands are in the root FACT_SHEET.

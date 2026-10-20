@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from tests.process_support import TOOL_ROOT, product_pythonpath, seed_product, hook_source, copy_product_hook, install_fixture_interpreters
+from tests.process_support import TOOL_ROOT, product_pythonpath, verified_product_pythonpath, seed_product, hook_source, copy_product_hook, install_fixture_interpreters
 from tests.product_reference import reference
+from tests.process_support import install_tool_export, fixture_binding, fixture_binary
 
 import ctypes
 import json
@@ -107,6 +108,7 @@ def controller_source() -> str:
 # External tool import-closure manifest; no entry is copied into a product candidate.
 _MIRRORED = (
     'gepetto_devinfra/__init__.py',
+    'gepetto_devinfra/revisions.py',
     'gepetto_devinfra/devtools/__init__.py',
     'gepetto_devinfra/devtools/dep_surface.py',
     'gepetto_devinfra/devtools/env_guard.py',
@@ -157,25 +159,19 @@ def _git(cwd, *args, check=True):
     )
 
 
-def _pinned_sh_bin():
-    # Load by tool-root path so a candidate's tools namespace cannot shadow it.
-    import importlib.util
-    script = TOOL_ROOT / "tools/fetch_dev_binaries.py"
-    spec = importlib.util.spec_from_file_location("gepetto_fetch_dev_binaries", script)
-    fetcher = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(fetcher)
-    return fetcher.resolve_binary("posix_sh").parent
+def _pinned_sh_bin(product_root=None):
+    return fixture_binary("posix_sh", product_root).parent
 
 
-def _posix_sh():
+def _posix_sh(product_root=None):
     """Require the complete verified tool-owned shell bundle; never use PATH."""
-    return str(_pinned_sh_bin() / "sh.exe")
+    return str(_pinned_sh_bin(product_root) / "sh.exe")
 
 
-def _posix_sh_env():
+def _posix_sh_env(product_root=None):
     """MinGit needs its verified utilities on PATH; it has no launcher to add them."""
     env = dict(os.environ)
-    env["PATH"] = str(_pinned_sh_bin()) + os.pathsep + env.get("PATH", "")
+    env["PATH"] = str(_pinned_sh_bin(product_root)) + os.pathsep + env.get("PATH", "")
     return env
 
 
@@ -197,6 +193,13 @@ class Lanes:
 
         seed_product(self.repo)
         (self.repo / "pyproject.toml").write_text("[project]\nname='disposable'\n", encoding="utf-8")
+        if bounded_candidate:
+            # Real-provider candidates declare matching root and Assessment worlds.
+            from gepetto_devinfra.quality.worlds import WORLD_ROOTS
+            for world in (self.repo, *(self.repo / rel for rel in WORLD_ROOTS.values())):
+                world.mkdir(parents=True, exist_ok=True)
+                (world / 'pyproject.toml').write_text("[project]\nname='disposable'\n", encoding='utf-8')
+                (world / 'uv.lock').write_text(f'[[package]]\nname="pytest"\nversion="{pytest.__version__}"\n', encoding='utf-8')
         # The guard runs python inside this repo; without this the bytecode cache
         # would show up as an uncommitted change (as it correctly did once).
         (self.repo / ".gitignore").write_text(
@@ -239,6 +242,7 @@ class Lanes:
         _git(self.repo, "push", "-u", "origin", self.branch)
         _git(self.repo, "config", "core.hooksPath", ".githooks")
         self.install_canonical_python()
+        install_tool_export(self.repo)
         return self
 
     def fresh_autocrlf_checkout(self):
@@ -279,9 +283,28 @@ class Lanes:
     def current_branch(self):
         return _git(self.repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
 
+    def activate_failing_tool(self, command, body):
+        """Inject only the intended failure into a committed disposable tool revision."""
+        from gepetto_devinfra import revisions
+        selected = revisions.selected_binding(self.repo)
+        source = self.repo.parent / (command + '-tool-source')
+        _git(self.repo.parent, 'clone', selected['binding']['source_root'], str(source))
+        _git(source, 'config', 'user.name', 'Synthetic tested fault')
+        _git(source, 'config', 'user.email', 'fault@example.invalid')
+        path = source / 'gepetto_devinfra/quality/integration.py'
+        text = path.read_text(encoding='utf-8')
+        needle = f'        if arguments.command == "{command}":\n'
+        assert text.count(needle) == 1
+        path.write_text(text.replace(needle, needle + body), encoding='utf-8', newline='\n')
+        _git(source, 'add', '.')
+        _git(source, '-c', 'core.hooksPath=NUL', 'commit', '-m', command + ' failure fixture')
+        sha = _git(source, 'rev-parse', 'HEAD').stdout.strip()
+        revisions.activate(self.repo, sha, source_root=source, pl=True)
+        return self.canonical_python
+
     def canonical_candidate_fingerprint(self):
         env = dict(os.environ)
-        env["PYTHONPATH"] = product_pythonpath(self.repo)
+        env["PYTHONPATH"] = verified_product_pythonpath(self.repo)
         result = subprocess.run(
             [
                 sys.executable, "-m", "gepetto_devinfra.quality.integration",
@@ -342,12 +365,14 @@ class Lanes:
         facade would have assigned but a bare dot-source does not is set here,
         because Set-StrictMode 2.0 makes an unassigned read a crash, not a blank.
         """
+        selected = install_tool_export(self.repo)
+        export_root = Path(selected["export"])
         preamble = [
             "Set-StrictMode -Version 2.0",
             "$ErrorActionPreference = 'Stop'",
         ]
         preamble += [
-            ". '%s'" % (_REPO_ROOT / "tools" / name).as_posix()
+            ". '%s'" % (export_root / "tools" / name).as_posix()
             for name in siblings
         ]
         preamble += [
@@ -356,8 +381,8 @@ class Lanes:
             # never sees in production would let a message assertion pass here
             # and fail there.
             "$script:Root = '%s'" % self.repo,
-            "$script:ToolRoot = '%s'" % TOOL_ROOT,
-            "$script:ToolPath = '%s'" % _TOOL,
+            "$script:ToolRoot = '%s'" % export_root,
+            "$script:ToolPath = '%s'" % (export_root / "tools/dev-lanes.ps1"),
             "$CanonicalPython = '%s'" % self.canonical_python,
             "$script:StatePath = '%s'" % self.state_path,
             "$script:PlanPath = ''",
@@ -449,6 +474,7 @@ class Lanes:
         testing the validator instead of the case it means to build."""
         data = {
             "schema_version": 1,
+            "devinfra": fixture_binding(self.repo),
             "run_id": "run:" + "0" * 32,
             "operation_kind": "integrate",
             "phase": "VERIFIED",
@@ -653,24 +679,12 @@ class LinkedLanes(Lanes):
         return blocker
 
     def failing_plan_python(self):
-        blocker = self.repo.parent / "plan-return-blocker"
-        shim = self.repo.parent / "python-plan-failure.cmd"
-        quoted_python = subprocess.list2cmdline([sys.executable])
-        quoted_repo = subprocess.list2cmdline([str(self.repo)])
-        quoted_blocker = subprocess.list2cmdline([str(blocker)])
-        quoted_branch = subprocess.list2cmdline([self.return_branch])
-        shim.write_text(
-            "@echo off\r\n"
-            'if "%~1"=="-c" (\r\n'
-            f"  git -C {quoted_repo} worktree add {quoted_blocker} "
-            f"{quoted_branch} >nul 2>&1\r\n"
-            "  exit /b 9\r\n"
-            ")\r\n"
-            f"{quoted_python} %*\r\n"
-            "exit /b %errorlevel%\r\n",
-            encoding="utf-8",
-        )
-        return shim
+        blocker = self.repo.parent / 'plan-return-blocker'
+        return self.activate_failing_tool('plan',
+            '            import subprocess\n'
+            f'            injected = subprocess.run(["git", "-C", str(root), "worktree", "add", {str(blocker)!r}, {self.return_branch!r}], capture_output=True, text=True)\n'
+            '            if injected.returncode: raise ContractError(injected.stderr)\n'
+            '            raise ContractError("synthetic plan failure")\n')
 
 
 class AdversarialFingerprintLanes(Lanes):
@@ -684,17 +698,8 @@ class AdversarialFingerprintLanes(Lanes):
         return self
 
     def failing_fingerprint_python(self):
-        shim = self.repo.parent / "python-fingerprint-failure.cmd"
-        quoted_python = subprocess.list2cmdline([sys.executable])
-        shim.write_text(
-            "@echo off\r\n"
-            'if "%~1"=="-m" if "%~2"=="gepetto_devinfra.quality.integration" '
-            "exit /b 9\r\n"
-            f"{quoted_python} %*\r\n"
-            "exit /b %errorlevel%\r\n",
-            encoding="utf-8",
-        )
-        return shim
+        return self.activate_failing_tool('fingerprint',
+            '            raise ContractError("synthetic fingerprint failure")\n')
 
 
 @pytest.fixture

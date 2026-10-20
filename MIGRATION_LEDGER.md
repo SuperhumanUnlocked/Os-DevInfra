@@ -373,3 +373,29 @@ The first focused T0 exposed the third family mismatch and two stale class/marke
 | tests/quality/test_devinfra_catalog.py:842–883 | Four classes split in AP-3a are collected from tests/devtools/test_dep_surface.py under the tool interpreter and projected to unchanged logical selectors. Root collection excludes the declared Assessment world exactly as the runtime root provider does; collection errors fail closed with bounded diagnostics. |
 
 Final acceptance: uv sync --locked PASS; six focused modules / 333 nodes PASS in 73.64s. Collection total 2,208 (+7 regression nodes vs 2,201). No further declared-property/category contradiction across all 111 families. Source generator/renderer hashes are identical to a1f66a9; exact AP-3a-only consumer-map delta and category independence proved per PM ruling 4. Product JSON unchanged; refresh remains AP-4 on the final tree. No product file edit, hence no affected Epoptis or product EOL T0. Full proof details/current digests and omission effects: FACT_SHEET.md.
+
+
+## AP-4a immutable run binding
+
+| Surface | Resolution |
+|---|---|
+| revisions.py | Bound source repository + revision + content identity verification; common control transaction for activation/acquisition/cleanup; explicit PL cleanup and conservative stale-artifact checks. |
+| tools/dev-lanes.ps1/core | Pre-sibling dispatch to selected export, mandatory binding at exclusive acquisition, reverified readers and product-root child context; common state remains schema 1 with additive devinfra block. |
+| tools/lane-exec.ps1 | Active/plan-bound execution selects verified exported wrapper; canonical interpreter equality and existing gate/basetemp rules retained. |
+| quality/contracts.py | EvidencePlan v3 with mandatory digest-bearing tool_revision/export_content_identity; old plans refused. |
+| quality/execution.py/integration.py | ExecutionReceipt v2; actual-export/plan/receipt identity checks and bundle/satisfaction checks; other evidence schemas unchanged. |
+| Product .githooks/pre-push | Same protected-push verdict/fingerprint algorithm; resolver verifies run-bound Git export before import; activation/discovery changes ignored for active runs. prepare-commit-msg untouched. |
+| Synthetic harnesses | Tested temporary Git snapshot exports and verified bin-store resolution, no embedded engine. Scoped in-process fake-provider identities do not apply to real children. |
+| Remaining owners | WO-4-C product launcher selection; WO-4-D MOVE deletion and final product consumer-map refresh. |
+
+Already-bound recovery routes, abort restrictions (including refuse-after-merge), state archive location and durable-before-release ordering are unchanged. Binary-store garbage collection is not introduced. Ambiguous historical state and legacy stages keep exports/artifacts rather than guessing ownership.
+
+Legacy flat-lock conversion is retired by explicit PL ruling: LEGACY_UNBOUND_RUN, file untouched, no current activation adoption, including VERIFIED. Manual PL resolution is documented in tools/dev-lanes.FACT_SHEET.md; already-bound route matrix and refuse-after-merge remain unchanged. Cleanup retains exports while a legacy lock exists. Common-state JSON escapes non-ASCII so the unchanged merge hook can read schema 1 with Unicode source-root bindings.
+
+WO-4-B collection: 2,246 -> 2,304 (+58): tests/test_run_bindings.py +39; tests/quality/test_quality_execution.py +5; tests/devtools/test_external_hooks.py +7; tests/test_controller_separation.py +4; tests/drills/test_control_state_drills.py +3 (one legacy conversion replaced by four named-refusal cases). Other module cardinalities unchanged; relocation ownership unchanged; no node deferred.
+
+Real synthetic provider subprocesses select the verified export explicitly and carry declared root/Assessment metadata. Failure injections are committed disposable tool revisions under the real canonical interpreter, not interpreter shims. Both entrypoints refuse malformed verifier success output with BINDING_PROBE_INVALID.
+
+Missing canonical Python refuses CANONICAL_PYTHON_REQUIRED before any controller sibling is loaded; poisoned-sibling tests cover both omitted argument and absent file. The refusal verdict remains BLOCKED/2.
+
+Registered-worktree/bare-root refusals precede activation lookup, preserving the before-fetch REGISTERED guard. Recovery/handoff assertions bind the exported controller path without changing routes or arguments. Real T3 synthetic candidates declare root/Assessment locks; fake write-bracket unit tests declare their synthetic identity locally. No production identity check is bypassed.

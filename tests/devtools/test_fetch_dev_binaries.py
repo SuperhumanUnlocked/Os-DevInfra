@@ -443,21 +443,37 @@ def test_harness_uses_only_verified_tool_root_bundle(tmp_path, bundle_zip, monke
     module = _load()
     monkeypatch.setattr(module, "BIN", target)
     module._fetch(entry)
-    if damage == "missing":
-        (target / "kit/usr/bin/sh.exe").unlink()
+    from gepetto_devinfra import revisions
+    from tests.test_revisions import git
+    package = tool / 'gepetto_devinfra'
+    package.mkdir()
+    (package / '__init__.py').write_text('', encoding='utf-8')
+    git(tool, 'init', '-b', 'master')
+    git(tool, 'config', 'user.name', 'Synthetic tool')
+    git(tool, 'config', 'user.email', 'tool@example.invalid')
+    # Installed payloads are provisioning inputs, never Git export content.
+    (tool / '.gitattributes').write_bytes((_SCRIPT.parent.parent / '.gitattributes').read_bytes())
+    git(tool, 'add', '.gitattributes', 'gepetto_devinfra', 'tools/fetch_dev_binaries.py', 'tools/bin/manifest.toml')
+    git(tool, '-c', 'core.hooksPath=NUL', 'commit', '-m', 'tested binary manifest')
+    product = tmp_path / 'product'
+    product.mkdir()
+    git(product, 'init', '-b', 'master')
+    revisions.activate(product, git(tool, 'rev-parse', 'HEAD'), source_root=tool, binary_source=target, pl=True)
+    selected = revisions.selected_binding(product, binary_names=('posix_sh',))
+    executable = Path(selected['binaries']['posix_sh'])
+    if damage == 'missing':
+        executable.unlink()
     elif damage:
-        relative = "usr/bin/sh.exe" if damage == "entry" else "usr/bin/msys-2.0.dll"
-        (target / "kit" / relative).write_bytes(b"tampered")
-    monkeypatch.setattr(harness, "TOOL_ROOT", tool)
-    # A usable ambient shell is irrelevant to a missing/corrupt pinned bundle.
-    monkeypatch.setattr(harness.shutil, "which", lambda _: "foreign-shell.exe")
+        path = executable if damage == 'entry' else executable.parent / 'msys-2.0.dll'
+        path.write_bytes(b'tampered')
+    monkeypatch.setattr(harness.shutil, 'which', lambda _: 'foreign-shell.exe')
     if damage:
         for resolver in (harness._pinned_sh_bin, harness._posix_sh, harness._posix_sh_env):
-            with pytest.raises(RuntimeError, match="MISSING|MISMATCH"):
-                resolver()
+            with pytest.raises(RuntimeError, match='MISSING|MISMATCH'):
+                resolver(product)
     else:
         import os
-        expected = target / "kit/usr/bin"
-        assert harness._pinned_sh_bin() == expected
-        assert harness._posix_sh() == str(expected / "sh.exe")
-        assert harness._posix_sh_env()["PATH"].split(os.pathsep)[0] == str(expected)
+        expected = executable.parent
+        assert harness._pinned_sh_bin(product) == expected
+        assert harness._posix_sh(product) == str(expected / 'sh.exe')
+        assert harness._posix_sh_env(product)['PATH'].split(os.pathsep)[0] == str(expected)

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from tests.process_support import TOOL_ROOT
+from tests.process_support import fixture_binding
+
+from tests.process_support import bound_controller
 
 import json
 import re
@@ -743,6 +745,7 @@ def test_an_interrupted_run_asks_the_remote_instead_of_guessing(
     mine = current_owner()
     state = {
         "schema_version": 1,
+        "devinfra": fixture_binding(retirable.root),
         "run_id": "run:" + "b" * 32,
         "operation_kind": "retire",
         "phase": PHASE_RETIRING,
@@ -856,7 +859,7 @@ def test_resume_routes_an_integrate_run_to_its_own_next_command(
     assert "state-hash binding holds" in text
     assert "owner proven gone" in text
     assert f"resume authorized for integrate at phase {phase}" in text
-    assert f"RESUME_ROUTE: & '{TOOL_ROOT / 'tools/dev-lanes.ps1'}' {expected}" in text
+    assert f"RESUME_ROUTE: & '{bound_controller(lane.root)}' {expected}" in text
     # The whole triple, not the pid: D6 identifies an owner by pid + host + start
     # time precisely because a pid is reusable, and under a parallel gate Windows
     # really does hand the dead pid to the very shell that performs the recovery.
@@ -885,7 +888,7 @@ def test_resume_routes_a_published_assign_run_to_its_own_re_push(
 
     assert result.returncode == EXIT_OK, text
     assert f"resume authorized for assign at phase {PHASE_ASSIGN_PENDING}" in text
-    assert f"RESUME_ROUTE: & '{TOOL_ROOT / 'tools/dev-lanes.ps1'}' assign -NewBranch {OTHER_LANE}" in text
+    assert f"RESUME_ROUTE: & '{bound_controller(fresh.root)}' assign -NewBranch {OTHER_LANE}" in text
     assert "-Apply" in text
     assert _state(fresh)["phase"] == PHASE_ASSIGN_PENDING
 
@@ -901,7 +904,7 @@ def test_resume_routes_a_pending_retirement_to_its_own_local_delete(
 
     assert result.returncode == EXIT_OK, text
     assert f"resume authorized for retire at phase {PHASE_RETIRE_PENDING}" in text
-    assert f"RESUME_ROUTE: & '{TOOL_ROOT / 'tools/dev-lanes.ps1'}' retire -Branch {LANE}" in text
+    assert f"RESUME_ROUTE: & '{bound_controller(held.root)}' retire -Branch {LANE}" in text
 
 
 def test_a_broken_binding_refuses_resume_and_leaves_abort_available(
@@ -1034,9 +1037,9 @@ def test_the_options_block_names_exactly_the_recoveries_the_phase_has(
 
     assert result.returncode == EXIT_OK, text
     assert "-- recoveries available from this phase --" in text
-    assert f"resume: & '{TOOL_ROOT / 'tools/dev-lanes.ps1'}' verify" in text
+    assert f"resume: & '{bound_controller(lane.root)}' verify" in text
     assert "(requires state-hash match on: head, target_tip, return_tip, origin_master, index_state)" in text
-    assert f"abort:  & '{TOOL_ROOT / 'tools/dev-lanes.ps1'}' recover abort" in text
+    assert f"abort:  & '{bound_controller(lane.root)}' recover abort" in text
 
 
 def test_retire_takes_no_second_action_token(lane: DrillRepo) -> None:

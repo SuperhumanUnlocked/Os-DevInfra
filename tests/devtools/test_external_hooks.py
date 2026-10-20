@@ -28,9 +28,9 @@ def test_merge_guard_uses_worktree_merge_head_and_common_state_without_key(lanes
         (git_dir / 'MERGE_HEAD').write_text(lanes.sha(lanes.branch) + '\n', encoding='ascii')
     elif merge_location == 'common-only' and linked:
         (lanes.common_dir / 'MERGE_HEAD').write_text(lanes.sha(lanes.branch) + '\n', encoding='ascii')
-    env = _posix_sh_env()
+    env = _posix_sh_env(root)
     env['PYTHONPATH'] = product_pythonpath(root)
-    result = subprocess.run([_posix_sh(), str(root / '.githooks/prepare-commit-msg'), 'message', 'merge'], cwd=root, env=env, capture_output=True, text=True)
+    result = subprocess.run([_posix_sh(root), str(root / '.githooks/prepare-commit-msg'), 'message', 'merge'], cwd=root, env=env, capture_output=True, text=True)
     assert (result.returncode == 0) == (merge_location == 'worktree'), result.stdout + result.stderr
     if merge_location != 'worktree':
         assert 'MERGE_HEAD required' in result.stderr
@@ -39,7 +39,7 @@ def test_merge_guard_uses_worktree_merge_head_and_common_state_without_key(lanes
 
 
 @pytest.mark.parametrize('source', ['local', 'missing', 'global-only', 'system-only', 'worktree-only', 'worktree-override', 'command-override', 'include-only', 'missing-root', 'relative-root', 'foreign-origin'])
-def test_push_discovery_is_only_common_local_config(lanes, tmp_path, source):
+def test_bound_push_ignores_discovery_and_all_config_overrides(lanes, tmp_path, source):
     assert lanes.run('prepare').returncode == 0
     assert lanes.run('verify').returncode == 0
     assert lanes.run_git('commit', '--no-edit').returncode == 0
@@ -73,10 +73,10 @@ def test_push_discovery_is_only_common_local_config(lanes, tmp_path, source):
         package.mkdir()
         (package / '__init__.py').write_text("raise RuntimeError('foreign initializer executed')\n", encoding='utf-8')
     result = lanes.run_git('push', 'origin', 'master', env=env)
-    allowed = source in ('local', 'worktree-override', 'command-override')
+    allowed = source != 'foreign-origin'
     assert (result.returncode == 0) == allowed, result.stdout + result.stderr
     if not allowed:
-        reason = {'missing-root': 'DEVINFRA_ROOT_MISSING', 'relative-root': 'DEVINFRA_ROOT_INVALID', 'foreign-origin': 'DEVINFRA_ORIGIN_MISMATCH'}.get(source, 'DEVINFRA_DISCOVERY_MISSING')
+        reason = 'DEVINFRA_ORIGIN_MISMATCH'
         assert reason in result.stderr, result.stdout + result.stderr
         assert 'foreign initializer executed' not in result.stderr
 
@@ -113,3 +113,102 @@ def test_external_controller_and_hooks_share_linked_state_and_archive(lanes, tmp
     assert any(state['run_id'] == run_id and state['phase'] == 'RELEASED' for state in archives.values())
     assert lanes.archive_dir == primary / '.git/gepetto-run-archive'
     assert not lanes.staging_litter()
+
+
+
+def test_activation_b_cannot_redirect_a_recovery_verify_or_push(lanes, tmp_path):
+    import json
+    from gepetto_devinfra import revisions
+    assert lanes.run('prepare').returncode == 0
+    a = lanes.state()['devinfra']
+    b_source = tmp_path / 'tested-b'
+    _git(tmp_path, 'clone', a['source_root'], str(b_source))
+    _git(b_source, 'config', 'user.name', 'Synthetic PL')
+    _git(b_source, 'config', 'user.email', 'pl@example.invalid')
+    (b_source / 'revision-b.txt').write_text('tested B\n', encoding='utf-8')
+    _git(b_source, 'add', '.')
+    _git(b_source, '-c', 'core.hooksPath=NUL', 'commit', '-m', 'tested B')
+    sha = _git(b_source, 'rev-parse', 'HEAD').stdout.strip()
+    revisions.activate(lanes.repo, sha, source_root=b_source, pl=True)
+    resumed = lanes.raw_run('recover', 'resume', '-Apply')
+    assert resumed.returncode == 0, resumed.stdout + resumed.stderr
+    assert lanes.state()['devinfra'] == a
+    assert a['revision'] in resumed.stdout
+    assert lanes.run('verify').returncode == 0
+    assert lanes.state()['devinfra'] == a
+    assert lanes.run_git('commit', '--no-edit').returncode == 0
+    pushed = lanes.run_git('push', 'origin', 'master')
+    assert pushed.returncode == 0, pushed.stdout + pushed.stderr
+    assert lanes.state()['devinfra'] == a
+
+
+@pytest.mark.parametrize('fault', ['missing-binding', 'wrong-identity', 'tampered-export'])
+def test_bound_push_refuses_missing_or_tampered_binding(lanes, fault):
+    import json
+    assert lanes.run('prepare').returncode == 0
+    assert lanes.run('verify').returncode == 0
+    assert lanes.run_git('commit', '--no-edit').returncode == 0
+    state = lanes.state()
+    if fault == 'missing-binding':
+        del state['devinfra']
+    elif fault == 'wrong-identity':
+        state['devinfra']['export_identity'] = 'sha256:' + '0' * 64
+    else:
+        path = lanes.common_dir / 'gepetto-devinfra' / state['devinfra']['revision'] / 'gepetto_devinfra/quality/integration.py'
+        path.write_text(path.read_text(encoding='utf-8') + '\n# tamper\n', encoding='utf-8')
+    lanes.state_path.write_text(json.dumps(state), encoding='ascii')
+    result = lanes.run_git('push', 'origin', 'master')
+    assert result.returncode != 0
+    assert 'RUN_BOUND_EXPORT_REFUSED' in result.stderr
+
+
+
+def test_export_execution_does_not_require_inherited_bytecode_suppression(lanes, monkeypatch):
+    monkeypatch.delenv('PYTHONDONTWRITEBYTECODE', raising=False)
+    prepared = lanes.run('prepare')
+    assert prepared.returncode == 0, prepared.stdout + prepared.stderr
+    verified = lanes.run('verify')
+    assert verified.returncode == 0, verified.stdout + verified.stderr
+    export = lanes.common_dir / 'gepetto-devinfra' / lanes.state()['devinfra']['revision']
+    child = lanes.drive_controller("$r = Invoke-CanonicalPython @('-c', 'import os; assert os.environ.get(\"PYTHONDONTWRITEBYTECODE\") == \"1\"') -Quiet; if ($r.Code -ne 0) { throw 'bytecode flag not inherited' }")
+    assert child.returncode == 0, child.stdout + child.stderr
+    assert not list(export.rglob('__pycache__'))
+
+
+
+def test_bound_recovery_never_loads_a_mutable_checkout_verifier(lanes, tmp_path):
+    import shutil
+    assert lanes.run('prepare').returncode == 0
+    binding = lanes.state()['devinfra']
+    entry = tmp_path / 'mutable-checkout/tools/dev-lanes.ps1'
+    entry.parent.mkdir(parents=True)
+    shutil.copyfile(TOOL_ROOT / 'tools/dev-lanes.ps1', entry)
+    poison = entry.parent.parent / 'gepetto_devinfra/revisions.py'
+    poison.parent.mkdir()
+    poison.write_text("raise RuntimeError('mutable checkout verifier executed')\n", encoding='utf-8')
+    result = subprocess.run([shutil.which('pwsh'), '-NoProfile', '-File', str(entry),
+        'recover', 'resume', '-Apply', '-RepoRoot', str(lanes.repo),
+        '-CanonicalPython', str(lanes.canonical_python)], cwd=lanes.repo, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert binding['revision'] in result.stdout
+    assert lanes.state()['devinfra'] == binding
+    assert 'mutable checkout verifier executed' not in result.stdout + result.stderr
+
+
+def test_unicode_source_binding_stays_ascii_readable_by_the_unchanged_merge_hook(lanes, tmp_path):
+    from gepetto_devinfra import revisions
+    from tests.process_support import fixture_binding
+    a = fixture_binding(lanes.repo)
+    source = tmp_path / 'tested-\u03a9'
+    _git(tmp_path, 'clone', a['source_root'], str(source))
+    revisions.activate(lanes.repo, a['revision'], source_root=source, pl=True)
+    prepared = lanes.run('prepare')
+    assert prepared.returncode == 0, prepared.stdout + prepared.stderr
+    assert lanes.state()['devinfra']['source_root'] == str(source.resolve())
+    lanes.state_path.read_bytes().decode('ascii')
+    verified = lanes.run('verify')
+    assert verified.returncode == 0, verified.stdout + verified.stderr
+    committed = lanes.run_git('commit', '--no-edit')
+    assert committed.returncode == 0, committed.stdout + committed.stderr
+    pushed = lanes.run_git('push', 'origin', 'master')
+    assert pushed.returncode == 0, pushed.stdout + pushed.stderr

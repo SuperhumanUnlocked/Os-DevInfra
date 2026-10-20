@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import hashlib
 import json
 import re
@@ -75,6 +76,7 @@ from .gate_timing import close_run, comparable_walls, plan_seconds
 from .identity import (
     ContractError,
     canonical_json,
+    parse_contract_json,
     digest_payload,
     require_schema,
     strict_object,
@@ -686,6 +688,9 @@ def execute_integration_batch(
                     arguments=INTEGRATION_CONTEXT_ARGUMENTS,
                 ),
             )))
+    from .contracts import executed_tool_identity
+    if executed_tool_identity(lane_root) != (plan.tool_revision, plan.export_content_identity):
+        raise ContractError("EXECUTED_EXPORT_MISMATCH: T3 plan/executed identity")
     probe = candidate_probe or (lambda: globals()["candidate_fingerprint"](lane_root))
     with phases.phase("probe_before"):
         before = _candidate(probe())
@@ -818,7 +823,9 @@ def validate_integration_bundle(
         batch = batches[batch_id]
         receipt = receipts[batch_id]
         if (
-            receipt.plan_digest != plan.plan_digest
+            receipt.tool_revision != plan.tool_revision
+            or receipt.export_content_identity != plan.export_content_identity
+            or receipt.plan_digest != plan.plan_digest
             or receipt.catalog_digest != catalog.digest
             or receipt.source_identity != plan.source_identity
             or receipt.provider != batch.provider
@@ -841,7 +848,7 @@ def validate_integration_bundle(
 
 def _json_object(path: Path) -> Mapping[str, Any]:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = parse_contract_json(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise ContractError(f"cannot load integration contract {path}: {error}") from error
     if not isinstance(value, Mapping):
@@ -938,6 +945,13 @@ def _require_integration_state(
         raise ContractError(
             f"dev-lanes run control state does not authorize T3 operation: {mismatches}"
         )
+    from .contracts import validate_tool_identity
+    binding = state.get('devinfra')
+    if not isinstance(binding, dict) or set(binding) != {'source_root', 'revision', 'export_identity'}:
+        raise ContractError('RUN_BINDING_MISSING: T3 authority requires tool binding')
+    validate_tool_identity(binding['revision'], binding['export_identity'])
+    if not isinstance(binding['source_root'], str) or not Path(binding['source_root']).is_absolute():
+        raise ContractError('RUN_BINDING_INVALID: bound source repository must be absolute')
     return state
 
 
@@ -997,6 +1011,8 @@ def _require_locked_plan(
 ) -> None:
     """Prove execution is inside the dev-lanes serialized run control state."""
     state = _require_integration_state(root, candidate, policy)
+    if (state['devinfra']['revision'], state['devinfra']['export_identity']) != (plan.tool_revision, plan.export_content_identity):
+        raise ContractError('RUN_BINDING_MISMATCH: T3 state/plan identity')
     record = state["integrate"].get("plan")
     if not isinstance(record, dict):
         record = {}
@@ -1057,6 +1073,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
     receipt_path = ""
     try:
         root = arguments.repo_root.resolve()
+        os.environ["GEPETTO_PRODUCT_ROOT"] = str(root)
         if arguments.command == "fingerprint":
             # Deliberately blockless. This subcommand is a value query, not
             # a gate: dev-lanes.ps1's Get-CandidateFingerprint requires stdout to
@@ -1078,6 +1095,8 @@ def _cli(argv: Sequence[str] | None = None) -> int:
                 "  a CANDIDATE_IDENTITY value is also 64 hex; pass the "
                 "fingerprint, not the plan's source identity",
             )))
+        from .contracts import executed_tool_identity
+        actual_tool = executed_tool_identity(root)
         policy = IntegrationPolicy.parse(arguments.policy)
         catalog = _catalog(root, arguments.execution_owner)
         if arguments.command == "plan":
@@ -1114,6 +1133,8 @@ def _cli(argv: Sequence[str] | None = None) -> int:
                 )
         elif arguments.command == "execute":
             plan = EvidencePlan.from_dict(_json_object(arguments.plan))
+            if actual_tool != (plan.tool_revision, plan.export_content_identity):
+                raise ContractError("EXECUTED_EXPORT_MISMATCH: T3 operation/plan identity")
             _require_locked_plan(root, plan, live_candidate, policy)
             receipt = execute_integration_batch(
                 plan=plan,
@@ -1167,6 +1188,8 @@ def _cli(argv: Sequence[str] | None = None) -> int:
                 )
         elif arguments.command == "assemble":
             plan = EvidencePlan.from_dict(_json_object(arguments.plan))
+            if actual_tool != (plan.tool_revision, plan.export_content_identity):
+                raise ContractError("EXECUTED_EXPORT_MISMATCH: T3 operation/plan identity")
             _require_locked_plan(root, plan, live_candidate, policy)
             receipts = tuple(
                 ExecutionReceipt.from_dict(_json_object(path))
@@ -1190,6 +1213,8 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             print(f"PASS: {len(attestations)} candidate-bound T3 attestations")
         else:
             plan = EvidencePlan.from_dict(_json_object(arguments.plan))
+            if actual_tool != (plan.tool_revision, plan.export_content_identity):
+                raise ContractError("EXECUTED_EXPORT_MISMATCH: T3 operation/plan identity")
             bundle = IntegrationBundle.from_dict(_json_object(arguments.bundle))
             attestations = validate_integration_bundle(
                 plan=plan,
