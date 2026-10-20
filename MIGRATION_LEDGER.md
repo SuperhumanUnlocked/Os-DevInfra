@@ -660,3 +660,12 @@ while its committed blob was entirely LF; it now has an explicit LF attribute ex
 because its bytes are pinned. Its canonical bytes equal the previous committed driver
 blob. Only source.driver_sha256 metadata and the JSON/hash pin change; all 285 frozen
 routes, their state domain and original source identities are unchanged.
+
+## Development oracle binding repair
+
+Both tests/conftest.py oracle guards select activation without a run and preserve an
+existing run binding. Parent plan v3 / receipt v2 identity enforcement is unchanged.
+member_coverage.enforce_bound_member_coverage forwards its existing catalog argument
+to preserve physical repository-world projection; missing/skipped/wrong-world nodes
+still refuse. New synthetic tests/test_oracle_binding.py covers the guard/provider
+chain and these refusals; no product changes, schemas, routing or live activation.

@@ -611,3 +611,28 @@ while its committed blob was entirely LF; it now has an explicit LF attribute ex
 because its bytes are pinned. Its canonical bytes equal the previous committed driver
 blob. Only source.driver_sha256 metadata and the JSON/hash pin change; all 285 frozen
 routes, their state domain and original source identities are unchanged.
+
+## Development oracle binding source
+
+| Execution | Verified selection |
+|---|---|
+| T0 / T1 / T2, no common-dir controller run | PL-activated revision and verified export. Development plans do not acquire or invent controller run state. |
+| Any gate with active/recoverable controller state; T3 / recovery | Immutable run-bound revision and verified export; later activation cannot redirect it. |
+| Missing/invalid activation, state, export or origin | Refuse; no source-checkout fallback. |
+
+Tool-oracle pytest guards use `revisions.selected_binding(product_root)` at both
+configuration and fixture initialization. They retain explicit candidate/interpreter,
+verified export origin and binary-store checks. They do not receive a plan path or
+perform a second plan check. The parent `execution.execute_plan_batch` checks executed
+revision/export identity against EvidencePlan v3 before provider work; receipt v2
+creation rechecks it, and satisfaction requires receipt/plan identity equality.
+A plan from A executed under activated B refuses `EXECUTED_EXPORT_MISMATCH`.
+
+Repository-world coverage uses the same catalog declaration that built the invocation:
+Tool nodes require their `devinfra/` identity and every projected selector needs a
+non-skipped report. Missing, skipped-only or wrong-world reports refuse. The checker
+receives the existing catalog argument; schemas, selection and routing are unchanged.
+Synthetic proof: `tests/test_oracle_binding.py` executes a real T1 Tool-world oracle
+without controller state, validates its traced receipt, and covers bound A after B,
+export tamper/missing, stale plan and coverage refusals. Disposable test catalogs and
+Git/config changes exist only in test-owned repositories; no productive catalog switch.

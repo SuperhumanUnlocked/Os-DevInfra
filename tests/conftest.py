@@ -20,7 +20,7 @@ def pytest_configure(config):
         from gepetto_devinfra import revisions
         from pathlib import Path
         from tests.product_reference import reference
-        selected=revisions.selected_binding(reference().root,require_run=True)
+        selected=revisions.selected_binding(reference().root)
         if Path(__file__).resolve().parents[1]!=Path(selected['export']).resolve():
             raise pytest.UsageError('ORACLE_EXPORT_MISMATCH')
         revisions.executing_identity(reference().root)
@@ -41,7 +41,7 @@ def verified_tool_fixture(tmp_path_factory, request):
     if request.config.getoption("--gepetto-product-oracle",default=False):
         from gepetto_devinfra import revisions
         from tests.product_reference import reference
-        revisions.selected_binding(reference().root,require_run=True,binary_names=None)
+        revisions.selected_binding(reference().root,binary_names=None)
         binary_store=revisions.common_directory(reference().root)/"gepetto-devinfra/bin-store"
     from tests.process_support import initialize_revision_fixture
     initialize_revision_fixture(tmp_path_factory.mktemp('verified-tools'),binary_store=binary_store)

@@ -678,3 +678,28 @@ functions remain visible; injected candidate-wide reads are still refuted.
 The consumer map checks byte-identically (SHA256
 f5dd16460522cca1397e308372aeceefaf0274eabc5aa21c7299e69d66cbc448).
 No full suite, product gate or live activation was run. Changes await PL review/commit.
+
+## Development oracle binding source
+
+| Execution | Verified selection |
+|---|---|
+| T0 / T1 / T2, no common-dir controller run | PL-activated revision and verified export. Development plans do not acquire or invent controller run state. |
+| Any gate with active/recoverable controller state; T3 / recovery | Immutable run-bound revision and verified export; later activation cannot redirect it. |
+| Missing/invalid activation, state, export or origin | Refuse; no source-checkout fallback. |
+
+Tool-oracle pytest guards use `revisions.selected_binding(product_root)` at both
+configuration and fixture initialization. They retain explicit candidate/interpreter,
+verified export origin and binary-store checks. They do not receive a plan path or
+perform a second plan check. The parent `execution.execute_plan_batch` checks executed
+revision/export identity against EvidencePlan v3 before provider work; receipt v2
+creation rechecks it, and satisfaction requires receipt/plan identity equality.
+A plan from A executed under activated B refuses `EXECUTED_EXPORT_MISMATCH`.
+
+Repository-world coverage uses the same catalog declaration that built the invocation:
+Tool nodes require their `devinfra/` identity and every projected selector needs a
+non-skipped report. Missing, skipped-only or wrong-world reports refuse. The checker
+receives the existing catalog argument; schemas, selection and routing are unchanged.
+Synthetic proof: `tests/test_oracle_binding.py` executes a real T1 Tool-world oracle
+without controller state, validates its traced receipt, and covers bound A after B,
+export tamper/missing, stale plan and coverage refusals. Disposable test catalogs and
+Git/config changes exist only in test-owned repositories; no productive catalog switch.

@@ -514,7 +514,7 @@ def enforce_bound_member_coverage(
 ) -> None:
     if outcome is not ProviderOutcome.PASS:
         return
-    require_bound_member_coverage(plan, batch)
+    require_bound_member_coverage(plan, batch, catalog=catalog)
 
 
 def plant_member_stubs(lane_root: Path) -> None:
