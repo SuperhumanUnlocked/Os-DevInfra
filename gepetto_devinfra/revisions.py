@@ -705,43 +705,22 @@ def cleanup(product_root, revision=None, *, artifact=None, pl=False):
         legacy = common / 'gepetto-integration.lock'
         if legacy.exists() or legacy.is_symlink():
             _fail('CLEANUP_AMBIGUOUS', 'legacy unbound run requires manual PL resolution')
-        references = set()
         active = common / 'gepetto-run-state.json'
+        if active.exists() or active.is_symlink():
+            _fail('CLEANUP_REFERENCED', 'active control slot exists')
         archive = common / 'gepetto-run-archive'
-        states = [active] if active.exists() or active.is_symlink() else []
         if archive.exists() or archive.is_symlink():
             if not _directory(archive):
                 _fail('CLEANUP_AMBIGUOUS', archive)
             for entry in archive.iterdir():
                 if not _regular(entry) or entry.suffix != '.json':
                     _fail('CLEANUP_AMBIGUOUS', entry)
-                states.append(entry)
-        for path in states:
-            state = _read_state(path)
-            phase = state.get('phase')
-            if phase not in _TERMINAL_PHASES | _RECOVERABLE_PHASES:
-                _fail('CLEANUP_AMBIGUOUS', 'unknown phase in ' + str(path))
-            binding = state.get('devinfra')
-            # Malformed historical state cannot be guessed to be unreferenced.
-            if not isinstance(binding, dict) or set(binding) != {'source_root', 'revision', 'export_identity'}:
-                _fail('CLEANUP_AMBIGUOUS', 'missing binding in ' + str(path))
-            _hash(binding.get('revision'), 40)
-            if not isinstance(binding.get('source_root'), str) or not Path(binding['source_root']).is_absolute() or not isinstance(binding.get('export_identity'), str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', binding['export_identity']):
-                _fail('CLEANUP_AMBIGUOUS', 'invalid binding in ' + str(path))
-            phases = {
-                'integrate': {'INTEGRATING', 'VERIFIED', 'RELEASED', 'ABORTED'},
-                'assign': {'ASSIGNING', 'ASSIGN_LOCAL_CREATED_PENDING_PUSH', 'ASSIGNED'},
-                'sync': {'SYNC_PREPARING', 'SYNC_PREPARED', 'SYNC_CONFLICT', 'SYNC_COMMITTED_PENDING_PUSH', 'SYNCED', 'ABORTED'},
-                'retire': {'RETIRING', 'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE', 'RETIRED'},
-                'park': {'PARKING', 'PARK_DETACHED_PENDING_CLOSE', 'PARKED', 'ABORTED'},
-            }
-            if phase not in phases.get(state.get('operation_kind'), set()):
-                _fail('CLEANUP_AMBIGUOUS', 'unknown kind/phase combination in ' + str(path))
-            if path == active or phase in _RECOVERABLE_PHASES:
-                references.add(binding['revision'])
+                state = _read_state(entry)
+                if state['phase'] not in _TERMINAL_PHASES:
+                    _fail('CLEANUP_AMBIGUOUS', 'non-terminal or unknown archive phase in ' + str(entry))
+                # Terminal records retain evidence, not executable run authority.
+                # Their historical bindings are neither required nor reconstructed.
         if artifact is not None:
-            if states and references:
-                _fail('CLEANUP_REFERENCED', 'recoverable control state exists')
             relative = _relative(artifact)
             target = root / relative
             _contained(target, root)
@@ -791,8 +770,6 @@ def cleanup(product_root, revision=None, *, artifact=None, pl=False):
         sha = _hash(revision, 40)
         if sha == activated:
             _fail('CLEANUP_ACTIVATED', sha)
-        if sha in references:
-            _fail('CLEANUP_REFERENCED', sha)
         if (root / (sha + '.lock')).exists():
             _fail('CLEANUP_PUBLICATION_BUSY', sha)
         target = root / sha

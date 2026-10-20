@@ -452,3 +452,59 @@ def test_staging_cleanup_failure_precedes_config_commit(candidate, monkeypatch):
     assert refused and (common / 'config').read_bytes() == before
     assert not (common / 'config.lock').exists()
     assert not list(common.glob('.gepetto-config-*'))
+
+
+@pytest.fixture
+def cleanup_candidate(candidate):
+    source, sha, product, common, payload = candidate
+    rev.activate(product, sha, source_root=source, binary_source=payload, pl=True)
+    (source / 'engine.txt').write_text('next tested revision', encoding='utf-8')
+    git(source, 'add', '.')
+    git(source, 'commit', '-m', 'next tested revision')
+    activated = git(source, 'rev-parse', 'HEAD')
+    rev.activate(product, activated, source_root=source, binary_source=payload, pl=True)
+    return product, common, sha, activated
+
+
+@pytest.mark.parametrize('phase', ['RELEASED', 'RETIRED', 'ABORTED', 'PARKED', 'ASSIGNED', 'SYNCED'])
+def test_cleanup_ignores_unbound_terminal_archive(cleanup_candidate, phase):
+    from tests.test_run_bindings import state
+    product, common, sha, activated = cleanup_candidate
+    record = state()
+    record['phase'] = phase
+    archive = common / 'gepetto-run-archive'
+    archive.mkdir()
+    path = archive / 'historical.json'
+    raw = json.dumps(record).encode()
+    path.write_bytes(raw)
+    assert rev.cleanup(product, sha, pl=True) == {'removed_export': sha}
+    assert path.read_bytes() == raw
+    assert (common / 'gepetto-devinfra' / activated).is_dir()
+
+
+@pytest.mark.parametrize('case', ['active_terminal', 'active_nonterminal', 'nonterminal', 'unknown', 'corrupt', 'unreadable'])
+def test_cleanup_refuses_control_uncertainty(cleanup_candidate, monkeypatch, case):
+    from tests.test_run_bindings import state
+    product, common, sha, activated = cleanup_candidate
+    record = state()
+    record['phase'] = 'RELEASED' if case == 'active_terminal' else ('ALIEN' if case == 'unknown' else 'INTEGRATING')
+    if case.startswith('active_'):
+        path = common / 'gepetto-run-state.json'
+    else:
+        archive = common / 'gepetto-run-archive'
+        archive.mkdir()
+        path = archive / 'historical.json'
+    raw = b'{' if case == 'corrupt' else json.dumps(record).encode()
+    path.write_bytes(raw)
+    if case == 'unreadable':
+        read_text = Path.read_text
+        def refused_read(target, *args, **kwargs):
+            if target == path:
+                raise PermissionError('synthetic permanent denial')
+            return read_text(target, *args, **kwargs)
+        monkeypatch.setattr(Path, 'read_text', refused_read)
+    with pytest.raises(rev.RevisionError, match='CLEANUP_REFERENCED|CLEANUP_AMBIGUOUS|RUN_STATE_AMBIGUOUS'):
+        rev.cleanup(product, sha, pl=True)
+    assert path.read_bytes() == raw
+    assert (common / 'gepetto-devinfra' / sha).is_dir()
+    assert (common / 'gepetto-devinfra' / activated).is_dir()

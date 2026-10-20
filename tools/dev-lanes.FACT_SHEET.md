@@ -577,7 +577,7 @@ by hand.
 
 Canonical export/activation contract and procedure: `../FACT_SHEET.md`, "Verified revision exports and PL activation". Entry file: `tools/devinfra-revision.ps1`. Required parameters: `RepoRoot` and `CanonicalPython`; `Action` is `Activate`, `Status` or PL-only `Cleanup`. Activation additionally requires `Revision` (full tested SHA) and the `PL` switch, with explicit `SourceRoot` for bootstrap and `BinarySource` only for provisioning verified payloads. Status is read-only and requires no PL switch.
 
-The product common local config exclusively owns gepetto.devinfraRoot (source Git repository) and gepetto.devinfraRevision (PL-selected tested commit). Export: `<common>/gepetto-devinfra/<sha>/`; binaries: `<common>/gepetto-devinfra/bin-store/<manifest-asset-sha256>/`, with original bundle layout and every member hash verified. No DevInfra venv is copied. Failed verification leaves config unchanged; config.lock plus a byte-snapshot comparison and one atomic replacement publish both keys together. Acquisition stores a verified devinfra binding in common state schema 1. Later steps reverify and execute the bound export regardless of activation. EvidencePlan v3/ExecutionReceipt v2 bind the same revision/content identity; old versions refuse. Already-bound recovery routes and archive atomicity remain unchanged; legacy unbound conversion refuses LEGACY_UNBOUND_RUN. The pre-push seam selects this bound export; product launchers now use the same verified dispatch contract. Cleanup refuses activated/referenced/ambiguous exports; canonical details and commands are in the root FACT_SHEET.
+The product common local config exclusively owns gepetto.devinfraRoot (source Git repository) and gepetto.devinfraRevision (PL-selected tested commit). Export: `<common>/gepetto-devinfra/<sha>/`; binaries: `<common>/gepetto-devinfra/bin-store/<manifest-asset-sha256>/`, with original bundle layout and every member hash verified. No DevInfra venv is copied. Failed verification leaves config unchanged; config.lock plus a byte-snapshot comparison and one atomic replacement publish both keys together. Acquisition stores a verified devinfra binding in common state schema 1. Later steps reverify and execute the bound export regardless of activation. EvidencePlan v3/ExecutionReceipt v2 bind the same revision/content identity; old versions refuse. Already-bound recovery routes and archive atomicity remain unchanged; legacy unbound conversion refuses LEGACY_UNBOUND_RUN. The pre-push seam selects this bound export; product launchers now use the same verified dispatch contract. Cleanup refuses activated exports, any active slot and any non-terminal, unknown or unreadable archive record. Terminal archives (RELEASED, RETIRED, ABORTED, PARKED, ASSIGNED, SYNCED) are ignored even without bindings; bindings are never fabricated. Canonical details and commands are in the root FACT_SHEET.
 
 ## Product launcher cutover
 
@@ -655,7 +655,7 @@ Whole-tree graph guard: 11.76s total (9.68s setup, 1.92s call). Inventory projec
 
 ## Current product shape — WO-4-D2
 
-Product MOVE originals are removed (97 exact paths in MIGRATION_LEDGER.md); the product
+Product MOVE originals are removed (ownership: concept §3.6 + code); the product
 keeps its committed consumer map, ownership inventory, three worlds/locks, release and
 retained tests, comms harness, hooks and thin launchers. Product launcher documentation is
 a short reference to this tool's controller truth. No live activation is performed.

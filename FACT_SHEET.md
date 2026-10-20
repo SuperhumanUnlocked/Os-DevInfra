@@ -35,7 +35,7 @@
 | tests/test_import_contract.py | Engine isolation and canonical product-interpreter side-by-side provenance. |
 | docs/quality/CATALOG_MAP.md / docs/quality/FACT_SHEET.md | Generated catalog and moved engine behaviour reference. |
 | tests/test_product_map_interface.py | Explicit map ownership, CLI write opt-in, fail-closed loading, canonical metadata and registry equivalence. |
-| MIGRATION_LEDGER.md | Per-file mapping and deferred owners. |
+| Ownership contract | D:/Gepetto_PM/BL-171_Development_Infrastructure_Separation_Concept.md §3.6 + repository declarations in code. |
 | tests/test_foundation.py | Local package origin, local Python 3.14 environment and absent Gepetto namespace. |
 | pyproject.toml / .python-version / uv.lock | Project, interpreter minor and resolved dependency contract. |
 | .gitignore / .gitattributes | Local artifacts excluded; LF text, CRLF PowerShell/CMD, binary preservation where applicable. |
@@ -143,7 +143,7 @@ if ($LASTEXITCODE -ne 0) { throw 'DevInfra catalog-map rendering failed' }
 
 The JSON generator defaults to --check; --output overrides its destination without granting write authority. Its default target is `<product-root>/Gepetto/E3/quality/catalog_consumers.json`. Explicit --write is required for any output write and is outside this WO for product data. The catalog renderer defaults to checking `docs/quality/CATALOG_MAP.md`; --write regenerates this DevInfra document. Both CLIs accept --canonical-python as an alias for --product-python.
 
-AP-2b resolves both deferred modules (31 + 24 nodes) and the refinement digest node (1): 1,521 + 56 = 1,577. Fifteen new explicit-interface proofs make 1,592 expected nodes. Quality coverage is 1,572 of AP-0's 1,573; only `test_node_test.py::test_development_wrapper_dispatch_real_node` stays deferred exclusively to AP-2c by PL/PM ruling. Existing foundation/import tests contribute five nodes. MIGRATION_LEDGER.md records every source/destination.
+AP-2b resolves both deferred modules (31 + 24 nodes) and the refinement digest node (1): 1,521 + 56 = 1,577. Fifteen new explicit-interface proofs make 1,592 expected nodes. Quality coverage is 1,572 of AP-0's 1,573; only `test_node_test.py::test_development_wrapper_dispatch_real_node` stays deferred exclusively to AP-2c by PL/PM ruling. Existing foundation/import tests contribute five nodes. Durable ownership follows concept §3.6 and physical declarations in code.
 
 Registry comparison normalizes only the two relocated documentation paths; all 111 families, 412 members, 14 boundaries and six provider contexts otherwise match the source. The fixed map-context digest changes from product `sha256:20c63cf311e701cf2fc2b85566912cb94be5158bba036e9f49cd262bf1ae711d` to DevInfra `sha256:a18f8ced77c00f58f71a6f9d91ede7d55a356d4846fa27766b075f38f7183923` solely because CATALOG_MAP's trigger and machine-consumed-document identity moved (trigger sorting also changes). Selection logic is retained; the documentation declaration for FACT_SHEET moves outside the hashed payload.
 
@@ -181,7 +181,7 @@ All acceptance remains direct own-venv tests; no DevInfra controller gates itsel
 
 The previously deferred wrapper-dispatch node is now restored under AP-2c.
 Historical AP-2a/AP-2b node arithmetic above records their delivered states;
-MIGRATION_LEDGER.md records the current AP-2c source-by-source reconciliation.
+Durable ownership follows concept §3.6 and the repository layout in code.
 Mandatory WO-2-C cleanup removes prior ignored scratch/diagnostic evidence files;
 only maintained source/docs/lock and the lane mailbox remain as deliverables.
 
@@ -290,7 +290,7 @@ Each process case uses an independent synthetic repository; worker concurrency d
 
 ## Evidence-domain relocation work
 
-Document guards resolve docs/quality/{CATALOG_MAP,FACT_SHEET}.md and tools/dev-lanes.FACT_SHEET.md from this tool repository, and import their actual tool-side test consumers. Logical catalog selector identities and owner/reach pins remain unchanged. MIGRATION_LEDGER.md contains the exact current/deletion-coupled Epoptis, document and owner pin inventory. PM approved the three product-property corrections with mandatory scope normalization and existing category-driven omission policy effects; no planner/contract/schema edit.
+Document guards resolve docs/quality/{CATALOG_MAP,FACT_SHEET}.md and tools/dev-lanes.FACT_SHEET.md from this tool repository, and import their actual tool-side test consumers. Logical catalog selector identities and owner/reach pins remain unchanged. Durable ownership follows concept §3.6; document and owner pins are declarations in code. PM approved the three product-property corrections with mandatory scope normalization and existing category-driven omission policy effects; no planner/contract/schema edit.
 
 ## Evidence domain and omission contract
 
@@ -325,7 +325,7 @@ PM authorized an equivalent consumer-map proof instead of byte identity against 
 | Complete JSON delta | Exact asserted transformation: three AP-3a module additions (product_fixtures.py, retained_independence.py, test_dep_surface_devinfra.py); eight existing importer rows reflecting their fixture/split closure; root pytest attribution replaces the old dep_surface test importer and adds product_fixtures/new split test. Every other JSON value is identical. |
 | Category independence | Rebuilt identical generated bytes with both public/catalog representative_catalog factories disabled and proved neither was consulted. Generator inputs remain product tree, ownership inventory and world metadata, not evidence categories. |
 
-Product Epoptis declarations/pins require no current edit: the one executable MOVE-related anchor still resolves to the retained wrapper; AP-4 deletion-coupled items are in MIGRATION_LEDGER.md. Product tests/EOL T0 are therefore not applicable to this WO. No product gate, live planner, acceptance plan or schema change.
+Product Epoptis declarations/pins require no current edit: the one executable MOVE-related anchor still resolves to the retained wrapper; Final ownership follows concept §3.6 and repository declarations in code. Product tests/EOL T0 are therefore not applicable to this WO. No product gate, live planner, acceptance plan or schema change.
 
 Current evidence-domain entry check (PowerShell 7):
 
@@ -391,7 +391,7 @@ After bootstrap, -SourceRoot may be omitted to use only the common local discove
 | Evidence | EvidencePlan v3 and ExecutionReceipt v2 require tool_revision and export_content_identity; both fields enter their new versioned digests. Older schemas refuse before shape validation. Execution checks the verified origin of every loaded tool module against the plan before provider work; receipt creation rechecks, and satisfaction/bundle validators require receipt/plan identity equality. Catalog/attestation/bundle schemas remain unchanged. |
 | Pre-push | The product hook resolver reads the VERIFIED run binding, verifies all export bytes against its bound Git commit and identity before importing code, then verifies the bound selection and exact integration origin. Discovery/activated keys cannot redirect a push. Lane pushes still bypass tool resolution. prepare-commit-msg has no DevInfra dependency and remains unchanged. |
 | Binaries | Acquisition/activation verify all slots; each later binary consumer verifies its requested slot through the bound export manifest and common-dir hash store. Harnesses publish synthetic tested revisions and use the same store resolver; no source-bin/PATH fallback. Source payloads are used only for explicit provisioning. |
-| Cleanup | PL-only Cleanup action refuses activated/referenced exports, unreadable or unbound state/archive entries, unknown phases/kinds, unverifiable activation and publication locks. Active-slot references always retain; recoverable archives retain; validated terminal archives remain evidence but do not pin an otherwise unused export. Binary-store GC is not provided. |
+| Cleanup | PL-only Cleanup refuses activated exports, any active slot, non-terminal or unknown archive phases, unreadable records, unverifiable activation and publication locks. Readable terminal archives (RELEASED, RETIRED, ABORTED, PARKED, ASSIGNED, SYNCED) do not pin exports, even without a devinfra binding; no historical binding is inferred. Binary-store GC is not provided. |
 | Stale artifacts | Explicit -Artifact relative name only, contained directly in export root or bin-store; control.lock requires the same explicit dead-owner proof under an OS-released advisory administration guard; its presence never authorizes takeover. Lock payload or PID-bearing stage name, age >=60s, no recoverable state and proved-dead owner required. Unknown/interrupted legacy stages remain. Windows uses a non-mutating process-handle query. The persistent .cleanup.guard file uses an OS advisory lock that releases on process death and is never a run-authority slot. |
 | Self-test adapters | In-process fake-provider assembly supplies a synthetic identity explicitly through scoped fixtures. Real child processes execute verified snapshot exports. Shared binary pool consists of disposable test copies/hardlinks, never links to live source binaries. |
 
@@ -541,7 +541,7 @@ Whole-tree graph guard: 11.76s total (9.68s setup, 1.92s call). Inventory projec
 
 ## Current product shape — WO-4-D2
 
-Product MOVE originals are removed (97 exact paths in MIGRATION_LEDGER.md); the product
+Product MOVE originals are removed (ownership: concept §3.6 + code); the product
 keeps its committed consumer map, ownership inventory, three worlds/locks, release and
 retained tests, comms harness, hooks and thin launchers. Product launcher documentation is
 a short reference to this tool's controller truth. No live activation is performed.
