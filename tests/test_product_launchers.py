@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -16,6 +17,14 @@ from tests.process_support import TOOL_ROOT, install_fixture_interpreters, insta
 
 
 NAMES = ('dev-lanes.ps1', 'lane-exec.ps1')
+
+
+@pytest.fixture
+def tmp_path():
+    # Private Git archive repositories add several levels below each candidate;
+    # pytest's provider/session/node prefix can exhaust Git for Windows' buffer.
+    with tempfile.TemporaryDirectory(prefix='gdl-') as directory:
+        yield Path(directory)
 
 
 def invoke(launcher, params, cwd, shell='pwsh'):

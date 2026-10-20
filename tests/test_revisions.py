@@ -508,3 +508,28 @@ def test_cleanup_refuses_control_uncertainty(cleanup_candidate, monkeypatch, cas
     assert path.read_bytes() == raw
     assert (common / 'gepetto-devinfra' / sha).is_dir()
     assert (common / 'gepetto-devinfra' / activated).is_dir()
+
+
+
+def test_deep_export_keeps_private_archive_git_directory_short(candidate, tmp_path, monkeypatch):
+    source, sha, product, common, payload = candidate
+    common = tmp_path / ('c' * max(1, 163 - len(str(tmp_path))))
+    common.mkdir()
+    assert len(str(common)) >= 164
+    assert len(str(common / 'gepetto-devinfra/.export-12345-abcdefgh/.archive-git-abcdefgh')) > 220
+    commands = []
+    run = subprocess.run
+    def observed_run(argv, *args, **kwargs):
+        if 'archive' in argv and '--format=tar' in argv:
+            git_dir = Path(next(value.split('=', 1)[1] for value in argv if value.startswith('--git-dir=')))
+            assert not git_dir.is_relative_to(common)
+            assert len(str(git_dir)) <= 220
+            commands.append(str(git_dir))
+        return run(argv, *args, **kwargs)
+    monkeypatch.setattr(subprocess, 'run', observed_run)
+    export = rev.build_export(source, sha, common)
+    assert commands and all(not Path(path).exists() for path in commands)
+    assert export.path == common / 'gepetto-devinfra' / sha
+    committed = subprocess.run(['git', '-C', str(source), 'show', sha + ':engine.txt'], capture_output=True, check=True).stdout
+    assert (export.path / 'engine.txt').read_bytes() == committed
+    assert rev.verify_export(source, sha, export.path) == export

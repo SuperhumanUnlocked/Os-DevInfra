@@ -255,7 +255,10 @@ def _canonical_archive(source, revision, stage):
     # Git archive applies checkout text conversion. A private highest-priority
     # -text attribute disables that transport conversion; the exact blob and
     # export identity checks below remain binding, including on re-verification.
-    with tempfile.TemporaryDirectory(prefix=".archive-git-", dir=stage) as temporary:
+    # Git rejects an explicit Git directory longer than PATH_MAX - 40 even
+    # when its files fit Windows paths. Keep this untrusted archive adapter
+    # independent of the nested export stage; publication still uses the stage.
+    with tempfile.TemporaryDirectory(prefix=".archive-git-") as temporary:
         git_dir = Path(temporary)
         for directory in ("objects", "refs", "info"):
             (git_dir / directory).mkdir()

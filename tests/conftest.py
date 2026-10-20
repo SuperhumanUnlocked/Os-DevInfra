@@ -1,4 +1,6 @@
 import pytest
+import tempfile
+from pathlib import Path
 
 from tests.product_reference import configure, reference
 
@@ -36,12 +38,18 @@ def product_reference():
 
 
 @pytest.fixture(scope='session', autouse=True)
-def verified_tool_fixture(tmp_path_factory, request):
+def verified_tool_fixture(request):
     binary_store=None
     if request.config.getoption("--gepetto-product-oracle",default=False):
         from gepetto_devinfra import revisions
         from tests.product_reference import reference
         revisions.selected_binding(reference().root,binary_names=None)
         binary_store=revisions.common_directory(reference().root)/"gepetto-devinfra/bin-store"
-    from tests.process_support import initialize_revision_fixture
-    initialize_revision_fixture(tmp_path_factory.mktemp('verified-tools'),binary_store=binary_store)
+    from tests.process_support import TOOL_ROOT, initialize_revision_fixture
+    if binary_store is None and (TOOL_ROOT / '.gepetto-export.json').is_file():
+        binary_store = TOOL_ROOT.parent / 'bin-store'
+    # Nested stores include a 64-hex asset slot; a provider's long basetemp can
+    # exceed Windows' executable-path limit before any hook is started.
+    with tempfile.TemporaryDirectory(prefix='gdi-') as base:
+        initialize_revision_fixture(Path(base), binary_store=binary_store)
+        yield
