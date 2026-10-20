@@ -2,7 +2,7 @@
 
 ## BL-171 AP-2c extraction boundary
 
-Status: **Run-bound verified exports, versioned evidence and guarded cleanup present; product launcher cutover remains WO-4-C**. Lane 9 is under the BL-171
+Status: **Run-bound verified exports, versioned evidence and guarded cleanup present; product launchers select verified exports**. Lane 9 is under the BL-171
 MX hold. Executable root: `D:\Gepetto_DevInfra`; product Git/state operations
 always target the explicit `-RepoRoot`; canonical engine Python is supplied
 through `-CanonicalPython`. Siblings resolve beside the running facade.
@@ -24,7 +24,7 @@ PowerShell 7 invocation shape (paths are explicit; choose an authorized candidat
 | Hook fixtures | Byte-identical current product hook bytes; no token substitution/tripwire. Disposable repositories configure common-local gepetto.devinfraRoot. Discovery, PL activation and immutable run binding are separate; temporary tested Git exports exercise the real binding. |
 | Wrapper basetemp fixtures | -BasetempRoot permits explicitly contained test roots. Operational default remains D:\Temp; lane/gate/privilege leaf naming, collision refusals, ownership and cleanup semantics are retained. Self-tests use only a root below DevInfra. -RepoRoot is accepted as an alias for the existing -LaneRoot wrapper argument. |
 | Developer binary harness | The selected export manifest resolves verified common-dir hash slots; missing/corrupt payloads fail closed. Harnesses use the same resolver; source tools/bin is provisioning input only. Controller/wrapper have no direct developer-binary lookup. |
-| Later ownership | WO-4-C: product launcher cutover. Controller continuations already dispatch to bound exports; run routes and mutating command set remain unchanged. PL activation/cleanup remain separate from lifecycle commands. |
+| Later ownership | Product launcher cutover implemented; MOVE deletion remains separate. Controller continuations already dispatch to bound exports; run routes and mutating command set remain unchanged. PL activation/cleanup remain separate from lifecycle commands. |
 
 Original source line/revision references below describe the migration source;
 the overlay above governs location and explicit-input details after extraction.
@@ -577,4 +577,26 @@ by hand.
 
 Canonical export/activation contract and procedure: `../FACT_SHEET.md`, "Verified revision exports and PL activation". Entry file: `tools/devinfra-revision.ps1`. Required parameters: `RepoRoot` and `CanonicalPython`; `Action` is `Activate`, `Status` or PL-only `Cleanup`. Activation additionally requires `Revision` (full tested SHA) and the `PL` switch, with explicit `SourceRoot` for bootstrap and `BinarySource` only for provisioning verified payloads. Status is read-only and requires no PL switch.
 
-The product common local config exclusively owns gepetto.devinfraRoot (source Git repository) and gepetto.devinfraRevision (PL-selected tested commit). Export: `<common>/gepetto-devinfra/<sha>/`; binaries: `<common>/gepetto-devinfra/bin-store/<manifest-asset-sha256>/`, with original bundle layout and every member hash verified. No DevInfra venv is copied. Failed verification leaves config unchanged; config.lock plus a byte-snapshot comparison and one atomic replacement publish both keys together. Acquisition stores a verified devinfra binding in common state schema 1. Later steps reverify and execute the bound export regardless of activation. EvidencePlan v3/ExecutionReceipt v2 bind the same revision/content identity; old versions refuse. Already-bound recovery routes and archive atomicity remain unchanged; legacy unbound conversion refuses LEGACY_UNBOUND_RUN. The pre-push seam selects this bound export; product launcher cutover remains separate. Cleanup refuses activated/referenced/ambiguous exports; canonical details and commands are in the root FACT_SHEET.
+The product common local config exclusively owns gepetto.devinfraRoot (source Git repository) and gepetto.devinfraRevision (PL-selected tested commit). Export: `<common>/gepetto-devinfra/<sha>/`; binaries: `<common>/gepetto-devinfra/bin-store/<manifest-asset-sha256>/`, with original bundle layout and every member hash verified. No DevInfra venv is copied. Failed verification leaves config unchanged; config.lock plus a byte-snapshot comparison and one atomic replacement publish both keys together. Acquisition stores a verified devinfra binding in common state schema 1. Later steps reverify and execute the bound export regardless of activation. EvidencePlan v3/ExecutionReceipt v2 bind the same revision/content identity; old versions refuse. Already-bound recovery routes and archive atomicity remain unchanged; legacy unbound conversion refuses LEGACY_UNBOUND_RUN. The pre-push seam selects this bound export; product launchers now use the same verified dispatch contract. Cleanup refuses activated/referenced/ambiguous exports; canonical details and commands are in the root FACT_SHEET.
+
+## Product launcher cutover
+
+Status: product entrypoints delegate to verified exports; MOVE originals remain until the final deletion cut. Product tools/dev-lanes.ps1 and tools/lane-exec.ps1 execute the PowerShell host floor, select/reverify, refuse invalid bindings, and delegate parameters. No gate/planner/controller implementation lives in these launchers. Active/recoverable common-dir state wins over PL activation; absent state selects the activated revision. Discovery supplies only the source Git identity, never executable checkout code. The bootstrap is byte-identical to the existing verified-dispatch functions: isolated canonical Python verifies the exported verifier against committed Git bytes before executing it, then verifies the complete export.
+
+CanonicalPython: explicitly bound value is passed unchanged and wins; omission supplies `<RepoRoot>/.venv/Scripts/python.exe` (LaneRoot for lane-exec). Explicit empty/invalid values refuse. dev-lanes retains default RepoRoot `.` resolved through the current PowerShell location; lane-exec keeps mandatory LaneRoot and accepts RepoRoot alias. All other values, switches, command text, exit codes and RESULT/EXIT_CODE/RUN_ID/RECEIPT_PATH are delegated unchanged. Named launcher refusals return BLOCKED/2 and a fresh invocation RUN_ID, without loading product siblings or mutable tool code.
+
+The Epoptis powershell-7 declaration now anchors the executed `$PSVersionTable.PSVersion.Major -lt 7` host check in product tools/lane-exec.ps1. The selected executor retains its separate child-shell probe and all gate behavior. No state/plan/receipt, hook, binary pin/layout or recovery-route changes.
+
+PowerShell 7 operator syntax remains:
+
+~~~powershell
+Set-Location -LiteralPath D:\Gepetto_Os
+.\tools\dev-lanes.ps1 status -RepoRoot D:\Gepetto_Os
+.\tools\lane-exec.ps1 -LaneRoot D:\Gepetto_Os -Gate NoTest -Command 'Write-Output ready'
+# Lanes without their own interpreter pass the canonical product interpreter:
+.\tools\dev-lanes.ps1 status -RepoRoot '<product-worktree>' -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe
+~~~
+
+Activation remains a separate explicit PL action; source HEAD does not activate itself. Existing runs continue their bound export even after a new activation. Product originals are not a fallback.
+
+Probe-child environment boundary: every Invoke-BindingProbe removes all inherited GIT_* variables in its ProcessStartInfo environment before spawning Git or the isolated verifier. GIT_DIR, GIT_COMMON_DIR and GIT_CONFIG* cannot redirect common-dir/config/verifier discovery away from the explicit product root. The caller environment and delegated parameters remain untouched. Synthetic foreign-verifier tests cover both product launchers; their bootstrap functions are pinned byte-identical to both DevInfra entrypoints.

@@ -633,6 +633,10 @@ function Invoke-BindingProbe {
     $info.RedirectStandardError = $true
     $info.StandardOutputEncoding = [Text.Encoding]::UTF8
     $info.StandardErrorEncoding = [Text.Encoding]::UTF8
+    # Ambient Git routing must not choose the config/verifier before validation.
+    foreach ($key in @($info.EnvironmentVariables.Keys)) {
+        if ([string]$key -like 'GIT_*') { $info.EnvironmentVariables.Remove([string]$key) }
+    }
     if ($null -ne $info.PSObject.Properties['ArgumentList']) {
         foreach ($arg in $Arguments) { $info.ArgumentList.Add($arg) }
     } else {

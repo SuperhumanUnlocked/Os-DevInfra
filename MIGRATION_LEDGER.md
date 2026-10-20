@@ -399,3 +399,20 @@ Real synthetic provider subprocesses select the verified export explicitly and c
 Missing canonical Python refuses CANONICAL_PYTHON_REQUIRED before any controller sibling is loaded; poisoned-sibling tests cover both omitted argument and absent file. The refusal verdict remains BLOCKED/2.
 
 Registered-worktree/bare-root refusals precede activation lookup, preserving the before-fetch REGISTERED guard. Recovery/handoff assertions bind the exported controller path without changing routes or arguments. Real T3 synthetic candidates declare root/Assessment locks; fake write-bracket unit tests declare their synthetic identity locally. No production identity check is bypassed.
+
+## Product thin launchers
+
+| Product surface | Result / protected property |
+|---|---|
+| tools/dev-lanes.ps1 | Thin host-floor/verified-dispatch launcher; positional command/action, all existing bound parameters and result/exit contract delegated. Product sibling originals retained for final deletion, never loaded by the launcher. |
+| tools/lane-exec.ps1 | Thin host-floor/verified-dispatch launcher; LaneRoot preserved, RepoRoot alias supported; command string untouched, gate behavior stays in the export. |
+| Epoptis dependency_manifest.yaml | powershell-7 executable anchor follows the executed host floor, prose attributes child behavior to the exported executor. |
+| tests/test_product_launchers.py | Live product launcher bytes in disposable Git products/exports: A-bound continuation after activation B, new acquisition B, refusal/tamper, all-parameter forwarding, explicit/default canonical interpreter, delegated output/exit codes, real below-floor execution, structural boundary, real exported entrypoint smoke. |
+
+No MOVE node transfer or deletion in this cut. No schema, recovery-route or binary pin/layout changes. Existing product and tool controller FACT_SHEETs plus hook interface documentation record discovery/activation/run-binding separation and the exact canonical-default rule. No mutable tool checkout code executes before verified delegation.
+
+PL/PM approved closure of the pre-delegation ambient-Git trust gap: all four entrypoints strip inherited GIT_* only in probe children, with synthetic GIT_DIR/GIT_COMMON_DIR/GIT_CONFIG* foreign-verifier regression proofs. No command/schema/recovery-route change.
+
+Collection reconciliation: 2,304 -> 2,350 (+46 new launcher nodes, no removals or transfers). Focused terminal scope: 172 nodes / seven modules; exact commands and module list in root FACT_SHEET.md.
+
+Terminal focused T0: locked sync PASS; 172/172 DevInfra nodes PASS (273.84s); direct product Epoptis+EOL rerun 367/367 PASS (40.04s). Initial product 348/19 was caused by the enclosing DevInfra .git at the mandated basetemp; PL/PM approved the same direct scope at Git-ancestor-free D:/Temp/pytest-scoped-lane-1, with no code/oracle change. Both runs are retained as summarized evidence, not retained scratch files.
