@@ -133,7 +133,7 @@ def _document_oracle(catalog: EvidenceCatalog, path: str) -> str | None:
         or path not in family.triggers
         or family.edge_quality not in (EdgeQuality.EXPLICIT, EdgeQuality.DERIVABLE_COMPLETE)
         or len(required) != 1
-        or required[0].id != f"pytest:{consumer}"
+        or catalog.declaration(family_id,'member',required[0].id).physical != consumer
         or required[0].provider != PYTEST_PROVIDER
         or required[0].role is not MemberRole.ORACLE
     ):

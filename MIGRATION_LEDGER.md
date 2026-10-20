@@ -477,3 +477,139 @@ Whole-tree graph guard: 11.76s total (9.68s setup, 1.92s call). Inventory projec
 | tests/quality/test_s1_catalog.py | 42 |
 | tests/quality/test_ui_catalog.py | 48 |
 | tests/test_import_contract.py | 2 |
+
+## Final product cut — WO-4-D2
+
+The 97 originals below are physically removed from the product. The committed consumer JSON,
+product launchers and their short FACT_SHEET, ownership inventory, comms harness, release
+fixtures/tests, six world-parity tests, EOL/import-boundary tests and product fixture modules
+remain product-owned. conftest.py contains only product fixtures; the temporary controller
+registration block and test_dep_surface_devinfra.py are gone. retained_independence.py has a
+dynamic retained-file census and import tripwire, no fixed count or node-list output.
+PRODUCT_TEST_BOUNDARY.md is a short durable contract, not a node inventory.
+
+| Deleted product original | Existing DevInfra destination / disposition |
+|---|---|
+| Gepetto/E3/devtools/dep_surface.py | gepetto_devinfra/devtools/dep_surface.py |
+| Gepetto/E3/devtools/env_guard.py | gepetto_devinfra/devtools/env_guard.py |
+| Gepetto/E3/devtools/provenance.py | gepetto_devinfra/devtools/provenance.py |
+| Gepetto/E3/devtools/tests/dev_lanes_harness.py | tests/devtools/dev_lanes_harness.py |
+| Gepetto/E3/devtools/tests/test_dep_surface_devinfra.py | tests/devtools/test_dep_surface.py (temporary duplicate removed) |
+| Gepetto/E3/devtools/tests/test_dev_lanes_dependency.py | tests/devtools/test_dev_lanes_dependency.py |
+| Gepetto/E3/devtools/tests/test_dev_lanes_fact_sheet.py | tests/devtools/test_dev_lanes_fact_sheet.py |
+| Gepetto/E3/devtools/tests/test_dev_lanes_forbidden.py | tests/devtools/test_dev_lanes_forbidden.py |
+| Gepetto/E3/devtools/tests/test_dev_lanes_gate.py | tests/devtools/test_dev_lanes_gate.py |
+| Gepetto/E3/devtools/tests/test_dev_lanes_hooks.py | tests/devtools/test_dev_lanes_hooks.py |
+| Gepetto/E3/devtools/tests/test_dev_lanes_mutation.py | tests/devtools/test_dev_lanes_mutation.py |
+| Gepetto/E3/devtools/tests/test_dev_lanes_state.py | tests/devtools/test_dev_lanes_state.py |
+| Gepetto/E3/devtools/tests/test_env_guard.py | tests/devtools/test_env_guard.py |
+| Gepetto/E3/devtools/tests/test_fetch_dev_binaries.py | tests/devtools/test_fetch_dev_binaries.py |
+| Gepetto/E3/devtools/tests/test_lane_exec.py | tests/devtools/test_lane_exec.py |
+| Gepetto/E3/devtools/tests/test_mirror_parity.py | tests/devtools/test_mirror_parity.py |
+| Gepetto/E3/devtools/tests/test_ownership_ratchet.py | tests/devtools/test_ownership_ratchet.py |
+| Gepetto/E3/devtools/tests/test_provenance.py | tests/devtools/test_provenance.py |
+| Gepetto/E3/quality/CATALOG_MAP.md | docs/quality/CATALOG_MAP.md |
+| Gepetto/E3/quality/FACT_SHEET.md | docs/quality/FACT_SHEET.md |
+| Gepetto/E3/quality/__init__.py | gepetto_devinfra/quality/__init__.py |
+| Gepetto/E3/quality/catalog.py | gepetto_devinfra/quality/catalog.py |
+| Gepetto/E3/quality/catalog_bootstrap.py | gepetto_devinfra/quality/catalog_bootstrap.py |
+| Gepetto/E3/quality/catalog_capabilities.py | gepetto_devinfra/quality/catalog_capabilities.py |
+| Gepetto/E3/quality/catalog_devinfra.py | gepetto_devinfra/quality/catalog_devinfra.py |
+| Gepetto/E3/quality/catalog_m2.py | gepetto_devinfra/quality/catalog_m2.py |
+| Gepetto/E3/quality/catalog_s1.py | gepetto_devinfra/quality/catalog_s1.py |
+| Gepetto/E3/quality/catalog_scoped.py | gepetto_devinfra/quality/catalog_scoped.py |
+| Gepetto/E3/quality/catalog_shared.py | gepetto_devinfra/quality/catalog_shared.py |
+| Gepetto/E3/quality/contracts.py | gepetto_devinfra/quality/contracts.py |
+| Gepetto/E3/quality/execution.py | gepetto_devinfra/quality/execution.py |
+| Gepetto/E3/quality/gate_timing.py | gepetto_devinfra/quality/gate_timing.py |
+| Gepetto/E3/quality/gepetto_node_trace.py | gepetto_devinfra/quality/gepetto_node_trace.py |
+| Gepetto/E3/quality/identity.py | gepetto_devinfra/quality/identity.py |
+| Gepetto/E3/quality/integration.py | gepetto_devinfra/quality/integration.py |
+| Gepetto/E3/quality/member_coverage.py | gepetto_devinfra/quality/member_coverage.py |
+| Gepetto/E3/quality/node_test.py | gepetto_devinfra/quality/node_test.py |
+| Gepetto/E3/quality/planner.py | gepetto_devinfra/quality/planner.py |
+| Gepetto/E3/quality/source.py | gepetto_devinfra/quality/source.py |
+| Gepetto/E3/quality/tests/__init__.py | tests/quality/__init__.py |
+| Gepetto/E3/quality/tests/catalog_map.py | gepetto_devinfra/quality/catalog_map.py |
+| Gepetto/E3/quality/tests/conftest.py | tests/quality/conftest.py |
+| Gepetto/E3/quality/tests/consumer_map.py | gepetto_devinfra/quality/consumer_map.py |
+| Gepetto/E3/quality/tests/fixtures/bl147_ap2_ap3_dirty_set.txt | tests/quality/fixtures/bl147_ap2_ap3_dirty_set.txt |
+| Gepetto/E3/quality/tests/fixtures/node_minimal.test.cjs | tests/quality/fixtures/node_minimal.test.cjs |
+| Gepetto/E3/quality/tests/test_bootstrap_catalog.py | tests/quality/test_bootstrap_catalog.py |
+| Gepetto/E3/quality/tests/test_capability_catalog.py | tests/quality/test_capability_catalog.py |
+| Gepetto/E3/quality/tests/test_catalog_map.py | tests/quality/test_catalog_map.py |
+| Gepetto/E3/quality/tests/test_conftest_containment.py | tests/quality/test_conftest_containment.py |
+| Gepetto/E3/quality/tests/test_consumer_containment.py | tests/quality/test_consumer_containment.py |
+| Gepetto/E3/quality/tests/test_consumer_map.py | tests/quality/test_consumer_map.py |
+| Gepetto/E3/quality/tests/test_cross_domain_catalog.py | tests/quality/test_cross_domain_catalog.py |
+| Gepetto/E3/quality/tests/test_dependency_worlds.py | tests/quality/test_dependency_worlds.py |
+| Gepetto/E3/quality/tests/test_devinfra_catalog.py | tests/quality/test_devinfra_catalog.py |
+| Gepetto/E3/quality/tests/test_domain_selection.py | tests/quality/test_domain_selection.py |
+| Gepetto/E3/quality/tests/test_evidence_category.py | tests/quality/test_evidence_category.py |
+| Gepetto/E3/quality/tests/test_evidence_proportionality.py | tests/quality/test_evidence_proportionality.py |
+| Gepetto/E3/quality/tests/test_gate_timing.py | tests/quality/test_gate_timing.py |
+| Gepetto/E3/quality/tests/test_m2_catalog.py | tests/quality/test_m2_catalog.py |
+| Gepetto/E3/quality/tests/test_member_coverage.py | tests/quality/test_member_coverage.py |
+| Gepetto/E3/quality/tests/test_node_test.py | tests/quality/test_node_test.py |
+| Gepetto/E3/quality/tests/test_quality_contracts.py | tests/quality/test_quality_contracts.py |
+| Gepetto/E3/quality/tests/test_quality_execution.py | tests/quality/test_quality_execution.py |
+| Gepetto/E3/quality/tests/test_quality_integration.py | tests/quality/test_quality_integration.py |
+| Gepetto/E3/quality/tests/test_quality_planner.py | tests/quality/test_quality_planner.py |
+| Gepetto/E3/quality/tests/test_quality_refinement.py | tests/quality/test_quality_refinement.py |
+| Gepetto/E3/quality/tests/test_reason_precedence.py | tests/quality/test_reason_precedence.py |
+| Gepetto/E3/quality/tests/test_s1_catalog.py | tests/quality/test_s1_catalog.py |
+| Gepetto/E3/quality/tests/test_snapshot_contract.py | tests/quality/test_snapshot_contract.py |
+| Gepetto/E3/quality/tests/test_source_modes.py | tests/quality/test_source_modes.py |
+| Gepetto/E3/quality/tests/test_state_bracket.py | tests/quality/test_state_bracket.py |
+| Gepetto/E3/quality/tests/test_transient_roots.py | tests/quality/test_transient_roots.py |
+| Gepetto/E3/quality/tests/test_ui_catalog.py | tests/quality/test_ui_catalog.py |
+| Gepetto/E3/quality/worlds.py | gepetto_devinfra/quality/worlds.py |
+| Gepetto/E3/tests/__init__.py | tests/drills/__init__.py |
+| Gepetto/E3/tests/conftest.py | tests/drills/conftest.py |
+| Gepetto/E3/tests/drill_harness.py | tests/drills/drill_harness.py |
+| Gepetto/E3/tests/test_assign_sync_drills.py | tests/drills/test_assign_sync_drills.py |
+| Gepetto/E3/tests/test_control_state_drills.py | tests/drills/test_control_state_drills.py |
+| Gepetto/E3/tests/test_dependency_drills.py | tests/drills/test_dependency_drills.py |
+| Gepetto/E3/tests/test_drill_harness.py | tests/drills/test_drill_harness.py |
+| Gepetto/E3/tests/test_hook_drills.py | tests/drills/test_hook_drills.py |
+| Gepetto/E3/tests/test_lifecycle_drills.py | tests/drills/test_lifecycle_drills.py |
+| Gepetto/E3/tests/test_park_drills.py | tests/drills/test_park_drills.py |
+| Gepetto/E3/tests/test_retire_recover_drills.py | tests/drills/test_retire_recover_drills.py |
+| Gepetto/E3/tests/test_selfcheck_drills.py | tests/drills/test_selfcheck_drills.py |
+| Gepetto/E3/tests/test_t3_orchestration_drills.py | tests/drills/test_t3_orchestration_drills.py |
+| Gepetto/E3/tests/test_write_boundary.py | tests/drills/test_write_boundary.py |
+| tools/bin/manifest.toml | tools/bin/manifest.toml |
+| tools/dev-lanes.core.ps1 | tools/dev-lanes.core.ps1 |
+| tools/dev-lanes.integrate.ps1 | tools/dev-lanes.integrate.ps1 |
+| tools/dev-lanes.lifecycle.ps1 | tools/dev-lanes.lifecycle.ps1 |
+| tools/dev-lanes.preflight.ps1 | tools/dev-lanes.preflight.ps1 |
+| tools/dev-lanes.recover.ps1 | tools/dev-lanes.recover.ps1 |
+| tools/dev-lanes.selfcheck.ps1 | tools/dev-lanes.selfcheck.ps1 |
+| tools/dev-lanes.status.ps1 | tools/dev-lanes.status.ps1 |
+| tools/fetch_dev_binaries.py | tools/fetch_dev_binaries.py |
+
+Logical family/member identities are retained. Their strict catalog-v2 physical addresses
+resolve to the tool root or candidate root; raw legacy paths are identities, not fallback
+files. The physical refinement inventory inspects the live tool package, two tool documents
+and product JSON. Documentation consumers name tests/devtools/test_dev_lanes_fact_sheet.py
+and tests/quality/test_catalog_map.py; dedicated-oracle validation compares physical
+addresses. The generator helpers resolve under gepetto_devinfra/quality, not tests/quality.
+One serialized generator address changes the map-context digest from af775442… to
+sha256:06546d3a8270ffcf31ac6d0a52798d17d2508081d2ec5373832bb5a059585adf.
+Reconstructing only that old address yields the exact previous digest; all family fields,
+product routing and plan/receipt/run-state schemas are unchanged. Preventive legacy
+self-test exclusions remain a boundary policy, not an oracle claiming deleted files ran.
+
+## Qualification status — WO-4-D2
+
+DELIVERED: 221 retained product tests pass with the removed-module import tripwire.
+Final focused DevInfra T0: 910 passed; locked sync passed. Collection only:
+root product 9,284; Assessment 2,078 (disjoint, union 11,362); DevInfra 2,396
+(+6 versus 2,390: three address proofs, one inventory case, two boundary proofs).
+The observation guard follows relocated Tool evidence, test helpers and conftests.
+Only initialize_revision_fixture and install_tool_export in tests/process_support.py
+are excluded at function level: they construct disposable export fixtures. All other
+functions remain visible; injected candidate-wide reads are still refuted.
+The consumer map checks byte-identically (SHA256
+f5dd16460522cca1397e308372aeceefaf0274eabc5aa21c7299e69d66cbc448).
+No full suite, product gate or live activation was run. Changes await PL review/commit.

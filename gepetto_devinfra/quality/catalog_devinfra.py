@@ -250,8 +250,8 @@ DECLARED_DOCUMENTATION = frozenset({
 })
 
 DOCUMENTATION_CONSUMERS: tuple[tuple[str, str], ...] = (
-    (DEV_LANES_FACT_SHEET, "Gepetto/E3/devtools/tests/test_dev_lanes_fact_sheet.py"),
-    ("docs/quality/CATALOG_MAP.md", "Gepetto/E3/quality/tests/test_catalog_map.py"),
+    (DEV_LANES_FACT_SHEET, "tests/devtools/test_dev_lanes_fact_sheet.py"),
+    ("docs/quality/CATALOG_MAP.md", "tests/quality/test_catalog_map.py"),
 )
 DOCUMENTATION_ORACLE_FAMILIES = {
     DEV_LANES_FACT_SHEET: "dev.lanes_fact_sheet_consistency",

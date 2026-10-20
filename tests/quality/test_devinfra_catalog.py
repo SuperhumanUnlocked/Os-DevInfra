@@ -1227,7 +1227,11 @@ class TestDirectoryScopedFamilies:
                     pytest_provider_for(selector)
                 )
                 # Selectors are file, directory, or `<file>::<test>` node ids.
-                assert (product_inputs().root / selector.partition("::")[0]).exists()
+                from gepetto_devinfra.quality.repository_policy import DEVINFRA
+                from tests.process_support import TOOL_ROOT
+                address = catalog.declaration(family_id,'member',member.id)
+                root = TOOL_ROOT if address.world == DEVINFRA else product_inputs().root
+                assert (root / address.physical.partition('::')[0]).exists()
 
     def test_drill_family_enumerates_the_drill_modules_and_not_the_session_guard(
         self, catalog
@@ -1237,7 +1241,10 @@ class TestDirectoryScopedFamilies:
         for family_id, module in DRILL_MODULE_OF.items():
             members = catalog.family(family_id).members
             assert [member.id for member in members] == [f"pytest:{module}"]
-            assert (product_inputs().root / module).is_file(), module
+            from tests.process_support import TOOL_ROOT
+            address = catalog.declaration(family_id,'member',members[0].id)
+            assert address.world == 'devinfra'
+            assert (TOOL_ROOT / address.physical).is_file(), address.physical
             assert module in catalog.family(family_id).triggers
             assert not any(WRITE_BOUNDARY_MODULE in member.id for member in members)
 
@@ -1297,7 +1304,11 @@ class TestDirectoryScopedFamilies:
         surface without deleting this `cross` Family's evidence with it.
         """
         family = catalog.family("dev.master_guard_hooks")
-        module = (product_inputs().root / HOOK_DRILLS)
+        from tests.process_support import TOOL_ROOT
+        from gepetto_devinfra.quality.repository_policy import maintained_location
+        world, physical = maintained_location(HOOK_DRILLS)
+        assert world == 'devinfra'
+        module = TOOL_ROOT / physical
         defined = {
             line.partition("(")[0].removeprefix("def ")
             for line in module.read_text(encoding="utf-8").splitlines()
@@ -1811,11 +1822,12 @@ class TestLaneLifecycleFamilyCompletion:
         # Measured against the script: dev-lanes.ps1 shells out to the T3 module
         # for the candidate fingerprint, the candidate-bound plan and the bundle
         # check, so that module is part of what these properties depend on.
-        script = "\n".join(
-            (REPO_ROOT / rel).read_text(encoding="utf-8")
-            for rel in DEV_LANES_CONTROLLER
-        )
-        assert "Gepetto.E3.quality.integration" in script
+        from gepetto_devinfra.quality.repository_policy import DEVINFRA, maintained_location
+        from tests.process_support import TOOL_ROOT
+        addresses = [maintained_location(rel) for rel in DEV_LANES_CONTROLLER]
+        assert all(world == DEVINFRA for world, physical in addresses)
+        script = "\n".join((TOOL_ROOT / physical).read_text(encoding="utf-8") for world, physical in addresses)
+        assert "gepetto_devinfra.quality.integration" in script
         for family_id in (
             "dev.integration_candidate_state_machine",
             "dev.gate_evidence_verified",

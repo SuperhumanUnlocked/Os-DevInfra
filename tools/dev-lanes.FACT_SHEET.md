@@ -652,3 +652,29 @@ Whole-tree graph guard: 11.76s total (9.68s setup, 1.92s call). Inventory projec
 | tests/quality/test_s1_catalog.py | 42 |
 | tests/quality/test_ui_catalog.py | 48 |
 | tests/test_import_contract.py | 2 |
+
+## Current product shape — WO-4-D2
+
+Product MOVE originals are removed (97 exact paths in MIGRATION_LEDGER.md); the product
+keeps its committed consumer map, ownership inventory, three worlds/locks, release and
+retained tests, comms harness, hooks and thin launchers. Product launcher documentation is
+a short reference to this tool's controller truth. No live activation is performed.
+Physical catalog members and documentation consumers resolve from their declared world;
+logical member IDs are stable. Catalog digest (map context):
+sha256:06546d3a8270ffcf31ac6d0a52798d17d2508081d2ec5373832bb5a059585adf.
+Only one generator-address declaration changed; schemas/routing/family declarations did not.
+Direct product T0 uses its canonical interpreter, not an unactivated launcher.
+
+## Qualification status — WO-4-D2
+
+DELIVERED: 221 retained product tests pass with the removed-module import tripwire.
+Final focused DevInfra T0: 910 passed; locked sync passed. Collection only:
+root product 9,284; Assessment 2,078 (disjoint, union 11,362); DevInfra 2,396
+(+6 versus 2,390: three address proofs, one inventory case, two boundary proofs).
+The observation guard follows relocated Tool evidence, test helpers and conftests.
+Only initialize_revision_fixture and install_tool_export in tests/process_support.py
+are excluded at function level: they construct disposable export fixtures. All other
+functions remain visible; injected candidate-wide reads are still refuted.
+The consumer map checks byte-identically (SHA256
+f5dd16460522cca1397e308372aeceefaf0274eabc5aa21c7299e69d66cbc448).
+No full suite, product gate or live activation was run. Changes await PL review/commit.

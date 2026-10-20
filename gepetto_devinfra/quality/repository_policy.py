@@ -91,6 +91,8 @@ def maintained_location(selector):
     retained=path.rsplit('/',1)[-1]
     if path.startswith('tests/'): return DEVINFRA,selector
     if path=='Gepetto/E3/quality/catalog_consumers.json': return PRODUCT,selector
+    if path in {'Gepetto/E3/quality/tests/consumer_map.py','Gepetto/E3/quality/tests/catalog_map.py'}:
+        return DEVINFRA,'gepetto_devinfra/quality/'+retained+(sep+suffix if sep else '')
     if path.startswith('Gepetto/E3/devtools/tests/') and (retained in PRODUCT_RETAINED_TESTS or retained.startswith('test_release_') or (retained=='test_dep_surface.py' and (not suffix or suffix.startswith('TestWorldLockParity')))):
         return PRODUCT,selector
     for legacy,physical in (('Gepetto/E3/quality/tests','tests/quality'),('Gepetto/E3/devtools/tests','tests/devtools'),('Gepetto/E3/tests','tests/drills'),('Gepetto/E3/quality','gepetto_devinfra/quality'),('Gepetto/E3/devtools/provenance.py','gepetto_devinfra/devtools/provenance.py'),('Gepetto/E3/devtools/env_guard.py','gepetto_devinfra/devtools/env_guard.py'),('Gepetto/E3/devtools/dep_surface.py','gepetto_devinfra/devtools/dep_surface.py')):

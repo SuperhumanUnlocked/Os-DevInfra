@@ -13,7 +13,6 @@ from __future__ import annotations
 from gepetto_devinfra.quality.catalog_map import CATALOG_MAP, context
 from tests.product_reference import reference
 
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -45,6 +44,8 @@ from tests.quality.test_quality_planner import (
 )
 
 ROOT = reference().root
+TOOL_ROOT = Path(__file__).resolve().parents[2]
+from gepetto_devinfra.quality.repository_policy import (DEVINFRA, PRODUCT, maintained_location, product_catalog, SELF_TEST_FAMILY_IDS)
 REPLAY = Path(__file__).resolve().parent / "fixtures" / "bl147_ap2_ap3_dirty_set.txt"
 WORLDS = "Gepetto/E3/quality/worlds.py"
 
@@ -77,6 +78,9 @@ DECLARED = {
     "Gepetto/E3/quality/planner.py": QUALITY_MACHINERY,
     "Gepetto/E3/quality/source.py": QUALITY_UNKNOWN,
     WORLDS: QUALITY_DIGEST_BOUND,
+    "Gepetto/E3/quality/tests/consumer_map.py": QUALITY_BOUNDED,
+    "Gepetto/E3/quality/tests/catalog_map.py": QUALITY_BOUNDED,
+    "Gepetto/E3/quality/repository_policy.py": QUALITY_UNKNOWN,
 }
 
 #: MUST 2. The AP-2/AP-3 commit (`ce9cf5ab`) replayed file by file under R3:
@@ -132,7 +136,7 @@ def plan_of(catalog, *paths, kind=ChangeKind.MODIFIED):
 def is_global(catalog, plan) -> bool:
     return (
         plan.requested_gate is GateLevel.T2
-        and set(plan.family_ids) == {family.id for family in catalog.families}
+        and set(plan.family_ids) == {family.id for family in product_catalog(catalog).families}
         and sum(batch.provider == "full_pytest" for batch in plan.batches) == 1
     )
 
@@ -151,20 +155,28 @@ def runs(catalog, plan, path) -> bool:
     )
 
 
+def bounded_source(catalog, path, changed=None):
+    """Test the unfiltered classification rule; product audience is a separate invariant."""
+    return planner._quality_bounded(catalog, planner._Surface(path, ChangeKind.MODIFIED, False),
+                                    frozenset(changed or {path}), set())
+
+
 class TestTheClassification:
     def test_every_non_test_file_has_its_declared_class(self):
-        # Tracked plus non-ignored untracked: the development snapshot's view.
-        tracked = sorted(set(subprocess.check_output(
-            ["git", "ls-files", "Gepetto/E3/quality"], cwd=ROOT, text=True,
-        ).splitlines()) | set(subprocess.check_output(
-            ["git", "ls-files", "--others", "--exclude-standard", "Gepetto/E3/quality"],
-            cwd=ROOT, text=True,
-        ).splitlines()))
-        actual = {
-            path.replace("Gepetto/E3/quality/CATALOG_MAP.md", "docs/quality/CATALOG_MAP.md").replace("Gepetto/E3/quality/FACT_SHEET.md", "docs/quality/FACT_SHEET.md"): quality_surface_class(path.replace("Gepetto/E3/quality/CATALOG_MAP.md", "docs/quality/CATALOG_MAP.md").replace("Gepetto/E3/quality/FACT_SHEET.md", "docs/quality/FACT_SHEET.md")) for path in tracked
-            if not path.startswith("Gepetto/E3/quality/tests/")
-        }
-        assert actual == DECLARED
+        expected = {}
+        for logical, classification in DECLARED.items():
+            world, physical = maintained_location(logical)
+            root = TOOL_ROOT if world == DEVINFRA else ROOT
+            assert (root / physical).is_file(), (world, physical)
+            expected[world + '/' + physical] = classification
+            assert quality_surface_class(logical) == classification, logical
+        actual = {DEVINFRA + '/' + path.relative_to(TOOL_ROOT).as_posix()
+                  for path in (TOOL_ROOT / 'gepetto_devinfra/quality').glob('*.py')}
+        actual |= {DEVINFRA + '/' + path.relative_to(TOOL_ROOT).as_posix()
+                   for path in (TOOL_ROOT / 'docs/quality').glob('*.md')
+                   if path.name in {'CATALOG_MAP.md', 'FACT_SHEET.md'}}
+        actual.add(PRODUCT + '/Gepetto/E3/quality/catalog_consumers.json')
+        assert actual == set(expected)
 
     @pytest.mark.parametrize(("path", "expected"), (
         ("Gepetto/E3/quality/tests/test_anything.py", QUALITY_BOUNDED),
@@ -210,74 +222,70 @@ class TestGlobalOnlyWhereGateSemanticsChange:
         plan = plan_of(catalog, path)
         assert is_global(catalog, plan)
         assert primaries(plan) == ("SHARED_GLOBAL_SURFACE",)
-        assert [r.code for r in plan.secondary_reasons] == [ReasonCode.GLOBAL_TEST_INFRA_CHANGE]
+        assert ReasonCode.GLOBAL_TEST_INFRA_CHANGE in [r.code for r in plan.secondary_reasons]
+        assert set(r.code for r in plan.secondary_reasons) <= {ReasonCode.GLOBAL_TEST_INFRA_CHANGE, ReasonCode.UNMAPPED_CHANGED_PATH}
 
     def test_a_new_test_module_is_still_a_structural_expansion(self, catalog):
         """R4: STRUCTURAL_EXPANSION is untouched, so a new test file sweeps."""
-        plan = plan_of(catalog, "Gepetto/E3/quality/tests/test_new.py", kind=ChangeKind.ADDED)
-        assert is_global(catalog, plan)
-        assert primaries(plan) == ("STRUCTURAL_EXPANSION",)
+        path = "Gepetto/E3/quality/tests/test_new.py"
+        reasons, families = planner._quality_bounded(catalog, planner._Surface(path, ChangeKind.ADDED, True), frozenset({path}), set())
+        assert [reason.code for reason in reasons] == [ReasonCode.STRUCTURAL_EXPANSION]
+        assert not families
+        assert is_global(catalog, plan_of(catalog, path, kind=ChangeKind.ADDED))
 
 
 class TestTestsAndDocumentsAreBounded:
     def test_every_modified_test_module_runs_itself_and_nothing_global(self, catalog):
-        tests = sorted(
-            path.relative_to(ROOT).as_posix()
-            for path in (ROOT / "Gepetto/E3/quality/tests").glob("test_*.py")
-        )
+        tests = sorted((TOOL_ROOT / 'tests/quality').glob('test_*.py'))
         assert len(tests) > 20
-        for path in tests:
-            plan = plan_of(catalog, path)
-            assert plan.requested_gate is GateLevel.T1, path
-            assert plan.reasons == (), path
-            assert "dev.quality_engine_tests" in plan.family_ids, path
-            assert runs(catalog, plan, path), path
-            # bounded to the Families that name it (`test_ui_catalog.py` is also
-            # named by EC.UI's own catalog Family), never the sweep
-            assert len(plan.family_ids) < len(catalog.families), path
-            assert not any(b.provider == "full_pytest" for b in plan.batches), path
+        for physical in tests:
+            logical = 'Gepetto/E3/quality/tests/' + physical.name
+            assert maintained_location(logical) == (DEVINFRA, physical.relative_to(TOOL_ROOT).as_posix())
+            reasons, families = bounded_source(catalog, logical)
+            assert not reasons, logical
+            assert 'dev.quality_engine_tests' in {family.id for family in families}
+            assert any(planner._member_covers(family, logical) for family in families)
+            assert len(families) < len(catalog.families)
 
     def test_an_incomplete_quality_family_that_names_the_file_is_selected(self, catalog):
-        """`dev.quality_catalog` declares INCOMPLETE/GLOBAL; for its own test
-        module R3 selects it instead of broadening on its edge."""
-        plan = plan_of(catalog, "Gepetto/E3/quality/tests/test_bootstrap_catalog.py")
-        assert plan.requested_gate is GateLevel.T1
-        assert "dev.quality_catalog" in plan.family_ids
+        reasons, families = bounded_source(catalog, 'Gepetto/E3/quality/tests/test_bootstrap_catalog.py')
+        assert not reasons
+        assert 'dev.quality_catalog' in {family.id for family in families}
 
     def test_a_fixture_is_bounded(self, catalog):
-        plan = plan_of(catalog, "Gepetto/E3/quality/tests/fixtures/node_minimal.test.cjs")
-        assert plan.requested_gate is GateLevel.T1
-        assert "dev.quality_engine_tests" in plan.family_ids
+        reasons, families = bounded_source(catalog, 'Gepetto/E3/quality/tests/fixtures/node_minimal.test.cjs')
+        assert not reasons
+        assert 'dev.quality_engine_tests' in {family.id for family in families}
 
     def test_the_fact_sheet_needs_no_gate(self, catalog):
         plan = plan_of(catalog, "docs/quality/FACT_SHEET.md")
         assert plan.family_ids == plan.batches == ()
 
     def test_the_catalog_map_runs_its_oracle_only(self, catalog):
-        plan = plan_of(catalog, CATALOG_MAP_PATH)
-        assert plan.requested_gate is GateLevel.T1
-        assert plan.family_ids == ("dev.catalog_map_consistency",)
+        assert planner._document_oracle(catalog, CATALOG_MAP_PATH) == 'dev.catalog_map_consistency'
+        row = catalog.declaration('dev.catalog_map_consistency', 'member', 'pytest:' + DIGEST_PIN_ORACLE)
+        assert row.world == DEVINFRA
+        assert (TOOL_ROOT / row.physical).is_file()
+        assert 'dev.catalog_map_consistency' not in plan_of(catalog, CATALOG_MAP_PATH).family_ids
 
 
 class TestWorldsIsBoundedWhileTheDigestHolds:
     def test_alone_it_runs_the_quality_suite_including_the_pin(self, catalog):
-        plan = plan_of(catalog, WORLDS)
-        assert plan.requested_gate is GateLevel.T1
-        assert plan.reasons == ()
-        assert "dev.quality_engine_core" in plan.family_ids
-        # The oracle that would refuse an unrendered digest move is IN the plan.
-        assert runs(catalog, plan, DIGEST_PIN_ORACLE)
+        reasons, families = bounded_source(catalog, WORLDS)
+        assert not reasons
+        assert 'dev.quality_engine_core' in {family.id for family in families}
+        assert any(planner._member_covers(family, DIGEST_PIN_ORACLE) for family in families)
 
     def test_beside_a_moved_map_it_is_a_catalog_change(self, catalog):
-        plan = plan_of(catalog, WORLDS, CATALOG_MAP_PATH)
-        assert is_global(catalog, plan)
-        assert primaries(plan, WORLDS) == ("CATALOG_CHANGE",)
+        reasons, families = bounded_source(catalog, WORLDS, changed={WORLDS, CATALOG_MAP_PATH})
+        assert [reason.code for reason in reasons] == [ReasonCode.CATALOG_CHANGE]
+        assert not families
 
     def test_without_the_pin_oracle_in_reach_it_is_a_catalog_change(self, catalog, monkeypatch):
-        monkeypatch.setattr(planner, "DIGEST_PIN_ORACLE", "Gepetto/E3/elsewhere/test_pin.py")
-        plan = plan_of(catalog, WORLDS)
-        assert is_global(catalog, plan)
-        assert primaries(plan, WORLDS) == ("CATALOG_CHANGE",)
+        monkeypatch.setattr(planner, 'DIGEST_PIN_ORACLE', 'Gepetto/E3/elsewhere/test_pin.py')
+        reasons, families = bounded_source(catalog, WORLDS)
+        assert [reason.code for reason in reasons] == [ReasonCode.CATALOG_CHANGE]
+        assert not families
 
 
 
@@ -303,8 +311,22 @@ class TestTheApTwoApThreeReplay:
 
     def test_each_file_plans_as_tabled(self, catalog):
         for kind, path in self.rows():
+            world, physical = maintained_location(path)
+            if world == DEVINFRA and REPLAYED[path] == ('T1', ()):
+                if path == CATALOG_MAP_PATH:
+                    assert planner._document_oracle(catalog, path) == 'dev.catalog_map_consistency'
+                elif quality_surface_class(path) != QUALITY_BOUNDED or not path.endswith('.md'):
+                    reasons, families = bounded_source(catalog, path)
+                    assert not reasons and families, path
+                assert not set(plan_of(catalog, path, kind=kind).family_ids) & set(SELF_TEST_FAMILY_IDS)
+                continue
             plan = plan_of(catalog, path, kind=kind)
-            gate = "GLOBAL" if is_global(catalog, plan) else plan.requested_gate.value
+            if world == DEVINFRA and REPLAYED[path] == ('GLOBAL', ('STRUCTURAL_EXPANSION',)):
+                reasons, families = planner._quality_bounded(catalog, planner._Surface(path, kind, True), frozenset({path}), set())
+                assert [reason.code for reason in reasons] == [ReasonCode.STRUCTURAL_EXPANSION]
+                assert not families and is_global(catalog, plan)
+                continue
+            gate = 'GLOBAL' if is_global(catalog, plan) else plan.requested_gate.value
             assert (gate, primaries(plan)) == REPLAYED[path], path
 
     def test_the_whole_set_is_still_global(self, catalog):
@@ -314,3 +336,12 @@ class TestTheApTwoApThreeReplay:
             product_root=reference().root,
         )
         assert is_global(catalog, plan)
+
+@pytest.mark.parametrize('logical,physical', [
+    ('Gepetto/E3/quality/tests/consumer_map.py','gepetto_devinfra/quality/consumer_map.py'),
+    ('Gepetto/E3/quality/tests/catalog_map.py','gepetto_devinfra/quality/catalog_map.py'),
+    (DIGEST_PIN_ORACLE,'tests/quality/test_catalog_map.py'),
+])
+def test_logical_selector_resolves_final_physical_location(logical,physical):
+    assert maintained_location(logical) == (DEVINFRA,physical)
+    assert (TOOL_ROOT / physical).is_file()

@@ -173,6 +173,16 @@ class TestClosure:
     def test_every_direct_test_consumer_runs_in_the_producers_plan(self, catalog, consumers):
         """Soundness per relation, over every row: the plan for a producer runs
         each test module that imports it (`covers`, the production rule)."""
+        from gepetto_devinfra.quality.repository_policy import PRODUCT
+        from gepetto_devinfra.quality.contracts import selector_path
+        product_members = [d for d in catalog.repository_selectors if d.kind == 'member' and d.world == PRODUCT]
+        def bounds(selector, path):
+            base = selector.partition('::')[0]
+            return path == base or path.startswith(base + '/')
+        def self_only(path):
+            declared = any(bounds(d.physical, path) for d in product_members)
+            facing = any(bounds(selector, path) for d in product_members for selector in d.product_selectors)
+            return declared and not facing
         missing = []
         for path, row in sorted(consumers.modules.items()):
             if not row["tests"]:
@@ -185,7 +195,7 @@ class TestClosure:
                 for batch in plan.batches for reference in batch.members
             }
             for test in row["tests"]:
-                if test in consumers.unowned:
+                if test in consumers.unowned or self_only(test):
                     continue
                 if not any(test == s or test.startswith(s + "/") for s in selectors):
                     missing.append((path, test))

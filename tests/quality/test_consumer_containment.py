@@ -686,6 +686,7 @@ def test_every_reviewed_relation_selects_its_foreign_assertion(catalog, family, 
 
 def test_no_new_external_production_relation_can_hide_behind_complete_true():
     tracked = tuple(subprocess.check_output(["git", "ls-files", "*.py"], cwd=ROOT, text=True).splitlines())
+    tracked = tuple(path for path in tracked if (ROOT / path).is_file())
     graph = _Graph(tracked)
     actual = set()
     for consumer, producers in graph.imports.items():
@@ -701,8 +702,19 @@ def test_no_new_external_production_relation_can_hide_behind_complete_true():
     expected = {(p, c) for _, p, c, _, _, _ in RELATIONS
         if c != "Gepetto/EC/bootstrap/campaign.py" and p.startswith(tuple(PRODUCER_ROOTS))}
     assert actual == expected, ("unreviewed", actual - expected, "stale", expected - actual)
+    from gepetto_devinfra.quality.repository_policy import DEVINFRA, maintained_location
+    from tests.process_support import TOOL_ROOT
+    tool_files = tuple('devinfra/' + path.relative_to(TOOL_ROOT).as_posix()
+                       for path in (TOOL_ROOT / 'gepetto_devinfra').rglob('*.py'))
+    tool_graph = _Graph(tool_files)
     for _, producer, consumer, _, _, _ in EXTRA_RELATIONS + INTERNAL_RELATIONS:
-        assert producer in graph.imports[consumer], (producer, consumer)
+        producer_world, producer_path = maintained_location(producer)
+        consumer_world, consumer_path = maintained_location(consumer)
+        assert producer_world == consumer_world, (producer, consumer)
+        if producer_world == DEVINFRA:
+            assert 'devinfra/' + producer_path in tool_graph.imports['devinfra/' + consumer_path], (producer_path, consumer_path)
+        else:
+            assert producer in graph.imports[consumer], (producer, consumer)
 
 
 @pytest.mark.parametrize("family_id,selectors", REQUIRED_WIRING.items())

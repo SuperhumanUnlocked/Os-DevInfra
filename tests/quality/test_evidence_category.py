@@ -27,6 +27,7 @@ import ast
 import re
 import subprocess
 from collections import defaultdict, deque
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -115,7 +116,8 @@ def tracked() -> tuple[str, ...]:
     # Tracked plus non-ignored untracked: the development snapshot's view
     # (`source.collect_development_changeset`), so a Family whose evidence is a
     # new, not yet committed module is judged on that module (BL-147 AP-4 WO-4-C).
-    return tuple(sorted(set(_git("ls-files")) | set(_git("ls-files", "--others", "--exclude-standard"))))
+    listed = set(_git("ls-files")) | set(_git("ls-files", "--others", "--exclude-standard"))
+    return tuple(sorted(path for path in listed if (REPO_ROOT / path).is_file()))
 
 
 @pytest.fixture(scope="module")
@@ -153,7 +155,12 @@ class _Graph:
         if direct in self.fileset:
             return direct
         package = "/".join(module.split(".")) + "/__init__.py"
-        return package if package in self.fileset else None
+        if package in self.fileset:
+            return package
+        for candidate in ('devinfra/' + direct, 'devinfra/' + package):
+            if candidate in self.fileset:
+                return candidate
+        return None
 
     def _resolve(self, module: str) -> str | None:
         parts = module.split(".")
@@ -168,9 +175,10 @@ class _Graph:
             tree = ast.parse(_read(path))
         except SyntaxError:  # pragma: no cover - a tracked file must parse
             return set()
+        physical = path.removeprefix('devinfra/')
         module_name = (
-            path[: -len("/__init__.py")] if path.endswith("/__init__.py")
-            else path[:-3]
+            physical[: -len("/__init__.py")] if physical.endswith("/__init__.py")
+            else physical[:-3]
         ).replace("/", ".")
         package = (
             module_name if path.endswith("/__init__.py")
@@ -180,7 +188,7 @@ class _Graph:
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name.startswith("Gepetto"):
+                    if alias.name.startswith(("Gepetto", "gepetto_devinfra", "tests")):
                         found.add(alias.name)
             elif isinstance(node, ast.ImportFrom):
                 if node.level:
@@ -192,7 +200,7 @@ class _Graph:
                     )
                 else:
                     stem = node.module or ""
-                if not stem.startswith("Gepetto"):
+                if not stem.startswith(("Gepetto", "gepetto_devinfra", "tests")):
                     continue
                 found.add(stem)
                 found.update(f"{stem}.{alias.name}" for alias in node.names)
@@ -397,7 +405,7 @@ def oracle_role(tracked, graph: _Graph, regions, role_of):
     return resolve
 
 
-def _oracle_paths(family, tracked: tuple[str, ...]) -> set[str]:
+def _oracle_paths(family, tracked: tuple[str, ...], *, all_members=False) -> set[str]:
     """The evidence a Family's ORACLE members run, directories expanded.
 
     WIRING proves the Family is wired to its callers and NON_VACUITY that it
@@ -410,6 +418,8 @@ def _oracle_paths(family, tracked: tuple[str, ...]) -> set[str]:
         or [member for member in family.members if member.required]
         or list(family.members)
     )
+    if all_members:
+        oracles = family.members
     from gepetto_devinfra.quality.repository_policy import maintained_location, DEVINFRA
     found: set[str] = set()
     for member in oracles:
@@ -758,40 +768,44 @@ REPO_WIDE_PATTERNS: dict[str, re.Pattern[str]] = {
 }
 
 
-def _observation_universe(family, graph: _Graph, tracked: tuple[str, ...]) -> set[str]:
-    """What a Family's oracle actually reads through.
+@cache
+def _observation_inputs(tracked: tuple[str, ...]):
+    tool = Path(__file__).resolve().parents[2]
+    files = set(tracked)
+    for directory in ("tests", "gepetto_devinfra"):
+        files.update("devinfra/" + p.relative_to(tool).as_posix()
+                     for p in (tool / directory).rglob("*.py"))
+    return _Graph(tuple(sorted(files))), files
 
-    Its own evidence files, plus every module they import that lives in a
-    `tests/` directory -- a helper's reach is the oracle's reach -- plus the
-    `conftest.py` on each evidence file's path. Library modules under
-    `Gepetto/E3/quality/` are NOT scanned: they are the subject under test, and
-    their internal path and subprocess code runs only where a test points it.
-    """
-    evidence: set[str] = set()
-    for member in family.members:
-        target = selector_path(member.id)
-        if target in tracked:
-            evidence.add(target)
-        else:
-            evidence.update(
-                path for path in tracked
-                if path.startswith(target + "/") and path.endswith(".py")
-            )
+
+def _observation_universe(family, graph: _Graph, tracked: tuple[str, ...]) -> set[str]:
+    """Real oracle sources, imported test helpers and ancestor conftests."""
+    graph, files = _observation_inputs(tracked)
+    evidence = _oracle_paths(family, tracked, all_members=True)
     universe = set(evidence)
     queue = list(evidence)
     while queue:
-        for imported in graph.imports.get(queue.pop(), ()):
-            if imported in universe or not _is_test(imported):
-                continue
-            universe.add(imported)
-            queue.append(imported)
-    for path in evidence:
+        path = queue.pop()
+        additions = {p for p in graph.imports.get(path, ()) if _is_test(p)}
         parts = path.split("/")
-        for depth in range(len(parts), 0, -1):
-            conftest = "/".join(parts[: depth - 1] + ["conftest.py"])
-            if conftest in tracked:
-                universe.add(conftest)
+        additions.update("/".join(parts[:depth - 1] + ["conftest.py"])
+                         for depth in range(len(parts), 0, -1))
+        for candidate in additions & files - universe:
+            universe.add(candidate)
+            queue.append(candidate)
     return universe
+
+
+def _fixture_builder_lines(path: str, source: str) -> set[int]:
+    # PL ruling WO-4-D2: only these disposable export builders are exempt.
+    # All other functions in this helper remain observable, including new ones.
+    if path != "devinfra/tests/process_support.py":
+        return set()
+    builders = {"initialize_revision_fixture", "install_tool_export"}
+    return {line for node in ast.parse(source).body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name in builders
+            for line in range(node.lineno, node.end_lineno + 1)}
 
 
 def refute(family, graph: _Graph, tracked: tuple[str, ...], read=_read) -> list[str]:
@@ -803,7 +817,11 @@ def refute(family, graph: _Graph, tracked: tuple[str, ...], read=_read) -> list[
     """
     hits: list[str] = []
     for path in sorted(_observation_universe(family, graph, tracked)):
-        for number, line in enumerate(read(path).splitlines(), 1):
+        source = read(path)
+        excluded = _fixture_builder_lines(path, source)
+        for number, line in enumerate(source.splitlines(), 1):
+            if number in excluded:
+                continue
             for name, pattern in REPO_WIDE_PATTERNS.items():
                 if pattern.search(line):
                     hits.append(f"{name} {path}:{number} {line.strip()[:80]}")
@@ -840,7 +858,7 @@ class TestObservationScopeRefutation:
         assert family.observation_scope is ObservationScope.BOUNDED
         assert refute(family, graph, tracked) == []
 
-        target = selector_path(family.members[0].id)
+        target = next(iter(_oracle_paths(family, tracked)))
 
         def injected(path: str) -> str:
             if path == target:
@@ -911,3 +929,30 @@ class TestObservationScopeRefutation:
         assert invisible == [], (
             f"declared REPO_WIDE but the detector sees nothing: {invisible}"
         )
+
+
+class TestRelocatedObservationBoundary:
+    def test_fixture_builders_do_not_refute(self, catalog, graph, tracked):
+        family = catalog.family("dev.basetemp_privilege_isolation")
+        path = "devinfra/tests/process_support.py"
+        assert path in _observation_universe(family, graph, tracked)
+        source = _read(path)
+        excluded = _fixture_builder_lines(path, source)
+        walks = {n for n, line in enumerate(source.splitlines(), 1)
+                 if REPO_WIDE_PATTERNS["WALK"].search(line)}
+        assert walks and walks <= excluded
+        assert refute(family, graph, tracked) == []
+
+    def test_candidate_read_outside_fixture_builders_is_refuted(
+        self, catalog, graph, tracked
+    ):
+        family = catalog.family("dev.basetemp_privilege_isolation")
+        assert family.observation_scope is ObservationScope.BOUNDED
+        path = "devinfra/tests/process_support.py"
+        def injected(candidate):
+            source = _read(candidate)
+            if candidate == path:
+                source += "\ndef observe_candidate(root):\n    return list(root.rglob('*'))\n"
+            return source
+        hits = refute(family, graph, tracked, read=injected)
+        assert any(hit.startswith("WALK " + path + ":") for hit in hits)

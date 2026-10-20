@@ -177,3 +177,16 @@ Whole-tree graph guard: 11.76s total (9.68s setup, 1.92s call). Inventory projec
 | tests/quality/test_s1_catalog.py | 42 |
 | tests/quality/test_ui_catalog.py | 48 |
 | tests/test_import_contract.py | 2 |
+
+## Final physical cut
+
+The product MOVE originals are removed. Every member resolves through its declared world;
+logical source IDs are stable. The one generator-address correction changes the current
+map-context digest to sha256:06546d3a8270ffcf31ac6d0a52798d17d2508081d2ec5373832bb5a059585adf.
+All family fields and routing are unchanged. The root-provider final inventory is 9,284
+nodes; 124 comms nodes remain product-owned, with 80 capture-only nodes excluded by class
+from product plans and 44 product-property nodes retained. This preserves the stated
+comms ownership exception; transferred MOVE test nodes remaining in product: zero.
+
+Final world collection: root 9,284 and Assessment 2,078, disjoint union 11,362.
+DevInfra self-proof collection: 2,396; no transferred node remains in product.

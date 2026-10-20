@@ -5,7 +5,7 @@
 # CodeType: "Test"
 # System: "Gepetto"
 # Component: "Gepetto.E3.Quality.Tests.CatalogMapParity"
-# FilePath: "Gepetto/E3/quality/tests/test_catalog_map.py"
+# FilePath: "tests/quality/test_catalog_map.py"
 # Layer: "Test"
 # C4_Level: "Component"
 # Owner: "Mirko Kubin"
@@ -160,9 +160,9 @@ class TestDocumentationConsumersAreReal:
         from pathlib import Path
 
         modules = {
-            "Gepetto/E3/quality/tests/test_catalog_map.py":
+            "tests/quality/test_catalog_map.py":
                 ("tests.quality.test_catalog_map", "CATALOG_MAP"),
-            "Gepetto/E3/devtools/tests/test_dev_lanes_fact_sheet.py":
+            "tests/devtools/test_dev_lanes_fact_sheet.py":
                 ("tests.devtools.test_dev_lanes_fact_sheet", "_SHEET"),
         }
         module_name, constant = modules[consumer]
@@ -179,9 +179,9 @@ class TestDocumentationConsumersAreReal:
 # Independent pins: deriving expected values from the registry cannot detect its omission.
 VALIDATED_DOCUMENT_ORACLES = (
     ("tools/dev-lanes.FACT_SHEET.md", "dev.lanes_fact_sheet_consistency",
-     "Gepetto/E3/devtools/tests/test_dev_lanes_fact_sheet.py"),
+     "tests/devtools/test_dev_lanes_fact_sheet.py"),
     ("docs/quality/CATALOG_MAP.md", "dev.catalog_map_consistency",
-     "Gepetto/E3/quality/tests/test_catalog_map.py"),
+     "tests/quality/test_catalog_map.py"),
 )
 
 
