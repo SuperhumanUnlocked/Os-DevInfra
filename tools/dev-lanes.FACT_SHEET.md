@@ -468,6 +468,8 @@ Real limits, so nobody discovers them at 2 a.m.
 
 ## 9. Candidate-bound integration, end to end
 
+Operators invoke the **product launcher** `D:\Gepetto_Os\tools\dev-lanes.ps1`; it verifies and delegates to the activated (or run-bound) DevInfra export. Never run the controller from the mutable `D:\Gepetto_DevInfra` checkout for product integration.
+
 The order matters: **after `integrate start` no file may change, of any kind.** The
 candidate is a fingerprint of the staged tree, and every receipt is bound to it.
 
@@ -502,7 +504,7 @@ restores caller cwd/environment afterwards. The DevInfra root follows the produc
 
 ```powershell
 cd D:\Gepetto_Os
-& D:\Gepetto_DevInfra\tools\dev-lanes.ps1 integrate start -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe `
+& D:\Gepetto_Os\tools\dev-lanes.ps1 integrate start -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe `
     -Branch <lane branch> `
     -OutputRoot D:\Temp\gepetto-t3 `
     -ExecutionOwner "PL/Operator"
@@ -530,7 +532,7 @@ awaiting a receipt.
 
 ```powershell
 cd D:\Gepetto_Os
-& D:\Gepetto_DevInfra\tools\dev-lanes.ps1 integrate continue -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe
+& D:\Gepetto_Os\tools\dev-lanes.ps1 integrate continue -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe
 ```
 
 **6 â€” `phase: VERIFIED`, then the human tail**
