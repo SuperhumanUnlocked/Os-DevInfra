@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .repository_policy import product_catalog, PRODUCT, DEVINFRA
+
 import argparse
 import os
 import hashlib
@@ -257,6 +259,7 @@ def _all_pytest_references(catalog: EvidenceCatalog) -> tuple[MemberRef, ...]:
             for family in catalog.families
             for member in family.members
             if member.required and member.provider == PYTEST_PROVIDER
+            and catalog.declaration(family.id,"member",member.id).world == PRODUCT
         },
         key=lambda item: (item.family_id, item.member_id),
     ))
@@ -281,10 +284,11 @@ def _full_batch(
     if not references:
         raise ContractError("Full-pytest policy has no ordinary pytest evidence to bind")
     deselected = tuple(sorted({
-        member.id.partition(":")[2]
+        selector
         for family_id in dropped
         for member in catalog.family(family_id).members
-        if member.required
+        if member.required and catalog.declaration(family_id,"member",member.id).world==PRODUCT
+        for selector in catalog.declaration(family_id,"member",member.id).product_selectors
     }))
     pending = ProviderBatch(
         SCHEMA_VERSION,
@@ -295,6 +299,19 @@ def _full_batch(
         deselected,
     )
     return replace(pending, id=_batch_identity(pending))
+
+
+def _tool_policy_references(catalog,omitted=()):
+    return tuple(sorted({MemberRef(f.id,m.id) for f in catalog.families for m in f.members
+        if f.id not in omitted and m.required and m.provider==PYTEST_PROVIDER
+        and catalog.declaration(f.id,'member',m.id).world==DEVINFRA},key=lambda r:(r.family_id,r.member_id)))
+
+
+def _tool_policy_batch(catalog,omitted):
+    references=_tool_policy_references(catalog,omitted)
+    if not references:return None
+    pending=ProviderBatch(SCHEMA_VERSION,'batch:pending',PYTEST_PROVIDER,references,catalog.provider_context(PYTEST_PROVIDER))
+    return replace(pending,id=_batch_identity(pending))
 
 
 def _world_policy_batch(catalog: EvidenceCatalog, provider: str) -> ProviderBatch:
@@ -343,6 +360,7 @@ def plan_integration(
     architecture = plan_development(
         changeset, catalog, lock_deltas=lock_deltas, product_root=product_root,
     )
+    catalog = product_catalog(catalog)
     triggered_family_ids = architecture.triggered_family_ids
     batches = list(architecture.batches)
     reasons = list(architecture.reasons)
@@ -363,6 +381,8 @@ def plan_integration(
             batch for batch in batches
             if batch.provider not in (PYTEST_PROVIDER, FULL_PYTEST_PROVIDER, *WORLD_PROVIDERS)
         ]
+        tool_policy=_tool_policy_batch(catalog,omitted)
+        if tool_policy is not None:batches.append(tool_policy)
         batches.append(_full_batch(catalog, omitted))
         batches.extend(_world_policy_batch(catalog, provider) for provider in sorted(WORLD_PROVIDERS))
         if omitted:
@@ -412,6 +432,7 @@ def validate_integration_plan(
     expected_identity = integration_identity(candidate_fingerprint, catalog.digest)
     if plan.source_identity != expected_identity:
         raise ContractError("integration plan is stale or foreign to the prepared candidate")
+    catalog = product_catalog(catalog)
     selected = set(plan.family_ids)
     for family_id in selected:
         catalog.family(family_id)
@@ -462,6 +483,7 @@ def validate_integration_plan(
         if member.required and member.provider in WORLD_PROVIDERS
         and family.id not in omitted
     }
+    all_tool={(r.family_id,r.member_id) for r in _tool_policy_references(catalog,omitted)}
     # D24. T3's Full-pytest run deselects less than a development one -- it must,
     # because the policy batch binds the complete catalog -- but "less" is not
     # "nothing", and a member carrying a marker this lifecycle still drops would
@@ -490,6 +512,8 @@ def validate_integration_plan(
                         f"Full pytest cannot attest member {key!r}: the integration run "
                         f"deselects {sorted(integration_dropped)}"
                     )
+            elif policy is IntegrationPolicy.REQUIRE_FULL_PYTEST and batch.provider==PYTEST_PROVIDER and key in all_tool:
+                pass
             elif (
                 batch.provider in WORLD_PROVIDERS
                 and policy is IntegrationPolicy.REQUIRE_FULL_PYTEST
@@ -513,6 +537,8 @@ def validate_integration_plan(
         raise ContractError(f"integration plan is missing required evidence {sorted(missing)}")
     require_world_coverage(plan)
     if policy is IntegrationPolicy.REQUIRE_FULL_PYTEST:
+        actual_tool={key for key,provider in covered.items() if provider==PYTEST_PROVIDER and key in all_tool}
+        if actual_tool!=all_tool:raise ContractError("tool policy batch does not bind complete catalog coverage")
         if not full_batches:
             raise ContractError("integration acceptance policy requires Full pytest")
         actual_full = {
@@ -527,10 +553,11 @@ def validate_integration_plan(
         # more, which would delete retained evidence, and no less, which would
         # leave it running unattributed.
         expected_narrowing = {
-            member.id.partition(":")[2]
+            selector
             for family_id in omitted
             for member in catalog.family(family_id).members
-            if member.required
+            if member.required and catalog.declaration(family_id,"member",member.id).world==PRODUCT
+            for selector in catalog.declaration(family_id,"member",member.id).product_selectors
         }
         if set(full_batches[0].deselected_selectors) != expected_narrowing:
             raise ContractError(
@@ -710,6 +737,7 @@ def execute_integration_batch(
         powershell_path=powershell_path,
         parallel_pytest=True,
         pytest_basetemp=pytest_basetemp,
+        catalog=catalog,
     )
     prepare_node_trace(plan, batch)
     walls = comparable_walls(
@@ -774,6 +802,7 @@ def execute_integration_batch(
                 ) if item)
         outcome, reason = block_on_state_drift(outcome, reason, state_drift)
         receipt = assemble_receipt(
+        catalog=catalog,
             plan=plan, batch=batch, invocation=invocation,
             execution_context=actual_context, outcome=outcome, raw=run.detail,
             reason=reason, state_drift=state_drift, phases=phases,
@@ -1155,7 +1184,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
                 receipt_output=arguments.output,
                 started_utc=started_utc,
             )
-            _publish_receipt(arguments.output, receipt, plan, root)
+            _publish_receipt(arguments.output, receipt, plan, root, catalog=catalog)
             retire_t3_basetemp(plan, receipt)
             receipt_path = str(arguments.output)
             # BL-147 AP-5 (PL R1): T3 records its gate total too. There is no

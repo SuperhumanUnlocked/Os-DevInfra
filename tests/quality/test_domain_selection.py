@@ -9,11 +9,13 @@ pinned at the values measured -- a drift is a visible diff, never a tuning.
 """
 
 from __future__ import annotations
+from gepetto_devinfra.quality.repository_policy import product_catalog
+from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
 
 import subprocess
-from dataclasses import replace
+from tests.catalog_fixture import replace
 from pathlib import Path
 
 import pytest
@@ -46,7 +48,7 @@ ROOT_PYPROJECT = "pyproject.toml"
 WORLD_LOCK = "Gepetto/E3/assessment/uv.lock"
 WORLD_PYPROJECT = "Gepetto/E3/assessment/pyproject.toml"
 LOCK_FILE_FAMILIES = {
-    "cross.world_lock_parity", "dev.dependency_surface_preflight", "epoptis.dependency_reporting",
+    "cross.world_lock_parity", "epoptis.dependency_reporting",
 }
 
 
@@ -78,7 +80,7 @@ def moved(*entries: tuple[str, str]) -> DependencyDeltas:
 def with_family(catalog, **fields) -> EvidenceCatalog:
     base = catalog.family("dev.quality_gate_timing").to_dict()
     from gepetto_devinfra.quality import EvidenceFamily
-    return EvidenceCatalog(
+    return fixture_catalog(
         1, catalog.families + (EvidenceFamily.from_dict(base | fields),),
         catalog.provider_contexts, catalog.owner_boundaries,
         catalog.irrelevant_surfaces, catalog.machine_consumed_documents,
@@ -127,7 +129,7 @@ class TestRetainedGlobals:
     def test_it_still_fires(self, catalog, path, kind, code):
         result = plan(catalog, path, kind=kind)
         assert is_global(result), path
-        assert set(result.family_ids) == {family.id for family in catalog.families}
+        assert set(result.family_ids) == {family.id for family in product_catalog(catalog).families}
         assert primary(result)[path] is code
 
     def test_unknown_semantic_owner_still_sweeps(self, catalog):
@@ -141,32 +143,11 @@ class TestRetainedGlobals:
         assert primary(result)["Gepetto/nowhere/mystery.py"] is ReasonCode.UNKNOWN_SEMANTIC_OWNER
 
     def test_a_bounded_quality_path_nothing_names_is_shared(self, catalog):
-        """Design §1 #11: R3 bounded, but no Family names the file."""
-        path = "Gepetto/E3/quality/tests/fixtures/unnamed_probe.json"
-        quality_tests = "Gepetto/E3/quality/tests"
-
-        def unnamed(family):
-            # Nothing may trigger on or execute the quality tests any more; each
-            # such member is pointed at a distinct stub outside the package.
-            return replace(
-                family,
-                triggers=tuple(t for t in family.triggers if not t.startswith(quality_tests))
-                or ("Gepetto/nowhere/placeholder",),
-                members=tuple(
-                    replace(m, id=f"pytest:Gepetto/nowhere/stub_{i}.py")
-                    if quality_tests in m.id else m
-                    for i, m in enumerate(family.members)
-                ),
-            )
-
-        stripped = EvidenceCatalog(
-            1, tuple(unnamed(family) for family in catalog.families),
-            catalog.provider_contexts, catalog.owner_boundaries,
-            catalog.irrelevant_surfaces, catalog.machine_consumed_documents,
-        )
-        result = plan(stripped, path)
+        path='Gepetto/E3/quality/tests/fixtures/unnamed_probe.json'
+        result=plan(catalog,path)
         assert is_global(result)
         assert primary(result)[path] is ReasonCode.SHARED_GLOBAL_SURFACE
+        assert 'dev.quality_engine_tests' not in result.family_ids
 
 
 class TestBoundedRules:
@@ -182,20 +163,15 @@ class TestBoundedRules:
         assert "node_test" in {batch.provider for batch in result.batches}
 
     def test_gate_timing_is_bounded(self, catalog):
-        """Design §1 #3: diagnostic by construction, bounded like a test module."""
-        path = "Gepetto/E3/quality/gate_timing.py"
-        result = plan(catalog, path)
-        assert not is_global(result)
-        assert "dev.quality_gate_timing" in result.family_ids
-        assert path not in primary(result)
+        result=plan(catalog,'Gepetto/E3/quality/gate_timing.py')
+        assert is_global(result)
+        assert 'dev.quality_gate_timing' not in result.family_ids
 
     def test_gate_timing_introduced_needs_its_exact_trigger(self, catalog):
-        """The structural edge of the rule: an introduced quality file stays
-        bounded only through an exact complete trigger, which this one has."""
-        result = plan(catalog, "Gepetto/E3/quality/gate_timing.py", kind=ChangeKind.ADDED)
-        assert not is_global(result)
-        # Named by nothing: an unclassified new quality module stays GLOBAL.
-        assert is_global(plan(catalog, "Gepetto/E3/quality/zz_new_diagnostic.py", kind=ChangeKind.ADDED))
+        for path in ('Gepetto/E3/quality/gate_timing.py','Gepetto/E3/quality/zz_new_diagnostic.py'):
+            result=plan(catalog,path,kind=ChangeKind.ADDED)
+            assert is_global(result)
+            assert 'dev.quality_gate_timing' not in result.family_ids
 
     def test_a_cross_fallback_surface_is_closure_bounded(self, catalog):
         """Design §1 #5 / §3: the consumers the fallback stood in for."""
@@ -233,7 +209,7 @@ class TestBoundedRules:
         result = plan(probe, path)
         assert not is_global(result)
         assert result.requested_gate is GateLevel.T2
-        devinfra = domain_family_ids(probe, EvidenceCategory.DEVINFRA)
+        devinfra = domain_family_ids(product_catalog(probe), EvidenceCategory.DEVINFRA)
         assert devinfra <= set(result.family_ids)
         assert not {
             f for f in result.family_ids
@@ -290,10 +266,11 @@ class TestPackageRule:
         assert is_global(result)
         assert primary(result)["uv.lock#pydantic-core"] is ReasonCode.UNMAPPED_CHANGED_PATH
 
-    def test_rule_4_a_cli_tool_runs_its_periodic_checks(self, catalog):
-        result = plan(catalog, ROOT_LOCK, deltas=moved((ROOT_LOCK, "ruff")))
-        assert not is_global(result)
-        assert "dev.dependency_surface_preflight" in result.family_ids
+    def test_rule_4_a_cli_tool_runs_its_periodic_checks(self,catalog):
+        result=plan(catalog,ROOT_LOCK,deltas=moved((ROOT_LOCK,'ruff')))
+        assert is_global(result)
+        assert primary(result)['uv.lock#ruff'] is ReasonCode.UNMAPPED_CHANGED_PATH
+        assert 'dev.dependency_surface_preflight' not in result.family_ids
 
     def test_rule_5_an_unknown_package_is_global(self, catalog):
         result = plan(catalog, ROOT_LOCK, deltas=moved((ROOT_LOCK, "zz-unknown-package")))
@@ -337,7 +314,7 @@ class TestSectionAwarePyproject:
         deltas = DependencyDeltas((), ((ROOT_PYPROJECT, "tool.ruff"),))
         result = plan(catalog, ROOT_PYPROJECT, deltas=deltas)
         assert not is_global(result)
-        assert "dev.dependency_surface_preflight" in result.family_ids
+        assert result.family_ids==("cross.world_lock_parity",)
 
 
 class TestDependencyDeltas:
@@ -427,7 +404,7 @@ class TestExpectedShapes:
         # +1 BL-165 AP-3 WO-3-D1 m2.capability_gate via its test's edges.
         assert "m2.capability_gate" in result.family_ids
         # +1 BL-168 F168-21 config.direct_env_registration: every `.py` change.
-        assert len(result.family_ids) == 65
+        assert len(result.family_ids) == 69
 
     def test_f150_02(self, catalog):
         result = plan(
@@ -436,18 +413,20 @@ class TestExpectedShapes:
         )
         assert not is_global(result) and result.requested_gate is GateLevel.T2
         assert not any(b.provider == "pytest_elevated" for b in result.batches)
-        assert "e3.comms_harness_capture" in result.family_ids
+        assert "e3.comms_harness_capture" not in result.family_ids
+        assert {"m2.component_journey","m2.worker_policy_actions"}&set(result.family_ids)
         # design: 37; +1 BL-165 AP-1 mk.governance_authority via the
         # MK/governance/tests/test_d0_preservation.py tests edge on mcp_adapter.py.
         # +1 BL-165 AP-3 WO-3-C s1.file_action_executor via its test's edges.
         assert "s1.file_action_executor" in result.family_ids
         # +1 BL-168 F168-21 config.direct_env_registration: every `.py` change.
-        assert len(result.family_ids) == 43
+        assert len(result.family_ids) == 45
 
-    def test_dev_lanes_core_is_unchanged(self, catalog):
-        result = plan(catalog, "tools/dev-lanes.core.ps1")
-        assert result.requested_gate is GateLevel.T1
-        assert len(result.family_ids) == 14
+    def test_dev_lanes_core_is_unchanged(self,catalog):
+        from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
+        result=plan(catalog,'tools/dev-lanes.core.ps1')
+        assert result.requested_gate is GateLevel.T2 and is_global(result)
+        assert not set(result.family_ids)&set(SELF_TEST_FAMILY_IDS)
 
     def test_assessment_lock_bump(self, catalog):
         result = plan(catalog, WORLD_LOCK, deltas=moved((WORLD_LOCK, "inspect-ai")))
@@ -470,7 +449,7 @@ class TestExpectedShapes:
         assert "m2.capability_gate" in result.family_ids
         # +1 BL-168 F168-21 config.direct_env_registration: the moved packages'
         # importers are `.py` surfaces.
-        assert len(result.family_ids) == 78
+        assert len(result.family_ids) == 83
 
 
 class TestTransitiveMovesThroughAMovedParent:

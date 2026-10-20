@@ -25,6 +25,7 @@ PYTEST_PROVIDER = "pytest"
 ELEVATED_PYTEST_PROVIDER = "pytest_elevated"
 
 DEV_INFRA_FAMILY_IDS: tuple[str, ...] = (
+    "dev.product_launchers",
     "dev.lane_provenance",
     "dev.shell_python_identity",
     "dev.gate_declaration",
@@ -495,6 +496,14 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
             (DEV_LANES_HARNESS, LANE_EXEC_TESTS, MIRROR_PARITY_TESTS, DRILL_HARNESS),
             EdgeQuality.DERIVABLE_COMPLETE,
             (_member(MIRROR_PARITY_TESTS),),
+        ),
+        _family(
+            "dev.product_launchers",
+            "Product launchers execute the PowerShell floor, select and verify the activated or run-bound export, forward arguments and canonical defaults, and preserve delegated result and exit contracts.",
+            ("tools/dev-lanes.ps1", "tools/lane-exec.ps1"),
+            EdgeQuality.DERIVABLE_COMPLETE,
+            (_member("tests/test_product_launchers.py"),),
+            observation_scope=ObservationScope.BOUNDED,
         ),
         _family(
             "dev.lane_provenance",

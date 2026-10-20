@@ -129,6 +129,7 @@ _MIRRORED = (
     'gepetto_devinfra/quality/gate_timing.py',
     'gepetto_devinfra/quality/gepetto_node_trace.py',
     'gepetto_devinfra/quality/identity.py',
+    'gepetto_devinfra/quality/repository_policy.py',
     'gepetto_devinfra/quality/integration.py',
     'gepetto_devinfra/quality/member_coverage.py',
     'gepetto_devinfra/quality/node_test.py',

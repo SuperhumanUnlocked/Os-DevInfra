@@ -1,10 +1,11 @@
+from tests.catalog_fixture import fixture_catalog
 """Real Node provider proofs and adversarial evidence controls."""
 
 import io
 import json
 import shutil
 import sys
-from dataclasses import replace
+from tests.catalog_fixture import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -44,7 +45,7 @@ def node_catalog(root=ROOT, selectors=(FIXTURE,)):
     families = tuple(family(
         f'test.node{i}', 'bounded.py', f'node_test:{selector}', NODE_TEST_PROVIDER,
     ) for i, selector in enumerate(selectors))
-    return EvidenceCatalog(1, families, (ProviderContext(NODE_TEST_PROVIDER, ctx),), ())
+    return fixture_catalog(1, families, (ProviderContext(NODE_TEST_PROVIDER, ctx),), ())
 
 
 def execute_node(catalog, root=ROOT, runner=None, **kwargs):
@@ -89,9 +90,9 @@ def test_runtime_identity_changes_invocation(monkeypatch, runtime):
     args = dict(plan=plan, batch=plan.batches[0], actual_context=plan.batches[0].required_context,
                 lane_root=ROOT, canonical_python=Path(sys.executable), powershell_path=Path('pwsh'))
     monkeypatch.setattr(execution, 'resolve_node_runtime', lambda: ('C:/node-a.exe', 'v24.19.0'))
-    baseline = build_provider_invocation(**args)
+    baseline = build_provider_invocation(catalog=catalog, **args)
     monkeypatch.setattr(execution, 'resolve_node_runtime', lambda: runtime)
-    other = build_provider_invocation(**args)
+    other = build_provider_invocation(catalog=catalog, **args)
     assert (baseline.identity == other.identity) == (runtime == baseline.runtime_identity)
     assert other.argv[0] == runtime[0]
     assert other.argv[1:4] == ('--test', '--test-reporter=junit', '--')
@@ -155,8 +156,8 @@ def test_real_node_negative_and_nested_controls(tmp_path, source, expected, deta
 
 @pytest.mark.parametrize('selector', ['../escape.js', '/absolute.js', 'C:/absolute.js', '--test.js', '*.js', 'folder', 'a.py', './test.js', 'a/../test.js', 'a\\test.js'])
 def test_node_members_are_existing_repo_relative_js_files(tmp_path, selector):
-    catalog = node_catalog(tmp_path, (selector,))
     with pytest.raises(ContractError):
+        catalog = node_catalog(tmp_path, (selector,))
         node_selectors(plan_for(catalog).batches[0], tmp_path)
 
 
@@ -248,19 +249,25 @@ def test_development_wrapper_dispatch_real_node(tmp_path, tmp_path_factory, monk
     monkeypatch.setattr(shell, '_TOOL', tool / 'tools/lane-exec.ps1')
     catalog_file = tool / 'gepetto_devinfra/quality/catalog.py' 
     with catalog_file.open('a', encoding='utf-8') as stream:
-        stream.write('\ndef representative_catalog(required_context):\n')
+        stream.write('\nfrom gepetto_devinfra.quality.repository_policy import RepositorySelector\n')
+        stream.write(f'_fixture_declarations = {[d.to_dict() for d in __import__("tests.catalog_fixture",fromlist=["declarations"]).declarations((node_family,))]!r}\n')
+        stream.write('def representative_catalog(required_context):\n')
         stream.write(f'    family = EvidenceFamily.from_dict({node_family.to_dict()!r})\n')
-        stream.write("    return EvidenceCatalog(1, (family,), (ProviderContext('node_test', required_context),), ())\n")
+        stream.write("    return EvidenceCatalog(2, (family,), (ProviderContext('node_test', required_context),), (), repository_selectors=tuple(RepositorySelector.from_dict(d) for d in _fixture_declarations))\n")
     with shell._exclusive_basetemps():
         # BL-147 AP-X: like every basetemp-owning case in test_lane_exec, never
         # when T1 lane 1 is the live session's own basetemp - the wrapper would
         # have to remove the directory this suite is running in.
         shell._basetemp_guard(tmp_path_factory)(shell.expected_basetemp('T1', 1))
-        shell.make_plan(root, tmp_path)
+        shell.make_plan(root, tmp_path, bootstrap_only=True)
+        from gepetto_devinfra.quality import contracts
+        from gepetto_devinfra import revisions
+        binding=revisions.selected_binding(root)["binding"]
+        monkeypatch.setattr(contracts,"executed_tool_identity",lambda product_root=None:(binding["revision"],binding["export_identity"]))
         ctx = replace(context(), lane_id='1', worktree_identity=str(root.resolve()),
-                      interpreter_identity=f'{Path(sys.executable).resolve()}|{sys.version_info.major}.{sys.version_info.minor}',
+                      interpreter_identity=f'{shell._canonical_python(root).resolve()}|{sys.version_info.major}.{sys.version_info.minor}',
                       privilege=shell.PrivilegeLevel.STANDARD)
-        catalog = EvidenceCatalog(1, (node_family,), (ProviderContext(NODE_TEST_PROVIDER, ctx),), ())
+        catalog = fixture_catalog(1, (node_family,), (ProviderContext(NODE_TEST_PROVIDER, ctx),), ())
         change = collect_development_changeset(root, catalog.digest)
         plan = plan_development(change, catalog)
         assert plan.requested_gate.value == 'T1'

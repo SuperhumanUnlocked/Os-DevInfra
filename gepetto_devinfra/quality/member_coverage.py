@@ -170,7 +170,7 @@ def _trace_stamp(path: Path) -> tuple[int, int, str]:
     return info.st_ino, info.st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def trace_retirement_candidates(plan: EvidencePlan, batch: ProviderBatch
+def trace_retirement_candidates(plan: EvidencePlan, batch: ProviderBatch, *, catalog=None
                                 ) -> tuple[tuple[Path, tuple[int, int, str]], ...]:
     """Snapshot only validated invocation files after all in-process consumers."""
     if batch.provider not in PYTEST_FAMILY_PROVIDERS:
@@ -178,7 +178,7 @@ def trace_retirement_candidates(plan: EvidencePlan, batch: ProviderBatch
     path = node_trace_path(plan, batch)
     if path.parent.resolve() != path.parent.absolute():
         raise ContractError(f"trace retirement refuses a redirected parent: {path.parent}")
-    require_bound_member_coverage(plan, batch)
+    require_bound_member_coverage(plan, batch, catalog=catalog)
     paths = [path, progress_path(path), *path.parent.glob(path.name + ".shard.*"),
              *path.parent.glob(path.name + ".collected.*")]
     return tuple((item, _trace_stamp(item)) for item in paths if item.exists())
@@ -460,7 +460,7 @@ def load_live_progress(path: Path) -> LiveProgress | None:
     )
 
 
-def require_bound_member_coverage(plan: EvidencePlan, batch: ProviderBatch) -> None:
+def require_bound_member_coverage(plan: EvidencePlan, batch: ProviderBatch, *, catalog=None) -> None:
     """Refuse PASS when a bound member reported no node, or only skipped ones.
 
     Two refusals, one rule: a member satisfies its Family only by really running.
@@ -479,23 +479,24 @@ def require_bound_member_coverage(plan: EvidencePlan, batch: ProviderBatch) -> N
     uncovered: list[str] = []
     all_skipped: list[str] = []
     for reference in batch.members:
-        selector = member_selector(reference.member_id)
-        seen = False
-        live = False
-        for node, outcome in reported.items():
-            if not selector_matches_nodeid(selector, node):
-                continue
-            seen = True
-            if outcome != SKIPPED:
-                # One non-skipped node settles this member; a full-pytest batch
-                # scans 142 selectors against thousands of nodes, so stop here
-                # exactly as the pre-BL-138 `any(...)` did.
-                live = True
-                break
-        if not seen:
-            uncovered.append(reference.member_id)
-        elif not live:
-            all_skipped.append(reference.member_id)
+        selectors=(member_selector(reference.member_id),)
+        if catalog is not None:
+            from .repository_policy import DEVINFRA
+            declaration=catalog.declaration(reference.family_id,'member',reference.member_id)
+            if not declaration.product_selectors: raise ContractError('SELF_TEST_NOT_PRODUCT_EVIDENCE')
+            selectors=tuple(('devinfra/' if declaration.world==DEVINFRA else '')+item for item in declaration.product_selectors)
+        for selector in selectors:
+            seen=False
+            live=False
+            for node,outcome in reported.items():
+                if not selector_matches_nodeid(selector,node):continue
+                seen=True
+                if outcome!=SKIPPED:
+                    live=True
+                    break
+            label=reference.member_id+(f' -> {selector}' if len(selectors)>1 else '')
+            if not seen:uncovered.append(label)
+            elif not live:all_skipped.append(label)
     if uncovered:
         raise ContractError(
             "bound pytest-family members reported no pytest node: "
@@ -509,7 +510,7 @@ def require_bound_member_coverage(plan: EvidencePlan, batch: ProviderBatch) -> N
 
 
 def enforce_bound_member_coverage(
-    plan: EvidencePlan, batch: ProviderBatch, outcome: ProviderOutcome,
+    plan: EvidencePlan, batch: ProviderBatch, outcome: ProviderOutcome, *, catalog=None,
 ) -> None:
     if outcome is not ProviderOutcome.PASS:
         return

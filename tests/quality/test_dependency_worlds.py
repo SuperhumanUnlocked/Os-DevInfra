@@ -9,10 +9,11 @@ run under the Assessment interpreter, is `E3/assessment/tests/test_world_isolati
 """
 
 from __future__ import annotations
+from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
 
-from dataclasses import replace
+from tests.catalog_fixture import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -153,7 +154,7 @@ class TestCatalogPlacement:
         family = catalog.family("assessment.contracts")
         broken = replace(family, members=(member,))
         with pytest.raises(ContractError):
-            EvidenceCatalog(
+            fixture_catalog(
                 catalog.schema_version,
                 tuple(broken if f.id == family.id else f for f in catalog.families),
                 catalog.provider_contexts,
@@ -212,7 +213,7 @@ class TestMeasuredBinding:
         # BL-147 AP-4 WO-4-C: a `.py` change also selects the root-world
         # consumer-map parity batch, so the world batch is found by provider.
         batch = next(b for b in result.batches if b.provider == ASSESSMENT_PYTEST_PROVIDER)
-        invocation = execution_module.build_provider_invocation(
+        invocation = execution_module.build_provider_invocation(catalog=catalog, 
             plan=result, batch=batch, actual_context=batch.required_context,
             lane_root=reference().root, canonical_python=Path(ROOT_PYTHON),
             powershell_path=Path("pwsh.exe"),
@@ -233,7 +234,7 @@ class TestPlanningAcrossWorlds:
         # moving on its own is exactly what breaks.
         assert result.family_ids == (
             "assessment.evaluation_pipeline", "cross.world_lock_parity",
-            "dev.dependency_surface_preflight", "epoptis.dependency_reporting",
+            "dev.quality_catalog.test_inventory", "epoptis.dependency_reporting",
         )
         assert result.reasons == ()
         assert not any(batch.provider == "full_pytest" for batch in result.batches)

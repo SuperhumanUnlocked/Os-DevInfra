@@ -71,7 +71,7 @@ _FIXTURE_CURRENT_PRODUCT = None
 _FIXTURE_INSTALLED = {}
 
 
-def initialize_revision_fixture(base):
+def initialize_revision_fixture(base, *, binary_store=None):
     import shutil
     import subprocess
     global _FIXTURE_SOURCE, _FIXTURE_SHA, _FIXTURE_POOL, _FIXTURE_DEFAULT
@@ -110,7 +110,14 @@ def initialize_revision_fixture(base):
     from gepetto_devinfra import revisions
     common = revisions.common_directory(_FIXTURE_DEFAULT)
     export = revisions.build_export(source, _FIXTURE_SHA, common)
-    revisions.populate_binaries(export, common, TOOL_ROOT / 'tools/bin')
+    if binary_store is None:
+        revisions.populate_binaries(export, common, TOOL_ROOT / 'tools/bin')
+    else:
+        target=common/'gepetto-devinfra/bin-store'
+        target.mkdir(parents=True)
+        for _name,asset,_exe,_members in revisions._manifest(export):
+            shutil.copytree(Path(binary_store)/asset,target/asset)
+        revisions.resolve_binaries(export,common)
     _FIXTURE_POOL = common / 'gepetto-devinfra/bin-store'
     install_tool_export(_FIXTURE_DEFAULT)
 
@@ -155,3 +162,23 @@ def inprocess_fixture_identity(product_root=None):
     from gepetto_devinfra import revisions
     selected = revisions.selected_binding(product_root or _FIXTURE_CURRENT_PRODUCT)
     return selected['binding']['revision'], selected['binding']['export_identity']
+
+
+def install_dispatch_export(product_root, source_root):
+    """Publish a test-specific Git source, preserving real verified dispatch."""
+    import subprocess
+    from gepetto_devinfra import revisions
+    source=Path(source_root).resolve()
+    def git(*args):
+        result=subprocess.run(['git','-C',str(source),*args],capture_output=True,text=True,check=True)
+        return result.stdout.strip()
+    (source/'.gitignore').write_text('tools/bin/*\n!tools/bin/manifest.toml\n__pycache__/\n*.pyc\n',encoding='utf-8')
+    (source/'.gitattributes').write_text('* text=auto eol=lf\n*.ps1 text eol=lf\n',encoding='utf-8')
+    git('init','-b','master');git('config','user.name','Disposable dispatch source');git('config','user.email','dispatch@example.invalid')
+    git('add','-A');git('-c','core.hooksPath=NUL','commit','-m','synthetic dispatch contract')
+    sha=git('rev-parse','HEAD')
+    revisions.activate(product_root,sha,source_root=source,pl=True)
+    common=revisions.common_directory(product_root)
+    selected=revisions.selected_binding(product_root)
+    _FIXTURE_INSTALLED[common]=selected
+    return selected

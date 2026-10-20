@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .repository_policy import product_catalog, PRODUCT, DEVINFRA
+
 import argparse
 import hashlib
 import json
@@ -38,6 +40,7 @@ from .contracts import (
     validate_tool_identity,
     SCHEMA_VERSION,
     Attestation,
+    MemberRef,
     EvidencePlan,
     ExecutionContext,
     GateLevel,
@@ -580,6 +583,7 @@ def validate_development_plan(plan: EvidencePlan, catalog: EvidenceCatalog) -> N
                 plan, catalog, arguments=DEVELOPMENT_CONTEXT_ARGUMENTS
             ),
         )))
+    catalog = product_catalog(catalog)
     selected = set(plan.family_ids)
     for family_id in selected:
         catalog.family(family_id)
@@ -619,6 +623,8 @@ def validate_development_plan(plan: EvidencePlan, catalog: EvidenceCatalog) -> N
                     "rather than triggered; a plan may not execute evidence it does not claim"
                 )
             if batch.provider == FULL_PYTEST_PROVIDER:
+                if catalog.declaration(family.id,"member",member.id).world != PRODUCT:
+                    raise ContractError("Full pytest cannot substitute a DevInfra oracle")
                 if member.provider != PYTEST_PROVIDER:
                     raise ContractError("Full pytest may substitute only ordinary pytest members")
                 # D24's binding invariant, enforced where the plan is bound rather
@@ -742,6 +748,7 @@ def build_provider_invocation(
     powershell_path: Path,
     parallel_pytest: bool = False,
     pytest_basetemp: Path | None = None,
+    catalog: EvidenceCatalog | None = None,
 ) -> ProviderInvocation:
     """Build a provider command without accepting caller command text."""
     if type(parallel_pytest) is not bool:
@@ -753,14 +760,36 @@ def build_provider_invocation(
     pytest_policy = basetemp_policy + ("--rootdir", str(lane_root.resolve())) + (
         ("-q", "-n", "auto") if parallel_pytest else ("-q",)
     )
+    if catalog is None or catalog.digest != plan.catalog_digest:
+        raise ContractError('REPOSITORY_CATALOG_REQUIRED: invocation must use the plan catalog')
+    declarations=tuple(catalog.declaration(ref.family_id,'member',ref.member_id) for ref in batch.members)
+    worlds={item.world for item in declarations}
+    if len(worlds)!=1: raise ContractError('MIXED_REPOSITORY_WORLDS: one batch must name one repository world')
+    repository_world=next(iter(worlds))
+    if any(not item.product_selectors for item in declarations):
+        raise ContractError('SELF_TEST_NOT_PRODUCT_EVIDENCE')
     runtime_identity = None
+    if repository_world!=PRODUCT and batch.provider not in _PYTEST_PROVIDERS:
+        raise ContractError('UNSUPPORTED_REPOSITORY_PROVIDER: '+batch.provider)
     if batch.provider == NODE_TEST_PROVIDER:
-        selectors = node_selectors(batch, lane_root)
+        node_selectors(batch,lane_root)
+        addressed=replace(batch,members=tuple(MemberRef(ref.family_id,'node_test:'+selector)
+            for ref,declaration in zip(batch.members,declarations) for selector in declaration.product_selectors))
+        selectors = node_selectors(addressed, lane_root)
         runtime_identity = resolve_node_runtime()
         argv = (runtime_identity[0], "--test", "--test-reporter=junit", "--", *selectors)
     elif batch.provider in _PYTEST_PROVIDERS:
         prefix = _PYTEST_MEMBER_PREFIX[batch.provider]
-        selectors = tuple(sorted({_selector(item.member_id, prefix) for item in batch.members}))
+        selectors = tuple(sorted({selector for item in declarations for selector in item.product_selectors}))
+        oracle_policy=()
+        if repository_world==DEVINFRA:
+            tool_root=Path(__file__).resolve().parents[2]
+            selectors=tuple(str(tool_root/selector.partition('::')[0])+('::'+selector.partition('::')[2] if '::' in selector else '') for selector in selectors)
+            oracle_policy=('--product-root',str(lane_root.resolve()),'--product-python',str(canonical_python.resolve()),
+                '--gepetto-product-oracle','--confcutdir',str(tool_root/'tests'),
+                '--gepetto-node-root',str(tool_root),'--gepetto-node-world',DEVINFRA)
+        elif repository_world!=PRODUCT:
+            raise ContractError('UNKNOWN_REPOSITORY_WORLD')
         # BL-147 AP-1b. A world batch runs the interpreter its (already verified)
         # context names; every other batch runs the canonical root interpreter.
         python = (
@@ -769,10 +798,11 @@ def build_provider_invocation(
         )
         argv = (
             str(python), "-m", "pytest", *trace_plugin_argv(plan, batch),
-            *selectors, *pytest_policy,
+            *selectors, *oracle_policy, *pytest_policy,
         )
     elif batch.provider == FULL_PYTEST_PROVIDER:
-        selectors = tuple(_selector(item.member_id, "pytest") for item in batch.members)
+        if repository_world != PRODUCT: raise ContractError("Full pytest cannot execute DevInfra-world selectors")
+        selectors = tuple(selector for item in declarations for selector in item.product_selectors)
         uncovered = sorted(
             selector for selector in selectors
             if not any(
@@ -814,12 +844,16 @@ def build_provider_invocation(
             # BL-147 AP-1b, PL R2. Not an omission: each declared world root runs
             # in its own world batch of this same plan (`require_world_coverage`).
             *(f"--ignore={root}" for _world, root in sorted(WORLD_ROOTS.items())),
+            *(argument for item in catalog.repository_selectors if item.kind=='full_pytest_exclusion'
+              for argument in ('--deselect',item.physical)),
             *narrowing, *pytest_policy,
         )
     elif batch.provider == POWERSHELL_SMOKE_PROVIDER:
         if len(batch.members) != 1:
             raise ContractError("PowerShell smoke provider requires exactly one member")
-        script = _selector(batch.members[0].member_id, "powershell")
+        _selector(batch.members[0].member_id, "powershell")
+        if len(declarations[0].product_selectors)!=1: raise ContractError("PowerShell requires one declared physical selector")
+        script = declarations[0].product_selectors[0]
         script_path = (lane_root / Path(script)).resolve()
         try:
             script_path.relative_to(lane_root.resolve())
@@ -2117,10 +2151,11 @@ def assemble_receipt(
     output: Path | None,
     lane_root: Path,
     progress: Any = None,
+    catalog: EvidenceCatalog | None = None,
 ) -> ExecutionReceipt:
     """Coverage, full output, short text, attestations, receipt -- one place."""
     with phases.phase("receipt", progress):
-        enforce_bound_member_coverage(plan, batch, outcome)
+        enforce_bound_member_coverage(plan, batch, outcome, catalog=catalog)
         output_ref = ""
         if output is not None:
             output_ref = write_full_output(output_text_path(output), raw, lane_root)
@@ -2298,6 +2333,7 @@ def execute_plan_batch(
         powershell_path=powershell_path,
         parallel_pytest=False,
         pytest_basetemp=basetemp,
+        catalog=catalog,
     )
     prepare_node_trace(plan, batch)
     walls = comparable_walls(
@@ -2354,6 +2390,7 @@ def execute_plan_batch(
                 ) if item)
         outcome, reason = block_on_state_drift(outcome, reason, state_drift)
         receipt = assemble_receipt(
+        catalog=catalog,
             plan=plan, batch=batch, invocation=invocation,
             execution_context=actual_context, outcome=outcome, raw=run.detail,
             reason=reason, state_drift=state_drift, phases=phases,
@@ -2461,12 +2498,12 @@ def _write_atomic(path: Path, payload: bytes, lane_root: Path) -> None:
 
 
 def _publish_receipt(output: Path, receipt: ExecutionReceipt,
-                     plan: EvidencePlan, lane_root: Path) -> None:
+                     plan: EvidencePlan, lane_root: Path, *, catalog=None) -> None:
     candidates = ()
     if receipt.provider_result.passed:
         try:
             batch = next(item for item in plan.batches if item.id == receipt.batch_id)
-            candidates = trace_retirement_candidates(plan, batch)
+            candidates = trace_retirement_candidates(plan, batch, catalog=catalog)
         except Exception as error:
             print("[WARN] PASS trace retained: " + _bounded_diagnostic(str(error)), file=sys.stderr)
     _write_atomic(output, canonical_json(receipt.to_dict()) + b"\n", lane_root)
@@ -2563,7 +2600,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             timing_output=output,
             started_utc=started_utc,
         )
-        _publish_receipt(output, receipt, plan, lane_root)
+        _publish_receipt(output, receipt, plan, lane_root, catalog=catalog)
         if receipt.state_drift:
             # BL-147 AP-3. The batch wrote live state: a refusal, not a red test,
             # and unlike every other refusal it has a receipt that names why.

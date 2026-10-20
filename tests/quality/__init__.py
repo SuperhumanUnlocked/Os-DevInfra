@@ -62,7 +62,7 @@ OWNER_BOUNDARY_SHAPE: dict[str, tuple[int, bool]] = {
     # the blocking set; `complete` untouched. 41 -> 42 at BL-168 F168-21:
     # `config.direct_env_registration` (the ENV scan on every `.py`) joined;
     # `complete` untouched.
-    "E3": (42, False),
+    "E3": (59, False),
 }
 
 
@@ -130,22 +130,24 @@ def assert_global_substitution_shape(catalog: Any, plan: Any) -> None:
     absorbed) and no fewer (nothing claimed was folded into a run that would have
     dropped it). When nothing was triggered there is no such batch at all.
     """
-    exempt = marker_exempt_members(catalog)
-    bound_exempt = bound_marker_exempt_members(catalog, plan)
-    by_provider: dict[str, set[tuple[str, str]]] = {}
+    from gepetto_devinfra.quality.repository_policy import product_catalog, PRODUCT
+    from gepetto_devinfra.quality.contracts import member_is_bound
+    view=product_catalog(catalog)
+    expected={(f.id,m.id): ('full_pytest' if m.provider=='pytest' and not m.deselected_markers and catalog.declaration(f.id,'member',m.id).world==PRODUCT else m.provider)
+              for f in view.families for m in f.members if member_is_bound(m,family_triggered=plan.triggered(f.id))}
+    observed={}
+    groups=set()
     for batch in plan.batches:
-        assert batch.provider not in by_provider, f"duplicate {batch.provider} batch"
-        by_provider[batch.provider] = {
-            (reference.family_id, reference.member_id) for reference in batch.members
-        }
-    expected_providers = {"full_pytest", "pytest_elevated"} | (
-        {"pytest"} if bound_exempt else set()
-    )
-    assert expected_providers <= set(by_provider), (
-        sorted(by_provider), sorted(expected_providers)
-    )
-    assert by_provider.get("pytest", set()) == bound_exempt
-    assert by_provider["full_pytest"] & exempt == set()
+        worlds={catalog.declaration(ref.family_id,'member',ref.member_id).world for ref in batch.members}
+        assert len(worlds)==1
+        key=batch.provider,next(iter(worlds))
+        assert key not in groups
+        groups.add(key)
+        for ref in batch.members:
+            assert (ref.family_id,ref.member_id) not in observed
+            observed[ref.family_id,ref.member_id]=batch.provider
+    assert observed==expected
+
 
 
 #: BL-147 AP-4 WO-4-C (PL R3). Selected, supplementally, by every `.py` change.
@@ -153,7 +155,7 @@ CONSUMER_MAP_PARITY = "dev.consumer_map_parity"
 #: BL-168 F168-21. The ENV-registration scan, selected the same way.
 DIRECT_ENV_REGISTRATION = "config.direct_env_registration"
 #: Every Family a `**/*.py` trigger adds to a plan for any Python path.
-PYTHON_CHANGE_FAMILIES = frozenset({CONSUMER_MAP_PARITY, DIRECT_ENV_REGISTRATION})
+PYTHON_CHANGE_FAMILIES = frozenset({CONSUMER_MAP_PARITY, DIRECT_ENV_REGISTRATION, "dev.quality_catalog"})
 
 
 def consumer_additions(catalog: Any, *paths: str) -> set[str]:
@@ -167,6 +169,8 @@ def consumer_additions(catalog: Any, *paths: str) -> set[str]:
     """
     from gepetto_devinfra.quality.planner import committed_consumer_map, consumer_closure
 
+    from gepetto_devinfra.quality.repository_policy import product_catalog
+    catalog=product_catalog(catalog)
     consumers = committed_consumer_map(reference().root)
     added: set[str] = set()
     for path in paths:
@@ -174,9 +178,18 @@ def consumer_additions(catalog: Any, *paths: str) -> set[str]:
         added |= closure.families if closure.hole is None else closure.reach
         if path.endswith(".py"):
             added |= PYTHON_CHANGE_FAMILIES
+        added |= {family.id for family in catalog.families if getattr(family,"supplemental_guard",False) and any(__import__("gepetto_devinfra.quality.contracts",fromlist=["trigger_matches"]).trigger_matches(trigger,path) for trigger in family.triggers)}
     return added
 
 
 def planned_with_additions(catalog: Any, expected: Any, *paths: str) -> tuple[str, ...]:
     """`expected` Families plus `consumer_additions`, in plan order."""
-    return tuple(sorted(set(expected) | consumer_additions(catalog, *paths)))
+    from gepetto_devinfra.quality.repository_policy import product_catalog
+    eligible={f.id for f in product_catalog(catalog).families}
+    return tuple(sorted((set(expected)&eligible) | consumer_additions(catalog, *paths)))
+
+
+def guard_additions(catalog,path):
+    from gepetto_devinfra.quality.repository_policy import product_catalog
+    from gepetto_devinfra.quality.contracts import trigger_matches
+    return {f.id for f in product_catalog(catalog).families if getattr(f,'supplemental_guard',False) and any(trigger_matches(t,path) for t in f.triggers)}

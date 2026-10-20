@@ -125,11 +125,13 @@ def _collect(python: str, *targets: str) -> tuple[set[str], subprocess.Completed
         cwd=str(REPO_ROOT), capture_output=True, text=True, check=False,
         env={**os.environ, "PYTHONPATH": str(REPO_ROOT)},
     )
+    excluded=[item.physical for item in representative_catalog(context()).repository_selectors if item.kind=='full_pytest_exclusion']
     nodes = {
         line.strip().replace("\\", "/")
         for line in completed.stdout.splitlines()
         if _NODE.match(line.strip().replace("\\", "/"))
     }
+    nodes={node for node in nodes if not any(selector_matches_nodeid(selector,node) for selector in excluded)}
     return nodes, completed
 
 
@@ -165,12 +167,10 @@ def unowned() -> set[str]:
         assert not nodes & world_nodes
         nodes |= world_nodes
     catalog = representative_catalog(context())
-    selectors = [
-        member_selector(member.id)
-        for family in catalog.families
-        for member in family.members
-        if member.required and member.provider.startswith("pytest")
-    ]
+    from gepetto_devinfra.quality.repository_policy import PRODUCT
+    selectors = [selector for item in catalog.repository_selectors
+                 if item.kind=='member' and item.world==PRODUCT
+                 for selector in item.product_selectors]
     owned = {
         node for node in nodes
         for selector in selectors

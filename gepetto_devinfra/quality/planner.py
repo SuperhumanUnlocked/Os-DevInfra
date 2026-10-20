@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .repository_policy import product_catalog, PRODUCT, maintained_location
+
 import functools
 import json
 import subprocess
@@ -120,6 +122,7 @@ def _document_oracle(catalog: EvidenceCatalog, path: str) -> str | None:
     if family_id is None:
         return None
     consumer = dict(DOCUMENTATION_CONSUMERS).get(path)
+    if hasattr(catalog,"source") and family_id not in {f.id for f in catalog.families}: return None
     family = catalog.family(family_id)
     required = tuple(member for member in family.members if member.required)
     if (
@@ -235,6 +238,7 @@ def _bounds_surface(family: "EvidenceFamily", path: str) -> bool:
     trigger is a statement about a KIND of file wherever it lives; it adds a
     Family that has something to prove, and settles nothing about ownership.
     """
+    if getattr(family,"supplemental_guard",False): return False
     return any(
         trigger_matches(trigger, path) and not trigger.startswith("**/")
         for trigger in family.triggers
@@ -727,6 +731,8 @@ class _Closure:
 
 def _runs(family: EvidenceFamily, path: str) -> bool:
     """Whether a required pytest-family member of `family` executes `path`."""
+    if hasattr(family,"product_node_selectors"):
+        return any(selector.partition("::")[0]==path or path.startswith(selector.partition("::")[0]+"/") for selector in family.product_node_selectors)
     return any(
         member.required and member.provider in _PYTEST_LIKE_PROVIDERS
         and (selector_path(member.id) == path or path.startswith(selector_path(member.id) + "/"))
@@ -735,6 +741,8 @@ def _runs(family: EvidenceFamily, path: str) -> bool:
 
 
 def _runs_under(family: EvidenceFamily, directory: str) -> bool:
+    if hasattr(family,"product_node_selectors"):
+        return any(selector.partition("::")[0]==directory or selector.partition("::")[0].startswith(directory+"/") or directory.startswith(selector.partition("::")[0]+"/") for selector in family.product_node_selectors)
     return any(
         member.required and member.provider in _PYTEST_LIKE_PROVIDERS
         and (
@@ -778,12 +786,14 @@ def consumer_closure(
     while pending:
         _source, current = pending.pop()
         for test in current["tests"]:
+            if hasattr(catalog,"source") and not catalog.is_product_consumer(test): continue
             consumed = True
             running = {family.id for family in catalog.families if _runs(family, test)}
             if not running and test not in consumers.unowned:
                 return _Closure(frozenset(), f"no Family runs consumer {test!r}", reach=reach)
             found |= running
         for provider in current["providers"]:
+            if hasattr(catalog,"source") and not catalog.is_product_consumer(provider): continue
             consumed = True
             if provider in visited:
                 continue
@@ -804,6 +814,7 @@ def consumer_closure(
                 return _Closure(frozenset(), f"provider {provider!r} is absent from the map", reach=reach)
             pending.append((provider, nested))
         for importer in current["production"]:
+            if hasattr(catalog,"source") and not catalog.is_product_consumer(importer): continue
             if owner is not None and catalog.owner_for_path(importer) == owner:
                 continue
             consumed = True
@@ -897,6 +908,7 @@ def eligible_for_omission(catalog: EvidenceCatalog) -> tuple[str, ...]:
     ever eligible to be. Without that, a forged plan could omit anything and the
     policy batch would still validate.
     """
+    catalog=product_catalog(catalog)
     candidates = {
         family.id for family in catalog.families
         if family.evidence_category is EvidenceCategory.DEVINFRA
@@ -933,11 +945,12 @@ def _full_pytest_can_narrow(family: EvidenceFamily) -> bool:
 def _selectors(catalog: EvidenceCatalog, family_ids: "set[str]") -> dict[str, set[str]]:
     return {
         family_id: {
-            member.id.partition(":")[2]
+            ('devinfra/' if catalog.declaration(family_id,'member',member.id).world!=PRODUCT else '')+selector
             for member in catalog.family(family_id).members if member.required
-        }
-        for family_id in family_ids
+            for selector in catalog.declaration(family_id,'member',member.id).product_selectors
+        } for family_id in family_ids
     }
+
 
 
 def _overlaps(one: str, other: str) -> bool:
@@ -1045,6 +1058,7 @@ def _batches(
             # between attesting and pretending.
             substitutable = (
                 member.provider == PYTEST_PROVIDER and not member.deselected_markers
+                and catalog.declaration(family.id,"member",member.id).world == PRODUCT
             )
             provider = (
                 FULL_PYTEST_PROVIDER
@@ -1053,7 +1067,7 @@ def _batches(
             )
             context = catalog.provider_context(provider)
             context_key = digest_payload("execution-context-v1", context.to_dict()).encode("ascii")
-            key = (provider, context_key)
+            key = (provider, context_key, catalog.declaration(family.id,"member",member.id).world)
             grouped.setdefault(key, []).append(MemberRef(family.id, member.id))
             contexts[key] = context
 
@@ -1143,6 +1157,7 @@ def plan_development(
     if consumer_delta is not None and not isinstance(consumer_delta, ConsumerMapDelta):
         raise ContractError("planner consumer_delta must be a ConsumerMapDelta")
 
+    catalog = product_catalog(catalog)
     selected: set[str] = set()
     affected_owners: set[str] = set()
     reasons: set[PlanReason] = set()
@@ -1391,6 +1406,8 @@ def plan_development(
             return
         imported = consumers.distributions.get(world, {}) if consumers.available else {}
         importers = imported.get(package)
+        if importers and world==ROOT_WORLD and hasattr(catalog,"source"):
+            importers=tuple(path for path in importers if catalog.is_product_consumer(path))
         if not importers and world_of_dependency_file(dependency_file)[1] == "lock":
             # PL R2 (WO-4-D). A package nothing imports resolves through its DIRECT
             # dependents that moved in the same lock diff -- `pydantic-core` with
@@ -1419,11 +1436,11 @@ def plan_development(
                 # Another world's venv moved: only that world's Families run in it.
                 account(label, candidates, [], world_family_ids(catalog, world))
             return
-        if package in DEPENDENCY_CLI_TOOLS:
+        if package in DEPENDENCY_CLI_TOOLS and any(f.id in PERIODIC_CHECK_FAMILIES for f in catalog.families):
             # Rule 4. A declared tool nothing imports: its periodic checks.
             account(
                 label, [_Candidate(ReasonCode.INCOMPLETE_EDGE, bounded=True)], [],
-                frozenset(PERIODIC_CHECK_FAMILIES),
+                frozenset(f for f in PERIODIC_CHECK_FAMILIES if any(item.id==f for item in catalog.families)),
             )
             return
         # Rule 5, and PL R4: transitive-only, unimported or unresolvable.

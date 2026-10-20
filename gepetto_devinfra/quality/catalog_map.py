@@ -123,6 +123,7 @@ def render(catalog: EvidenceCatalog) -> str:
     # and the planner may bound it. Edited WITH it, the planner reads
     # CATALOG_CHANGE.
     lines.append(f"Catalog digest (map context): `{catalog.digest}`\n")
+    lines.append(f"Catalog schema: {catalog.schema_version}; digest-bound repository addresses: {len(catalog.repository_selectors)}.\n")
     by_owner: dict[str, list] = {}
     for family in catalog.families:
         by_owner.setdefault(family.owner, []).append(family)
@@ -135,16 +136,18 @@ def render(catalog: EvidenceCatalog) -> str:
         lines.append(f"\n### {owner} — boundary {completeness}\n")
         lines.append(
             "| family | evidence category | observation scope | disposition | "
-            "edge quality | fallback | trigger surface | protected property |"
+            "edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |"
         )
-        lines.append("|---|---|---|---|---|---|---|---|")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|")
         for family in sorted(by_owner[owner], key=lambda item: item.id):
             lines.append(
                 f"| `{family.id}` | {family.evidence_category.value} | "
                 f"{_scope(family)} | {_disposition(family)} | "
                 f"{family.edge_quality.value} | "
                 f"{family.fallback or '—'} | {_triggers(family)} | "
-                f"{family.property} |"
+                f"{family.property} | "
+                f"{', '.join(sorted({d.world for d in catalog.repository_selectors if d.family_id==family.id and d.kind in ('trigger','member')}))} | "
+                f"{sum(bool(d.product_selectors) for d in catalog.repository_selectors if d.family_id==family.id and d.kind=='member')} |"
             )
     lines.append(f"\n{END}")
     return "\n".join(lines) + "\n"

@@ -1,10 +1,10 @@
-# Gepetto DevInfra — Engine extraction
+# Gepetto DevInfra â€” Engine extraction
 
 | Field | Contract |
 |---|---|
 | Purpose | Separate development infrastructure from the Gepetto product repository. |
-| Ownership | Lane 9 under BL-171's MX hold; governance: D:\Gepetto_PM\master.md §2.8. The future Lane-9 rule is not yet operative. |
-| Status | Run-bound verified exports, plan v3/receipt v2 and guarded cleanup present; product launchers now select verified exports |
+| Ownership | Lane 9 under BL-171's MX hold; governance: D:\Gepetto_PM\master.md Â§2.8. The future Lane-9 rule is not yet operative. |
+| Status | Catalog v2 D-14 candidate projections present; run-bound exports and product launchers present; physical MOVE deletion remains WO-4-D2 |
 | Repository | D:\Gepetto_DevInfra |
 | Package | gepetto_devinfra; never Gepetto.* |
 | Python | >=3.14,<3.15; .python-version selects 3.14 (minor pin, not an exact patch pin). |
@@ -24,7 +24,7 @@
 | gepetto_devinfra/revisions.py | Stdlib-only Git export verification, asset-hash binary store, common-local activation and read-only status. |
 | tools/devinfra-revision.ps1 | PL activation/status entry; explicit -RepoRoot and -CanonicalPython, absolute tool entry file. |
 | tests/test_revisions.py | Synthetic repositories only: publication, tamper/refusal, binary layout, concurrency/interruption and atomic activation proofs. |
-| gepetto_devinfra/quality/ | Twenty-two engine/generator modules; no product imports or runtime dependencies. |
+| gepetto_devinfra/quality/ | Twenty-three engine/generator modules; no product imports or runtime dependencies. |
 | gepetto_devinfra/devtools/ | dep_surface, env_guard and provenance; stdlib-only product checks plus the approved minimal tool-origin adapter. |
 | tools/dev-lanes*.ps1 / tools/lane-exec.ps1 | External controller and wrapper; explicit product root/interpreter, self-resolved tool root. |
 | tools/fetch_dev_binaries.py / tools/bin/manifest.toml | Tool-root installer/resolver and unchanged audited binary pins; installed payloads are ignored. |
@@ -486,3 +486,55 @@ The product check is direct because its wrapper is the changed surface. Live obs
 Launcher acceptance: uv sync --locked PASS; seven focused DevInfra modules, 172/172 PASS in 273.84s. New launcher module: 46 nodes; whole-tree collection only: 2,350 (+46 vs 2,304, all other module counts unchanged). The earlier launcher probes passed 34 then 46 nodes while the tests were being completed.
 
 Product direct T0: first run at the originally required DevInfra-contained basetemp produced 348 PASS / 19 FAIL in 87.53s. Epoptis worlds.py::_vcs_marker scans ancestors: the enclosing DevInfra .git contaminated synthetic release/unknown-origin fixtures. PL/PM approved the identical direct canonical-interpreter scope at D:/Temp/pytest-scoped-lane-1, without changing code or oracles: 367/367 PASS (361 dependency-reporting + 6 EOL) in 40.04s. That exceptional scratch location must have no .git ancestor and is removed after the run. The product test command above incorporates the approved ruling; it uses no wrapper. No full suite, product gate, operational planner or live activation ran.
+
+
+## BL-171 WO-4-D1 — candidate evidence worlds
+
+Catalog schema v2 requires digest-bound repository world and physical selector for every trigger/member; unknown or missing worlds refuse, with no catalog-v1 compatibility. Plan v3, receipt v2 and run-state v1 are unchanged. Product planning excludes pure tool self-test families; explicit candidate-facing projections retain ownership, consumer-map parity, candidate catalog guards, real candidate hooks and the new dev.product_launchers family. Engine aggregate families remain Lane-9 self-proof; their candidate guard constituents are mapped node-by-node in docs/quality/REPOSITORY_WORLDS.md. Product and tool tools/dev-lanes.FACT_SHEET.md are distinct entities.
+
+Tool-owned candidate guards run from the verified run-bound export, under the product-world interpreter, with explicit --product-root/--product-python and --gepetto-product-oracle. Child pytest loads the tool trace plugin explicitly; tool node IDs are qualified devinfra/<physical selector>, candidate IDs stay candidate-relative. Full candidate pytest never substitutes tool-world guards and excludes legacy MOVE self-tests by declared path or class, retaining M2 product comms nodes. Lane-9 direct pytest still collects all projected-out engine tests. No product hooks/launchers or consumer-map JSON are edited by WO-4-D1.
+
+WO-4-D1 scoped-routing ruling: 16 explicit dev.quality_catalog.<domain> guard families bind exactly one candidate domain each; dev.quality_catalog keeps only the whole-tree Python graph projection. All original family/member/trigger/edge declarations remain intact. Catalog-v2 complete_guard_trigger is digest-bound and supplemental; it cannot satisfy ownership mapping. Plan v3 / receipt v2 / run-state v1 remain unchanged. Exact IDs, properties, domains and node census: docs/quality/REPOSITORY_WORLDS.md.
+
+### WO-4-D1 final contract
+
+Catalog v2; strict explicit product-candidate/devinfra addresses and projected node selectors; plan v3 / receipt v2 / run-state v1 unchanged. Product view: 98 of 128 families, including 21 DEVINFRA candidate-facing declarations; 30 pure tool families remain self-proof only. Original 34 DEVINFRA family fields unchanged; 17 approved additions = dev.product_launchers + 16 dev.quality_catalog.<domain> guards. Exact classification, protected domains, source anchors, overlap recommendations and node mapping: docs/quality/REPOSITORY_WORLDS.md. No cost/duplication recommendation is a routing rule.
+
+Full integration evidence keeps tool-owned candidate guards in a separate verified-export pytest batch; it never replaces them with product Full. Every explicit projected selector needs non-skipped execution evidence. Candidate inputs are explicit, and tool node IDs carry devinfra/ identity. Product files, committed consumer map and live activation remain untouched; final physical MOVE deletion/map refresh are WO-4-D2.
+
+Renderer-context catalog digest: `sha256:af7754421df69c56ac1edc53c0485bb1e1f146a6506272519a016206f536155e`.
+
+### WO-4-D1 focused acceptance
+
+Locked sync PASS. Final declared 26-module T0: 1,471 PASS in 244.81s; first declared T0: 1,468 PASS / 3 FAIL in 243.27s, followed only by the three failing nodes (3 PASS in 8.97s) and this one final rerun. The failures were legacy marker-exemption/product-Full narrowing expectations; raw marker-exemption coverage and forged-narrowing rejection remain tested. No full suite ran. Whole-tree collect-only: 2,390 = 2,350 + 40 new repository-world regression nodes; existing node cardinalities unchanged.
+
+Whole-tree graph guard: 11.76s total (9.68s setup, 1.92s call). Inventory projection: 29 nodes, 585.713s accumulated per-node worker time in final parallel T0 (includes setup; not a serial or real provider batch wall-time estimate). This cost is a standing-check optimization recommendation, never a removal rule.
+
+| Focused module | Nodes |
+|---|---:|
+| tests/devtools/test_lane_exec.py | 76 |
+| tests/devtools/test_mirror_parity.py | 8 |
+| tests/devtools/test_ownership_ratchet.py | 4 |
+| tests/drills/test_write_boundary.py | 3 |
+| tests/quality/test_bootstrap_catalog.py | 34 |
+| tests/quality/test_capability_catalog.py | 231 |
+| tests/quality/test_catalog_map.py | 24 |
+| tests/quality/test_conftest_containment.py | 16 |
+| tests/quality/test_consumer_containment.py | 159 |
+| tests/quality/test_cross_domain_catalog.py | 18 |
+| tests/quality/test_dependency_worlds.py | 24 |
+| tests/quality/test_devinfra_catalog.py | 145 |
+| tests/quality/test_domain_selection.py | 69 |
+| tests/quality/test_evidence_category.py | 38 |
+| tests/quality/test_evidence_proportionality.py | 26 |
+| tests/quality/test_m2_catalog.py | 49 |
+| tests/quality/test_member_coverage.py | 41 |
+| tests/quality/test_node_test.py | 56 |
+| tests/quality/test_quality_execution.py | 93 |
+| tests/quality/test_quality_integration.py | 66 |
+| tests/quality/test_quality_planner.py | 100 |
+| tests/quality/test_reason_precedence.py | 59 |
+| tests/quality/test_repository_worlds.py | 40 |
+| tests/quality/test_s1_catalog.py | 42 |
+| tests/quality/test_ui_catalog.py | 48 |
+| tests/test_import_contract.py | 2 |

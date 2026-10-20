@@ -6,11 +6,12 @@ the pair: what the plan stops binding, and what the invocation stops running.
 """
 
 from __future__ import annotations
+from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
 
 import hashlib
-from dataclasses import replace
+from tests.catalog_fixture import replace
 from pathlib import Path
 
 import pytest
@@ -59,6 +60,20 @@ def catalog():
     return representative_catalog(context())
 
 
+
+def paired_candidate_catalog(catalog):
+    """Synthetic candidate-owned guard tests policy independent of tool self-proof."""
+    original=catalog.family('dev.basetemp_privilege_isolation')
+    members=tuple(replace(m,id=m.id.partition(':')[0]+':Gepetto/tests/test_paired_guard.py::'+m.id.partition('::')[2]) for m in original.members)
+    family=replace(original,id='fixture.paired_privilege',property='A candidate-owned guard retains paired ordinary/elevated evidence.',
+        triggers=DEVINFRA_CANDIDATE,members=members)
+    return replace(catalog,families=(*catalog.families,family))
+
+
+def base_deselections(catalog):
+    return {r.physical for r in catalog.repository_selectors if r.kind=='full_pytest_exclusion'}
+
+
 def changeset(catalog, paths):
     return ChangeSet.create(
         base_identity="f240fc5d", head_identity="f240fc5d",
@@ -85,7 +100,7 @@ def full_batch(plan):
 
 def argv_of(catalog, plan):
     batch = full_batch(plan)
-    return build_provider_invocation(
+    return build_provider_invocation(catalog=catalog, 
         plan=plan, batch=batch,
         actual_context=catalog.provider_context("full_pytest"),
         lane_root=REPO_ROOT, canonical_python=Path("python"),
@@ -126,7 +141,7 @@ class TestProductCandidateOmitsAndNarrows:
             member.id.partition(":")[2]
             for family_id in omitted_of(plan)
             for member in catalog.family(family_id).members
-            if member.required
+            if member.required and catalog.declaration(family_id,"member",member.id).world=="product-candidate"
         }
         assert set(full_batch(plan).deselected_selectors) == expected
 
@@ -134,7 +149,7 @@ class TestProductCandidateOmitsAndNarrows:
         deselected = {
             argv[index + 1] for index, item in enumerate(argv) if item == "--deselect"
         }
-        assert deselected == expected
+        assert deselected == expected | base_deselections(catalog)
         # The scope itself is untouched: 6.7 narrows by naming what leaves, never
         # by shrinking what enters, so a tree added later still runs.
         assert "Gepetto" in argv
@@ -142,7 +157,8 @@ class TestProductCandidateOmitsAndNarrows:
     def test_a_plan_that_omits_nothing_produces_no_deselect_arguments(self, catalog):
         plan = t3(catalog, DEVINFRA_CANDIDATE)
         assert full_batch(plan).deselected_selectors == ()
-        assert "--deselect" not in argv_of(catalog, plan)
+        argv=argv_of(catalog,plan)
+        assert {argv[i+1] for i,v in enumerate(argv) if v=="--deselect"}==base_deselections(catalog)
 
 
 class TestCandidatesThatMayNotOmit:
@@ -204,7 +220,7 @@ class TestRefutedDeclarationIsNotOmitted:
         omissible = omissible_family_ids(catalog, {"ec_bootstrap.start_decision_core"})
         assert omissible, "the fixture must have something to lose"
         target = omissible[0]
-        refuted = EvidenceCatalog(
+        refuted = fixture_catalog(
             catalog.schema_version,
             tuple(
                 replace(family, observation_scope=ObservationScope.REPO_WIDE)
@@ -270,24 +286,16 @@ class TestNarrowingNeverDeletesRetainedEvidence:
         with the drill surface free the state-machine Family follows -- it was
         only ever blocked by the cascade. Worth 3039 s of the 4188 s a T3 runs.
         """
-        omissible = set(omissible_family_ids(
-            catalog, {"ec_bootstrap.start_decision_core"}
-        ))
-        # BL-147 AP-3: the drill surface is eight Families, each omissible.
-        from gepetto_devinfra.quality.catalog_scoped import DRILL_FAMILIES
-
-        for family_id in (
-            *(spec[0] for spec in DRILL_FAMILIES),
-            "dev.integration_candidate_state_machine",
-        ):
-            family = catalog.family(family_id)
-            assert family.evidence_category is EvidenceCategory.DEVINFRA
-            assert family.observation_scope is ObservationScope.BOUNDED
-            assert family_id in omissible, family_id
+        from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
+        omitted=set(omissible_family_ids(catalog,{'ec_bootstrap.start_decision_core'}))
+        plan=t3(catalog,PRODUCT_CANDIDATE)
+        assert not omitted&set(SELF_TEST_FAMILY_IDS)
+        assert not set(plan.family_ids)&set(SELF_TEST_FAMILY_IDS)
 
     def test_unreached_paired_privilege_evidence_is_omitted_and_narrowed(self, catalog):
+        catalog=paired_candidate_catalog(catalog)
         """The product plan has no elevated batch; its shared selectors can leave Full pytest."""
-        family = catalog.family("dev.basetemp_privilege_isolation")
+        family = catalog.family("fixture.paired_privilege")
         plan = t3(catalog, PRODUCT_CANDIDATE)
         assert family.id not in plan.family_ids
         assert not any(b.provider == "pytest_elevated" for b in plan.batches)
@@ -302,7 +310,8 @@ class TestNarrowingNeverDeletesRetainedEvidence:
         TestTheValidatorAcceptsAndRechecksAnOmission._validate(catalog, plan)
 
     def test_reached_privilege_evidence_keeps_both_contexts(self, catalog):
-        family_id = "dev.basetemp_privilege_isolation"
+        catalog=paired_candidate_catalog(catalog)
+        family_id = "fixture.paired_privilege"
         plan = t3(catalog, DEVINFRA_CANDIDATE)
         assert family_id in plan.family_ids
         assert family_id not in omitted_of(plan)
@@ -312,7 +321,8 @@ class TestNarrowingNeverDeletesRetainedEvidence:
         assert full_batch(plan).deselected_selectors == ()
 
     def test_supplemental_privilege_batch_cannot_survive_an_omission(self, catalog):
-        family = catalog.family("dev.basetemp_privilege_isolation")
+        catalog=paired_candidate_catalog(catalog)
+        family = catalog.family("fixture.paired_privilege")
         changed = replace(family, triggers=tuple(sorted((*family.triggers, "**/test_*.py"))))
         augmented = replace(catalog, families=tuple(changed if f.id == family.id else f for f in catalog.families))
         plan = t3(augmented, PRODUCT_CANDIDATE)
@@ -327,7 +337,8 @@ class TestNarrowingNeverDeletesRetainedEvidence:
         ("node_test", "node_test:Gepetto/E3/quality/tests/fixtures/node_minimal.test.cjs"),
     ])
     def test_unpaired_or_nonpytest_evidence_still_prevents_omission(self, catalog, provider, member_id):
-        family = catalog.family("dev.basetemp_privilege_isolation")
+        catalog=paired_candidate_catalog(catalog)
+        family = catalog.family("fixture.paired_privilege")
         changed = replace(family, members=tuple(
             replace(m, id=member_id, provider=provider) if m.provider == "pytest_elevated" else m
             for m in family.members
@@ -340,6 +351,7 @@ class TestBatchIdentityCarriesTheNarrowing:
     def test_two_batches_binding_the_same_members_differ_by_their_narrowing(
         self, catalog
     ):
+        catalog=paired_candidate_catalog(catalog)
         product = full_batch(t3(catalog, PRODUCT_CANDIDATE))
         devinfra = full_batch(t3(catalog, DEVINFRA_CANDIDATE))
         assert product.deselected_selectors
@@ -360,7 +372,7 @@ class TestBatchIdentityCarriesTheNarrowing:
             full_batch(plan), deselected_selectors=("tools/lane-exec.ps1",)
         )
         with pytest.raises(ContractError, match="does not cover deselected selectors"):
-            build_provider_invocation(
+            build_provider_invocation(catalog=catalog, 
                 plan=plan, batch=batch,
                 actual_context=catalog.provider_context("full_pytest"),
                 lane_root=REPO_ROOT, canonical_python=Path("python"),
@@ -437,13 +449,13 @@ class TestTheValidatorAcceptsAndRechecksAnOmission:
         """The execution half. A plan that binds fewer members but deselects
         something else would attest less and run the same, which is the trade
         6.7 exists to forbid."""
-        from dataclasses import replace as dataclass_replace
+        from tests.catalog_fixture import replace as dataclass_replace
 
         from gepetto_devinfra.quality.execution import _batch_identity
 
         plan = t3(catalog, PRODUCT_CANDIDATE)
         batch = full_batch(plan)
-        stripped = dataclass_replace(batch, deselected_selectors=())
+        stripped = dataclass_replace(batch, deselected_selectors=("Gepetto/tests/incorrect_omission.py",))
         stripped = dataclass_replace(stripped, id=_batch_identity(stripped))
         crippled = self._rebuild(plan, batches=tuple(
             stripped if item is batch else item for item in plan.batches

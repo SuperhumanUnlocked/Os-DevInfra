@@ -9,6 +9,8 @@ as the primary reason, still produces the plan shape it always did.
 """
 
 from __future__ import annotations
+from gepetto_devinfra.quality.repository_policy import product_catalog
+from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
 
@@ -81,7 +83,7 @@ def mystery_catalog(catalog, trigger):
         "id": "mystery.family", "owner": "Mystery", "triggers": [trigger],
         "edge_quality": "INCOMPLETE", "fallback": "OWNER:Mystery",
     }
-    return EvidenceCatalog(
+    return fixture_catalog(
         1, catalog.families + (EvidenceFamily.from_dict(raw),),
         catalog.provider_contexts, catalog.owner_boundaries,
         catalog.irrelevant_surfaces, catalog.machine_consumed_documents,
@@ -127,9 +129,9 @@ class TestEffectiveOrderIsTheTable:
 
     @pytest.mark.parametrize(("path", "kind", "primary", "secondary"), (
         ("Gepetto/E3/quality/catalog.py", ChangeKind.MODIFIED,
-         ReasonCode.CATALOG_CHANGE, [ReasonCode.SHARED_GLOBAL_SURFACE]),
+         ReasonCode.CATALOG_CHANGE, [ReasonCode.UNMAPPED_CHANGED_PATH]),
         ("Gepetto/E3/quality/tests/conftest.py", ChangeKind.MODIFIED,
-         ReasonCode.SHARED_GLOBAL_SURFACE, [ReasonCode.GLOBAL_TEST_INFRA_CHANGE]),
+         ReasonCode.SHARED_GLOBAL_SURFACE, [ReasonCode.GLOBAL_TEST_INFRA_CHANGE, ReasonCode.UNMAPPED_CHANGED_PATH]),
         # BL-147 AP-4 WO-4-C: the cross fallback resolves by consumer closure
         # (INCOMPLETE_EDGE), so SHARED_GLOBAL_SURFACE no longer contests these;
         # the structural prefix `EC/contracts/` still sweeps an added file.
@@ -166,7 +168,7 @@ class TestEffectiveOrderIsTheTable:
         reversed_rank = {code: -rank for code, rank in RANK.items()}
         monkeypatch.setattr(planner, "_REASON_RANK", reversed_rank)
         assert codes_on(plan_of(catalog, path), path) == (
-            [ReasonCode.SHARED_GLOBAL_SURFACE], [ReasonCode.CATALOG_CHANGE],
+            [ReasonCode.UNMAPPED_CHANGED_PATH], [ReasonCode.CATALOG_CHANGE],
         )
 
     def test_one_primary_per_surface_across_the_whole_catalog(self, catalog):
@@ -186,7 +188,7 @@ class TestEffectiveOrderIsTheTable:
 
 def assert_global(catalog, plan):
     assert plan.requested_gate is GateLevel.T2
-    assert set(plan.family_ids) == {family.id for family in catalog.families}
+    assert set(plan.family_ids) == {family.id for family in product_catalog(catalog).families}
     assert sum(batch.provider == "full_pytest" for batch in plan.batches) == 1
 
 
@@ -194,7 +196,7 @@ def assert_contained(catalog, plan, owner):
     assert plan.requested_gate is GateLevel.T2
     boundary = catalog.boundary(owner)
     assert set(boundary.blocking_family_ids) <= set(plan.family_ids)
-    assert set(plan.family_ids) < {family.id for family in catalog.families}
+    assert set(plan.family_ids) < {family.id for family in product_catalog(catalog).families}
     assert not any(batch.provider == "full_pytest" for batch in plan.batches)
 
 
@@ -205,13 +207,13 @@ class TestEveryCodeKeepsItsShape:
     def test_no_reason_is_bounded_t1(self, catalog):
         plan = plan_of(catalog, "Gepetto/EC/bootstrap/lock.py")
         assert plan.requested_gate is GateLevel.T1 and plan.reasons == ()
-        assert set(plan.family_ids) < {family.id for family in catalog.families}
+        assert set(plan.family_ids) < {family.id for family in product_catalog(catalog).families}
 
     @pytest.mark.parametrize(("path", "kind", "code"), (
         ("Gepetto/E3/quality/catalog.py", ChangeKind.MODIFIED, ReasonCode.CATALOG_CHANGE),
         ("Gepetto/E3/quality/planner.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
         ("pytest.ini", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
-        ("Gepetto/E3/quality/tests/test_new.py", ChangeKind.ADDED, ReasonCode.STRUCTURAL_EXPANSION),
+        ("Gepetto/new_area/adapters/test_new.py", ChangeKind.ADDED, ReasonCode.STRUCTURAL_EXPANSION),
         # BL-147 AP-4 WO-4-C: the two package markers that stood here are
         # closure-bounded now (every consumer is run); a path nothing owns and
         # nothing consumes keeps each code's GLOBAL.
@@ -246,7 +248,12 @@ class TestEveryCodeKeepsItsShape:
         omitted = [r for r in plan.reasons if r.code is ReasonCode.DEVINFRA_ONLY_OMITTED]
         assert omitted
         full = next(batch for batch in plan.batches if batch.provider == "full_pytest")
-        assert full.deselected_selectors
+        from gepetto_devinfra.quality.repository_policy import PRODUCT
+        expected={selector for reason in omitted for member in catalog.family(reason.affected_surface).members
+                  if catalog.declaration(reason.affected_surface,'member',member.id).world==PRODUCT
+                  for selector in catalog.declaration(reason.affected_surface,'member',member.id).product_selectors}
+        assert set(full.deselected_selectors)==expected
+        assert not {r.affected_surface for r in omitted}&{ref.family_id for batch in plan.batches for ref in batch.members}
         # One primary per omission: its surface is the Family id, named once.
         assert len({r.affected_surface for r in omitted}) == len(omitted)
 
@@ -281,7 +288,7 @@ class TestSecondaryReasonsContract:
     def test_a_forged_secondary_breaks_the_digest(self, catalog):
         value = self._plan(catalog).to_dict()
         value["secondary_reasons"] = [
-            {"affected_surface": "Gepetto/E3/quality/catalog.py", "code": "UNMAPPED_CHANGED_PATH"}
+            {"affected_surface": "Gepetto/E3/quality/catalog.py", "code": "UNKNOWN_SEMANTIC_OWNER"}
         ]
         with pytest.raises(ContractError, match="plan_digest"):
             EvidencePlan.from_dict(value)

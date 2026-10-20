@@ -1,12 +1,13 @@
 """Candidate-bound integration planning and evidence acceptance proofs."""
 
 from __future__ import annotations
+from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
 
 import json
 import sys
-from dataclasses import replace
+from tests.catalog_fixture import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -130,7 +131,7 @@ def synthetic_catalog():
         ),
         world_family(),
     )
-    return EvidenceCatalog(
+    return fixture_catalog(
         1,
         families,
         (
@@ -236,7 +237,7 @@ def production_catalog(
         "pytest:Gepetto/E3/tests/test_cli_evidence.py",
     )
     world = world_family()
-    return EvidenceCatalog(
+    return fixture_catalog(
         1,
         (evidence, world),
         (
@@ -1032,7 +1033,7 @@ class TestBundleValidation:
     def test_catalog_mutation_invalidates_plan_and_bundle(self, catalog):
         plan = t3(catalog)
         bundle = complete_bundle(plan, catalog)
-        changed = EvidenceCatalog(
+        changed = fixture_catalog(
             1,
             (replace(catalog.families[0], property="mutated"), *catalog.families[1:]),
             catalog.provider_contexts,
@@ -1110,7 +1111,7 @@ class TestIntegrationMarkerDeselection:
             "pytest:Gepetto/E3/devtools/tests/test_dev_lanes.py::TestAbort",
             deselected_markers=("process",),
         )
-        extended = EvidenceCatalog(
+        extended = fixture_catalog(
             1,
             catalog.families + (heavy,),
             catalog.provider_contexts,
@@ -1131,7 +1132,7 @@ class TestIntegrationMarkerDeselection:
             plan, extended, CANDIDATE, policy=IntegrationPolicy.REQUIRE_FULL_PYTEST,
         )
         # And the command it will run really does keep the matrix in.
-        argv = list(integration_module.build_provider_invocation(
+        argv = list(integration_module.build_provider_invocation(catalog=extended, 
             plan=plan, batch=full, actual_context=full.required_context,
             lane_root=Path("."), canonical_python=Path("python"),
             powershell_path=Path("pwsh"),
@@ -1148,7 +1149,7 @@ class TestIntegrationMarkerDeselection:
             "pytest:Gepetto/Epoptis/dependency_reporting/live_tests/test_live_smoke.py",
             deselected_markers=("live",),
         )
-        extended = EvidenceCatalog(
+        extended = fixture_catalog(
             1,
             catalog.families + (dropped,),
             catalog.provider_contexts,
@@ -1174,7 +1175,7 @@ class TestIntegrationMarkerDeselection:
             "pytest:Gepetto/E3/devtools/tests/test_dev_lanes.py::TestAbort",
             deselected_markers=("process",),
         )
-        extended = EvidenceCatalog(
+        extended = fixture_catalog(
             1,
             catalog.families + (heavy,),
             catalog.provider_contexts,

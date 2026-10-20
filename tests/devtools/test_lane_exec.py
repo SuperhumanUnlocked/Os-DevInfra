@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -75,7 +76,7 @@ _ELEVATED = _elevated()
 # The basetemp map is machine-global policy (master.md section 3), restated here
 # rather than imported from the wrapper - a test that read the map out of the
 # tool would agree with it by construction.
-_BASETEMP_ROOT = TOOL_ROOT / ".test-tmp/wrapper-basetemps"
+_BASETEMP_ROOT = Path(tempfile.gettempdir()) / "wrapper-basetemps"
 _BASETEMP_ROOT.mkdir(parents=True, exist_ok=True)
 
 
@@ -129,6 +130,7 @@ _MIRRORED = (
     'gepetto_devinfra/quality/gate_timing.py',
     'gepetto_devinfra/quality/gepetto_node_trace.py',
     'gepetto_devinfra/quality/identity.py',
+    'gepetto_devinfra/quality/repository_policy.py',
     'gepetto_devinfra/quality/integration.py',
     'gepetto_devinfra/quality/member_coverage.py',
     'gepetto_devinfra/quality/node_test.py',
@@ -165,7 +167,7 @@ def _git(root, *args):
     )
 
 
-def make_plan(lane, tmp_path, *, serialized=False):
+def make_plan(lane, tmp_path, *, serialized=False, bootstrap_only=False):
     """Create a real bounded T1 plan for a disposable dirty repository."""
     # BL-147 AP-4 WO-4-C (PL R3). Every `.py` change also selects the
     # consumer-map parity Family, and since BL-168 F168-21 the ENV-registration
@@ -174,18 +176,11 @@ def make_plan(lane, tmp_path, *, serialized=False):
     # after the node a node selector names, so the selector still collects. The
     # mirror carries no consumer map either, so the plan is made the way the
     # mirrored planner itself would make it: with the map unavailable.
-    stub_catalog = representative_catalog(ExecutionContext(
-        lane_id="1", worktree_identity="wt", privilege=PrivilegeLevel.STANDARD,
-        interpreter_identity="py", execution_owner="EX1", serialized=False,
-    ))
-    for family_id in (CONSUMER_MAP_PARITY, DIRECT_ENV_REGISTRATION):
-        for member in stub_catalog.family(family_id).members:
-            path, _, node = member.id.partition(":")[2].partition("::")
-            stub = lane / path
-            stub.parent.mkdir(parents=True, exist_ok=True)
-            stub.write_text(
-                f"def {node or 'test_parity_stub'}():\n    pass\n", encoding="utf-8"
-            )
+    from tests.catalog_fixture import wrapper_dispatch_catalog
+    if not bootstrap_only:
+        oracle=lane/'Gepetto/tests/test_wrapper_dispatch.py'
+        oracle.parent.mkdir(parents=True,exist_ok=True)
+        oracle.write_text('def test_dispatch():\n    assert True\n',encoding='utf-8')
     (lane / ".gitignore").write_text(
         "__pycache__/\n*.pyc\n.pytest_cache/\n.venv/\n", encoding="utf-8"
     )
@@ -195,6 +190,22 @@ def make_plan(lane, tmp_path, *, serialized=False):
     _git(lane, "add", "-A")
     _git(lane, "commit", "-m", "baseline")
     install_tool_export(lane)
+    from tests.process_support import TOOL_ROOT, install_dispatch_export
+    import shutil
+    source=_TOOL.resolve().parents[1]
+    if not bootstrap_only:
+        source=tmp_path/'dispatch-source'
+        shutil.copytree(TOOL_ROOT/'gepetto_devinfra',source/'gepetto_devinfra',ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copytree(TOOL_ROOT/'tools',source/'tools',ignore=shutil.ignore_patterns('bin'))
+        (source/'tools/bin').mkdir()
+        shutil.copy2(TOOL_ROOT/'tools/bin/manifest.toml',source/'tools/bin/manifest.toml')
+        model=wrapper_dispatch_catalog(ExecutionContext('1','wt',PrivilegeLevel.STANDARD,'py','EX2/Codex',False))
+        family=model.families[0]
+        with (source/'gepetto_devinfra/quality/catalog.py').open('a',encoding='utf-8') as stream:
+            stream.write('\nfrom .repository_policy import RepositorySelector\n')
+            stream.write(f'_dispatch_family = {family.to_dict()!r}\n_dispatch_rows = {[r.to_dict() for r in model.repository_selectors]!r}\n')
+            stream.write("def representative_catalog(required_context):\n    return EvidenceCatalog(2,(EvidenceFamily.from_dict(_dispatch_family),),(ProviderContext('pytest',required_context),),(),repository_selectors=tuple(RepositorySelector.from_dict(r) for r in _dispatch_rows))\n")
+    install_dispatch_export(lane,source)
     provenance = lane / "Gepetto/E3/devtools/provenance.py"
     provenance.write_text(
         provenance.read_text(encoding="utf-8") + "\n# planned test mutation\n",
@@ -223,7 +234,8 @@ def make_plan(lane, tmp_path, *, serialized=False):
         serialized=context.serialized,
         target_identity=None,
     )
-    catalog = representative_catalog(catalog_context)
+    if bootstrap_only:return None
+    catalog = wrapper_dispatch_catalog(catalog_context)
     change_set = collect_development_changeset(lane, catalog.digest)
     plan = plan_development(change_set, catalog, consumers=ConsumerMap.unavailable())
     assert plan.requested_gate.value == "T1"

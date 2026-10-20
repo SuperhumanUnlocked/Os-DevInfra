@@ -5,7 +5,7 @@ from __future__ import annotations
 from tests.product_reference import reference
 
 import ast
-from dataclasses import replace
+from tests.catalog_fixture import replace
 from pathlib import Path
 import subprocess
 
@@ -666,6 +666,11 @@ def covers(actual, expected):
 def assert_relation(catalog, family_id, producer, selector):
     plan = plan_development(changeset(catalog, snapshot_entry(producer)), catalog, product_root=reference().root)
     family = catalog.family(family_id)
+    from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
+    if family_id in SELF_TEST_FAMILY_IDS:
+        assert family_id not in plan.family_ids
+        assert any(covers(member.id.partition(':')[2],selector) for member in family.members)
+        return
     assert family_id in plan.family_ids
     assert any(m.role is MemberRole.WIRING and m.required and
         covers(m.id.partition(":")[2], selector) for m in family.members), (family_id, selector)

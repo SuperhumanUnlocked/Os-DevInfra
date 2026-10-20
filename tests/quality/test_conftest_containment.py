@@ -13,10 +13,13 @@ be exactly the surface this module is about.
 """
 
 from __future__ import annotations
+from tests.quality import guard_additions
+from gepetto_devinfra.quality.repository_policy import product_catalog
+from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
 
-from dataclasses import replace
+from tests.catalog_fixture import replace
 
 import pytest
 
@@ -47,7 +50,7 @@ S1_CONFTEST = "Gepetto/EC/file_service/tests/conftest.py"
 NEW_M2_CONFTEST = "Gepetto/M2/newpkg/tests/conftest.py"
 
 # BL-147 AP-1b: a GLOBAL plan runs the Assessment world in its own batch.
-GLOBAL_PROVIDERS = {"full_pytest", "pytest_elevated", "node_test", "pytest_assessment"}
+GLOBAL_PROVIDERS = {"full_pytest", "pytest", "node_test", "pytest_assessment"}
 
 
 def context() -> ExecutionContext:
@@ -97,13 +100,13 @@ def reasons(result) -> tuple[tuple[ReasonCode, str], ...]:
 
 def assert_global(catalog: EvidenceCatalog, result, path: str, code: ReasonCode) -> None:
     assert result.requested_gate is GateLevel.T2
-    assert set(result.family_ids) == {family.id for family in catalog.families}
+    assert set(result.family_ids) == {family.id for family in product_catalog(catalog).families}
     assert providers(result) == GLOBAL_PROVIDERS
     assert reasons(result) == ((code, path),)
 
 
 def with_boundaries(catalog: EvidenceCatalog, boundaries) -> EvidenceCatalog:
-    return EvidenceCatalog(
+    return fixture_catalog(
         catalog.schema_version,
         catalog.families,
         catalog.provider_contexts,
@@ -131,7 +134,7 @@ class TestCompleteOwnerContains:
         # a conftest imports nothing the map would close over.
         assert set(result.family_ids) == set(boundary.blocking_family_ids) | set(
             boundary.peer_family_ids
-        ) | PYTHON_CHANGE_FAMILIES
+        ) | PYTHON_CHANGE_FAMILIES | guard_additions(catalog,path)
         # Contained, never substituted: plain pytest, plus the Assessment world's
         # batch when the owner binds a caller suite that lives there (BL-147 AP-1b;
         # EC.Registry does, for `test_method_v2_runner.py`).
@@ -210,7 +213,7 @@ class TestEverythingElseStaysGlobal:
         path = "Gepetto/E3/quality/tests/conftest.py"
         result = plan(catalog, path)
         assert result.requested_gate is GateLevel.T2
-        assert set(result.family_ids) == {family.id for family in catalog.families}
+        assert set(result.family_ids) == {family.id for family in product_catalog(catalog).families}
         assert {reason.code for reason in result.reasons} == {ReasonCode.SHARED_GLOBAL_SURFACE}
 
     def test_a_foreign_owner_nested_inside_the_directory(self, catalog):
@@ -219,7 +222,7 @@ class TestEverythingElseStaysGlobal:
         donor = catalog.family("m2.action_vocabulary")
         nested = replace(donor, id="nested.fixture", owner="Nested",
                          triggers=("Gepetto/M2/tests/nested/**",))
-        extended = EvidenceCatalog(
+        extended = fixture_catalog(
             catalog.schema_version,
             catalog.families + (nested,),
             catalog.provider_contexts,
@@ -240,7 +243,7 @@ class TestEverythingElseStaysGlobal:
         foreign = catalog.family("mk.governance_authority")
         assert foreign.id not in catalog.boundary("M2").blocking_family_ids
         named = replace(foreign, triggers=foreign.triggers + (M2_CONFTEST,))
-        extended = EvidenceCatalog(
+        extended = fixture_catalog(
             catalog.schema_version,
             tuple(named if f.id == foreign.id else f for f in catalog.families),
             catalog.provider_contexts,

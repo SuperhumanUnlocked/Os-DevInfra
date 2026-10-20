@@ -1,6 +1,8 @@
 """Adversarial proofs for the frozen M² evidence catalog."""
 
 from __future__ import annotations
+from gepetto_devinfra.quality.repository_policy import product_catalog
+from tests.catalog_fixture import fixture_catalog
 
 from functools import cache
 from tests.product_reference import reference
@@ -8,7 +10,7 @@ from tests.product_reference import reference
 import os
 import subprocess
 import sys
-from dataclasses import replace
+from tests.catalog_fixture import replace
 from pathlib import Path
 
 import pytest
@@ -321,7 +323,7 @@ def incomplete_m2_boundary(catalog: EvidenceCatalog) -> EvidenceCatalog:
     does not retire those proofs, it moves their subject: they now demonstrate
     the difference the promotion makes, which is the point of having made it.
     """
-    return EvidenceCatalog(
+    return fixture_catalog(
         catalog.schema_version,
         catalog.families,
         catalog.provider_contexts,
@@ -754,9 +756,9 @@ class TestM2Planning:
         pre = incomplete_m2_boundary(catalog)
         incomplete = plan_development(changeset(pre, entry(path)), pre, product_root=reference().root)
         assert incomplete.requested_gate is GateLevel.T2
-        assert set(incomplete.family_ids) == {family.id for family in pre.families}
+        assert set(incomplete.family_ids) == {family.id for family in product_catalog(pre).families}
         assert {batch.provider for batch in incomplete.batches} == {
-            "full_pytest", "pytest_elevated", "node_test", "pytest_assessment"
+            "full_pytest", "pytest", "node_test", "pytest_assessment"
         }
         assert_global_substitution_shape(pre, incomplete)
 
@@ -779,7 +781,7 @@ class TestM2Planning:
         unmapped = plan_development(changeset(pre, entry(unmapped_path)), pre, product_root=reference().root)
         assert unmapped.requested_gate is GateLevel.T2
         assert {batch.provider for batch in unmapped.batches} == {
-            "full_pytest", "pytest_elevated", "node_test", "pytest_assessment"
+            "full_pytest", "pytest", "node_test", "pytest_assessment"
         }
         assert_global_substitution_shape(pre, unmapped)
         assert tuple(reason.code for reason in unmapped.reasons) == (ReasonCode.INCOMPLETE_EDGE,)
@@ -806,7 +808,7 @@ class TestM2Planning:
         ), pre, product_root=reference().root)
         assert ReasonCode.STRUCTURAL_EXPANSION in {reason.code for reason in swept.reasons}
         assert {batch.provider for batch in swept.batches} == {
-            "full_pytest", "pytest_elevated", "node_test", "pytest_assessment"
+            "full_pytest", "pytest", "node_test", "pytest_assessment"
         }
         assert_global_substitution_shape(pre, swept)
 
@@ -845,7 +847,7 @@ class TestM2CatalogInvariants:
         assert not set(M2_FAMILY_IDS).intersection(boundary.blocking_family_ids)
 
     def test_reordered_catalog_and_changeset_preserve_catalog_and_plan_identity(self, catalog):
-        reordered = EvidenceCatalog(
+        reordered = fixture_catalog(
             catalog.schema_version,
             tuple(reversed(catalog.families)),
             tuple(reversed(catalog.provider_contexts)),
@@ -871,7 +873,7 @@ class TestM2CatalogInvariants:
     def test_m2_metadata_mutation_changes_catalog_and_plan_identity(self, catalog):
         target = catalog.family("m2.action_vocabulary")
         mutated_family = replace(target, property=target.property + " Mutated.")
-        mutated = EvidenceCatalog(
+        mutated = fixture_catalog(
             catalog.schema_version,
             tuple(mutated_family if family.id == target.id else family for family in catalog.families),
             catalog.provider_contexts,
@@ -887,7 +889,7 @@ class TestM2CatalogInvariants:
 
     def test_duplicate_family_and_unknown_boundary_reference_fail_closed(self, catalog):
         with pytest.raises(ContractError, match="duplicate Family"):
-            EvidenceCatalog(
+            fixture_catalog(
                 catalog.schema_version,
                 catalog.families + (catalog.families[0],),
                 catalog.provider_contexts,
@@ -904,7 +906,7 @@ class TestM2CatalogInvariants:
             for boundary in catalog.owner_boundaries
         )
         with pytest.raises(ContractError, match="unknown Families"):
-            EvidenceCatalog(
+            fixture_catalog(
                 catalog.schema_version,
                 catalog.families,
                 catalog.provider_contexts,

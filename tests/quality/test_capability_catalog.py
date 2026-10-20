@@ -22,6 +22,7 @@ unattested" into "neither executed nor attested" for every Router API change.
 """
 
 from __future__ import annotations
+from tests.catalog_fixture import fixture_catalog
 
 from functools import cache
 
@@ -32,7 +33,7 @@ import os
 import re
 import subprocess
 import sys
-from dataclasses import replace
+from tests.catalog_fixture import replace
 from pathlib import Path
 
 import pytest
@@ -224,7 +225,7 @@ def replace_family_members(catalog, owner, *extra):
     Used to prove a refusal red rather than assert one. Nothing on disk moves.
     """
     target = owner_families(catalog, owner)[0].id
-    return EvidenceCatalog(
+    return fixture_catalog(
         catalog.schema_version,
         tuple(
             replace(family, members=family.members + extra)
@@ -492,7 +493,7 @@ class TestContainment:
             plan.family_ids
         ) else []
         assert sorted(batch.provider for batch in plan.batches) == sorted(
-            {"pytest", *world, *reached}
+            ["pytest", "pytest", *sorted(set(world)|set(reached))]
         )
 
     @pytest.mark.parametrize("owner", OWNERS)

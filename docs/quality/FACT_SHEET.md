@@ -1,5 +1,9 @@
 # Quality engine — behaviour and migration reference
 
+## Current status — BL-171 WO-4-D1
+
+Catalog v2 declares explicit repository worlds and candidate-facing projections. Pure tool suites stay Lane-9 self-proof; product-facing oracles execute from verified run-bound exports with explicit candidate inputs. Product launchers are present; no live activation or product gate occurred in this WO. Physical MOVE removal and committed-map refresh remain WO-4-D2. The AP-2 extraction status below is historical; current audit: REPOSITORY_WORLDS.md.
+
 ## BL-171 AP-2b extraction boundary
 
 Status: **engine present, not wired to product**. This is the moved quality-engine
@@ -107,10 +111,10 @@ value that differs. A path of another domain that must re-run the Family is a
 triggers on `Gepetto/E3/assessment/**` and reaches the root modules the Assessment world
 executes through the map's (w) edge (§4); `e3.comms_harness_capture` triggers on the
 seven product modules the harness measures. Classification of an oracle path: under a
-`worlds.WORLD_ROOTS` root → `assessment`; a non-test module or an entry-root declarer →
+`worlds.WORLD_ROOTS` root â†’ `assessment`; a non-test module or an entry-root declarer â†’
 its import region (declarers: `Gepetto/bin/*` and the bootstrap service table for
 product; `tools/*.ps1` and `Gepetto/Epoptis/**/*.ps1` for devinfra); a test file or other
-non-module path → the tree it sits in, and where that is only the mixed `Gepetto/` root,
+non-module path â†’ the tree it sits in, and where that is only the mixed `Gepetto/` root,
 the repository modules and paths it references. There is no free-form `category` slug.
 Live: product 70 · devinfra 37 · assessment 2 · cross 1.
 
@@ -151,9 +155,9 @@ input**. Live: KEEP 96 · RECLASSIFY 11 · NARROW 2 · SPLIT 1.
 **Split Families.** The lifecycle drills are eight `dev.drill_*` Families, one per drill
 module, each triggered by the controller scripts whose verbs it drives
 (`catalog_scoped.DRILL_FAMILIES`); `dev.integration_candidate_state_machine` names no
-drill. The quality engine is five Families: `dev.quality_engine_core` (core modules →
+drill. The quality engine is five Families: `dev.quality_engine_core` (core modules â†’
 whole suite), `dev.quality_catalog`, `dev.quality_gate_timing`, `dev.quality_node_trace`,
-`dev.quality_engine_tests` (`tests/**` → whole suite). The split selects as well as
+`dev.quality_engine_tests` (`tests/**` â†’ whole suite). The split selects as well as
 attributes: a test, fixture or `worlds.py` edit plans bounded to the Families naming it
 (§4 refinement). `tools/check_import_boundaries.py` is a trigger of
 `dev.ownership_ratchet`, whose member `Gepetto/E3/devtools/tests/test_import_boundaries.py`
@@ -260,22 +264,22 @@ and a real trigger — would never be seen as triggered.
 
 **Order of decision per surface** (`planner.py::plan_development`):
 
-1. **Validated document** → select and trigger its dedicated oracle Family before
+1. **Validated document** â†’ select and trigger its dedicated oracle Family before
    other surface rules. `tools/dev-lanes.FACT_SHEET.md` maps to
    `dev.lanes_fact_sheet_consistency`; `docs/quality/CATALOG_MAP.md` maps to
    `dev.catalog_map_consistency`. `_document_oracle` requires machine consumption,
    an exact trigger, an `EXPLICIT`/`DERIVABLE_COMPLETE` edge and exactly one required
    pytest ORACLE member naming the declared consumer. Conflicting prose/irrelevant
    declarations or an invalid oracle contract raise instead of silently skipping.
-2. **Irrelevant surface** → skipped entirely. The live catalog declares
+2. **Irrelevant surface** â†’ skipped entirely. The live catalog declares
    `Gepetto/EC/ui/Gepetto.ico` and `Gepetto/Gepetto.ico`: decorative icons with no
    behavioral contract (`catalog.py::representative_catalog`).
-3. **Positively declared prose** → skipped before broad infrastructure rules.
+3. **Positively declared prose** â†’ skipped before broad infrastructure rules.
    `documentation_only` requires membership in `DECLARED_DOCUMENTATION` and absence
    from both `DOCUMENTATION_ORACLE_FAMILIES` and `machine_consumed_documents`.
    This FACT_SHEET is declared prose. A document extension or lack of an exact
    trigger alone does not exempt an undeclared document from normal planning.
-4. **Bounded nested `conftest.py`** → `_scoped_conftest` selects and triggers the
+4. **Bounded nested `conftest.py`** â†’ `_scoped_conftest` selects and triggers the
    complete affected Families when ownership has a complete boundary and all
    required pytest/elevated selectors can be interpreted safely. Descendant
    selectors must belong to that same owner and its blocking Families. An ancestor
@@ -295,43 +299,43 @@ and a real trigger — would never be seen as triggered.
 5. **Special global reasons** (`planner.py::_special_global_reasons`, `:420`), each GLOBAL:
    - a catalog module (`catalog.py`, `catalog/…`, `catalog_*`) → `CATALOG_CHANGE`
    - a quality machinery path or an unclassified quality path (refinement below)
-     → `SHARED_GLOBAL_SURFACE`
+     â†’ `SHARED_GLOBAL_SURFACE`
    - `pyproject.toml`, `pytest.ini`, root `conftest.py`, `.gitignore`,
      `.gitattributes` or a nested `conftest.py` not bounded above
-     → `GLOBAL_TEST_INFRA_CHANGE`. Root `pyproject.toml` is **section-aware** when the
+     â†’ `GLOBAL_TEST_INFRA_CHANGE`. Root `pyproject.toml` is **section-aware** when the
      plan has `lock_deltas`: if only
      `[project.dependencies]`/`[project.optional-dependencies]`/`[dependency-groups]`
      and periodic-check tool sections (`tool.ruff|pyright|basedpyright|deptry|importlinter|ty`)
      moved, the reason is dropped and the moved requirements go through the package rule
      below; any other or unknown section keeps it.
    - a world lock (`uv.lock`, `Gepetto/E3/assessment/uv.lock`) with **no** `lock_deltas`
-     → `UNMAPPED_CHANGED_PATH` (an unresolved package set is an unknown one)
+     â†’ `UNMAPPED_CHANGED_PATH` (an unresolved package set is an unknown one)
 
    A surface with a special reason selects nothing on its own account; rules 6-7 still
    run on it, for the record only.
 6. **Matching Families** (a bounded quality surface takes the refinement's branch instead):
    - an *introduced* **structural** path with no `EXPLICIT`/`DERIVABLE_COMPLETE` family
-     naming it by an **exact** trigger → `STRUCTURAL_EXPANSION` → GLOBAL
+     naming it by an **exact** trigger â†’ `STRUCTURAL_EXPANSION` â†’ GLOBAL
      (`_exact_trigger`, `planner.py:125`)
      — **except** under a complete owner whose prefix is not itself structural: then
      `INCOMPLETE_EDGE` + owner containment (`Gepetto/EC/contracts/` keeps the sweep, its
      prefix is structural)
-   - `EXPLICIT` or `DERIVABLE_COMPLETE` → the Family is selected, bounded
-   - `fallback == "GLOBAL"` (the `cross.*`/INCOMPLETE fallbacks) → `INCOMPLETE_EDGE`
+   - `EXPLICIT` or `DERIVABLE_COMPLETE` â†’ the Family is selected, bounded
+   - `fallback == "GLOBAL"` (the `cross.*`/INCOMPLETE fallbacks) â†’ `INCOMPLETE_EDGE`
      **resolved by the consumer closure** (below): the Family and the closure are
      selected, `T2`. A hole, an absent map row or an unavailable map keeps
-     `SHARED_GLOBAL_SURFACE` → GLOBAL; owner `Shared` always keeps it
-   - no boundary for the owner → `UNKNOWN_SEMANTIC_OWNER` → GLOBAL
-   - boundary `complete` → `INCOMPLETE_EDGE`, owner recorded for containment
-   - boundary not `complete` → `INCOMPLETE_EDGE` → **domain-GLOBAL**: every
+     `SHARED_GLOBAL_SURFACE` â†’ GLOBAL; owner `Shared` always keeps it
+   - no boundary for the owner â†’ `UNKNOWN_SEMANTIC_OWNER` â†’ GLOBAL
+   - boundary `complete` â†’ `INCOMPLETE_EDGE`, owner recorded for containment
+   - boundary not `complete` â†’ `INCOMPLETE_EDGE` â†’ **domain-GLOBAL**: every
      Family of the matching Family's evidence domain, plus the closure, ordinary
      batches, `T2` — never the other domains
-7. **No bounding Family**: introduced + structural → `STRUCTURAL_EXPANSION` (or
-   containment, as in 6); a complete owner → `INCOMPLETE_EDGE` + containment; otherwise
-   a hole-free consumer closure with at least one consumer → `INCOMPLETE_EDGE` resolved
+7. **No bounding Family**: introduced + structural â†’ `STRUCTURAL_EXPANSION` (or
+   containment, as in 6); a complete owner â†’ `INCOMPLETE_EDGE` + containment; otherwise
+   a hole-free consumer closure with at least one consumer â†’ `INCOMPLETE_EDGE` resolved
    by that closure (package markers such as `Gepetto/E3/devtools/__init__.py`);
-   otherwise an owner → `INCOMPLETE_EDGE` → GLOBAL under the incomplete E3 boundary; no
-   owner → `UNMAPPED_CHANGED_PATH` → GLOBAL.
+   otherwise an owner â†’ `INCOMPLETE_EDGE` â†’ GLOBAL under the incomplete E3 boundary; no
+   owner â†’ `UNMAPPED_CHANGED_PATH` â†’ GLOBAL.
 
 **The consumer map and closure** (`planner.py::consumer_closure`). `catalog_consumers.json`
 is generated by `python -m gepetto_devinfra.quality.consumer_map --product-root <product> --product-python <canonical-python> --check` from the tracked
@@ -365,11 +369,11 @@ the planner is the pre-map planner.
 
 **Package rule** (`plan_development(..., lock_deltas=)`, `worlds.py::dependency_deltas`).
 For each package a world lock or pyproject moved, reported on `<file>#<package>`: `pytest`
-or a `pytest11` plugin of that world → `GLOBAL_TEST_INFRA_CHANGE`; imported by the world's
-executed modules → `INCOMPLETE_EDGE`, the importers planned as if modified (root world) or
-the world's own Families (another world); a declared CLI-only tool →
+or a `pytest11` plugin of that world â†’ `GLOBAL_TEST_INFRA_CHANGE`; imported by the world's
+executed modules â†’ `INCOMPLETE_EDGE`, the importers planned as if modified (root world) or
+the world's own Families (another world); a declared CLI-only tool â†’
 `dev.dependency_surface_preflight`; anything else — transitive-only, unimported,
-unresolvable → `UNMAPPED_CHANGED_PATH` → GLOBAL. The consumed deltas are recorded in the
+unresolvable â†’ `UNMAPPED_CHANGED_PATH` â†’ GLOBAL. The consumed deltas are recorded in the
 diagnostic, digest-bearing plan field `EvidencePlan.lock_deltas` (present only when
 non-empty).
 
@@ -426,10 +430,10 @@ include `adapter(s)`/`contract(s)`/`provider(s)`/`route(s)`, or whose stem ends
 `_adapter`/`_contract`/`_provider`/`_route` or starts with those prefixes
 (`planner.py:264`, `planner.py:72`).
 
-**Outcome** (`planner.py::plan_development`): GLOBAL fallback → every Family selected, `T2`;
-otherwise affected owners → the union of their boundaries' `blocking_family_ids` and
+**Outcome** (`planner.py::plan_development`): GLOBAL fallback â†’ every Family selected, `T2`;
+otherwise affected owners â†’ the union of their boundaries' `blocking_family_ids` and
 `peer_family_ids`, `T2`; otherwise an `INCOMPLETE_EDGE` resolved by closure, package rule
-or domain → `T2`; otherwise `T1`. A recorded owner whose boundary is not `complete` turns
+or domain â†’ `T2`; otherwise `T1`. A recorded owner whose boundary is not `complete` turns
 the plan GLOBAL (`planner.py:1497-1502`); the later raise (`:1522-1523`) is a guard that
 cannot be reached.
 
@@ -473,7 +477,7 @@ runs in its own uv world; one exists: `Gepetto/E3/assessment` (own
 `pyproject.toml`/`uv.lock`/`.python-version`/`.venv`). A world is a **provider**
 (`pytest_assessment`, member prefix `pytest-assessment:`) whose catalog context is the
 root context with `interpreter_identity` derived from the root interpreter's location
-(`<X>\.venv\Scripts\python.exe` → `<X>\Gepetto\E3\assessment\.venv\Scripts\python.exe`;
+(`<X>\.venv\Scripts\python.exe` â†’ `<X>\Gepetto\E3\assessment\.venv\Scripts\python.exe`;
 lane 2 therefore binds the primary's world venv). The executor always runs in the root
 world; a world batch's interpreter is **measured**
 (`execution.py::measure_world_identity`, via `world_batch_context`) and must equal the
@@ -764,7 +768,7 @@ moment either half stops holding:
 
 **Ownership ratchet** — `Gepetto/E3/devtools/tests/test_ownership_ratchet.py::TestOwnershipRatchet`.
 Two set inclusions asserted separately, because their failure messages mean opposite
-things: `unowned ⊆ inventory` (new undeclared debt) and `inventory ⊆ unowned` (stale debt,
+things: `unowned âŠ† inventory` (new undeclared debt) and `inventory âŠ† unowned` (stale debt,
 the half that makes the ratchet monotone). Ownership is resolved with the gate's own
 matcher, `member_coverage.selector_matches_nodeid` (`member_coverage.py:237`), and
 collection is a real `--collect-only` over `execution._FULL_PYTEST_SCOPE`, not a parse
@@ -969,3 +973,55 @@ PM authorized an equivalent consumer-map proof instead of byte identity against 
 | Category independence | Rebuilt identical generated bytes with both public/catalog representative_catalog factories disabled and proved neither was consulted. Generator inputs remain product tree, ownership inventory and world metadata, not evidence categories. |
 
 Product Epoptis declarations/pins require no current edit: the one executable MOVE-related anchor still resolves to the retained wrapper; AP-4 deletion-coupled items are in MIGRATION_LEDGER.md. Product tests/EOL T0 are therefore not applicable to this WO. No product gate, live planner, acceptance plan or schema change.
+
+
+## BL-171 WO-4-D1 — candidate evidence worlds
+
+Catalog schema v2 requires digest-bound repository world and physical selector for every trigger/member; unknown or missing worlds refuse, with no catalog-v1 compatibility. Plan v3, receipt v2 and run-state v1 are unchanged. Product planning excludes pure tool self-test families; explicit candidate-facing projections retain ownership, consumer-map parity, candidate catalog guards, real candidate hooks and the new dev.product_launchers family. Engine aggregate families remain Lane-9 self-proof; their candidate guard constituents are mapped node-by-node in docs/quality/REPOSITORY_WORLDS.md. Product and tool tools/dev-lanes.FACT_SHEET.md are distinct entities.
+
+Tool-owned candidate guards run from the verified run-bound export, under the product-world interpreter, with explicit --product-root/--product-python and --gepetto-product-oracle. Child pytest loads the tool trace plugin explicitly; tool node IDs are qualified devinfra/<physical selector>, candidate IDs stay candidate-relative. Full candidate pytest never substitutes tool-world guards and excludes legacy MOVE self-tests by declared path or class, retaining M2 product comms nodes. Lane-9 direct pytest still collects all projected-out engine tests. No product hooks/launchers or consumer-map JSON are edited by WO-4-D1.
+
+WO-4-D1 scoped-routing ruling: 16 explicit dev.quality_catalog.<domain> guard families bind exactly one candidate domain each; dev.quality_catalog keeps only the whole-tree Python graph projection. All original family/member/trigger/edge declarations remain intact. Catalog-v2 complete_guard_trigger is digest-bound and supplemental; it cannot satisfy ownership mapping. Plan v3 / receipt v2 / run-state v1 remain unchanged. Exact IDs, properties, domains and node census: docs/quality/REPOSITORY_WORLDS.md.
+
+### WO-4-D1 final contract
+
+Catalog v2; strict explicit product-candidate/devinfra addresses and projected node selectors; plan v3 / receipt v2 / run-state v1 unchanged. Product view: 98 of 128 families, including 21 DEVINFRA candidate-facing declarations; 30 pure tool families remain self-proof only. Original 34 DEVINFRA family fields unchanged; 17 approved additions = dev.product_launchers + 16 dev.quality_catalog.<domain> guards. Exact classification, protected domains, source anchors, overlap recommendations and node mapping: docs/quality/REPOSITORY_WORLDS.md. No cost/duplication recommendation is a routing rule.
+
+Full integration evidence keeps tool-owned candidate guards in a separate verified-export pytest batch; it never replaces them with product Full. Every explicit projected selector needs non-skipped execution evidence. Candidate inputs are explicit, and tool node IDs carry devinfra/ identity. Product files, committed consumer map and live activation remain untouched; final physical MOVE deletion/map refresh are WO-4-D2.
+
+Renderer-context catalog digest: `sha256:af7754421df69c56ac1edc53c0485bb1e1f146a6506272519a016206f536155e`.
+
+### WO-4-D1 focused acceptance
+
+Locked sync PASS. Final declared 26-module T0: 1,471 PASS in 244.81s; first declared T0: 1,468 PASS / 3 FAIL in 243.27s, followed only by the three failing nodes (3 PASS in 8.97s) and this one final rerun. The failures were legacy marker-exemption/product-Full narrowing expectations; raw marker-exemption coverage and forged-narrowing rejection remain tested. No full suite ran. Whole-tree collect-only: 2,390 = 2,350 + 40 new repository-world regression nodes; existing node cardinalities unchanged.
+
+Whole-tree graph guard: 11.76s total (9.68s setup, 1.92s call). Inventory projection: 29 nodes, 585.713s accumulated per-node worker time in final parallel T0 (includes setup; not a serial or real provider batch wall-time estimate). This cost is a standing-check optimization recommendation, never a removal rule.
+
+| Focused module | Nodes |
+|---|---:|
+| tests/devtools/test_lane_exec.py | 76 |
+| tests/devtools/test_mirror_parity.py | 8 |
+| tests/devtools/test_ownership_ratchet.py | 4 |
+| tests/drills/test_write_boundary.py | 3 |
+| tests/quality/test_bootstrap_catalog.py | 34 |
+| tests/quality/test_capability_catalog.py | 231 |
+| tests/quality/test_catalog_map.py | 24 |
+| tests/quality/test_conftest_containment.py | 16 |
+| tests/quality/test_consumer_containment.py | 159 |
+| tests/quality/test_cross_domain_catalog.py | 18 |
+| tests/quality/test_dependency_worlds.py | 24 |
+| tests/quality/test_devinfra_catalog.py | 145 |
+| tests/quality/test_domain_selection.py | 69 |
+| tests/quality/test_evidence_category.py | 38 |
+| tests/quality/test_evidence_proportionality.py | 26 |
+| tests/quality/test_m2_catalog.py | 49 |
+| tests/quality/test_member_coverage.py | 41 |
+| tests/quality/test_node_test.py | 56 |
+| tests/quality/test_quality_execution.py | 93 |
+| tests/quality/test_quality_integration.py | 66 |
+| tests/quality/test_quality_planner.py | 100 |
+| tests/quality/test_reason_precedence.py | 59 |
+| tests/quality/test_repository_worlds.py | 40 |
+| tests/quality/test_s1_catalog.py | 42 |
+| tests/quality/test_ui_catalog.py | 48 |
+| tests/test_import_contract.py | 2 |

@@ -204,6 +204,9 @@ class _NodeTracePlugin:
 
     def __init__(self, path: Path, worker_id: str | None, workers: int) -> None:
         self.path = path
+        self.node_addresses = {}
+        self.repository_root = None
+        self.repository_world = None
         self.worker_id = worker_id
         # R18. The worker count is RECORDED and nothing else: this plugin never
         # warns and never refuses on it. A batch that declared itself parallel
@@ -262,6 +265,15 @@ class _NodeTracePlugin:
                 {"collected": self.collected, "schema": PROGRESS_SCHEMA},
             )
 
+    def pytest_collection_modifyitems(self, session, config, items):
+        if self.repository_root is None: return
+        root=Path(self.repository_root).resolve()
+        for item in items:
+            try: relative=Path(item.path).resolve().relative_to(root).as_posix()
+            except ValueError as error: raise RuntimeError('REPOSITORY_NODE_ESCAPE: '+str(item.path)) from error
+            suffix=item.nodeid.partition('::')[2]
+            self.node_addresses[item.nodeid]=self.repository_world+'/'+relative+('::'+suffix if suffix else '')
+
     # --- reporting -------------------------------------------------------
 
     def pytest_runtest_logstart(self, nodeid: str, location: object) -> None:
@@ -270,6 +282,7 @@ class _NodeTracePlugin:
         replays each worker's logstart on the controller."""
         if not nodeid:
             return
+        nodeid=self.node_addresses.get(str(nodeid),str(nodeid))
         with self._lock:
             if str(nodeid) not in self.completed:
                 self.in_flight.setdefault(str(nodeid), time.time())
@@ -287,7 +300,7 @@ class _NodeTracePlugin:
             # An unknown outcome must never read as evidence. Recorded as the
             # worst thing it could be rather than silently as `passed`.
             outcome = FAILED
-        nodeid = str(nodeid)
+        nodeid = self.node_addresses.get(str(nodeid),str(nodeid))
         self.nodes[nodeid] = _worst(self.nodes.get(nodeid, PASSED), outcome)
         self.seconds[nodeid] = self.seconds.get(nodeid, 0.0) + _seconds(
             getattr(report, "duration", 0.0)
@@ -418,6 +431,8 @@ class _NodeTracePlugin:
 
 
 def pytest_addoption(parser: object) -> None:
+    parser.addoption('--gepetto-node-root',default=None)
+    parser.addoption('--gepetto-node-world',default=None)
     parser.addoption(  # type: ignore[attr-defined]
         TRACE_OPTION,
         action="store",
@@ -460,6 +475,12 @@ def pytest_configure(config: object) -> None:
         return
     worker_id, workers = _worker_identity(config)
     plugin = _NodeTracePlugin(Path(path_text), worker_id, workers)
+    root=config.getoption('gepetto_node_root',default=None)
+    world=config.getoption('gepetto_node_world',default=None)
+    if bool(root)!=bool(world) or (world is not None and world!='devinfra'):
+        raise RuntimeError('UNKNOWN_REPOSITORY_TRACE_WORLD')
+    plugin.repository_root=root
+    plugin.repository_world=world
     config.pluginmanager.register(plugin, "gepetto-node-trace")  # type: ignore[attr-defined]
 
 

@@ -5,7 +5,7 @@ prove the accepted UI properties; foreign static guards supplement them only.
 """
 
 from tests.product_reference import reference
-from dataclasses import replace
+from tests.catalog_fixture import replace
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace

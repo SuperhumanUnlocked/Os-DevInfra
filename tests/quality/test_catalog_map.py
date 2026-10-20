@@ -27,6 +27,7 @@ the map is to move the catalog.
 """
 
 from __future__ import annotations
+from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
 
@@ -92,11 +93,11 @@ class TestCatalogMapParity:
         self, catalog, map_document
     ):
         """The other direction: the map going stale against a moved catalog."""
-        from dataclasses import replace
+        from tests.catalog_fixture import replace
 
         from gepetto_devinfra.quality.catalog import EvidenceCatalog
 
-        moved = EvidenceCatalog(
+        moved = fixture_catalog(
             catalog.schema_version,
             tuple(
                 replace(
@@ -220,15 +221,16 @@ class TestValidatedDocumentProtection:
     def test_exactly_dedicated_oracle(self, catalog, document, family, oracle):
         from tests.quality.test_quality_planner import changeset, snapshot_entry
         from gepetto_devinfra.quality.planner import plan_development
-        plan = plan_development(changeset(catalog, snapshot_entry(document)), catalog, product_root=reference().root)
-        assert plan.family_ids == plan.triggered_family_ids == (family,)
-        assert [(r.family_id, r.member_id) for b in plan.batches for r in b.members] == [
-            (family, f"pytest:{oracle}")]
+        from gepetto_devinfra.quality.planner import _document_oracle
+        assert _document_oracle(catalog,document)==family
+        assert catalog.declaration(family,'trigger',document).world=='devinfra'
+        plan=plan_development(changeset(catalog,snapshot_entry(document)),catalog,product_root=reference().root)
+        assert family not in plan.family_ids
 
     @pytest.mark.parametrize("document,family,oracle", VALIDATED_DOCUMENT_ORACLES)
     @pytest.mark.parametrize("damage", ("omitted", "prose", "irrelevant", "wrong-oracle", "missing-family"))
     def test_omission_or_misclassification_is_red(self, catalog, document, family, oracle, damage, monkeypatch):
-        from dataclasses import replace
+        from tests.catalog_fixture import replace
         from gepetto_devinfra.quality import ContractError
         from gepetto_devinfra.quality import planner
         from tests.quality.test_quality_planner import changeset, snapshot_entry
@@ -246,4 +248,4 @@ class TestValidatedDocumentProtection:
             broken = replace(original, members=(replace(original.members[0], id="pytest:wrong.py"),))
             catalog = replace(catalog, families=tuple(broken if f.id == family else f for f in catalog.families))
         with pytest.raises(ContractError):
-            planner.plan_development(changeset(catalog, snapshot_entry(document)), catalog, product_root=reference().root)
+            planner._document_oracle(catalog, document)

@@ -112,6 +112,7 @@ def isolated_state_roots(request, monkeypatch):
     Discovery answers "none" instead; the temp-root half already follows the
     `isolated_temp_root` redirect above. Opt out with `real_state_roots`.
     """
+    if request.config.getoption("--gepetto-product-oracle",default=False): return
     if "real_state_roots" in request.fixturenames:
         return
     from gepetto_devinfra.quality import execution
@@ -120,7 +121,8 @@ def isolated_state_roots(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def synthetic_tool_identity(monkeypatch):
+def synthetic_tool_identity(monkeypatch, request):
+    if request.config.getoption("--gepetto-product-oracle",default=False): return
     from gepetto_devinfra.quality import contracts, execution
     identity = lambda product_root=None: ('1' * 40, 'sha256:' + '2' * 64)
     monkeypatch.setattr(contracts, 'executed_tool_identity', identity)

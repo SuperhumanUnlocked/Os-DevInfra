@@ -66,6 +66,20 @@ DEVINFRA_DECLARERS = (":(glob)tools/*.ps1",)
 # Oracle location is not ownership: retained release tests live beside gate tests.
 # These declarations name the implementation whose property each oracle protects.
 PROTECTED_SUBJECTS = {
+    "Gepetto/E3/comms_harness/battery.json": ("D", ("Gepetto/E3/comms_harness/run_battery.py",)),
+    "Gepetto/E3/comms_harness/README.md": ("D", ("Gepetto/E3/comms_harness/capture.py",)),
+    "Gepetto/E3/devtools/tests/test_eol_policy.py": ("D", (".gitattributes",)),
+    "Gepetto/E3/devtools/tests/test_import_boundaries.py": ("D", ("pyproject.toml",)),
+    'Gepetto/E3/comms_harness/__init__.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
+    'Gepetto/E3/comms_harness/capture.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
+    'Gepetto/E3/comms_harness/diff.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
+    'Gepetto/E3/comms_harness/measure.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
+    'Gepetto/E3/comms_harness/run_battery.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
+    'Gepetto/E3/comms_harness/tokenize.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
+    'Gepetto/E3/comms_harness/tests/__init__.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
+
+    "Gepetto/E3/comms_harness/tests/test_comms_harness.py": ("D", ("Gepetto/E3/comms_harness/capture.py",)),
+    "Gepetto/E3/comms_harness/tests/test_run_battery.py": ("D", ("Gepetto/E3/comms_harness/run_battery.py",)),
     "Gepetto/E3/devtools/tests/test_release_materialize.py": (
         "P", ("tools/release/materialize.ps1",),
     ),
@@ -73,8 +87,8 @@ PROTECTED_SUBJECTS = {
         "P", ("tools/release/activate.ps1", "tools/release/switch-back.ps1"),
     ),
 }
-_MODULE_REF = re.compile(r"""(?:-m["']?[,\s]+["']?|from\s+)(Gepetto\.[A-Za-z0-9_.]+)""")
-_APP_REF = re.compile(r"""(Gepetto\.[A-Za-z0-9_.]+):app""")
+_MODULE_REF = re.compile(r"""(?:-m["']?[,\s]+["']?|from\s+)((?:Gepetto|gepetto_devinfra)\.[A-Za-z0-9_.]+)""")
+_APP_REF = re.compile(r"""((?:Gepetto|gepetto_devinfra)\.[A-Za-z0-9_.]+):app""")
 
 
 def _git(*arguments: str) -> list[str]:
@@ -90,7 +104,8 @@ def _git(*arguments: str) -> list[str]:
 
 def _read(path: str) -> str:
     try:
-        return (REPO_ROOT / path).read_text(encoding="utf-8", errors="replace")
+        source = (Path(__file__).resolve().parents[2] / path[len("devinfra/"):]) if path.startswith("devinfra/") else REPO_ROOT / path
+        return source.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
 
@@ -203,10 +218,14 @@ def graph(tracked) -> _Graph:
 
 def _entry_roots(patterns: tuple[str, ...]) -> dict[str, list[str]]:
     roots: dict[str, list[str]] = defaultdict(list)
+    tool=Path(__file__).resolve().parents[2]
     for pattern in patterns:
-        for declarer in _git("ls-files", "--", pattern):
-            source = _read(declarer)
-            for module in set(_MODULE_REF.findall(source)) | set(_APP_REF.findall(source)):
+        if patterns==DEVINFRA_DECLARERS:
+            declarers=('devinfra/'+path.relative_to(tool).as_posix() for path in tool.glob(pattern.removeprefix(':(glob)')) if path.is_file())
+        else:declarers=_git('ls-files','--',pattern)
+        for declarer in declarers:
+            source=_read(declarer)
+            for module in set(_MODULE_REF.findall(source))|set(_APP_REF.findall(source)):
                 roots[module].append(declarer)
     return dict(roots)
 
@@ -350,6 +369,10 @@ def oracle_role(tracked, graph: _Graph, regions, role_of):
         return roles
 
     def resolve(path: str) -> str:
+        if path.startswith('devinfra/'):
+            physical=Path(__file__).resolve().parents[2]/path[len('devinfra/'):]
+            assert physical.is_file(),physical
+            return 'D'
         if path in PROTECTED_SUBJECTS:
             domain, subjects = PROTECTED_SUBJECTS[path]
             assert all((REPO_ROOT / subject).is_file() for subject in subjects), subjects
@@ -387,14 +410,18 @@ def _oracle_paths(family, tracked: tuple[str, ...]) -> set[str]:
         or [member for member in family.members if member.required]
         or list(family.members)
     )
+    from gepetto_devinfra.quality.repository_policy import maintained_location, DEVINFRA
     found: set[str] = set()
     for member in oracles:
-        target = selector_path(member.id)
-        if target in tracked or (REPO_ROOT / target).is_file():
-            # Required new evidence participates before the PL commits it.
-            found.add(target)
-        else:
-            found.update(path for path in tracked if path.startswith(target + "/"))
+        target=selector_path(member.id)
+        world,physical=maintained_location(member.id.partition(":")[2])
+        if world==DEVINFRA:
+            tool=Path(__file__).resolve().parents[2]
+            path=tool/physical.partition('::')[0]
+            if path.is_file(): found.add('devinfra/'+path.relative_to(tool).as_posix())
+            elif path.is_dir(): found.update('devinfra/'+p.relative_to(tool).as_posix() for p in path.rglob('*.py'))
+        elif target in tracked or (REPO_ROOT/target).is_file(): found.add(target)
+        else: found.update(path for path in tracked if path.startswith(target+'/'))
     return found
 
 
@@ -549,8 +576,8 @@ class TestEvidenceCategoryIsDerivedNotLabelled:
         devinfra = _entry_roots(DEVINFRA_DECLARERS)
         assert "Gepetto.EC.bootstrap" in product, product
         assert "Gepetto.M2.service" in product, product
-        assert "Gepetto.E3.quality.execution" in devinfra, devinfra
-        assert "Gepetto.E3.devtools.provenance" in devinfra, devinfra
+        assert "gepetto_devinfra.quality.execution" in devinfra, devinfra
+        assert "gepetto_devinfra.devtools.provenance" in devinfra, devinfra
         assert "Gepetto.Epoptis.dependency_reporting.report" in product, product
         assert not set(product) & set(devinfra), "a root cannot declare both sides"
 
@@ -668,7 +695,7 @@ class TestObservationScopeIsDeclaredAndPaired:
             "dev.quality_engine_tests",
             # BL-147 AP-4 WO-4-C: regenerates the consumer map from `git ls-files`.
             "dev.consumer_map_parity",
-        } - {"dev.session_write_boundary"}
+        } - {"dev.session_write_boundary"} | {spec.id for spec in __import__("gepetto_devinfra.quality.repository_policy",fromlist=["scoped_guard_specs"]).scoped_guard_specs()}
 
     def test_a_bounded_claim_outside_devinfra_is_refused_at_construction(self, catalog):
         from dataclasses import replace

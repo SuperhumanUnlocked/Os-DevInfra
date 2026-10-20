@@ -1,6 +1,8 @@
 """Adversarial proofs for the E³ cutover and frozen S1 Family mapping."""
 
 from __future__ import annotations
+from gepetto_devinfra.quality.repository_policy import product_catalog
+from tests.catalog_fixture import fixture_catalog
 
 from functools import cache
 
@@ -10,7 +12,7 @@ import importlib.util
 import os
 import subprocess
 import sys
-from dataclasses import replace
+from tests.catalog_fixture import replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -296,11 +298,11 @@ class TestRelocation:
         # ...and CATALOG_CHANGE forces the conservative sweep, so every Family
         # carrying marker-exempt evidence is TRIGGERED and really runs.
         assert {batch.provider for batch in plan.batches} == {
-            "full_pytest", "pytest", "pytest_elevated", "node_test", "pytest_assessment"
+            "full_pytest", "pytest", "pytest", "node_test", "pytest_assessment"
         }
         assert_global_substitution_shape(catalog, plan)
         sweep = {
-            family.id for family in catalog.families
+            family.id for family in product_catalog(catalog).families
             if any(m.required and m.deselected_markers for m in family.members)
         }
         assert sweep <= set(plan.triggered_family_ids)
@@ -315,7 +317,9 @@ class TestRelocation:
         expected = {"dev.quality_catalog"} if path.endswith(".py") and "/catalog/" not in path else set()
         # BL-147 AP-4 WO-4-C (PL R3): any Python path triggers the map's parity,
         # and since BL-168 F168-21 the ENV-registration scan.
+        from tests.quality import guard_additions
         expected |= PYTHON_CHANGE_FAMILIES if path.endswith(".py") else set()
+        expected |= guard_additions(catalog,path)
         assert set(plan.triggered_family_ids) - sweep == expected
 
     def test_a_neighbouring_quality_module_is_not_a_catalog_change(self, catalog):
@@ -385,25 +389,22 @@ class TestFrozenFamilies:
 
 class TestS1Planning:
     def test_exact_lane_provenance_trigger_remains_bounded_t1(self, catalog):
-        plan = plan_development(changeset(
-            catalog, entry("Gepetto/E3/devtools/provenance.py")
-        ), catalog, product_root=reference().root)
-        assert plan.requested_gate is GateLevel.T1
-        assert plan.family_ids == planned_with_additions(
-            catalog, {"dev.lane_provenance"}, "Gepetto/E3/devtools/provenance.py",
-        )
-        assert plan.reasons == ()
+        path='Gepetto/E3/devtools/provenance.py'
+        plan=plan_development(changeset(catalog,entry(path)),catalog,product_root=reference().root)
+        assert plan.requested_gate is GateLevel.T2
+        assert 'dev.lane_provenance' not in plan.family_ids
+        assert any(b.provider=='full_pytest' for b in plan.batches)
 
     def test_unknown_devtools_surface_fails_closed_to_global_t2(self, catalog):
         path = "Gepetto/E3/devtools/new_quality_helper.py"
         plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
-        assert set(plan.family_ids) == {family.id for family in catalog.families}
+        assert set(plan.family_ids) == {family.id for family in product_catalog(catalog).families}
         assert tuple((reason.code, reason.affected_surface) for reason in plan.reasons) == (
             (ReasonCode.INCOMPLETE_EDGE, path),
         )
         assert {batch.provider for batch in plan.batches} == {
-            "full_pytest", "pytest_elevated", "node_test", "pytest_assessment"
+            "full_pytest", "pytest", "node_test", "pytest_assessment"
         }
         assert_global_substitution_shape(catalog, plan)
 
@@ -459,7 +460,7 @@ class TestS1Planning:
             catalog, boundary.blocking_family_ids + boundary.peer_family_ids, path,
         )
         assert {batch.provider for batch in contained.batches} <= BOUNDED_PROVIDERS
-        incomplete_catalog = EvidenceCatalog(
+        incomplete_catalog = fixture_catalog(
             1,
             catalog.families,
             catalog.provider_contexts,
@@ -474,7 +475,7 @@ class TestS1Planning:
             changeset(incomplete_catalog, entry(path)), incomplete_catalog,
             product_root=reference().root,
         )
-        assert set(incomplete.family_ids) == {family.id for family in catalog.families}
+        assert set(incomplete.family_ids) == {family.id for family in product_catalog(catalog).families}
         assert_global_substitution_shape(incomplete_catalog, incomplete)
 
     def test_delete_and_rename_of_mapped_surfaces_remain_covered(self, catalog):
@@ -657,7 +658,7 @@ class TestS1CompletenessPartition:
 
 class TestCatalogValidation:
     def test_reordered_catalog_has_identical_bytes_digest_and_plan(self, catalog):
-        reordered = EvidenceCatalog(
+        reordered = fixture_catalog(
             1,
             tuple(reversed(catalog.families)),
             tuple(reversed(catalog.provider_contexts)),
@@ -677,7 +678,7 @@ class TestCatalogValidation:
         mutated = EvidenceFamily.from_dict(
             original.to_dict() | {"property": original.property + " changed"}
         )
-        changed = EvidenceCatalog(
+        changed = fixture_catalog(
             1,
             tuple(mutated if family.id == original.id else family for family in catalog.families),
             catalog.provider_contexts,
@@ -689,7 +690,7 @@ class TestCatalogValidation:
 
     def test_duplicate_and_unknown_family_references_fail_closed(self, catalog):
         with pytest.raises(ContractError, match="duplicate Family IDs"):
-            EvidenceCatalog(
+            fixture_catalog(
                 1,
                 catalog.families + (catalog.families[0],),
                 catalog.provider_contexts,
@@ -703,7 +704,7 @@ class TestCatalogValidation:
             blocking_family_ids=boundary.blocking_family_ids + ("s1.unknown",),
         )
         with pytest.raises(ContractError, match="unknown Families"):
-            EvidenceCatalog(
+            fixture_catalog(
                 1,
                 catalog.families,
                 catalog.provider_contexts,

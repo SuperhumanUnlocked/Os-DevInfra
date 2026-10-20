@@ -58,7 +58,7 @@ Source root: D:\Gepetto_Os at 19172a1513cdffeab3973f8d16da9f5e0fe77887. Destinat
 
 AP-2a input: 51 copied files, 20 engine modules; 26 test modules; two test-support modules; two fixtures; one stdlib devtools helper. New package markers, shared product-reference fixture, and import-contract probes are authored support files rather than copied product files.
 
-## AP-2a exclusions — current dispositions below
+## AP-2a exclusions â€” current dispositions below
 
 | Source under Gepetto/E3/quality/ | Owner / disposition |
 |---|---|
@@ -76,8 +76,8 @@ Ignored product bytecode/cache artifacts are not source-copy candidates.
 
 | Full source nodeid | Owner | Baseline nodes | Reason |
 |---|---|---:|---|
-| Gepetto/E3/quality/tests/test_quality_refinement.py::TestWorldsIsBoundedWhileTheDigestHolds::test_the_map_pins_the_digest_it_was_rendered_from | resolved → AP-2b | 1 | Restored in the existing DevInfra refinement module; pins the rendered catalog digest. |
-| Gepetto/E3/quality/tests/test_node_test.py::test_development_wrapper_dispatch_real_node | resolved → AP-2c | 1 | Restored with the copied wrapper harness; deliberate catalog mutation uses a separate disposable tool fixture outside the synthetic product. |
+| Gepetto/E3/quality/tests/test_quality_refinement.py::TestWorldsIsBoundedWhileTheDigestHolds::test_the_map_pins_the_digest_it_was_rendered_from | resolved â†’ AP-2b | 1 | Restored in the existing DevInfra refinement module; pins the rendered catalog digest. |
+| Gepetto/E3/quality/tests/test_node_test.py::test_development_wrapper_dispatch_real_node | resolved â†’ AP-2c | 1 | Restored with the copied wrapper harness; deliberate catalog mutation uses a separate disposable tool fixture outside the synthetic product. |
 
 ## AP-2a baseline reconciliation (historical input to AP-2b)
 
@@ -348,19 +348,19 @@ Baseline: master 732fbadbe5a322e633161bfef5120b53007b8fde; product 45230b6338546
 
 | Anchor/pin | Current resolution / action | Deletion-coupled owner |
 |---|---|---|
-| Product Gepetto/Epoptis/dependency_reporting/dependency_manifest.yaml:359–361 | Only executable declaration anchor to a MOVE file: tools/lane-exec.ps1, text `$PwshMajor -lt`. Current product source:768 and extracted tool source:769 both contain exactly the same floor. Resolves today; unchanged. | AP-4 wrapper cutover must retain a valid authoritative source/anchor; external-root declaration support is not added here. |
+| Product Gepetto/Epoptis/dependency_reporting/dependency_manifest.yaml:359â€“361 | Only executable declaration anchor to a MOVE file: tools/lane-exec.ps1, text `$PwshMajor -lt`. Current product source:768 and extracted tool source:769 both contain exactly the same floor. Resolves today; unchanged. | AP-4 wrapper cutover must retain a valid authoritative source/anchor; external-root declaration support is not added here. |
 | Same manifest:78,326,370,394 | Prose references to the product wrapper/controller. Originals still exist; no executable resolution is performed for these notes. | AP-4 update to final wrapper/controller ownership. |
 | Same manifest:683,724,766 | Prose references to Gepetto/E3/devtools/dep_surface.py as world declaration authority; no anchor. | AP-4 qualify extracted tool authority at deletion; no product manifest mutation here. |
 | Same manifest:765 | Product-retained TestWorldLockParity oracle; not relocated. | KEEP; no change. |
 | Product Gepetto/E3/devtools/ownership_inventory.json:13 | Enforcement-note reference to moved test_ownership_ratchet.py. Inventory stays product-owned; note still resolves while original exists. | AP-4 update note to tool-qualified oracle when original is deleted; outside this WO product fence. |
 | Tool tests/quality/__init__.py:15,43 | CATALOG_OWNERS and OWNER_BOUNDARY_SHAPE semantic pins, including E3 (42, False). No physical path or category inference. | KEEP unchanged; category does not change semantic ownership. |
-| Tool catalog_devinfra.py:223,227–259 | Three relocated document paths and logical document-oracle declarations. Document paths already point at new layout. | Physical lookup now fixed below; logical registry selectors retained under the no-member-change rule. |
-| Tool tests/quality/test_catalog_map.py:149–174 | Both document consumers imported from actual tool namespaces; CATALOG_MAP/_SHEET must resolve to tool documents. Product-original importer dependency removed. | Fixed now. |
-| Same test:179–195 | Independent document/family/logical oracle pins. Catalog trigger/member identity preserved. | AP-4 physical member binding, not a category edit. |
-| Same test:197–217 | Tracked-document checks now use the owning tool/product repository directly. Two old product-document aliases removed; controller fact sheet also checked in tool root. | Fixed now. |
-| Tool tests/quality/test_quality_refinement.py:53–79,157–166 | Frozen logical source classification and product tracked-quality inventory still include MOVE originals. | AP-4 deletion must replace physical inventory source without altering its protected classification property. |
-| Tool planner.py:344–349 | QUALITY_ROOT/QUALITY_TESTS_ROOT and DIGEST_PIN_ORACLE retain logical product selector identities. | AP-4 final physical evidence routing; unchanged here. |
-| Tool tests/quality/test_quality_refinement.py:284–286 | Digest pin reads actual tool CATALOG_MAP. | Re-render after category ruling; no hard-coded digest replacement. |
+| Tool catalog_devinfra.py:223,227â€“259 | Three relocated document paths and logical document-oracle declarations. Document paths already point at new layout. | Physical lookup now fixed below; logical registry selectors retained under the no-member-change rule. |
+| Tool tests/quality/test_catalog_map.py:149â€“174 | Both document consumers imported from actual tool namespaces; CATALOG_MAP/_SHEET must resolve to tool documents. Product-original importer dependency removed. | Fixed now. |
+| Same test:179â€“195 | Independent document/family/logical oracle pins. Catalog trigger/member identity preserved. | AP-4 physical member binding, not a category edit. |
+| Same test:197â€“217 | Tracked-document checks now use the owning tool/product repository directly. Two old product-document aliases removed; controller fact sheet also checked in tool root. | Fixed now. |
+| Tool tests/quality/test_quality_refinement.py:53â€“79,157â€“166 | Frozen logical source classification and product tracked-quality inventory still include MOVE originals. | AP-4 deletion must replace physical inventory source without altering its protected classification property. |
+| Tool planner.py:344â€“349 | QUALITY_ROOT/QUALITY_TESTS_ROOT and DIGEST_PIN_ORACLE retain logical product selector identities. | AP-4 final physical evidence routing; unchanged here. |
+| Tool tests/quality/test_quality_refinement.py:284â€“286 | Digest pin reads actual tool CATALOG_MAP. | Re-render after category ruling; no hard-coded digest replacement. |
 
 Detector: exact release oracle protected-subject declarations override neighboring gate-test location; Epoptis reporter entry is product-owned; seven new property/prefix/true-DevInfra regression cases. No ID-prefix classification. PM approved exactly three PRODUCT categories and their mandatory NOT_ASSESSED scopes, with pairing guard unchanged; PM defined existing category-driven T3 omission effects as intended proportionality, not trigger/member-routing changes.
 
@@ -370,7 +370,7 @@ The first focused T0 exposed the third family mismatch and two stale class/marke
 
 | Additional relocation proof pin | Resolution |
 |---|---|
-| tests/quality/test_devinfra_catalog.py:842–883 | Four classes split in AP-3a are collected from tests/devtools/test_dep_surface.py under the tool interpreter and projected to unchanged logical selectors. Root collection excludes the declared Assessment world exactly as the runtime root provider does; collection errors fail closed with bounded diagnostics. |
+| tests/quality/test_devinfra_catalog.py:842â€“883 | Four classes split in AP-3a are collected from tests/devtools/test_dep_surface.py under the tool interpreter and projected to unchanged logical selectors. Root collection excludes the declared Assessment world exactly as the runtime root provider does; collection errors fail closed with bounded diagnostics. |
 
 Final acceptance: uv sync --locked PASS; six focused modules / 333 nodes PASS in 73.64s. Collection total 2,208 (+7 regression nodes vs 2,201). No further declared-property/category contradiction across all 111 families. Source generator/renderer hashes are identical to a1f66a9; exact AP-3a-only consumer-map delta and category independence proved per PM ruling 4. Product JSON unchanged; refresh remains AP-4 on the final tree. No product file edit, hence no affected Epoptis or product EOL T0. Full proof details/current digests and omission effects: FACT_SHEET.md.
 
@@ -416,3 +416,64 @@ PL/PM approved closure of the pre-delegation ambient-Git trust gap: all four ent
 Collection reconciliation: 2,304 -> 2,350 (+46 new launcher nodes, no removals or transfers). Focused terminal scope: 172 nodes / seven modules; exact commands and module list in root FACT_SHEET.md.
 
 Terminal focused T0: locked sync PASS; 172/172 DevInfra nodes PASS (273.84s); direct product Epoptis+EOL rerun 367/367 PASS (40.04s). Initial product 348/19 was caused by the enclosing DevInfra .git at the mandated basetemp; PL/PM approved the same direct scope at Git-ancestor-free D:/Temp/pytest-scoped-lane-1, with no code/oracle change. Both runs are retained as summarized evidence, not retained scratch files.
+
+
+## WO-4-D1 — D-14 catalog v2 and candidate-facing node projection
+
+| Surface | Result / owner |
+|---|---|
+| quality/repository_policy.py (new) | Mandatory world/physical addresses, explicit product projection, strict audience and Full exclusion metadata; catalog v2 only. |
+| catalog.py / catalog_devinfra.py / catalog_map.py | New approved dev.product_launchers ID; candidate Python supplemental catalog trigger; all baseline logical member identities retained. |
+| planner.py / integration.py / execution.py / member_coverage.py | Product-only selection view, homogeneous world batches and bound-export tool oracles with explicit candidate input; plan/receipt/state schemas unchanged. |
+| gepetto_node_trace.py | Tool-world trace IDs use devinfra/ qualification; product-relative IDs unchanged. |
+| tests/conftest.py / process_support.py | Candidate oracle mode verifies bound export and sources fixture binaries from its verified hash store. |
+| tests/catalog_fixture.py | Explicit test-only world declarations for synthetic mechanics catalogs; production remains strict. |
+| docs/quality/REPOSITORY_WORLDS.md | All 34 baseline DEVINFRA families plus approved new family; protected-property/audience/standing-check table and aggregate candidate-node census. |
+| Product MOVE originals / committed map refresh | Untouched; physical deletion and final-tree JSON refresh remain WO-4-D2. |
+
+PM rulings: quality_catalog/consumer_map member projection; catalog-only schema v2 and focused provider tests; comms capture self-proof with M2 product-node retention; real candidate hooks facing; new product_launchers family (shell_python_identity unchanged); two aggregate engine families SELF-TEST conditional on collected-node candidate census proof. No selection removal follows cost/duplication recommendations alone.
+
+WO-4-D1 scoped-routing ruling: 16 explicit dev.quality_catalog.<domain> guard families bind exactly one candidate domain each; dev.quality_catalog keeps only the whole-tree Python graph projection. All original family/member/trigger/edge declarations remain intact. Catalog-v2 complete_guard_trigger is digest-bound and supplemental; it cannot satisfy ownership mapping. Plan v3 / receipt v2 / run-state v1 remain unchanged. Exact IDs, properties, domains and node census: docs/quality/REPOSITORY_WORLDS.md.
+
+### WO-4-D1 final contract
+
+Catalog v2; strict explicit product-candidate/devinfra addresses and projected node selectors; plan v3 / receipt v2 / run-state v1 unchanged. Product view: 98 of 128 families, including 21 DEVINFRA candidate-facing declarations; 30 pure tool families remain self-proof only. Original 34 DEVINFRA family fields unchanged; 17 approved additions = dev.product_launchers + 16 dev.quality_catalog.<domain> guards. Exact classification, protected domains, source anchors, overlap recommendations and node mapping: docs/quality/REPOSITORY_WORLDS.md. No cost/duplication recommendation is a routing rule.
+
+Full integration evidence keeps tool-owned candidate guards in a separate verified-export pytest batch; it never replaces them with product Full. Every explicit projected selector needs non-skipped execution evidence. Candidate inputs are explicit, and tool node IDs carry devinfra/ identity. Product files, committed consumer map and live activation remain untouched; final physical MOVE deletion/map refresh are WO-4-D2.
+
+Renderer-context catalog digest: `sha256:af7754421df69c56ac1edc53c0485bb1e1f146a6506272519a016206f536155e`.
+
+### WO-4-D1 focused acceptance
+
+Locked sync PASS. Final declared 26-module T0: 1,471 PASS in 244.81s; first declared T0: 1,468 PASS / 3 FAIL in 243.27s, followed only by the three failing nodes (3 PASS in 8.97s) and this one final rerun. The failures were legacy marker-exemption/product-Full narrowing expectations; raw marker-exemption coverage and forged-narrowing rejection remain tested. No full suite ran. Whole-tree collect-only: 2,390 = 2,350 + 40 new repository-world regression nodes; existing node cardinalities unchanged.
+
+Whole-tree graph guard: 11.76s total (9.68s setup, 1.92s call). Inventory projection: 29 nodes, 585.713s accumulated per-node worker time in final parallel T0 (includes setup; not a serial or real provider batch wall-time estimate). This cost is a standing-check optimization recommendation, never a removal rule.
+
+| Focused module | Nodes |
+|---|---:|
+| tests/devtools/test_lane_exec.py | 76 |
+| tests/devtools/test_mirror_parity.py | 8 |
+| tests/devtools/test_ownership_ratchet.py | 4 |
+| tests/drills/test_write_boundary.py | 3 |
+| tests/quality/test_bootstrap_catalog.py | 34 |
+| tests/quality/test_capability_catalog.py | 231 |
+| tests/quality/test_catalog_map.py | 24 |
+| tests/quality/test_conftest_containment.py | 16 |
+| tests/quality/test_consumer_containment.py | 159 |
+| tests/quality/test_cross_domain_catalog.py | 18 |
+| tests/quality/test_dependency_worlds.py | 24 |
+| tests/quality/test_devinfra_catalog.py | 145 |
+| tests/quality/test_domain_selection.py | 69 |
+| tests/quality/test_evidence_category.py | 38 |
+| tests/quality/test_evidence_proportionality.py | 26 |
+| tests/quality/test_m2_catalog.py | 49 |
+| tests/quality/test_member_coverage.py | 41 |
+| tests/quality/test_node_test.py | 56 |
+| tests/quality/test_quality_execution.py | 93 |
+| tests/quality/test_quality_integration.py | 66 |
+| tests/quality/test_quality_planner.py | 100 |
+| tests/quality/test_reason_precedence.py | 59 |
+| tests/quality/test_repository_worlds.py | 40 |
+| tests/quality/test_s1_catalog.py | 42 |
+| tests/quality/test_ui_catalog.py | 48 |
+| tests/test_import_contract.py | 2 |

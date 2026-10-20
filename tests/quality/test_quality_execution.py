@@ -1,6 +1,7 @@
 """Adversarial proofs for plan-bound DEVELOPMENT evidence execution."""
 
 from __future__ import annotations
+from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
 
@@ -10,7 +11,7 @@ import re
 import sys
 import tempfile
 import time
-from dataclasses import replace
+from tests.catalog_fixture import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -102,7 +103,7 @@ def family(family_id, trigger, member_id, provider=PYTEST_PROVIDER, *, semantic=
 @pytest.fixture
 def catalog():
     standard = context()
-    return EvidenceCatalog(
+    return fixture_catalog(
         1,
         (
             family(
@@ -285,7 +286,7 @@ class TestAuthorizationAndProviders:
     def test_full_pytest_is_real_superset_and_preserves_original_refs(self, catalog):
         plan = plan_for(catalog, "unmapped.py")
         batch = next(item for item in plan.batches if item.provider == FULL_PYTEST_PROVIDER)
-        invocation = build_provider_invocation(
+        invocation = build_provider_invocation(catalog=catalog, 
             plan=plan, batch=batch, actual_context=batch.required_context,
             lane_root=Path("."), canonical_python=Path("python"), powershell_path=Path("pwsh"),
         )
@@ -306,7 +307,7 @@ class TestAuthorizationAndProviders:
         """
         plan = plan_for(catalog, "unmapped.py")
         batch = next(item for item in plan.batches if item.provider == FULL_PYTEST_PROVIDER)
-        invocation = build_provider_invocation(
+        invocation = build_provider_invocation(catalog=catalog, 
             plan=plan, batch=batch, actual_context=batch.required_context,
             lane_root=Path("."), canonical_python=Path("python"), powershell_path=Path("pwsh"),
         )
@@ -370,7 +371,7 @@ class TestAuthorizationAndProviders:
             reasons=development.reasons,
             batches=development.batches,
         )
-        argv = list(build_provider_invocation(
+        argv = list(build_provider_invocation(catalog=catalog, 
             plan=integration, batch=batch, actual_context=batch.required_context,
             lane_root=Path("."), canonical_python=Path("python"), powershell_path=Path("pwsh"),
         ).argv)
@@ -387,7 +388,7 @@ class TestAuthorizationAndProviders:
     def test_development_invocation_defers_xdist_to_lane_wrapper(self, catalog):
         plan = plan_for(catalog)
         batch = plan.batches[0]
-        invocation = build_provider_invocation(
+        invocation = build_provider_invocation(catalog=catalog, 
             plan=plan, batch=batch, actual_context=batch.required_context,
             lane_root=Path("."), canonical_python=Path("python"),
             powershell_path=Path("pwsh"),
@@ -402,8 +403,8 @@ class TestAuthorizationAndProviders:
             plan=plan, batch=batch, actual_context=batch.required_context,
             lane_root=Path("."), canonical_python=Path("python"), powershell_path=Path("pwsh"),
         )
-        assert build_provider_invocation(**arguments).identity == (
-            build_provider_invocation(**arguments).identity
+        assert build_provider_invocation(catalog=catalog, **arguments).identity == (
+            build_provider_invocation(catalog=catalog, **arguments).identity
         )
 
 
@@ -436,7 +437,7 @@ class TestSourceAndCatalogBinding:
     def test_catalog_mutation_invalidates_plan(self, catalog):
         plan = plan_for(catalog)
         mutated_family = replace(catalog.families[0], property="mutated property")
-        mutated = EvidenceCatalog(
+        mutated = fixture_catalog(
             1, (mutated_family, *catalog.families[1:]),
             catalog.provider_contexts, catalog.owner_boundaries,
         )
@@ -536,7 +537,7 @@ class TestMessagePrecision:
             )
             for item in catalog.provider_contexts
         )
-        return EvidenceCatalog(
+        return fixture_catalog(
             catalog.schema_version, catalog.families, shifted,
             catalog.owner_boundaries, catalog.irrelevant_surfaces,
         )
@@ -559,7 +560,7 @@ class TestMessagePrecision:
         # differs, the catalog really did move, and the message must say so
         # rather than blaming an argument.
         plan = plan_for(catalog)
-        drifted = EvidenceCatalog(
+        drifted = fixture_catalog(
             catalog.schema_version,
             catalog.families[:1] + catalog.families[2:],
             catalog.provider_contexts,
@@ -840,7 +841,7 @@ class TestDevelopmentBasetempIsolation:
         would break real isolation in the name of protecting it.
         """
         plan = plan_for(catalog)
-        argv = execution_module.build_provider_invocation(
+        argv = execution_module.build_provider_invocation(catalog=catalog, 
             plan=plan, batch=plan.batches[0],
             actual_context=plan.batches[0].required_context,
             lane_root=tmp_path, canonical_python=Path("python"),

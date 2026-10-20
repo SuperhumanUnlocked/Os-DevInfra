@@ -24,6 +24,7 @@ refusal never writes the state it protects.
 """
 
 from __future__ import annotations
+from tests.catalog_fixture import fixture_catalog
 
 import tempfile
 from pathlib import Path
@@ -100,7 +101,7 @@ def _catalog() -> EvidenceCatalog:
             MEMBER, PYTEST_PROVIDER, MemberRole.ORACLE, MemberDerivation.INDEPENDENT,
         ),),
     )
-    return EvidenceCatalog(
+    return fixture_catalog(
         1,
         (family,),
         (

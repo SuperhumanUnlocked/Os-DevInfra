@@ -1,6 +1,7 @@
 """Proofs for pytest-family member coverage against reported node ids."""
 
 from __future__ import annotations
+from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
 
@@ -203,7 +204,7 @@ def two_member_catalog():
         ),
     )
     standard = context()
-    return EvidenceCatalog(
+    return fixture_catalog(
         1,
         (family,),
         (
@@ -732,7 +733,7 @@ class TestD26Preservation:
         plan = pair_plan(catalog)
         from gepetto_devinfra.quality.execution import build_provider_invocation
         batch = plan.batches[0]
-        invocation = build_provider_invocation(
+        invocation = build_provider_invocation(catalog=catalog, 
             plan=plan, batch=batch, actual_context=batch.required_context,
             lane_root=Path("."), canonical_python=Path("python"),
             powershell_path=Path("pwsh"),

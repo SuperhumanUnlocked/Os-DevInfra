@@ -43,6 +43,7 @@ from .contracts import (
     require_reachable_marker_exempt_evidence,
 )
 from .identity import ContractError, require_schema, require_text, strict_object
+from .repository_policy import RepositorySelector, require_catalog_schema, validate_declarations, maintained_declarations
 from .node_test import NODE_TEST_PROVIDER
 from .worlds import (
     ASSESSMENT_PYTEST_PROVIDER,
@@ -157,8 +158,10 @@ class EvidenceCatalog:
     # so it belongs in the digest a plan is bound to.
     machine_consumed_documents: tuple[str, ...] = ()
 
+    repository_selectors: tuple[RepositorySelector, ...] = ()
+
     def __post_init__(self) -> None:
-        require_schema(self.schema_version, contract="EvidenceCatalog")
+        require_catalog_schema(self.schema_version)
         if not self.families or not isinstance(self.families, tuple) or not all(
             isinstance(family, EvidenceFamily) for family in self.families
         ):
@@ -251,6 +254,13 @@ class EvidenceCatalog:
             self, "machine_consumed_documents", tuple(sorted(self.machine_consumed_documents))
         )
 
+        validate_declarations(self.families,self.repository_selectors)
+
+    def declaration(self,family_id,kind,logical):
+        for item in self.repository_selectors:
+            if item.key==(family_id,kind,logical): return item
+        raise ContractError('REPOSITORY_DECLARATION_MISSING: '+str((family_id,kind,logical)))
+
     def family(self, family_id: str) -> EvidenceFamily:
         for family in self.families:
             if family.id == family_id:
@@ -277,6 +287,7 @@ class EvidenceCatalog:
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "repository_selectors": [item.to_dict() for item in sorted(self.repository_selectors,key=lambda d:d.key)],
             "families": [family.to_dict() for family in self.families],
             "irrelevant_surfaces": list(self.irrelevant_surfaces),
             "machine_consumed_documents": list(self.machine_consumed_documents),
@@ -294,25 +305,26 @@ class EvidenceCatalog:
         item = strict_object(
             value,
             required=(
-                "schema_version", "families", "provider_contexts",
+                "repository_selectors", "schema_version", "families", "provider_contexts",
                 "owner_boundaries", "irrelevant_surfaces",
                 "machine_consumed_documents",
             ),
             contract="EvidenceCatalog",
         )
         for field in (
-            "families", "provider_contexts", "owner_boundaries", "irrelevant_surfaces",
+            "repository_selectors", "families", "provider_contexts", "owner_boundaries", "irrelevant_surfaces",
             "machine_consumed_documents",
         ):
             if not isinstance(item[field], list):
                 raise ContractError(f"catalog.{field} must be an array")
         return cls(
-            require_schema(item["schema_version"], contract="EvidenceCatalog"),
+            require_catalog_schema(item["schema_version"]),
             tuple(EvidenceFamily.from_dict(value) for value in item["families"]),
             tuple(ProviderContext.from_dict(value) for value in item["provider_contexts"]),
             tuple(OwnerBoundary.from_dict(value) for value in item["owner_boundaries"]),
             tuple(item["irrelevant_surfaces"]),
             tuple(item["machine_consumed_documents"]),
+            tuple(RepositorySelector.from_dict(value) for value in item["repository_selectors"]),
         )
 
 
@@ -584,6 +596,8 @@ def representative_catalog(required_context: ExecutionContext) -> EvidenceCatalo
         + directory_scoped + shared_families + ec_bootstrap_families
         + ec_capability_families + _ui_families()
     )
+    from .repository_policy import scoped_guard_families
+    all_families=(*all_families,*scoped_guard_families())
     blocking_families = tuple(
         family for family in all_families
         if any(member.required for member in family.members)
@@ -605,7 +619,8 @@ def representative_catalog(required_context: ExecutionContext) -> EvidenceCatalo
         for owner in sorted(CAPABILITY_PREFIXES)
     )
     return EvidenceCatalog(
-        schema_version=SCHEMA_VERSION,
+        schema_version=2,
+        repository_selectors=maintained_declarations(all_families),
         families=all_families,
         provider_contexts=(
             ProviderContext(PYTEST_PROVIDER, required_context),

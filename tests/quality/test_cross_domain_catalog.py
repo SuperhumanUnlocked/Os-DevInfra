@@ -1,12 +1,14 @@
 """Adversarial proofs for the frozen Stage-2 cross-domain catalog."""
 
 from __future__ import annotations
+from gepetto_devinfra.quality.repository_policy import product_catalog
+from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
 from gepetto_devinfra.quality import catalog as catalog_module
 
 import re
-from dataclasses import replace
+from tests.catalog_fixture import replace
 from pathlib import Path
 
 import pytest
@@ -308,7 +310,7 @@ class TestCrossDomainPlanning:
         assert {reference.member_id for batch in plan.batches for reference in batch.members} == {
             member.id
             for family_id in plan.family_ids
-            for member in catalog.family(family_id).members
+            for member in product_catalog(catalog).family(family_id).members
             if member.required and (
                 not member.deselected_markers or family_id in plan.triggered_family_ids
             )
@@ -366,7 +368,7 @@ class TestCrossDomainPlanning:
             ReasonCode.STRUCTURAL_EXPANSION,
         )
         assert {batch.provider for batch in plan.batches} == {
-            "full_pytest", "pytest_elevated", "node_test", "pytest_assessment"
+            "full_pytest", "pytest", "node_test", "pytest_assessment"
         }
         assert_global_substitution_shape(catalog, plan)
 
@@ -430,7 +432,7 @@ class TestCrossDomainCatalogInvariants:
             blocking_family_ids=e3.blocking_family_ids + ("test.optional_diagnostic",),
         )
         with pytest.raises(ContractError, match="without required evidence"):
-            EvidenceCatalog(
+            fixture_catalog(
                 catalog.schema_version,
                 catalog.families + (diagnostic,),
                 catalog.provider_contexts,
@@ -440,7 +442,7 @@ class TestCrossDomainCatalogInvariants:
             )
 
     def test_catalog_ordering_digest_and_plan_identity_are_deterministic(self, catalog):
-        reordered = EvidenceCatalog(
+        reordered = fixture_catalog(
             catalog.schema_version,
             tuple(reversed(catalog.families)),
             tuple(reversed(catalog.provider_contexts)),
@@ -457,7 +459,7 @@ class TestCrossDomainCatalogInvariants:
 
     def test_invalid_and_duplicate_references_fail_closed(self, catalog):
         with pytest.raises(ContractError, match="duplicate Family"):
-            EvidenceCatalog(
+            fixture_catalog(
                 catalog.schema_version,
                 catalog.families + (catalog.families[0],),
                 catalog.provider_contexts,
@@ -473,7 +475,7 @@ class TestCrossDomainCatalogInvariants:
             for boundary in catalog.owner_boundaries
         )
         with pytest.raises(ContractError, match="unknown Families"):
-            EvidenceCatalog(
+            fixture_catalog(
                 catalog.schema_version,
                 catalog.families,
                 catalog.provider_contexts,
