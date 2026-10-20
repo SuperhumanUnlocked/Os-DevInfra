@@ -38,7 +38,7 @@ from gepetto_devinfra.quality import (
 from gepetto_devinfra.quality.source import collect_development_changeset
 
 REPO_ROOT = reference().root
-RATCHET_TESTS = REPO_ROOT / "Gepetto/E3/devtools/tests/test_ownership_ratchet.py"
+RATCHET_TESTS = Path(__file__).resolve().parents[2] / "tests/devtools/test_ownership_ratchet.py"
 
 UNTRACKED_TEST = "Gepetto/M2/tests/test_untracked_probe.py"
 UNTRACKED_BUNDLE = "Gepetto/EC/device_agents/dist/agent-bundle.bin"

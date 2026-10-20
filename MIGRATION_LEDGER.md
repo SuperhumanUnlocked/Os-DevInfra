@@ -613,3 +613,31 @@ functions remain visible; injected candidate-wide reads are still refuted.
 The consumer map checks byte-identically (SHA256
 f5dd16460522cca1397e308372aeceefaf0274eabc5aa21c7299e69d66cbc448).
 No full suite, product gate or live activation was run. Changes await PL review/commit.
+
+## Self-proof repair contract
+
+Orchestration self-tests alone install a committed disposable tool revision whose
+catalog factory imports tests/orchestration_catalog.py. This is a final-v2 catalog
+validated by the productive EvidenceCatalog constructor, with candidate-owned child
+pytest oracles. Real controller, provider, member-coverage, receipt, identity and
+recovery behaviour remain active. There is no productive arbitrary-catalog flag,
+environment variable or factory override; tracked engine/controller code is unchanged.
+Real candidate-facing guards retain their own tests and later product acceptance.
+
+Historical recovery equivalence now uses tests/fixtures/recovery_routes_19172a15.json:
+285 complete original state combinations, verified original blob identities and frozen
+hashes; derivation is in tests/fixtures/RECOVERY_ROUTES.md. The obsolete registry
+migration-equivalence node is removed: present contracts are protected by catalog-map
+render parity, catalog-v2 strict schema/world/digest roundtrips and D-14 routing guards
+in tests/quality/test_catalog_map.py and test_repository_worlds.py. Product catalog digest,
+family declarations, selection, plan/receipt/run-state schemas are unchanged.
+
+The concurrent-config self-test's direct CRT read can report native Windows sharing
+violation 32 during atomic replacement. Only this test probe retries that proven error,
+for at most 250 ms; other errors and budget exhaustion fail, and the never-mixed before/
+after byte-set assertion is unchanged. Productive config readers/writers are unchanged.
+The snapshot/UI oracles resolve actual Tool/product physical addresses; the state-drift
+fake uses receipt v2 and valid tool identity while preserving both drift refusals.
+
+Qualification of this repaired source state is recorded in the current Lane-9 mailbox;
+PL commit selection and activation remain separate from that self-proof.

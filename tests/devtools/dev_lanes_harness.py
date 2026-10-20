@@ -185,7 +185,7 @@ class Lanes:
         self.branch = "feature/lane-a"
         self.shell = shell
 
-    def build(self, *, bounded_candidate=False):
+    def build(self, *, bounded_candidate=False, orchestration=False):
         _git(".", "init", "--bare", "-b", "master", str(self.origin))
         _git(".", "clone", str(self.origin), str(self.repo))
         _git(self.repo, "config", "user.email", "test@example.invalid")
@@ -223,7 +223,11 @@ class Lanes:
         ):
             (self.repo / rel).mkdir(parents=True, exist_ok=True)
         (self.repo / "seed.txt").write_text("seed\n", encoding="utf-8")
-        plant_member_stubs(self.repo)
+        if orchestration:
+            from tests.orchestration_catalog import plant_oracles
+            plant_oracles(self.repo)
+        else:
+            plant_member_stubs(self.repo)
         _git(self.repo, "add", "-A")
         for name in _HOOKS:
             _git(self.repo, "update-index", "--chmod=+x", f".githooks/{name}")
@@ -244,6 +248,9 @@ class Lanes:
         _git(self.repo, "config", "core.hooksPath", ".githooks")
         self.install_canonical_python()
         install_tool_export(self.repo)
+        if orchestration:
+            from tests.process_support import install_orchestration_export
+            install_orchestration_export(self.repo)
         return self
 
     def fresh_autocrlf_checkout(self):
@@ -553,7 +560,8 @@ class Lanes:
             if batch.required_context.privilege is PrivilegeLevel.STANDARD
             and batch.provider not in WORLD_PROVIDERS
         )
-        catalog = representative_catalog(standard)
+        from tests.process_support import catalog_for_fixture
+        catalog = catalog_for_fixture(self.repo, standard)
         policy = IntegrationPolicy(self.payload()["policy"])
         receipts = tuple(
             execute_integration_batch(

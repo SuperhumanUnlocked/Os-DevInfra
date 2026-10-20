@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from tests.process_support import TOOL_ROOT, product_pythonpath, seed_product, hook_source, copy_product_hook, install_fixture_interpreters
 from tests.product_reference import reference
-from tests.process_support import install_tool_export, fixture_binding
+from tests.process_support import install_tool_export, fixture_binding, catalog_for_fixture
 
 import json
 import os
@@ -634,6 +634,7 @@ class DrillRepo:
         hooks: bool = True,
         canonical_python: bool = True,
         provider_stub: bool = False,
+        orchestration_catalog: bool = False,
         message: str = "mirror lane root",
     ) -> LaneRootFacts:
         """Turn the temp repo into a lane root ``dev-lanes.ps1`` can be pointed at.
@@ -663,7 +664,11 @@ class DrillRepo:
                 (world / 'uv.lock').write_text(f'[[package]]\nname="pytest"\nversion="{pytest.__version__}"\n', encoding='utf-8')
             self.write(PROVIDER_STUB_PATH, PROVIDER_STUB_SOURCE)
             from gepetto_devinfra.quality.member_coverage import plant_member_stubs
-            plant_member_stubs(self.root)
+            if orchestration_catalog:
+                from tests.orchestration_catalog import plant_oracles
+                plant_oracles(self.root)
+            else:
+                plant_member_stubs(self.root)
 
         hooks_dir = self.root / HOOKS_PATH
         if hooks:
@@ -683,6 +688,9 @@ class DrillRepo:
         if canonical_python:
             install_fixture_interpreters(self.root)
             install_tool_export(self.root)
+            if orchestration_catalog:
+                from tests.process_support import install_orchestration_export
+                install_orchestration_export(self.root)
 
         self.git(self.root, "add", "-A")
         if hooks:
@@ -1110,7 +1118,7 @@ class DrillRepo:
 
         receipt = execute_integration_batch(
             plan=plan,
-            catalog=representative_catalog(_replace(context, privilege=PrivilegeLevel.STANDARD)),
+            catalog=catalog_for_fixture(root, _replace(context, privilege=PrivilegeLevel.STANDARD)),
             candidate_fingerprint=fingerprint,
             policy=IntegrationPolicy.parse(str(payload["policy"])),
             batch_id=batch_id,

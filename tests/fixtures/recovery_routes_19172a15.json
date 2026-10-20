@@ -1,0 +1,3876 @@
+{
+  "entries": [
+    "integrate",
+    "manual",
+    "prepare"
+  ],
+  "kinds": [
+    "assign",
+    "integrate",
+    "park",
+    "retire",
+    "sync"
+  ],
+  "phases": [
+    "ABORTED",
+    "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+    "ASSIGNED",
+    "ASSIGNING",
+    "IDLE",
+    "INTEGRATING",
+    "PARK_DETACHED_PENDING_CLOSE",
+    "PARKED",
+    "PARKING",
+    "RELEASED",
+    "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+    "RETIRED",
+    "RETIRING",
+    "SYNC_COMMITTED_PENDING_PUSH",
+    "SYNC_CONFLICT",
+    "SYNC_PREPARED",
+    "SYNC_PREPARING",
+    "SYNCED",
+    "VERIFIED"
+  ],
+  "rows": [
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ABORTED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ABORTED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ABORTED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 assign -NewBranch lane/new -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 assign -NewBranch lane/new -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 assign -NewBranch lane/new -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGNED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGNED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGNED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGNING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGNING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGNING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'IDLE' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'IDLE' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'IDLE' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'INTEGRATING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'INTEGRATING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'INTEGRATING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARK_DETACHED_PENDING_CLOSE' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARK_DETACHED_PENDING_CLOSE' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARK_DETACHED_PENDING_CLOSE' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARKED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARKED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARKED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARKING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARKING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARKING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RELEASED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RELEASED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RELEASED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_COMMITTED_PENDING_PUSH' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_COMMITTED_PENDING_PUSH' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_COMMITTED_PENDING_PUSH' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_CONFLICT' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_CONFLICT' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_CONFLICT' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_PREPARED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_PREPARED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_PREPARED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_PREPARING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_PREPARING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_PREPARING' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNCED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNCED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNCED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "assign",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'VERIFIED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "assign",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'VERIFIED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "assign",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'VERIFIED' is a transient phase of a run that died before it published or recorded anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ABORTED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ABORTED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ABORTED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGN_LOCAL_CREATED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGN_LOCAL_CREATED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGN_LOCAL_CREATED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNING'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNING'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNING'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'IDLE'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'IDLE'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'IDLE'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "origin_master",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 integrate continue -RepoRoot <PRODUCT_ROOT>",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "origin_master",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 verify -RepoRoot <PRODUCT_ROOT> -EvidenceBundlePath <the exact T3 bundle>",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "origin_master",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 verify -RepoRoot <PRODUCT_ROOT> -EvidenceBundlePath <the exact T3 bundle>",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARK_DETACHED_PENDING_CLOSE'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARK_DETACHED_PENDING_CLOSE'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARK_DETACHED_PENDING_CLOSE'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKING'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKING'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKING'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RELEASED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RELEASED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RELEASED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRING'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRING'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRING'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_COMMITTED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_COMMITTED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_COMMITTED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_CONFLICT'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_CONFLICT'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_CONFLICT'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARING'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARING'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARING'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNCED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNCED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNCED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "integrate",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "origin_master",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 release -RepoRoot <PRODUCT_ROOT>",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "integrate",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "origin_master",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 release -RepoRoot <PRODUCT_ROOT>",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "integrate",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "origin_master",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 release -RepoRoot <PRODUCT_ROOT>",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ABORTED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ABORTED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ABORTED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGN_LOCAL_CREATED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGN_LOCAL_CREATED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGN_LOCAL_CREATED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNING'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNING'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNING'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'IDLE'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'IDLE'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'IDLE'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'INTEGRATING'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'INTEGRATING'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'INTEGRATING'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [
+          "head",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 park -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [
+          "head",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 park -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [
+          "head",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 park -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 park -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 park -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 park -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RELEASED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RELEASED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RELEASED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRING'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRING'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRING'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_COMMITTED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_COMMITTED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_COMMITTED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_CONFLICT'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_CONFLICT'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_CONFLICT'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARING'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARING'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARING'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNCED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNCED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNCED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "park",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'VERIFIED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "park",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'VERIFIED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "park",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'VERIFIED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ABORTED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ABORTED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ABORTED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGN_LOCAL_CREATED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGN_LOCAL_CREATED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGN_LOCAL_CREATED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNING'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNING'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'ASSIGNING'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'IDLE'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'IDLE'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'IDLE'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'INTEGRATING'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'INTEGRATING'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'INTEGRATING'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARK_DETACHED_PENDING_CLOSE'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARK_DETACHED_PENDING_CLOSE'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARK_DETACHED_PENDING_CLOSE'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKING'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKING'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'PARKING'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RELEASED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RELEASED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RELEASED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [
+          "target_tip"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 retire -Branch lane/test -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [
+          "target_tip"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 retire -Branch lane/test -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [
+          "target_tip"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 retire -Branch lane/test -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'RETIRED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [
+          "target_tip"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 retire -Branch lane/test -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [
+          "target_tip"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 retire -Branch lane/test -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [
+          "target_tip"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 retire -Branch lane/test -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_COMMITTED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_COMMITTED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_COMMITTED_PENDING_PUSH'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_CONFLICT'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_CONFLICT'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_CONFLICT'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARING'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARING'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNC_PREPARING'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNCED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNCED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'SYNCED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "retire",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'VERIFIED'"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "retire",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'VERIFIED'"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "retire",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "no continuation is defined from 'VERIFIED'"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ABORTED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ABORTED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "ABORTED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ABORTED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ABORTED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "ASSIGN_LOCAL_CREATED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGN_LOCAL_CREATED_PENDING_PUSH' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGNED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGNED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "ASSIGNED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGNED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGNING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGNING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "ASSIGNING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'ASSIGNING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'ASSIGNING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'IDLE' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'IDLE' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "IDLE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'IDLE'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'IDLE' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'INTEGRATING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'INTEGRATING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "INTEGRATING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'INTEGRATING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARK_DETACHED_PENDING_CLOSE' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARK_DETACHED_PENDING_CLOSE' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "PARK_DETACHED_PENDING_CLOSE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'PARK_DETACHED_PENDING_CLOSE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARK_DETACHED_PENDING_CLOSE' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARKED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARKED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "PARKED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'PARKED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARKED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARKING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARKING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "PARKING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'PARKING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RELEASED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RELEASED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "RELEASED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RELEASED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RELEASED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRE_REMOTE_DELETED_PENDING_LOCAL_DELETE' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "RETIRED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "RETIRING",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'RETIRING'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'RETIRING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [
+          "target_tip"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 sync finalize -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [
+          "target_tip"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 sync finalize -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "SYNC_COMMITTED_PENDING_PUSH",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "'SYNC_COMMITTED_PENDING_PUSH' published a mutation; D18 allows continuation or escalation only",
+        "Fields": [
+          "target_tip"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 sync finalize -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "origin_master"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 sync prepare -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "origin_master"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 sync prepare -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "SYNC_CONFLICT",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "origin_master"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 sync prepare -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "origin_master",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 sync finalize -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "origin_master",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 sync finalize -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "SYNC_PREPARED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [
+          "head",
+          "target_tip",
+          "return_tip",
+          "origin_master",
+          "index_state"
+        ],
+        "ResumeAvailable": true,
+        "ResumeCommand": ".\\tools\\dev-lanes.ps1 sync finalize -RepoRoot <PRODUCT_ROOT> -Apply",
+        "ResumeReason": ""
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_PREPARING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_PREPARING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "SYNC_PREPARING",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNC_PREPARING' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNCED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNCED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "SYNCED",
+      "route": {
+        "AbortAvailable": false,
+        "AbortReason": "abort is not defined from 'SYNCED'",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'SYNCED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "integrate",
+      "kind": "sync",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'VERIFIED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "manual",
+      "kind": "sync",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'VERIFIED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    },
+    {
+      "entry": "prepare",
+      "kind": "sync",
+      "phase": "VERIFIED",
+      "route": {
+        "AbortAvailable": true,
+        "AbortReason": "",
+        "Fields": [],
+        "ResumeAvailable": false,
+        "ResumeCommand": "",
+        "ResumeReason": "'VERIFIED' is a transient phase of a run that died before it staged anything continuable"
+      }
+    }
+  ],
+  "source": {
+    "commit": "19172a1513cdffeab3973f8d16da9f5e0fe77887",
+    "driver_sha256": "45dbb72905b219fd327ee84ecba96231a9e6a8c4978259ab2f501b776f910e57",
+    "files": {
+      "dev-lanes.core.ps1": {
+        "blob": "7144f3955825e2e31cf10ce283cb3881f1f51487",
+        "sha256": "39fd5220797a9bc3dd1474b7c5101d522c74142d08f966140e18e6957207c21d"
+      },
+      "dev-lanes.recover.ps1": {
+        "blob": "b60d5c81217fc1bc74b2ff429b6314671738a75e",
+        "sha256": "60db3a10416fa1f75d79d3b9df998b8131cd7b9c920f2326a49632fe1ba7b4ff"
+      }
+    }
+  }
+}

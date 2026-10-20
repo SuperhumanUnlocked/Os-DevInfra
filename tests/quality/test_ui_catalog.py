@@ -19,6 +19,16 @@ from .test_quality_planner import execution_context, changeset, snapshot_entry
 from .test_node_test import xml
 
 ROOT = reference().root
+TOOL_ROOT = Path(__file__).resolve().parents[2]
+
+
+def physical_source(logical):
+    from gepetto_devinfra.quality.repository_policy import DEVINFRA, maintained_location
+    if logical == "Gepetto/E3/quality/FACT_SHEET.md":
+        return TOOL_ROOT / "docs/quality/FACT_SHEET.md"
+    world, physical = maintained_location(logical)
+    return (TOOL_ROOT if world == DEVINFRA else ROOT) / physical.partition("::")[0]
+
 # Independent oracle inventory: never infer required members from the catalog.
 REQUIRED = {
     "completion": "completion-contract-view.test.js",
@@ -115,7 +125,7 @@ def prove_partition(cat, paths):
         assert len(nodes) == 1 and nodes[0].required and nodes[0].role is MemberRole.ORACLE
         assert nodes[0].id == "node_test:" + UI_PREFIX + "js/panels/" + filename
         assert "pytest:" + UI_PROOF in {m.id for m in family.members if m.required}
-        assert all((ROOT / m.id.split(":", 1)[1].split("::", 1)[0]).is_file() for m in family.members)
+        assert all(physical_source(m.id.partition(":")[2]).is_file() for m in family.members)
     boundary = cat.boundary(UI_OWNER)
     assert boundary.path_prefixes == (UI_PREFIX,)
     assert set(boundary.blocking_family_ids) == set(families)
@@ -136,7 +146,7 @@ class TestBoundaryProof:
                       if not p.startswith(UI_PREFIX)}
         assert candidates <= CONSUMERS.keys(), sorted(candidates - CONSUMERS.keys())
         for path, (disposition, reason) in CONSUMERS.items():
-            assert (ROOT / path).is_file() and reason, path
+            assert physical_source(path).is_file() and reason, path
             assert disposition in {"WIRING", "ORACLE", "KEEP", "NOT_MATERIAL"}
         cat = catalog()
         for key in ("runtime", "behavior"):

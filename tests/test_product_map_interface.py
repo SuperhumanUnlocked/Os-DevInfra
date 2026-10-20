@@ -78,28 +78,3 @@ def test_root_world_metadata_uses_canonical_interpreter(tmp_path, monkeypatch):
 def test_generator_requires_explicit_canonical_metadata(tmp_path):
     with pytest.raises(ValueError, match="canonical_python"):
         consumer_map.build(tmp_path, files=(), read=lambda path: "", unowned=[])
-
-
-def test_registry_diff_is_document_identity_only(product_reference):
-    code = (
-        "import json; from Gepetto.E3.quality import representative_catalog; "
-        "from Gepetto.E3.quality.tests.catalog_map import context; "
-        "print(json.dumps(representative_catalog(context()).to_dict()))"
-    )
-    product = json.loads(subprocess.check_output(
-        [str(product_reference.python), "-B", "-c", code], cwd=product_reference.root, text=True,
-    ))
-    relocations = {
-        "Gepetto/E3/quality/CATALOG_MAP.md": "docs/quality/CATALOG_MAP.md",
-        "Gepetto/E3/quality/FACT_SHEET.md": "docs/quality/FACT_SHEET.md",
-    }
-    def normalize(value):
-        if isinstance(value, str):
-            return relocations.get(value, value)
-        if isinstance(value, dict):
-            return {key: normalize(item) for key, item in value.items()}
-        if isinstance(value, list):
-            items = [normalize(item) for item in value]
-            return sorted(items) if all(isinstance(item, str) for item in items) else items
-        return value
-    assert normalize(product) == normalize(representative_catalog(context()).to_dict())

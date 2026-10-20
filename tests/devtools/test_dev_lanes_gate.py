@@ -87,7 +87,9 @@ class TestCandidateBoundT3:
         assert lanes.phase() == "INTEGRATING"
 
 class TestCandidateValidationAndProductionWorkflow:
-    def test_prepare_execute_assemble_verify_reaches_verified(self, production_lanes):
+    def test_prepare_execute_assemble_verify_reaches_verified(self, tmp_path):
+        from tests.devtools.dev_lanes_harness import Lanes
+        production_lanes = Lanes(tmp_path, _PWSH).build(bounded_candidate=True, orchestration=True)
         prepared, plan_path = production_lanes.prepare_evidence()
         assert prepared.returncode == EXIT_OK, prepared.stdout + prepared.stderr
         plan = EvidencePlan.from_dict(

@@ -182,3 +182,45 @@ def install_dispatch_export(product_root, source_root):
     selected=revisions.selected_binding(product_root)
     _FIXTURE_INSTALLED[common]=selected
     return selected
+
+
+_ORCHESTRATION_SOURCE = None
+_ORCHESTRATION_SHA = None
+_ORCHESTRATION_PRODUCTS = set()
+
+
+def install_orchestration_export(product_root):
+    """Only a disposable committed harness revision changes its catalog factory."""
+    import subprocess
+    from gepetto_devinfra import revisions
+    global _ORCHESTRATION_SOURCE, _ORCHESTRATION_SHA
+    def git(root, *args):
+        result=subprocess.run(['git','-C',str(root),*args],capture_output=True,text=True)
+        assert result.returncode==0,result.stdout+result.stderr
+        return result.stdout.strip()
+    if _ORCHESTRATION_SOURCE is None:
+        source=_FIXTURE_SOURCE.parent/'orchestration-source'
+        git(_FIXTURE_SOURCE.parent,'clone',str(_FIXTURE_SOURCE),str(source))
+        git(source,'config','user.name','Synthetic drill catalog')
+        git(source,'config','user.email','drill@example.invalid')
+        catalog=source/'gepetto_devinfra/quality/catalog.py'
+        with catalog.open('a',encoding='utf-8') as stream:
+            stream.write('\ndef representative_catalog(required_context):\n    from tests.orchestration_catalog import drill_catalog\n    return drill_catalog(required_context)\n')
+        git(source,'add','.')
+        git(source,'-c','core.hooksPath=NUL','commit','-m','disposable v2 orchestration catalog')
+        _ORCHESTRATION_SOURCE=source
+        _ORCHESTRATION_SHA=git(source,'rev-parse','HEAD')
+    root=Path(product_root).resolve()
+    install_tool_export(root)
+    revisions.activate(root,_ORCHESTRATION_SHA,source_root=_ORCHESTRATION_SOURCE,pl=True)
+    _FIXTURE_INSTALLED[revisions.common_directory(root)]=revisions.selected_binding(root)
+    _ORCHESTRATION_PRODUCTS.add(root)
+    return _FIXTURE_INSTALLED[revisions.common_directory(root)]
+
+
+def catalog_for_fixture(product_root, context):
+    if Path(product_root).resolve() in _ORCHESTRATION_PRODUCTS:
+        from tests.orchestration_catalog import drill_catalog
+        return drill_catalog(context)
+    from gepetto_devinfra.quality import representative_catalog
+    return representative_catalog(context)

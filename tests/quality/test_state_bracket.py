@@ -218,7 +218,10 @@ class _Receipt:
         from gepetto_devinfra.quality.contracts import SCHEMA_VERSION
 
         digest = "sha256:" + "0" * 64
-        self.schema_version = SCHEMA_VERSION
+        from gepetto_devinfra.quality.execution import RECEIPT_SCHEMA_VERSION
+        self.schema_version = RECEIPT_SCHEMA_VERSION
+        self.tool_revision = "0" * 40
+        self.export_content_identity = digest
         self.plan_digest = self.catalog_digest = self.source_identity = digest
         self.batch_id = self.provider = "x"
         self.invocation_identity = digest

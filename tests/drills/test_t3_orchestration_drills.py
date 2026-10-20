@@ -79,7 +79,7 @@ UNMAPPED_SURFACE = "unmapped-lane-change.txt"
 
 def _lane(tmp_path: Path, surface: str, *, name: str = "work") -> DrillRepo:
     repo = build_drill_repo(tmp_path, name=name, commits=2)
-    repo.mirror_lane_root(provider_stub=True)
+    repo.mirror_lane_root(provider_stub=True, orchestration_catalog=True)
     base = repo.sha(f"refs/remotes/{ORIGIN_MASTER}")
     repo.git(repo.root, "switch", "-c", TARGET, "--no-track", base)
     _touch(repo, surface)

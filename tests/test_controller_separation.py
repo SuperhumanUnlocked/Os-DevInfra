@@ -48,64 +48,51 @@ def test_synthetic_product_contains_no_embedded_engine(tmp_path):
 
 
 def test_recovery_routes_match_original_with_only_explicit_command_bindings(tmp_path, product_reference):
+    import itertools
     import json
-    import re
     import shutil
     import subprocess
     import sys
     tool = process_support.TOOL_ROOT
-    canonical = Path(sys.executable).resolve()
+    fixtures = tool / "tests/fixtures"
+    import hashlib
+    frozen = fixtures / "recovery_routes_19172a15.json"
+    assert hashlib.sha256(frozen.read_bytes()).hexdigest() == "24aaccce45ccd6729663c96f2e3317c800d0e1e8da2b2f30935b130479fa4ab5"
+    expected = json.loads(frozen.read_text(encoding="utf-8"))
+    assert hashlib.sha256((fixtures / "recovery_routes.ps1").read_bytes()).hexdigest() == expected["source"]["driver_sha256"]
     product = tmp_path / "synthetic-product"
     product.mkdir()
-    template = r"""
-$ErrorActionPreference = 'Stop'
-. '__CORE__'
-. '__RECOVER__'
-$script:Root = '__PRODUCT__'
-$script:ToolPath = '__CONTROLLER__'
-$CanonicalPython = '__PYTHON__'
-$rows = @()
-$phases = @(Get-Variable PHASE_* | ForEach-Object { [string]$_.Value } | Sort-Object -Unique)
-foreach ($kind in @('integrate','assign','sync','retire','park')) {
- foreach ($phase in $phases) {
-  foreach ($entry in @($ENTRY_INTEGRATE,'manual')) {
-   $payload = [pscustomobject]@{branch='lane/test';new_branch='lane/new';lane=$script:Root;entry=$entry}
-   $state = [pscustomobject]@{operation_kind=$kind;phase=$phase;integrate=$payload;assign=$payload;sync=$payload;retire=$payload;park=$payload}
-   $route = Get-RecoveryRoute $state
-   $rows += [pscustomobject]@{kind=$kind;phase=$phase;entry=$entry;route=$route}
-  }
- }
-}
-ConvertTo-Json -InputObject @($rows) -Depth 12 -Compress
-"""
-    def run(base, name):
-        replacements = {"__CORE__": base / "tools/dev-lanes.core.ps1", "__RECOVER__": base / "tools/dev-lanes.recover.ps1", "__PRODUCT__": product, "__CONTROLLER__": tool / "tools/dev-lanes.ps1", "__PYTHON__": canonical}
-        script = template
-        for key, value in replacements.items():
-            script = script.replace(key, str(value).replace("'", "''"))
-        driver = tmp_path / (name + ".ps1")
-        driver.write_text(script, encoding="utf-8")
-        result = subprocess.run([shutil.which("pwsh"), "-NoProfile", "-File", str(driver)], cwd=tmp_path, capture_output=True, text=True)
-        assert result.returncode == 0, result.stdout + result.stderr
-        return json.loads(result.stdout)
-    original = run(product_reference.root, "original")
-    moved = run(tool, "moved")
-    assert len(original) == len(moved) and len(moved) > 100
-    for before, after in zip(original, moved):
-        assert {k:v for k,v in before.items() if k != "route"} == {k:v for k,v in after.items() if k != "route"}
-        old, new = before["route"].copy(), after["route"].copy()
-        old_command = old.pop("ResumeCommand")
-        new_command = new.pop("ResumeCommand")
-        assert old == new, (before, after)
-        if old_command:
-            assert new_command.startswith("& '" + str(tool / "tools/dev-lanes.ps1") + "'")
-            assert new_command.count("-CanonicalPython") == new_command.count("-RepoRoot") == 1
-            normalized = new_command.replace("& '" + str(tool / "tools/dev-lanes.ps1") + "'", r".\tools\dev-lanes.ps1", 1)
-            normalized = normalized.replace(" -CanonicalPython '" + str(canonical) + "'", "")
-            normalized = normalized.replace("'" + str(product) + "'", str(product))
-            assert normalized == old_command, (old_command, new_command)
-        else:
-            assert not new_command
+    result = subprocess.run([
+        shutil.which("pwsh"), "-NoProfile", "-File", str(fixtures / "recovery_routes.ps1"),
+        "-Core", str(tool / "tools/dev-lanes.core.ps1"),
+        "-Recover", str(tool / "tools/dev-lanes.recover.ps1"),
+        "-ProductRoot", str(product), "-Controller", str(tool / "tools/dev-lanes.ps1"),
+        "-Python", sys.executable,
+    ], cwd=tmp_path, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    actual = json.loads(result.stdout)
+    for key in ("kinds", "phases", "entries"):
+        assert actual[key] == expected[key], key
+    key_of = lambda row: (row["kind"], row["phase"], row["entry"])
+    combinations = set(itertools.product(expected["kinds"], expected["phases"], expected["entries"]))
+    assert {key_of(row) for row in expected["rows"]} == combinations
+    assert len(actual["rows"]) == len(expected["rows"]) == len(combinations)
+    before = {key_of(row): row["route"] for row in expected["rows"]}
+    after = {}
+    for row in actual["rows"]:
+        route = row["route"]
+        command = route["ResumeCommand"]
+        if command:
+            executable = "& '" + str(tool / "tools/dev-lanes.ps1") + "'"
+            assert command.startswith(executable)
+            assert command.count("-CanonicalPython") == command.count("-RepoRoot") == 1
+            command = command.replace(executable, r".\tools\dev-lanes.ps1", 1)
+            command = command.replace(" -CanonicalPython '" + str(Path(sys.executable).resolve()) + "'", "")
+            command = command.replace("'" + str(product) + "'", "<PRODUCT_ROOT>")
+        route["ResumeCommand"] = command
+        after[key_of(row)] = route
+    assert set(after) == combinations
+    assert after == before
 
 
 def test_wrapper_accepts_explicit_product_root_from_unrelated_cwd(tmp_path):

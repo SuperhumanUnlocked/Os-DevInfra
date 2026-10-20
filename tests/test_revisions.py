@@ -358,12 +358,30 @@ def test_config_readers_never_observe_a_mixed_activation_pair(candidate, tmp_pat
     observed = {before}
     stop = threading.Event()
     errors = []
+    import ctypes
+    get_doserrno = ctypes.CDLL("ucrtbase")._get_doserrno
+    get_doserrno.argtypes = [ctypes.POINTER(ctypes.c_ulong)]
+    get_doserrno.restype = ctypes.c_int
     def reader():
+        sharing_deadline = None
         while not stop.is_set():
             try:
                 observed.add((common / 'config').read_bytes())
+                sharing_deadline = None
             except OSError as error:
-                errors.append(error)
+                native = ctypes.c_ulong()
+                get_doserrno(ctypes.byref(native))
+                # The CRT direct-open probe can race an atomic Windows replace.
+                # Only the measured sharing violation is transient; denial is not.
+                now = time.monotonic()
+                if native.value == 32:
+                    if sharing_deadline is None:
+                        sharing_deadline = now + 0.25
+                    if now < sharing_deadline:
+                        time.sleep(0.001)
+                        continue
+                errors.append((repr(error), error.errno, getattr(error, "winerror", None), native.value))
+                break
             time.sleep(0.001)
     thread = threading.Thread(target=reader)
     thread.start()
@@ -374,7 +392,7 @@ def test_config_readers_never_observe_a_mixed_activation_pair(candidate, tmp_pat
         thread.join(timeout=10)
     after = (common / 'config').read_bytes()
     observed.add(after)
-    assert before != after and not errors
+    assert before != after and not errors, errors
     assert observed == {before, after}
     assert rev.status(product)['activated_revision'] == next_sha
 
