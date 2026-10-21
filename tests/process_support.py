@@ -123,6 +123,7 @@ def initialize_revision_fixture(base, *, binary_store=None):
 
 
 def install_tool_export(product_root=None):
+    import errno
     import shutil
     from gepetto_devinfra import revisions
     global _FIXTURE_CURRENT_PRODUCT
@@ -139,7 +140,13 @@ def install_tool_export(product_root=None):
                 elif not target.exists():
                     target.parent.mkdir(parents=True, exist_ok=True)
                     # The pool is disposable test data, never the live source binaries.
-                    os.link(path, target)
+                    try:
+                        os.link(path, target)
+                    except OSError as exc:
+                        # Windows reports ERROR_NOT_SAME_DEVICE (17); POSIX uses EXDEV.
+                        if exc.errno != errno.EXDEV and getattr(exc, 'winerror', None) != 17:
+                            raise
+                        shutil.copy2(path, target)
         revisions.activate(root, _FIXTURE_SHA, source_root=_FIXTURE_SOURCE, pl=True)
         _FIXTURE_INSTALLED[common] = revisions.selected_binding(root)
     return _FIXTURE_INSTALLED[common]
