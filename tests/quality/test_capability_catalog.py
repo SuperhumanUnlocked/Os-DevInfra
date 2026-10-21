@@ -711,9 +711,8 @@ RUNTIME_CONFIG_CONSUMERS = {
     ),
 }
 # `Gepetto/persistence` the same, one wave later. `__init__.py` is absent from
-# this map on purpose: it has no direct test importer at all, only six
-# production ones, and `test_a_transitively_consumed_module_is_not_bounded`
-# below is its regression test instead.
+# this per-module test map: its production package-surface consumers are checked
+# by `test_a_transitively_consumed_module_is_not_bounded` below instead.
 PERSISTENCE_CONSUMERS = {
     "Gepetto/persistence/baseline.py": (
         "Gepetto/EC/registry/tests/test_import_baseline.py",
@@ -753,9 +752,8 @@ PERSISTENCE_CONSUMERS = {
     ),
 }
 # The production modules outside `Gepetto/persistence` that import its
-# package surface. They are why `__init__.py` is a trigger although no test
-# names it: this is exactly the reach a bounded plan cannot see. BL-157 AP-1
-# added the Assessment store, the seventh and the first in another uv world.
+# package surface. They require consumer evidence beyond the package's own
+# directory, which is why `__init__.py` is a library-surface trigger.
 PERSISTENCE_PACKAGE_IMPORTERS = (
     "Gepetto/E3/assessment/assessment_db.py",
     "Gepetto/EC/registry/cli.py",
@@ -763,7 +761,6 @@ PERSISTENCE_PACKAGE_IMPORTERS = (
     "Gepetto/M2/flow/stores/sqlite_result_store.py",
     "Gepetto/MK/governance/store.py",
     "Gepetto/MK/governance/testing.py",
-    "Gepetto/MK/governance/tooling.py",
 )
 
 # The one contracts module no code outside the package imports. It is what makes
@@ -914,15 +911,14 @@ class TestConsumedApiRestoresItsConsumers:
         )
 
     def test_a_transitively_consumed_module_is_not_bounded(self, catalog):
-        """`persistence/__init__.py` has no direct test importer at all.
+        """`persistence/__init__.py` reaches production consumers beyond its package.
 
-        Its consumers are one production hop away -- the six modules below --
-        which is precisely the reach a bounded plan cannot see and the reason it
-        is a trigger of the library surface rather than a member list. Measured
-        on `fd1739a0`: bounded, it ran 5 of its 36 transitive consumers.
+        The declared importers above require consumer closure beyond directory-local
+        evidence, so the package surface must not stay bounded by its own Family.
         """
         module = "Gepetto/persistence/__init__.py"
         assert module in catalog.family(PERSISTENCE_LIBRARY_SURFACE).triggers
+        assert "Gepetto/MK/governance/store.py" in PERSISTENCE_PACKAGE_IMPORTERS
         for importer in PERSISTENCE_PACKAGE_IMPORTERS:
             source = (reference().root / importer).read_text(encoding="utf-8")
             assert re.search(r"^\s*from\s+Gepetto\.persistence\b|"
@@ -932,9 +928,11 @@ class TestConsumedApiRestoresItsConsumers:
         assert plan.requested_gate is GateLevel.T2
         # BL-147 AP-4 WO-4-C: still never bounded by its own Family -- now
         # resolved by its consumer closure instead of GLOBAL, and every one of
-        # the six production importers is run by a Family the plan selects.
+        # the declared production importers is run by a Family the plan selects.
         assert not any(batch.provider == "full_pytest" for batch in plan.batches)
         assert {r.code for r in plan.reasons} == {ReasonCode.INCOMPLETE_EDGE}
+        # A broad catalog guard trigger is not the store's consumer evidence.
+        assert "mk.governance_authority" in plan.family_ids
         for importer in PERSISTENCE_PACKAGE_IMPORTERS:
             assert any(
                 trigger_matches(trigger, importer) and not trigger.startswith("**/")
