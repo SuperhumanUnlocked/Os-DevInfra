@@ -460,38 +460,11 @@ Set-Location -LiteralPath D:\Gepetto_Os
 
 Activation remains a separate explicit PL action; source HEAD does not activate itself. Existing runs continue their bound export even after a new activation. Product originals are not a fallback.
 
-Probe-child environment boundary: every Invoke-BindingProbe removes all inherited GIT_* variables in its ProcessStartInfo environment before spawning Git or the isolated verifier. GIT_DIR, GIT_COMMON_DIR and GIT_CONFIG* cannot redirect common-dir/config/verifier discovery away from the explicit product root. The caller environment and delegated parameters remain untouched. Synthetic foreign-verifier tests cover both product launchers; their bootstrap functions are pinned byte-identical to both DevInfra entrypoints.
-
-## Launcher focused entry check
-
-Collection: 2,350 = baseline 2,304 + 46 nodes in tests/test_product_launchers.py; all existing module cardinalities unchanged. The focused scope contains 172 nodes in seven modules. Full-suite execution is reserved for the later final integration cut.
-
-~~~powershell
-Set-Location -LiteralPath D:\Gepetto_DevInfra
-$env:UV_CACHE_DIR = 'D:\Gepetto_DevInfra\.uv-cache'
-$env:PYTHONDONTWRITEBYTECODE = '1'
-$env:TEMP = 'D:\Gepetto_DevInfra\.wo4c-scratch\temp'
-New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
-$env:TMP = $env:TEMP
-$env:TMPDIR = $env:TEMP
-uv sync --locked
-if ($LASTEXITCODE -ne 0) { throw 'Locked environment sync failed' }
-$modules = @('tests/test_product_launchers.py', 'tests/test_controller_separation.py', 'tests/test_import_contract.py', 'tests/devtools/test_lane_exec.py', 'tests/devtools/test_external_hooks.py', 'tests/devtools/test_dev_lanes_fact_sheet.py', 'tests/devtools/test_dev_lanes_forbidden.py')
-uv run pytest -q -n 24 --maxschedchunk=1 -p no:cacheprovider --basetemp=D:\Gepetto_DevInfra\.wo4c-scratch\final-t0 @modules
-Set-Location -LiteralPath D:\Gepetto_Os
-& D:\Gepetto_Os\.venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider --basetemp=D:\Temp\pytest-scoped-lane-1 Gepetto/Epoptis/dependency_reporting/tests Gepetto/E3/devtools/tests/test_eol_policy.py
-~~~
-
-The product check is direct because its wrapper is the changed surface. Live observation tests are outside this scope; no product gate, planner run or live activation is part of these checks. Scratch is removed after delivery evidence is summarized.
-
-Launcher acceptance: uv sync --locked PASS; seven focused DevInfra modules, 172/172 PASS in 273.84s. New launcher module: 46 nodes; whole-tree collection only: 2,350 (+46 vs 2,304, all other module counts unchanged). The earlier launcher probes passed 34 then 46 nodes while the tests were being completed.
-
-Product direct T0: first run at the originally required DevInfra-contained basetemp produced 348 PASS / 19 FAIL in 87.53s. Epoptis worlds.py::_vcs_marker scans ancestors: the enclosing DevInfra .git contaminated synthetic release/unknown-origin fixtures. PL/PM approved the identical direct canonical-interpreter scope at D:/Temp/pytest-scoped-lane-1, without changing code or oracles: 367/367 PASS (361 dependency-reporting + 6 EOL) in 40.04s. That exceptional scratch location must have no .git ancestor and is removed after the run. The product test command above incorporates the approved ruling; it uses no wrapper. No full suite, product gate, operational planner or live activation ran.
-
+Probe-child environment boundary: every Invoke-BindingProbe removes all inherited GIT_* variables in its ProcessStartInfo environment before spawning Git or the isolated verifier. GIT_DIR, GIT_COMMON_DIR and GIT_CONFIG* cannot redirect common-dir/config/verifier discovery away from the explicit product root. The caller environment and delegated parameters remain untouched.
 
 ## BL-171 WO-4-D1 — candidate evidence worlds
 
-Catalog schema v2 requires digest-bound repository world and physical selector for every trigger/member; unknown or missing worlds refuse, with no catalog-v1 compatibility. Plan v3, receipt v2 and run-state v1 are unchanged. Product planning excludes pure tool self-test families; explicit candidate-facing projections retain ownership, consumer-map parity, candidate catalog guards, real candidate hooks and the new dev.product_launchers family. Engine aggregate families remain Lane-9 self-proof; their candidate guard constituents are mapped node-by-node in docs/quality/REPOSITORY_WORLDS.md. Product and tool tools/dev-lanes.FACT_SHEET.md are distinct entities.
+Catalog schema v2 requires digest-bound repository world and physical selector for every trigger/member; unknown or missing worlds refuse, with no catalog-v1 compatibility. Plan v3, receipt v2 and run-state v1 are unchanged. Product planning excludes pure tool self-test families; explicit candidate-facing projections retain ownership, consumer-map parity, candidate catalog guards, real candidate hooks. Engine aggregate families remain Lane-9 self-proof; their candidate guard constituents are mapped node-by-node in docs/quality/REPOSITORY_WORLDS.md. Product and tool tools/dev-lanes.FACT_SHEET.md are distinct entities.
 
 Tool-owned candidate guards run from the verified run-bound export, under the product-world interpreter, with explicit --product-root/--product-python and --gepetto-product-oracle. Child pytest loads the tool trace plugin explicitly; tool node IDs are qualified devinfra/<physical selector>, candidate IDs stay candidate-relative. Full candidate pytest never substitutes tool-world guards and excludes legacy MOVE self-tests by declared path or class, retaining M2 product comms nodes. Lane-9 direct pytest still collects all projected-out engine tests. No product hooks/launchers or consumer-map JSON are edited by WO-4-D1.
 
@@ -499,7 +472,7 @@ WO-4-D1 scoped-routing ruling: 16 explicit dev.quality_catalog.<domain> guard fa
 
 ### WO-4-D1 final contract
 
-Catalog v2; strict explicit product-candidate/devinfra addresses and projected node selectors; plan v3 / receipt v2 / run-state v1 unchanged. Product view: 98 of 128 families, including 21 DEVINFRA candidate-facing declarations; 30 pure tool families remain self-proof only. Original 34 DEVINFRA family fields unchanged; 17 approved additions = dev.product_launchers + 16 dev.quality_catalog.<domain> guards. Exact classification, protected domains, source anchors, overlap recommendations and node mapping: docs/quality/REPOSITORY_WORLDS.md. No cost/duplication recommendation is a routing rule.
+Catalog v2; strict explicit product-candidate/devinfra addresses and projected node selectors; plan v3 / receipt v2 / run-state v1 unchanged. Product view: 97 of 127 families, including 20 DEVINFRA candidate-facing declarations; 30 pure tool families remain self-proof only. Original 34 DEVINFRA family fields unchanged; 16 approved additions = dev.quality_catalog.<domain> guards. Exact classification, protected domains, source anchors, overlap recommendations and node mapping: docs/quality/REPOSITORY_WORLDS.md. No cost/duplication recommendation is a routing rule.
 
 Full integration evidence keeps tool-owned candidate guards in a separate verified-export pytest batch; it never replaces them with product Full. Every explicit projected selector needs non-skipped execution evidence. Candidate inputs are explicit, and tool node IDs carry devinfra/ identity. Product files, committed consumer map and live activation remain untouched; final physical MOVE deletion/map refresh are WO-4-D2.
 

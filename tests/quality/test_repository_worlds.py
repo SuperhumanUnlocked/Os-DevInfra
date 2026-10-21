@@ -44,7 +44,7 @@ def test_product_plans_never_select_self_tests(catalog,path):
 
 
 @pytest.mark.parametrize('path,family',[('Gepetto/E3/devtools/ownership_inventory.json','dev.ownership_ratchet'),
-    ('tools/lane-exec.ps1','dev.product_launchers'),('.githooks/pre-push','dev.master_guard_hooks'),
+    ('.githooks/pre-push','dev.master_guard_hooks'),
     ('Gepetto/M2/service.py','dev.consumer_map_parity'),('Gepetto/M2/service.py','dev.quality_catalog')])
 def test_product_properties_keep_their_guard(catalog,path,family):
     result=plan(catalog,path)
@@ -57,6 +57,82 @@ def test_unknown_product_path_keeps_global_fail_closed(catalog):
     assert result.requested_gate.value=='T2'
     assert any(reason.code.value=='UNMAPPED_CHANGED_PATH' for reason in result.reasons)
     assert set(result.family_ids)=={f.id for f in product_catalog(catalog).families}
+
+
+def test_fixture_regressions_are_self_test_only(catalog):
+    family = catalog.family('dev.quality_engine_tests')
+    assert family.id in SELF_TEST_FAMILY_IDS
+    row = catalog.declaration(family.id, 'member', 'pytest:Gepetto/E3/quality/tests')
+    assert row.world == DEVINFRA and row.physical == 'tests/quality'
+    assert not row.product_selectors
+    node = 'tests/quality/test_fixture_materialization.py::TestFixtureMaterialization'
+    for path in ('Gepetto/M2/service.py', 'unregistered/unknown.bin'):
+        result = plan(catalog, path)
+        assert family.id not in result.family_ids
+        for batch in result.batches:
+            for ref in batch.members:
+                declaration = catalog.declaration(ref.family_id, 'member', ref.member_id)
+                if declaration.world == DEVINFRA:
+                    assert not any(selector_matches_nodeid(selector, node)
+                        for selector in declaration.product_selectors)
+
+
+def test_real_candidate_plans_keep_resolvable_product_evidence(catalog, product_reference):
+    from gepetto_devinfra.quality.source import parse_raw_diff
+    from gepetto_devinfra.quality.integration import candidate_fingerprint
+
+    root = product_reference.root
+    def git(*args):
+        return subprocess.check_output(['git', '-C', str(root), *args])
+    head = git('rev-parse', 'HEAD').decode().strip()
+    base = git('merge-base', 'master', 'HEAD').decode().strip()
+    raw = git('diff', '--raw', '-z', '--no-abbrev', '--find-renames', base, head)
+    entries = []
+    kinds = {'M': ChangeKind.MODIFIED, 'A': ChangeKind.ADDED, 'D': ChangeKind.DELETED,
+             'R': ChangeKind.RENAMED, 'C': ChangeKind.ADDED, 'T': ChangeKind.MODIFIED}
+    for status, mode, path, old_path in parse_raw_diff(raw):
+        deleted = status.startswith('D')
+        entries.append(SnapshotEntry(path, SnapshotArea.WORKTREE, kinds[status[0]],
+            None if deleted else digest_content((root / path).read_bytes()),
+            None if deleted else mode, old_path=old_path if status.startswith('R') else None))
+    assert entries, 'The candidate proof requires real committed changes against master'
+    changes = ChangeSet.create(base_identity=base, head_identity=head,
+        entries=tuple(entries), catalog_digest=catalog.digest)
+    development = plan_development(changes, catalog, product_root=root)
+    integration = plan_integration(changes, catalog, candidate_fingerprint(root),
+        policy=IntegrationPolicy.REQUIRE_FULL_PYTEST, product_root=root)
+    required = {'mk.governance_authority', 'persistence.managed_database_lifecycle',
+                'dev.quality_catalog.test_inventory', 'dev.consumer_map_parity'}
+    for result in (development, integration):
+        assert required <= set(result.family_ids)
+        for batch in result.batches:
+            for ref in batch.members:
+                row = catalog.declaration(ref.family_id, 'member', ref.member_id)
+                if row.world == DEVINFRA:
+                    assert (TOOL_ROOT / row.physical.partition('::')[0]).is_file(), row
+
+
+def test_product_runtime_has_no_devinfra_import(product_reference):
+    root = product_reference.root
+    paths = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z', 'Gepetto']).decode().split('\0')
+    checked = 0
+    for relative in paths:
+        path = Path(relative)
+        if path.suffix != '.py' or 'tests' in path.parts or path.name.startswith('test_'):
+            continue
+        checked += 1
+        tree = ast.parse((root / path).read_text(encoding='utf-8-sig'), filename=relative)
+        for node in ast.walk(tree):
+            names = ([item.name for item in node.names] if isinstance(node, ast.Import) else
+                     [node.module or ''] if isinstance(node, ast.ImportFrom) else [])
+            if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
+                function = node.func
+                if (isinstance(function, ast.Name) and function.id == '__import__') or (
+                    isinstance(function, ast.Attribute) and function.attr == 'import_module'):
+                    names.append(node.args[0].value)
+            assert not any(isinstance(name, str) and
+                (name == 'gepetto_devinfra' or name.startswith('gepetto_devinfra.')) for name in names), relative
+    assert checked > 0
 
 
 @pytest.mark.parametrize('version',[None,1,True,3])
@@ -151,74 +227,6 @@ def test_exclusion_policy_is_digest_bound_and_contains_no_comms_file_deselect(ca
     changed=replace(catalog,repository_selectors=tuple(row for row in rows if row!=item))
     assert changed.digest!=catalog.digest
     assert all('::' in row.physical for row in exclusions if 'comms_harness' in row.physical)
-
-
-@pytest.mark.parametrize('fault',[None,'tool-first','foreign-tool'])
-def test_bound_export_product_oracle_executes_with_explicit_candidate(tmp_path,product_reference,fault):
-    root=tmp_path/'candidate'
-    seed_product(root)
-    (root/'pyproject.toml').write_text("[project]\nname='candidate'\nversion='0'\nrequires-python='>=3.14,<3.15'\n",encoding='utf-8')
-    (root/'uv.lock').write_text('version = 1\npackage = []\n',encoding='utf-8')
-    tools=root/'tools';tools.mkdir()
-    for name in ('dev-lanes.ps1','lane-exec.ps1'):
-        (tools/name).write_bytes((product_reference.root/'tools'/name).read_bytes())
-    subprocess.run(['git','init','-b','master',str(root)],check=True,capture_output=True)
-    canonical=install_fixture_interpreters(root)
-    install_tool_export(root)
-    selected=revisions.selected_binding(root)
-    revisions.acquire_run(root,state(),selected['export'])
-    code=r"""
-import json,sys
-from pathlib import Path
-from dataclasses import replace
-from gepetto_devinfra.quality import *
-from gepetto_devinfra.quality.planner import ConsumerMap
-from gepetto_devinfra.quality.execution import build_provider_invocation,run_product_pytest,TimeoutDecision
-from gepetto_devinfra.quality.member_coverage import require_bound_member_coverage,node_trace_path,load_reported_nodeids
-from gepetto_devinfra import revisions
-root=Path(sys.argv[1]);canonical=Path(sys.executable);basetemp=Path(sys.argv[2])
-from gepetto_devinfra.devtools.provenance import check
-import gepetto_devinfra
-guard=check(root,tool_root=Path(gepetto_devinfra.__file__).resolve().parents[1])
-assert guard.ok,guard.render()
-ctx=ExecutionContext('1',str(root),PrivilegeLevel.STANDARD,str(canonical)+'|3.14','oracle-proof',False)
-catalog=representative_catalog(ctx)
-node='tests/test_product_launchers.py::test_executed_floor_refuses_before_selection[lane-exec.ps1]'
-rows=tuple(replace(row,product_selectors=(node,)) if row.family_id=='dev.product_launchers' and row.kind=='member' else row for row in catalog.repository_selectors)
-catalog=replace(catalog,repository_selectors=rows)
-entry=SnapshotEntry('tools/lane-exec.ps1',SnapshotArea.WORKTREE,ChangeKind.MODIFIED,digest_content(b'candidate'),'100644')
-changes=ChangeSet.create(base_identity='base:synthetic',head_identity='head:synthetic',entries=(entry,),catalog_digest=catalog.digest)
-plan=plan_development(changes,catalog,consumers=ConsumerMap.unavailable())
-assert plan.family_ids==('dev.product_launchers',)
-batch=plan.batches[0]
-invocation=build_provider_invocation(plan=plan,batch=batch,actual_context=ctx,lane_root=root,canonical_python=canonical,powershell_path=Path('pwsh'),pytest_basetemp=basetemp,catalog=catalog)
-result=run_product_pytest(invocation.argv,root,canonical,'root',inherit_addopts=False,timeout=TimeoutDecision(120,"synthetic oracle smoke"))
-assert result.returncode==0,result.stdout+'\n'+result.stderr
-require_bound_member_coverage(plan,batch,catalog=catalog)
-print(json.dumps({'argv':invocation.argv,'nodes':load_reported_nodeids(node_trace_path(plan,batch)),'identity':revisions.executing_identity(root)}))
-"""
-    export=Path(selected['export'])
-    entries=[str(root),str(export)]
-    if fault=='tool-first':entries.reverse()
-    elif fault=='foreign-tool':
-        foreign=tmp_path/'foreign';(foreign/'gepetto_devinfra').mkdir(parents=True)
-        (foreign/'gepetto_devinfra/__init__.py').write_text("raise RuntimeError('FOREIGN_TOOL_ORIGIN')",encoding='utf-8')
-        entries=[str(root),str(foreign),str(export)]
-    environment={**os.environ,'PYTHONPATH':os.pathsep.join(entries),'PYTHONDONTWRITEBYTECODE':'1','GEPETTO_PRODUCT_ROOT':str(root)}
-    result=subprocess.run([str(canonical),'-B','-c',code,str(root),str(tmp_path/'provider-basetemp')],cwd=root,
-        env=environment,capture_output=True,text=True,timeout=180)
-    if fault:
-        assert result.returncode!=0
-        expected='PYTHONPATH does not begin with the lane root' if fault=='tool-first' else 'FOREIGN_TOOL_ORIGIN'
-        assert expected in result.stdout+result.stderr
-        return
-    assert result.returncode==0,result.stdout[-5000:]+result.stderr[-2000:]
-    measured=json.loads(result.stdout.splitlines()[-1])
-    assert measured['identity']==[selected['binding']['revision'],selected['binding']['export_identity']]
-    assert measured['argv'][0]==str(canonical)
-    assert measured['argv'][measured['argv'].index('--product-root')+1]==str(root.resolve())
-    assert measured['argv'][measured['argv'].index('--product-python')+1]==str(canonical.resolve())
-    assert measured['nodes']==['devinfra/tests/test_product_launchers.py::test_executed_floor_refuses_before_selection[lane-exec.ps1]']
 
 
 def test_aggregate_candidate_nodes_are_rebound_to_retained_families(catalog):

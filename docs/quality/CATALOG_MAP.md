@@ -36,11 +36,11 @@ KEEP, or the reshaping ruled for the Family -- RECLASSIFY already applied, SPLIT
 and NARROW owed by AP-3. It is not a planner input.
 
 
-128 Families over 481 members and 14 owner boundaries.
+127 Families over 480 members and 14 owner boundaries.
 
-Catalog digest (map context): `sha256:06546d3a8270ffcf31ac6d0a52798d17d2508081d2ec5373832bb5a059585adf`
+Catalog digest (map context): `sha256:dbda5d141ff9e4036cac595b1b0161018787ffffae914356b3f91e90f5757f30`
 
-Catalog schema: 2; digest-bound repository addresses: 1116.
+Catalog schema: 2; digest-bound repository addresses: 1113.
 
 
 ### E3 — boundary incomplete
@@ -74,7 +74,6 @@ Catalog schema: 2; digest-bound repository addresses: 1116.
 | `dev.mirror_parity` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 4 exact | The three hand-maintained mirror lists name every Gepetto/E3/quality module a disposable lane root will import, and every listed module closes its imports inside the list. | devinfra | 0 |
 | `dev.mutation_sentinel` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 11 exact | Tracked, untracked, staged-candidate, and upstream-master mutation after evidence invalidates verification. | devinfra | 0 |
 | `dev.ownership_ratchet` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `**/test_*.py` · 4 exact | Every collected pytest node is either claimed by a catalog Family member or listed in the shrink-only ownership inventory with a disposition. | devinfra, product-candidate | 2 |
-| `dev.product_launchers` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | Product launchers execute the PowerShell floor, select and verify the activated or run-bound export, forward arguments and canonical defaults, and preserve delegated result and exit contracts. | devinfra, product-candidate | 1 |
 | `dev.quality_catalog` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 18 exact | A change to the catalog modules is attested by the catalog proofs: frozen Family sets, owner partitions, consumer containment, the domain derivation and the conftest rule. | devinfra | 1 |
 | `dev.quality_catalog.bootstrap` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/EC/bootstrap/**` | Every candidate bootstrap path and collected test remains covered by its complete boundary, without an unaccounted conftest. | devinfra, product-candidate | 4 |
 | `dev.quality_catalog.ec_contracts` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/EC/contracts/**` | The candidate EC.Contracts boundary completely maps its owned paths and collected nodes, with resolvable external consumer evidence. | devinfra, product-candidate | 4 |

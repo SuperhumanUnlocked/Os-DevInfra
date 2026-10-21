@@ -62,7 +62,7 @@ OWNER_BOUNDARY_SHAPE: dict[str, tuple[int, bool]] = {
     # the blocking set; `complete` untouched. 41 -> 42 at BL-168 F168-21:
     # `config.direct_env_registration` (the ENV scan on every `.py`) joined;
     # `complete` untouched.
-    "E3": (59, False),
+    "E3": (58, False),
 }
 
 

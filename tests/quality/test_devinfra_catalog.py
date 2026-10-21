@@ -96,7 +96,6 @@ def drill_families_triggered_by(catalog, path: str) -> tuple[str, ...]:
 
 
 EXPECTED_IDS = (
-    "dev.product_launchers",
     "dev.lane_provenance",
     "dev.shell_python_identity",
     "dev.gate_declaration",
@@ -224,7 +223,7 @@ class TestDevInfraFamilies:
         # `dev.consumer_map_parity` pins the generated consumer map (PL R3).
         # Twenty-four since BL-162 AP-3 WO-3-B1: `dev.release_tooling` claims
         # `tools/release/**`, the materializer of release roots.
-        assert len(DEV_INFRA_FAMILY_IDS) == len(set(DEV_INFRA_FAMILY_IDS)) == 25
+        assert len(DEV_INFRA_FAMILY_IDS) == len(set(DEV_INFRA_FAMILY_IDS)) == 24
         assert all(catalog.family(family_id).owner == "E3" for family_id in EXPECTED_IDS)
         assert_catalog_owners(catalog)
 
@@ -301,20 +300,17 @@ class TestDevInfraFamilies:
 
 
 class TestDevInfraPlanning:
-    def test_bounded_complete_change_selects_exact_family(self, catalog):
-        path='tools/dev-lanes.ps1'
-        plan=plan_development(changeset(catalog,entry(path)),catalog,product_root=product_inputs().root)
-        assert plan.requested_gate is GateLevel.T1
-        assert plan.family_ids==('dev.product_launchers',)
-        assert plan.reasons==()
+    def test_unowned_controller_wrapper_fails_closed(self, catalog):
+        plan=plan_development(changeset(catalog,entry('tools/dev-lanes.ps1')),catalog,product_root=product_inputs().root)
+        assert plan.requested_gate is GateLevel.T2
+        assert ReasonCode.INCOMPLETE_EDGE in {r.code for r in plan.reasons}
+        assert set(plan.family_ids)=={f.id for f in product_catalog(catalog).families}
 
-    def test_lane_wrapper_change_selects_exact_complete_union_and_contexts(self, catalog):
+    def test_unowned_lane_wrapper_fails_closed(self, catalog):
         plan=plan_development(changeset(catalog,entry('tools/lane-exec.ps1')),catalog,product_root=product_inputs().root)
-        assert plan.requested_gate is GateLevel.T1
-        assert plan.family_ids==('dev.product_launchers',)
-        assert [b.provider for b in plan.batches]==['pytest']
-        assert plan.batches[0].required_context.privilege is PrivilegeLevel.STANDARD
-        assert {catalog.declaration(r.family_id,'member',r.member_id).world for b in plan.batches for r in b.members}=={'devinfra'}
+        assert plan.requested_gate is GateLevel.T2
+        assert ReasonCode.INCOMPLETE_EDGE in {r.code for r in plan.reasons}
+        assert set(plan.family_ids)=={f.id for f in product_catalog(catalog).families}
 
     def test_incomplete_unknown_and_structural_impact_broaden_safely(self, catalog):
         # The dependency-surface edge is closed, so the surface that used to
@@ -1735,11 +1731,11 @@ class TestDirectoryScopedFamilies:
         assert len(plan.batches)==1 and plan.batches[0].provider=='pytest'
         assert {r.member_id for r in plan.batches[0].members}=={m.id for fid in plan.family_ids for m in product_catalog(catalog).family(fid).members}
 
-    def test_hooks_plus_dev_lanes_is_now_bounded_t1(self, catalog):
+    def test_hooks_plus_unowned_wrapper_preserves_fail_closed_selection(self, catalog):
         plan=plan_development(changeset(catalog,entry('.githooks/pre-push'),entry('tools/dev-lanes.ps1')),catalog,product_root=product_inputs().root)
-        assert plan.requested_gate is GateLevel.T1 and plan.reasons==()
-        assert plan.family_ids==('dev.master_guard_hooks','dev.product_launchers','dev.quality_catalog.hooks')
-        assert [b.provider for b in plan.batches]==['pytest']
+        assert plan.requested_gate is GateLevel.T2
+        assert ReasonCode.INCOMPLETE_EDGE in {r.code for r in plan.reasons}
+        assert {'dev.master_guard_hooks','dev.quality_catalog.hooks'} <= set(plan.family_ids)
 
     def test_an_e3_surface_outside_the_completed_families_still_broadens(self, catalog):
         """The fail-closed path the test above used to prove. `tools/` is E3's,
@@ -1927,15 +1923,11 @@ class TestLaneLifecycleFamilyCompletion:
         assert unresolved == []
 
     @pytest.mark.parametrize("surface", DEV_LANES_CONTROLLER)
-    def test_a_dev_lanes_only_changeset_is_bounded_t1(self, catalog, surface):
+    def test_unowned_controller_surface_remains_fail_closed(self, catalog, surface):
         plan=plan_development(changeset(catalog,entry(surface)),catalog,product_root=product_inputs().root)
-        if surface=='tools/dev-lanes.ps1':
-            assert plan.requested_gate is GateLevel.T1
-            assert plan.family_ids==('dev.product_launchers',)
-        else:
-            assert plan.requested_gate is GateLevel.T2
-            assert not set(plan.family_ids)&set(DEV_LANES_FACADE_FAMILY_IDS)
-            assert any(b.provider=='full_pytest' for b in plan.batches)
+        assert plan.requested_gate is GateLevel.T2
+        assert not set(plan.family_ids)&set(DEV_LANES_FACADE_FAMILY_IDS)
+        assert any(b.provider=='full_pytest' for b in plan.batches)
 
 
 class TestProcessDeselectionInvariant:
@@ -2209,11 +2201,11 @@ class TestSelectionProvenance:
             assert claimed <= executed, (path, sorted(claimed - executed))
             assert unclaimed & executed == set(), (path, sorted(unclaimed & executed))
 
-    def test_a_dev_lanes_change_triggers_and_runs_both_subprocess_bodies(self, catalog):
+    def test_unowned_wrapper_keeps_full_product_evidence(self, catalog):
         plan=plan_development(changeset(catalog,entry('tools/dev-lanes.ps1')),catalog,product_root=product_inputs().root)
-        assert plan.requested_gate is GateLevel.T1
-        assert plan.family_ids==plan.triggered_family_ids==('dev.product_launchers',)
-        assert {r.member_id for b in plan.batches for r in b.members}=={'pytest:tests/test_product_launchers.py'}
+        assert plan.requested_gate is GateLevel.T2
+        assert set(plan.family_ids)=={f.id for f in product_catalog(catalog).families}
+        assert any(b.provider=='full_pytest' for b in plan.batches)
         assert not set(plan.family_ids)&set(DEV_LANES_FACADE_FAMILY_IDS)
 
     def test_a_drill_change_triggers_its_own_prefix_and_nothing_heavier(self, catalog):
@@ -2285,7 +2277,18 @@ class TestSelectionProvenance:
             changeset(catalog, entry("Gepetto/E3/quality/planner.py")), catalog,
             product_root=product_inputs().root,
         )
-        ordinary = next(batch for batch in forced.batches if batch.provider == "pytest")
+        # Select the unclaimed process evidence, independent of batch ordering.
+        family = catalog.family("dev.master_guard_hooks")
+        assert not swept.triggered(family.id)
+        ordinary, reference = next(
+            (batch, ref)
+            for batch in forced.batches if batch.provider == "pytest"
+            for ref in batch.members if ref.family_id == family.id
+            if any(member.id == ref.member_id and member.deselected_markers
+                   for member in family.members)
+        )
+        ordinary = replace(ordinary, members=(reference,))
+        ordinary = replace(ordinary, id=execution_module._batch_identity(ordinary))
         smuggled = EvidencePlan.create(
             requested_gate=swept.requested_gate,
             lifecycle=swept.lifecycle,
