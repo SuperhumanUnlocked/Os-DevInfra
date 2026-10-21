@@ -51,7 +51,7 @@ def candidate(tmp_path, monkeypatch):
     (source / 'engine.txt').write_text('committed engine bytes\n', encoding='utf-8')
     manifest = source / 'tools/bin/manifest.toml'
     manifest.parent.mkdir(parents=True)
-    solo = b'audited single executable'
+    solo = b'fixture single executable v1\n'
     shell = b'audited bundle executable'
     runtime = b'audited adjacent runtime'
     manifest.write_text(f'''[[binary]]
@@ -201,6 +201,40 @@ def test_binary_store_uses_export_manifest_and_preserves_bundle_layout(candidate
     assert (paths['shell'].parent / 'runtime.dll').read_bytes() == b'audited adjacent runtime'
     shutil.rmtree(payload)
     assert rev.resolve_binaries(export, common) == paths
+
+
+@pytest.mark.parametrize('condition', ['valid', 'wrong-digest', 'unreadable'])
+def test_synthetic_solo_payload_retains_identity_and_refusals(candidate, monkeypatch, condition):
+    source, sha, product, common, payload = candidate
+    export = publish(candidate)
+    executable = payload / 'solo.exe'
+    expected = b'fixture single executable v1\n'
+    assert executable.read_bytes() == expected
+    slot = common / 'gepetto-devinfra/bin-store' / digest(b'single asset')
+    if condition == 'valid':
+        paths = rev.populate_binaries(export, common, payload)
+        assert paths['solo'] == slot / 'solo.exe'
+        assert paths['solo'].read_bytes() == expected
+        assert rev.resolve_binaries(export, common)['solo'] == paths['solo']
+        return
+    if condition == 'wrong-digest':
+        executable.write_bytes(b'different fixture bytes')
+        with pytest.raises(rev.RevisionError, match='BINARY_SOURCE_HASH_MISMATCH'):
+            rev.populate_binaries(export, common, payload)
+    else:
+        read_bytes = Path.read_bytes
+        error = OSError(22, 'injected source read failure')
+
+        def fail_source_read(path):
+            if path == executable:
+                raise error
+            return read_bytes(path)
+
+        monkeypatch.setattr(Path, 'read_bytes', fail_source_read)
+        with pytest.raises(OSError) as caught:
+            rev.populate_binaries(export, common, payload)
+        assert caught.value is error
+    assert not slot.exists()
 
 
 def test_missing_binary_never_falls_back_to_source_or_path(candidate, monkeypatch):
