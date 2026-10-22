@@ -38,7 +38,6 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality.planner import documentation_only
 
 from tests.quality import consumer_additions, planned_with_additions
 from gepetto_devinfra.quality.planner import world_family_ids
@@ -320,40 +319,6 @@ class TestCompletenessPartition:
     """The two-directional proof, per boundary. Neither half alone is enough."""
 
     @pytest.mark.parametrize("owner", OWNERS)
-    def test_nothing_owned_is_unmapped(self, catalog, owner):
-        prefix = CAPABILITIES[owner][0]
-        triggers = [t for f in owner_families(catalog, owner) for t in f.triggers]
-        paths = tracked(prefix)
-        assert paths, f"no tracked files under {prefix}; the proof would be vacuous"
-        unmapped = [
-            path for path in paths
-            if not documentation_only(catalog, path)
-            and not any(trigger_matches(trigger, path) for trigger in triggers)
-        ]
-        assert unmapped == [], (
-            f"{len(unmapped)} path(s) {owner} owns match no Family trigger: {unmapped}"
-        )
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_nothing_collected_is_unowned(self, catalog, owner, collected):
-        # ORACLE members only (AP-3c WO-4b). A consumer lives outside the prefix
-        # and can select nothing under it, so including it could only ever make
-        # this proof look better than it is.
-        selectors = [
-            member.id.removeprefix("pytest:").replace("\\", "/")
-            for member in oracles(catalog, owner)
-            if member.required and member.provider == "pytest"
-        ]
-        unowned = [
-            node for node in sorted(collected[owner])
-            if not any(selects(selector, node) for selector in selectors)
-        ]
-        assert unowned == [], (
-            f"{len(unowned)} collected node(s) under {owner} are owned by no "
-            f"required member: {unowned[:10]}"
-        )
-
-    @pytest.mark.parametrize("owner", OWNERS)
     def test_every_owned_selector_lies_inside_the_boundary(self, catalog, owner):
         # The mirror of the two checks above: evidence that wandered outside the
         # prefix would make the partition true by importing foreign coverage.
@@ -410,12 +375,6 @@ class TestCompletenessPartition:
             self.test_every_consumer_selector_lies_outside_the_boundary(
                 injected, owner
             )
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_the_collected_set_is_not_trivially_small(self, owner, collected):
-        # A partition over an empty or near-empty collection proves nothing.
-        # AP-1 measured 244 / 195 / 80; this guards the proof, not the count.
-        assert len(collected[owner]) >= 50
 
 
 class TestStructuralCompleteness:

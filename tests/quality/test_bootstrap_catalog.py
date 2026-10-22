@@ -26,8 +26,6 @@ from __future__ import annotations
 from tests.product_reference import reference
 
 import hashlib
-import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -35,7 +33,6 @@ import pytest
 
 from tests.quality import planned_with_additions
 
-from gepetto_devinfra.quality.planner import documentation_only
 
 from gepetto_devinfra.quality import (
     BOOTSTRAP_FAMILY_IDS,
@@ -123,44 +120,6 @@ def catalog():
     return representative_catalog(context())
 
 
-@pytest.fixture(scope="module")
-def collected_nodes() -> set[str]:
-    """Every node id pytest collects under the boundary, measured."""
-    completed = subprocess.run(
-        [str(reference().python), "-m", "pytest", "--collect-only", "-q",
-         "-p", "no:cacheprovider", BOOTSTRAP_ROOT],
-        cwd=str(REPO_ROOT), capture_output=True, text=True, check=False,
-        env={**os.environ, "PYTHONPATH": str(REPO_ROOT)},
-    )
-    nodes = {
-        line.strip().replace("\\", "/")
-        for line in completed.stdout.splitlines()
-        if "::" in line and not line.startswith(" ")
-    }
-    assert nodes, (
-        "collected no nodes under the boundary; the proof would be vacuous.\n"
-        f"stdout:\n{completed.stdout[-2000:]}\nstderr:\n{completed.stderr[-2000:]}"
-    )
-    return nodes
-
-
-def tracked_paths() -> tuple[str, ...]:
-    """Git-tracked files under the boundary prefix.
-
-    Tracked only: `.venv` lives inside the repo tree, and an untracked scratch
-    file is not a surface the planner will ever see.
-    """
-    completed = subprocess.run(
-        ["git", "ls-files", "--", BOOTSTRAP_ROOT],
-        cwd=str(REPO_ROOT), capture_output=True, text=True, check=True,
-    )
-    return tuple(
-        line.strip().replace("\\", "/")
-        for line in completed.stdout.splitlines()
-        if line.strip()
-    )
-
-
 def owner_families(catalog):
     """The Families the EC.Bootstrap boundary blocks on."""
     boundary = catalog.boundary(BOOTSTRAP_OWNER)
@@ -241,37 +200,6 @@ class TestBoundaryRegistration:
 class TestCompletenessPartition:
     """The two-directional proof. Neither half alone is completeness."""
 
-    def test_nothing_owned_is_unmapped(self, catalog):
-        triggers = [
-            trigger for family in owner_families(catalog) for trigger in family.triggers
-        ]
-        paths = tracked_paths()
-        assert paths, "no tracked files under the boundary; the proof would be vacuous"
-        unmapped = [
-            path for path in paths
-            if not documentation_only(catalog, path)
-            and not any(trigger_matches(trigger, path) for trigger in triggers)
-        ]
-        assert unmapped == [], (
-            f"{len(unmapped)} path(s) the boundary owns match no Family trigger: {unmapped}"
-        )
-
-    def test_nothing_collected_is_unowned(self, catalog, collected_nodes):
-        selectors = [
-            member.id.removeprefix("pytest:").replace("\\", "/")
-            for family in owner_families(catalog)
-            for member in family.members
-            if member.required and member.provider == "pytest" and member.role is not MemberRole.WIRING
-        ]
-        unowned = [
-            node for node in sorted(collected_nodes)
-            if not any(selects(selector, node) for selector in selectors)
-        ]
-        assert unowned == [], (
-            f"{len(unowned)} collected node(s) under the boundary are owned by no "
-            f"required member: {unowned[:10]}"
-        )
-
     def test_every_owned_selector_lies_inside_the_boundary(self, catalog):
         # The mirror of the two checks above: evidence that wanders outside the
         # prefix would make the partition true by importing foreign coverage.
@@ -282,11 +210,6 @@ class TestCompletenessPartition:
                     assert not path.startswith(BOOTSTRAP_PREFIX)
                 else:
                     assert path == BOOTSTRAP_ROOT or path.startswith(BOOTSTRAP_PREFIX)
-
-    def test_the_collected_set_is_not_trivially_small(self, collected_nodes):
-        # A partition over an empty or near-empty collection proves nothing.
-        # The AP-1 suite stands at 132; this guards the proof, not the count.
-        assert len(collected_nodes) >= 100
 
 
 class TestStructuralCompleteness:
@@ -362,13 +285,6 @@ class TestStructuralCompleteness:
         assert catalog.family(
             "ec_bootstrap.real_observation_contract"
         ).edge_quality is EdgeQuality.EXPLICIT
-
-    def test_no_conftest_is_required_under_the_boundary(self):
-        # The bootstrap suite deliberately uses tests/support.py: a conftest is
-        # GLOBAL_TEST_INFRA_CHANGE to the planner and would broaden every future
-        # plan that touched it. The registration must not force one into being.
-        conftests = [p for p in tracked_paths() if p.endswith("/conftest.py")]
-        assert conftests == []
 
     def test_no_member_carries_undeclared_marker_exemption(self, catalog):
         # The suite is pure unit evidence. If a live/process case is ever added

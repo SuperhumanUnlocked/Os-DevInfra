@@ -562,14 +562,6 @@ class TestS1CompletenessPartition:
     """
 
     @staticmethod
-    def _families(catalog):
-        boundary = catalog.boundary("S1")
-        return tuple(
-            catalog.family(fid)
-            for fid in boundary.blocking_family_ids + boundary.peer_family_ids
-        )
-
-    @staticmethod
     def _unmapped(catalog, families) -> list[str]:
         triggers = [t for f in families for t in f.triggers]
         return [
@@ -596,22 +588,6 @@ class TestS1CompletenessPartition:
 
     def test_the_boundary_claims_completeness(self, catalog):
         assert catalog.boundary("S1").complete is True
-
-    def test_nothing_owned_is_unmapped(self, catalog):
-        assert _s1_tracked(), "no tracked files under the prefix; the proof would be vacuous"
-        unmapped = self._unmapped(catalog, self._families(catalog))
-        assert unmapped == [], (
-            f"{len(unmapped)} path(s) S1 owns match no Family trigger. Map each one "
-            "in the Family whose property it belongs to, or in `s1.package_surface` "
-            "if it is a package surface:\n" + "\n".join("  " + p for p in unmapped)
-        )
-
-    def test_nothing_collected_is_unowned(self, catalog):
-        unowned = self._unowned(self._families(catalog))
-        assert unowned == [], (
-            f"{len(unowned)} collected node(s) under S1 are owned by no required "
-            f"member: {unowned[:10]}"
-        )
 
     @pytest.mark.parametrize("peer", sorted(
         representative_catalog(context()).boundary("S1").peer_family_ids

@@ -160,17 +160,7 @@ CONSUMER_PRODUCT_NODES = (
     'TestWorldReach::test_f_b_a_transitively_executed_module_runs_the_assessment_world',
 )
 CATALOG_PRODUCT_NODES = {
-    'test_bootstrap_catalog.py': (
-        'TestCompletenessPartition::test_nothing_owned_is_unmapped',
-        'TestCompletenessPartition::test_nothing_collected_is_unowned',
-        'TestCompletenessPartition::test_the_collected_set_is_not_trivially_small',
-        'TestStructuralCompleteness::test_no_conftest_is_required_under_the_boundary',
-    ),
     'test_capability_catalog.py': (
-        'TestCompletenessPartition::test_nothing_owned_is_unmapped',
-        'TestCompletenessPartition::test_nothing_collected_is_unowned',
-        'TestCompletenessPartition::test_every_consumer_selector_lies_outside_the_boundary',
-        'TestCompletenessPartition::test_the_collected_set_is_not_trivially_small',
         'TestConsumedApiRestoresItsConsumers::test_a_worker_surface_change_runs_every_consumer',
         'TestConsumedApiRestoresItsConsumers::test_a_governance_surface_change_runs_every_consumer',
         'TestConsumedApiRestoresItsConsumers::test_a_declaration_surface_change_runs_every_consumer',
@@ -188,8 +178,6 @@ CATALOG_PRODUCT_NODES = {
     ),
     'test_devinfra_catalog.py': (
         'TestLiveDeselectionInteraction',
-        'TestOwnershipInvariantIsReachable::test_the_ratchet_triggers_on_every_collected_test_module',
-        'TestDirectoryScopedFamilies::test_hook_family_covers_every_hook_in_the_directory',
         'TestDirectoryScopedFamilies::test_the_offline_directory_carries_no_live_node_at_all',
         'TestDirectoryScopedFamilies::test_the_two_directories_partition_the_package',
         'TestDirectoryScopedFamilies::test_the_persistence_tree_carries_no_marker_to_deselect',
@@ -197,18 +185,10 @@ CATALOG_PRODUCT_NODES = {
     ),
     'test_m2_catalog.py': (
         'TestM2Families::test_every_required_member_resolves_to_existing_evidence',
-        'TestM2CompletenessPartition::test_nothing_owned_is_unmapped',
-        'TestM2CompletenessPartition::test_nothing_collected_is_unowned',
-        'TestM2CompletenessPartition::test_the_partition_is_not_propped_up_by_foreign_coverage',
-        'TestM2CompletenessPartition::test_the_collected_set_is_not_trivially_small',
         'TestM2ConsumerMembers::test_a_consumer_member_is_wiring_and_independent_never_an_oracle',
     ),
     'test_s1_catalog.py': (
         'TestFrozenFamilies::test_all_required_members_point_to_existing_evidence',
-        'TestS1CompletenessPartition::test_nothing_owned_is_unmapped',
-        'TestS1CompletenessPartition::test_nothing_collected_is_unowned',
-        'TestS1CompletenessPartition::test_the_peers_are_load_bearing_together',
-        'TestS1CompletenessPartition::test_the_peers_are_the_census_set_and_the_m2_only_nodes_stay_m2',
         'TestS1ConsumerMembers::test_a_consumer_member_is_wiring_and_independent_never_an_oracle',
     ),
     # UI candidate import/ownership assertions are already projected explicitly by
@@ -225,29 +205,21 @@ class ScopedGuard:
 
 
 def scoped_guard_specs():
-    from .catalog_capabilities import CAPABILITY_PREFIXES
     c=CATALOG_PRODUCT_NODES
     def nodes(module,targets):return tuple('tests/quality/'+module+'::'+node for node in targets)
-    inventory=nodes('test_devinfra_catalog.py',tuple(n for n in c['test_devinfra_catalog.py'] if n.startswith(('TestLiveDeselectionInteraction','TestOwnershipInvariantIsReachable','TestProcessDeselectionInvariant'))))
+    inventory=nodes('test_devinfra_catalog.py',tuple(n for n in c['test_devinfra_catalog.py'] if n.startswith(('TestLiveDeselectionInteraction','TestProcessDeselectionInvariant'))))
     inventory+=nodes('test_cross_domain_catalog.py',c['test_cross_domain_catalog.py'])
     inventory+=nodes('test_capability_catalog.py',tuple(n for n in c['test_capability_catalog.py'] if n.startswith('TestConsumedApiRestoresItsConsumers')))
+    # Complete-owner ownership is the engine's (structural ownership at catalog
+    # construction, residual Families, the T3 census), so no guard re-proves it.
     out=[ScopedGuard('dev.quality_catalog.test_inventory','Gepetto/**',
-        'The candidate root-world test inventory and required selectors have honest live/process marker declarations, complete ownership-trigger reach and resolvable consumer evidence.',inventory),
-        ScopedGuard('dev.quality_catalog.bootstrap','Gepetto/EC/bootstrap/**',
-        'Every candidate bootstrap path and collected test remains covered by its complete boundary, without an unaccounted conftest.',nodes('test_bootstrap_catalog.py',c['test_bootstrap_catalog.py']))]
-    for owner,prefix in sorted(CAPABILITY_PREFIXES.items()):
-        suffix=owner.lower().replace('.','_')
-        targets=tuple(n+'['+owner+']' for n in c['test_capability_catalog.py'] if n.startswith('TestCompletenessPartition'))
-        out.append(ScopedGuard('dev.quality_catalog.'+suffix,prefix+'**',
-            'The candidate '+owner+' boundary completely maps its owned paths and collected nodes, with resolvable external consumer evidence.',nodes('test_capability_catalog.py',targets)))
+        'The candidate root-world test inventory and required selectors have honest live/process marker declarations and resolvable consumer evidence.',inventory)]
     out.extend((
         ScopedGuard('dev.quality_catalog.m2','Gepetto/M2/**',
-            'Candidate M2 ownership and collection form a complete honest partition, and its declared consumer evidence remains resolvable.',
+            'Candidate M2 declared evidence and consumer evidence remain resolvable and honestly labelled.',
             nodes('test_m2_catalog.py',c['test_m2_catalog.py'])+nodes('test_consumer_containment.py',('test_m2_service_keeps_its_foreign_consumers_and_fixture',))),
         ScopedGuard('dev.quality_catalog.s1','Gepetto/EC/file_service/**',
-            'Candidate S1 paths, collected tests and displaced M2 peers retain their complete ownership partition and resolvable evidence.',nodes('test_s1_catalog.py',c['test_s1_catalog.py'])),
-        ScopedGuard('dev.quality_catalog.hooks','.githooks/**',
-            'Every candidate hook is reached by the real-byte product hook oracle, including future hook paths.',nodes('test_devinfra_catalog.py',('TestDirectoryScopedFamilies::test_hook_family_covers_every_hook_in_the_directory',))),
+            'Candidate S1 declared evidence and consumer evidence remain resolvable and honestly labelled.',nodes('test_s1_catalog.py',c['test_s1_catalog.py'])),
         ScopedGuard('dev.quality_catalog.reporting','Gepetto/Epoptis/dependency_reporting/**',
             'Candidate reporting test directories completely partition live and offline nodes without dishonest member deselection.',nodes('test_devinfra_catalog.py',('TestDirectoryScopedFamilies::test_the_offline_directory_carries_no_live_node_at_all','TestDirectoryScopedFamilies::test_the_two_directories_partition_the_package'))),
         ScopedGuard('dev.quality_catalog.persistence','Gepetto/persistence/**',

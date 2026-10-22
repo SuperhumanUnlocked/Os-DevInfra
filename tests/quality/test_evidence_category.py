@@ -69,8 +69,8 @@ DEVINFRA_DECLARERS = (":(glob)tools/*.ps1",)
 PROTECTED_SUBJECTS = {
     "Gepetto/E3/comms_harness/battery.json": ("D", ("Gepetto/E3/comms_harness/run_battery.py",)),
     "Gepetto/E3/comms_harness/README.md": ("D", ("Gepetto/E3/comms_harness/capture.py",)),
-    "Gepetto/E3/devtools/tests/test_eol_policy.py": ("D", (".gitattributes",)),
-    "Gepetto/E3/devtools/tests/test_import_boundaries.py": ("D", ("pyproject.toml",)),
+    "Gepetto/E3/devtools/tests/test_eol_policy.py": ("P", (".gitattributes",)),
+    "Gepetto/E3/devtools/tests/test_import_boundaries.py": ("P", ("pyproject.toml",)),
     'Gepetto/E3/comms_harness/__init__.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
     'Gepetto/E3/comms_harness/capture.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
     'Gepetto/E3/comms_harness/diff.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
@@ -684,10 +684,6 @@ class TestObservationScopeIsDeclaredAndPaired:
             if family.observation_scope is ObservationScope.REPO_WIDE
         } == {
 
-            # a real `--collect-only` over `execution._FULL_PYTEST_SCOPE`
-            "dev.ownership_ratchet",
-            # the EOL and import-boundary oracles read every tracked file
-            "e3_devtools.repository_hygiene",
             # the harness residual and the capture Family both run
             # `test_run_battery.py`, whose campaign tests walk their output tree
             "e3_comms_harness.residual_tests",
@@ -705,9 +701,9 @@ class TestObservationScopeIsDeclaredAndPaired:
             # (`inspect_adapter.py`, `inventory.py`).
             "assessment.evaluation_pipeline",
             # BL-147 AP-3: the five engine Families replacing
-            # `dev.quality_engine_surface`; all but gate timing see collect-only
-            # or `git ls-files` in their evidence.
-            "dev.quality_engine_core", "dev.quality_catalog", "dev.quality_node_trace",
+            # `dev.quality_engine_surface`; these three see collect-only or
+            # `git ls-files` in their evidence (gate timing and node trace do not).
+            "dev.quality_engine_core", "dev.quality_catalog",
             "dev.quality_engine_tests",
             # BL-147 AP-4 WO-4-C: regenerates the consumer map from `git ls-files`.
             "dev.consumer_map_parity",

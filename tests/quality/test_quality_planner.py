@@ -769,32 +769,3 @@ class TestEmptyEvidenceRefusal:
             entries.append(snapshot_entry("docs/quality/CATALOG_MAP.md"))
         with pytest.raises(ContractError, match="zero executable members"):
             plan_development(changeset(catalog, *entries), catalog, product_root=reference().root)
-
-
-class TestSharedDocumentationCompleteness:
-    @pytest.mark.parametrize("boundary", ("bootstrap", "capability", "m2"))
-    @pytest.mark.parametrize("path,exempt", (
-        ("CLAUDE.md", True), ("tests/fixtures/input.md", False),
-        ("docs/quality/CATALOG_MAP.md", False),
-    ))
-    def test_actual_completeness_checks_share_planner_predicate(self, catalog, monkeypatch, boundary, path, exempt):
-        from gepetto_devinfra.quality import planner
-        from tests.quality import (
-            test_bootstrap_catalog as bootstrap, test_capability_catalog as capability,
-            test_m2_catalog as m2,
-        )
-        assert planner.documentation_only(catalog, path) is exempt
-        if boundary == "bootstrap":
-            monkeypatch.setattr(bootstrap, "tracked_paths", lambda: (path,))
-            check = lambda: bootstrap.TestCompletenessPartition().test_nothing_owned_is_unmapped(catalog)
-        elif boundary == "capability":
-            monkeypatch.setattr(capability, "tracked", lambda prefix: (path,))
-            check = lambda: capability.TestCompletenessPartition().test_nothing_owned_is_unmapped(catalog, capability.OWNERS[0])
-        else:
-            monkeypatch.setattr(m2.TestM2CompletenessPartition, "_tracked", staticmethod(lambda: (path,)))
-            check = lambda: m2.TestM2CompletenessPartition().test_nothing_owned_is_unmapped(catalog)
-        if exempt:
-            check()
-        else:
-            with pytest.raises(AssertionError, match="match no Family trigger"):
-                check()

@@ -10,7 +10,7 @@ bundles unignored; the remedy is `.gitignore`, never a planner exemption.
 
 The ownership ratchet (F084 intent) sees an untracked `test_*.py` twice over:
 the planner's `**/test_*.py` trigger selects `dev.ownership_ratchet` for it,
-and the ratchet's oracle collects from the filesystem, not from a Git listing.
+and a real collection finds it although Git does not track it.
 No code change was needed for either; this module is what keeps it so.
 """
 
@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from tests.product_reference import reference
 
-import ast
 import os
 import subprocess
 import sys
@@ -38,7 +37,6 @@ from gepetto_devinfra.quality import (
 from gepetto_devinfra.quality.source import collect_development_changeset
 
 REPO_ROOT = reference().root
-RATCHET_TESTS = Path(__file__).resolve().parents[2] / "tests/devtools/test_ownership_ratchet.py"
 
 UNTRACKED_TEST = "Gepetto/M2/tests/test_untracked_probe.py"
 UNTRACKED_BUNDLE = "Gepetto/EC/device_agents/dist/agent-bundle.bin"
@@ -138,14 +136,3 @@ class TestTheRatchetSeesUntrackedTests:
         assert f"{UNTRACKED_TEST}::test_probe" in completed.stdout.replace("\\", "/"), (
             completed.stdout[-2000:] + completed.stderr[-2000:]
         )
-
-    def test_the_ratchet_oracle_collects_and_never_lists(self):
-        """Static half: the ratchet's collection is a real `--collect-only`, and
-        nothing in the module narrows it to Git's tracked set."""
-        tree = ast.parse(RATCHET_TESTS.read_text(encoding="utf-8"))
-        literals = {
-            node.value for node in ast.walk(tree)
-            if isinstance(node, ast.Constant) and isinstance(node.value, str)
-        }
-        assert "--collect-only" in literals
-        assert not {"ls-files", "--cached", "--exclude-standard"} & literals

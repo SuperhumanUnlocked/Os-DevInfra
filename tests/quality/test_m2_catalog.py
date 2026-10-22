@@ -15,7 +15,6 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality.planner import documentation_only
 
 from gepetto_devinfra.quality import (
     EvidenceCategory,
@@ -36,7 +35,6 @@ from gepetto_devinfra.quality import (
     plan_development,
     representative_catalog,
     serialize,
-    trigger_matches,
 )
 from gepetto_devinfra.quality.member_coverage import member_selector, selector_matches_nodeid
 from gepetto_devinfra.quality.planner import domain_family_ids
@@ -422,17 +420,6 @@ class TestM2CompletenessPartition:
         return tuple(catalog.family(fid) for fid in boundary.blocking_family_ids)
 
     @staticmethod
-    def _tracked():
-        completed = subprocess.run(
-            ["git", "ls-files", "--", M2_PREFIX],
-            cwd=str(REPO_ROOT), capture_output=True, text=True, check=True,
-        )
-        return tuple(
-            line.strip().replace("\\", "/")
-            for line in completed.stdout.splitlines() if line.strip()
-        )
-
-    @staticmethod
     @cache
     def _collected():
         """Every node id pytest collects under the prefix, measured not parsed."""
@@ -455,42 +442,6 @@ class TestM2CompletenessPartition:
 
     def test_the_boundary_claims_completeness(self, catalog):
         assert catalog.boundary("M2").complete is True
-
-    def test_nothing_owned_is_unmapped(self, catalog):
-        triggers = [t for f in self._blocking(catalog) for t in f.triggers]
-        paths = self._tracked()
-        assert paths, "no tracked files under the prefix; the proof would be vacuous"
-        unmapped = [
-            path for path in paths
-            if not documentation_only(catalog, path)
-            and not any(trigger_matches(trigger, path) for trigger in triggers)
-            # The planner handles conftest separately: a complete path-shaped
-            # member set, or GLOBAL on ambiguity, without relying on triggers.
-            and not path.endswith("/conftest.py")
-        ]
-        assert unmapped == [], (
-            str(len(unmapped)) + " path(s) M2 owns match no Family trigger. Map "
-            "each one -- name it in the Family whose property it belongs to, or "
-            "in `m2.package_surface` if it is a package surface:\n"
-            + "\n".join("  " + path for path in unmapped)
-        )
-
-    def test_nothing_collected_is_unowned(self, catalog):
-        selectors = [
-            member_selector(member.id)
-            for family in self._blocking(catalog)
-            for member in family.members
-            if member.required and member.provider == "pytest"
-        ]
-        nodes = sorted(self._collected())
-        unowned = [
-            node for node in nodes
-            if not any(selector_matches_nodeid(s, node) for s in selectors)
-        ]
-        assert unowned == [], (
-            str(len(unowned)) + " collected node(s) under M2 are owned by no "
-            "required member: " + str(unowned[:10])
-        )
 
     def test_the_partition_is_not_propped_up_by_foreign_coverage(self, catalog):
         """The mirror of the two checks above.
@@ -516,11 +467,6 @@ class TestM2CompletenessPartition:
             (s, n) for s in outside for n in nodes if selector_matches_nodeid(s, n)
         ]
         assert claimed == [], claimed[:5]
-
-    def test_the_collected_set_is_not_trivially_small(self):
-        # A partition over an empty or near-empty collection proves nothing.
-        # AP-3b WO-9 measured 634; this guards the proof, not the count.
-        assert len(self._collected()) >= 400
 
 
 class TestM2ConsumerMembers:

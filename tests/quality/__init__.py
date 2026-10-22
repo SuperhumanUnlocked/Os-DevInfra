@@ -64,7 +64,9 @@ OWNER_BOUNDARY_SHAPE: dict[str, tuple[int, bool]] = {
     # the blocking set; `complete` untouched. 41 -> 42 at BL-168 F168-21:
     # `config.direct_env_registration` (the ENV scan on every `.py`) joined;
     # `complete` untouched.
-    "E3": (58, False),
+    # 58 -> 47: the eleven complete-owner guard Families retired (bootstrap,
+    # nine capabilities, hooks); their ownership is the engine's now.
+    "E3": (47, False),
 }
 
 

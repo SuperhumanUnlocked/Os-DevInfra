@@ -159,10 +159,6 @@ DRILL_TREE = "Gepetto/E3/tests/**"
 
 OWNERSHIP_INVENTORY = "Gepetto/E3/devtools/ownership_inventory.json"
 OWNERSHIP_RATCHET_TESTS = "Gepetto/E3/devtools/tests/test_ownership_ratchet.py"
-# BL-147 AP-3 (F-3 ruling). The periodic import-boundary check, made evidence: a
-# red checker now fails the gate that runs it instead of waiting to be noticed.
-IMPORT_BOUNDARY_CHECKER = "tools/check_import_boundaries.py"
-IMPORT_BOUNDARY_TESTS = "Gepetto/E3/devtools/tests/test_import_boundaries.py"
 
 # BL-161 AP-1b. The checksum-pinned dev-binary channel: the fetcher, the manifest
 # it is the only reader of, and the module that proves the pair. All three are
@@ -326,7 +322,6 @@ CONSUMER_MAP_DATA = f"{QUALITY_PACKAGE}/catalog_consumers.json"
 CONSUMER_MAP_GENERATOR = f"{QUALITY_TESTS}/consumer_map.py"
 CONSUMER_MAP_TESTS = f"{QUALITY_TESTS}/test_consumer_map.py"
 ANY_PYTHON_MODULE = "**/*.py"
-EOL_POLICY_TESTS = "Gepetto/E3/devtools/tests/test_eol_policy.py"
 QUALITY_GATE_TIMING_TESTS = f"{QUALITY_TESTS}/test_gate_timing.py"
 QUALITY_NODE_TRACE_MODULES: tuple[str, ...] = tuple(
     f"{QUALITY_PACKAGE}/{name}" for name in (
@@ -375,11 +370,6 @@ P6_CROSS_FAMILIES: dict[str, str] = {
         "together: shared packages resolve to one version and the root runtime "
         "dependencies are declared verbatim in the Assessment world, so a change "
         "on either side breaks it (PL R3b)."
-    ),
-    "e3_devtools.residual_tests": (
-        "The one residual oracle runs the whole devtools folder, which holds the "
-        "product release oracles and the hygiene oracles classified devinfra, so "
-        "a change on either side reaches it."
     ),
 }
 
@@ -468,27 +458,14 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
     return (
         _family(
             "dev.ownership_ratchet",
-            "Every collected pytest node is either claimed by a catalog Family member or listed in the shrink-only ownership inventory with a disposition.",
-            (
-                OWNERSHIP_INVENTORY, OWNERSHIP_RATCHET_TESTS, ANY_TEST_MODULE,
-                IMPORT_BOUNDARY_CHECKER, IMPORT_BOUNDARY_TESTS,
-            ),
+            "The ownership inventory files every unowned node under an admissible disposition and the prefix of its group, and its recorded counts agree with its entries.",
+            # Whether every collected node is owned or inventoried is the engine's
+            # T3 census; a new test module is where a new inventory entry starts.
+            (OWNERSHIP_INVENTORY, OWNERSHIP_RATCHET_TESTS, ANY_TEST_MODULE),
             EdgeQuality.DERIVABLE_COMPLETE,
-            (
-                _member(OWNERSHIP_RATCHET_TESTS),
-                # BL-147 AP-3 (F-3 ruling). The import-boundary baseline is the
-                # same kind of repo-wide ownership fact -- which domain may import
-                # which -- and this Family is already never omissible, runs in
-                # every GLOBAL plan and on every test-module edit. A red checker
-                # is now a red gate.
-                _member(IMPORT_BOUNDARY_TESTS),
-            ),
-            # BL-138 AP-10 WO-A. The oracle IS a repo-wide observation: a real
-            # `--collect-only` over `execution._FULL_PYTEST_SCOPE` at the live
-            # repo root (`test_ownership_ratchet.py:135-136`). A product-only
-            # change that adds a test node moves what it sees, so it can never
-            # be omitted from a T3 that reaches no devinfra surface.
-            observation_scope=ObservationScope.REPO_WIDE,
+            (_member(OWNERSHIP_RATCHET_TESTS),),
+            # It reads one product file, the inventory.
+            observation_scope=ObservationScope.BOUNDED,
         ),
         _family(
             "dev.mirror_parity",
@@ -631,9 +608,8 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
             QUALITY_NODE_TRACE_MODULES + QUALITY_NODE_TRACE_TESTS,
             EdgeQuality.EXPLICIT,
             tuple(_member(selector) for selector in QUALITY_NODE_TRACE_TESTS),
-            # The refutation detector sees `--collect-only` in the helpers these
-            # suites import, so BOUNDED would be refuted.
-            observation_scope=ObservationScope.REPO_WIDE,
+            # The suites glob only their own trace directories under tmp_path.
+            observation_scope=ObservationScope.BOUNDED,
         ),
         _family(
             "dev.quality_engine_tests",
@@ -784,17 +760,13 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
         ),
         _family(
             "dev.consumer_map_parity",
-            "The committed consumer map is exactly what the tracked tree, the ownership inventory and the two dependency-world venvs produce: every module's test, fixture-provider and production importers, each world's executed set and imported distributions; and every generated or edited file has the line ending .gitattributes declares for it.",
+            "The committed consumer map is exactly what the tracked tree, the ownership inventory and the two dependency-world venvs produce: every module's test, fixture-provider and production importers, each world's executed set and imported distributions.",
             (
                 CONSUMER_MAP_DATA, CONSUMER_MAP_GENERATOR, CONSUMER_MAP_TESTS,
-                OWNERSHIP_INVENTORY, ANY_PYTHON_MODULE, EOL_POLICY_TESTS,
+                OWNERSHIP_INVENTORY, ANY_PYTHON_MODULE,
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
-            # BL-147 AP-4 WO-4-D (PL R6, F161-w): the EOL-drift guard joins the
-            # generated-artifact guard -- both answer "is what a generator wrote
-            # what it should have written", and both run on every `.py` change,
-            # which is every change that can touch a generator.
-            (_member(CONSUMER_MAP_TESTS), _member(EOL_POLICY_TESTS)),
+            (_member(CONSUMER_MAP_TESTS),),
             fallback="GLOBAL",
             # It regenerates from `git ls-files` over the whole tree and reads
             # both venvs' metadata: a repo-wide observation by construction.

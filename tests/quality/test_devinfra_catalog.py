@@ -991,18 +991,6 @@ class TestOwnershipInvariantIsReachable:
 
     collect = staticmethod(collect)
 
-    def test_the_ratchet_triggers_on_every_collected_test_module(self, catalog):
-        """Measured against the real collection, not against a path convention:
-        every file pytest collects a node from must reach the guard."""
-        modules = {node.split("::")[0] for node in self.collect("Gepetto")}
-        assert len(modules) > 100, f"only {len(modules)} modules; proof would be thin"
-        triggers = catalog.family("dev.ownership_ratchet").triggers
-        unreachable = sorted(
-            module for module in modules
-            if not any(trigger_matches(trigger, module) for trigger in triggers)
-        )
-        assert unreachable == []
-
     @pytest.mark.parametrize("path", [
         "Gepetto/M2/tests/test_brand_new.py",
         "Gepetto/EC/registry/tests/nested/test_deep.py",
@@ -1336,18 +1324,6 @@ class TestDirectoryScopedFamilies:
             # Every member drives a real hook through a real shell, so every one
             # of them declares the marker (the drill tree carries it since D26).
             assert member.deselected_markers == ("process",), member.id
-
-    def test_hook_family_covers_every_hook_in_the_directory(self, catalog):
-        triggers = tuple(catalog.family("dev.master_guard_hooks").triggers)
-        hooks = sorted(
-            path.relative_to(product_inputs().root).as_posix() for path in (product_inputs().root / ".githooks").iterdir() if path.is_file()
-        )
-        assert ".githooks/pre-push" in hooks and ".githooks/prepare-commit-msg" in hooks
-        for path in hooks + [".githooks/pre-commit", ".githooks/nested/hook"]:
-            assert any(
-                trigger.endswith("/**") and path.startswith(trigger[:-2])
-                for trigger in triggers
-            ), path
 
     REPORTING_OFFLINE = "Gepetto/Epoptis/dependency_reporting/tests"
     REPORTING_LIVE = "Gepetto/Epoptis/dependency_reporting/live_tests"
@@ -1726,7 +1702,7 @@ class TestDirectoryScopedFamilies:
         paths=('.githooks/pre-push','.githooks/prepare-commit-msg','.githooks/pre-commit')
         plan=plan_development(changeset(catalog,*(entry(path) for path in paths)),catalog,product_root=product_inputs().root)
         assert plan.requested_gate is GateLevel.T1 and plan.reasons==()
-        assert plan.family_ids==('dev.master_guard_hooks','dev.quality_catalog.hooks')
+        assert plan.family_ids==('dev.master_guard_hooks',)
         assert len(plan.batches)==1 and plan.batches[0].provider=='pytest'
         assert {r.member_id for r in plan.batches[0].members}=={m.id for fid in plan.family_ids for m in product_catalog(catalog).family(fid).members}
 
@@ -1734,7 +1710,7 @@ class TestDirectoryScopedFamilies:
         plan=plan_development(changeset(catalog,entry('.githooks/pre-push'),entry('tools/dev-lanes.ps1')),catalog,product_root=product_inputs().root)
         assert plan.requested_gate is GateLevel.T2
         assert ReasonCode.INCOMPLETE_EDGE in {r.code for r in plan.reasons}
-        assert {'dev.master_guard_hooks','dev.quality_catalog.hooks'} <= set(plan.family_ids)
+        assert 'dev.master_guard_hooks' in plan.family_ids
 
     def test_an_e3_surface_outside_the_completed_families_still_broadens(self, catalog):
         """The fail-closed path the test above used to prove. `tools/` is E3's,

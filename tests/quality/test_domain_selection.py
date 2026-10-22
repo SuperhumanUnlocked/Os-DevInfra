@@ -405,7 +405,8 @@ class TestExpectedShapes:
         assert "m2.capability_gate" in result.family_ids
         # +1 BL-168 F168-21 config.direct_env_registration: every `.py` change.
         # +2 m2/s1 residual Families: the owner sweeps run their whole folders.
-        assert len(result.family_ids) == 71
+        # -1 the retired capability guard of the swept owner.
+        assert len(result.family_ids) == 70
 
     def test_f150_02(self, catalog):
         result = plan(
@@ -452,7 +453,8 @@ class TestExpectedShapes:
         # +1 BL-168 F168-21 config.direct_env_registration: the moved packages'
         # importers are `.py` surfaces.
         # +2 m2/s1 residual Families: the owner sweeps run their whole folders.
-        assert len(result.family_ids) == 85
+        # -6 the retired capability guards of the importers' owners.
+        assert len(result.family_ids) == 79
 
 
 class TestTransitiveMovesThroughAMovedParent:

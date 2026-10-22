@@ -220,9 +220,7 @@ def test_aggregate_candidate_nodes_are_rebound_to_retained_families(catalog):
 
 
 @pytest.mark.parametrize('path,scope',[
-    ('Gepetto/EC/bootstrap/plan.py','bootstrap'),
     ('Gepetto/M2/service.py','m2'),
-    ('.githooks/pre-push','hooks'),
     ('Gepetto/persistence/store.py','persistence'),
 ])
 def test_scoped_guards_have_one_domain_and_do_not_answer_ownership(catalog,path,scope):

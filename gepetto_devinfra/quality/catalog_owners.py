@@ -49,13 +49,11 @@ RESIDUAL_ROOTS: dict[str, tuple[str, str]] = {
 
 #: The domain each residual's oracle structurally has (`tests/quality/
 #: test_evidence_category.py` derives it from what the folder holds), and any
-#: trigger beyond the package marker. The devtools folder holds product release
-#: oracles beside the two hygiene oracles classified devinfra, so its residual is
-#: one oracle over both domains (P6); `.gitattributes` is the EOL oracle's subject.
+#: trigger beyond the package marker.
 _RESIDUAL_DOMAIN: dict[str, tuple[EvidenceCategory, ObservationScope, tuple[str, ...]]] = {
     "M2": (EvidenceCategory.PRODUCT, ObservationScope.NOT_ASSESSED, ()),
     "S1": (EvidenceCategory.PRODUCT, ObservationScope.NOT_ASSESSED, ()),
-    DEVTOOLS_OWNER: (EvidenceCategory.CROSS, ObservationScope.NOT_ASSESSED, (".gitattributes",)),
+    DEVTOOLS_OWNER: (EvidenceCategory.PRODUCT, ObservationScope.NOT_ASSESSED, ()),
     COMMS_HARNESS_OWNER: (EvidenceCategory.DEVINFRA, ObservationScope.REPO_WIDE, ()),
 }
 
@@ -96,18 +94,15 @@ def residual_family(owner: str) -> EvidenceFamily:
 
 def owner_families() -> tuple[EvidenceFamily, ...]:
     return (
-        # The two product hygiene oracles. A node may be owned twice, so they stay
-        # members of `dev.consumer_map_parity` / `dev.ownership_ratchet` as well;
-        # those Families keep carrying the repository-wide triggers.
+        # The two product hygiene oracles: line endings and the import-boundary
+        # baseline, each over the whole tracked tree.
         EvidenceFamily(
             schema_version=SCHEMA_VERSION,
             id=DEVTOOLS_HYGIENE_ID,
             property="Tracked text keeps its declared line endings and no production module crosses a declared import boundary.",
             owner=DEVTOOLS_OWNER,
-            # Derived, not chosen: both oracles are classified devinfra, and both
-            # read the tracked tree.
-            evidence_category=EvidenceCategory.DEVINFRA,
-            observation_scope=ObservationScope.REPO_WIDE,
+            evidence_category=EvidenceCategory.PRODUCT,
+            observation_scope=ObservationScope.NOT_ASSESSED,
             triggers=(EOL_POLICY_TESTS, IMPORT_BOUNDARY_TESTS, IMPORT_BOUNDARY_CHECKER),
             edge_quality=EdgeQuality.EXPLICIT,
             fallback=f"OWNER:{DEVTOOLS_OWNER}",
