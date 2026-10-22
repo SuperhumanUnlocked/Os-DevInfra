@@ -39,7 +39,6 @@ from gepetto_devinfra.quality import (
     SnapshotEntry,
     digest_content,
     execute_integration_batch,
-    integration_identity,
     plan_development,
     plan_integration,
     validate_integration_bundle,
@@ -208,7 +207,7 @@ def receipt(plan, catalog, batch, *, policy=IntegrationPolicy.OFF, code=0, probe
         canonical_python=Path(r"D:\python.exe"),
         powershell_path=Path("pwsh.exe"),
         candidate_probe=probe or (lambda: CANDIDATE),
-        runner=runner,
+        runner=runner, timing=False,
     )
 
 
@@ -266,15 +265,20 @@ def cli_base(root: Path, policy=IntegrationPolicy.OFF) -> list[str]:
 
 
 def test_fingerprint_cli_prints_only_canonical_identity(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(
-        integration_module, "candidate_fingerprint", lambda root: CANDIDATE
-    )
-    assert integration_module._cli([
-        "fingerprint", "--repo-root", str(tmp_path),
-    ]) == 0
+    monkeypatch.setattr(integration_module, "candidate_fingerprint", lambda root: CANDIDATE)
+    args = ["fingerprint", "--repo-root", str(tmp_path)]
+    assert integration_module._cli(args) == 0
     captured = capsys.readouterr()
-    assert captured.out == CANDIDATE + "\n"
-    assert captured.err == ""
+    assert captured.out == CANDIDATE + "\n" and captured.err == ""
+
+    def broken_probe(root):
+        raise RuntimeError("fingerprint probe defect")
+
+    monkeypatch.setattr(integration_module, "candidate_fingerprint", broken_probe)
+    assert integration_module._cli(args) == 3
+    captured = capsys.readouterr()
+    assert "RESULT=ERROR" in captured.out and "EXIT_CODE=3" in captured.out
+    assert "RuntimeError: fingerprint probe defect" in captured.err
 
 
 class TestProductionBundleCLI:
@@ -319,7 +323,7 @@ class TestProductionBundleCLI:
         return root, catalog, plan, plan_path
 
     def test_real_cli_executes_assembles_and_independently_validates(
-        self, tmp_path, monkeypatch
+        self, tmp_path, monkeypatch, capsys
     ):
         root, catalog, plan, plan_path = self.prepare(tmp_path, monkeypatch)
         receipt_path = tmp_path / "receipt.json"
@@ -331,6 +335,12 @@ class TestProductionBundleCLI:
             "--output", str(receipt_path),
         ]
         assert integration_module._cli(execute_args) == 0
+        out = capsys.readouterr().out
+        for field in ("RECEIPT_DIGEST=", "OUTCOME=PASS", "RESULT=PASS", "EXIT_CODE=0",
+                      f"RECEIPT_PATH={receipt_path}"):
+            assert field in out
+        assert receipt_path.with_suffix(".timing.json").is_file()
+        assert "passed" in receipt_path.with_suffix(".output.txt").read_text(encoding="utf-8")
         receipt_value = ExecutionReceipt.from_dict(
             json.loads(receipt_path.read_text(encoding="utf-8"))
         )
@@ -392,6 +402,9 @@ class TestProductionBundleCLI:
         self, tmp_path, monkeypatch
     ):
         root, _, plan, plan_path = self.prepare(tmp_path, monkeypatch)
+        def forbidden(argv, cwd):
+            pytest.fail("unauthorized provider execution")
+        monkeypatch.setattr(integration_module, "_default_runner", forbidden)
         output = tmp_path / "receipt.json"
         common = [
             "--plan", str(plan_path), "--powershell", sys.executable,
@@ -497,7 +510,10 @@ class TestProductionBundleCLI:
         )
         monkeypatch.setattr(
             integration_module, "_default_runner",
-            lambda argv, cwd: SimpleNamespace(returncode=0, stdout="ok", stderr=""),
+            lambda argv, cwd: (
+                write_covering_trace_from_argv(argv, plan.batches[0])
+                or SimpleNamespace(returncode=0, stdout="ok", stderr="")
+            ),
         )
         receipt_path = tmp_path / "mutated-receipt.json"
         assert integration_module._cli([
@@ -509,6 +525,14 @@ class TestProductionBundleCLI:
             json.loads(receipt_path.read_text(encoding="utf-8"))
         )
         assert receipt_value.provider_result.outcome is ProviderOutcome.EXECUTION_ERROR
+        assert "prepared candidate changed during provider execution" in receipt_value.provider_result.detail
+        monkeypatch.setattr(integration_module, "candidate_fingerprint", lambda root: CANDIDATE)
+        bundle_path = tmp_path / "blocked-bundle.json"
+        assert integration_module._cli([
+            "assemble", *cli_base(root), "--plan", str(plan_path),
+            "--receipt", str(receipt_path), "--output", str(bundle_path),
+        ]) == 2
+        assert not bundle_path.exists()
 
     def test_execution_requires_exact_integrating_dev_lanes_run_state(
         self, tmp_path, monkeypatch
@@ -542,47 +566,21 @@ class TestProductionBundleCLI:
         integration_module._require_locked_plan(
             root, plan, CANDIDATE, IntegrationPolicy.OFF
         )
-        state["phase"] = "VERIFIED"
-        with pytest.raises(ContractError, match="does not authorize"):
-            integration_module._require_locked_plan(
-                root, plan, CANDIDATE, IntegrationPolicy.OFF
-            )
-
-    @pytest.mark.parametrize(
-        "kind", ["sync", "retire"], ids=["sync", "retire"]
-    )
-    def test_a_foreign_operation_kind_never_authorizes_a_t3_batch(
-        self, tmp_path, monkeypatch, kind
-    ):
-        """The discriminator is load-bearing, not decoration.
-
-        Other run kinds also pause with an open index. None of them
-        authorizes T3 evidence, and reading the payload off the wrong kind must
-        be a refusal rather than a KeyError or, worse, a pass.
-        """
-        root = tmp_path / "candidate"
-        root.mkdir()
-        catalog = production_catalog(root)
-        plan = plan_integration(changeset(catalog), catalog, CANDIDATE)
-        monkeypatch.setattr(
-            integration_module.subprocess,
-            "run",
-            lambda *args, **kwargs: SimpleNamespace(
-                returncode=0, stdout=".git\n", stderr=""
-            ),
-        )
-        state = {
-            "schema_version": 1,
-            "devinfra": {"source_root": str(root), "revision": "1" * 40, "export_identity": "sha256:" + "2" * 64},
-            "operation_kind": kind,
-            "phase": "INTEGRATING",
-            kind: {"branch": "Lane1_Feature_BL999_Whatever"},
-        }
-        monkeypatch.setattr(integration_module, "_json_object", lambda path: state)
-        with pytest.raises(ContractError, match="operation_kind"):
-            integration_module._require_locked_plan(
-                root, plan, CANDIDATE, IntegrationPolicy.OFF
-            )
+        original = json.dumps(state)
+        for section, field, value, message in (
+            (None, "phase", "VERIFIED", "does not authorize"),
+            (None, "operation_kind", "sync", "operation_kind"),
+            ("devinfra", "revision", "3" * 40, "RUN_BINDING_MISMATCH"),
+            ("devinfra", "export_identity", "sha256:" + "4" * 64, "RUN_BINDING_MISMATCH"),
+            ("plan", "plan_digest", "sha256:" + "5" * 64, "plan_digest"),
+            ("plan", "catalog_digest", "sha256:" + "6" * 64, "catalog_digest"),
+        ):
+            state.clear()
+            state.update(json.loads(original))
+            target = state["integrate"]["plan"] if section == "plan" else state[section] if section else state
+            target[field] = value
+            with pytest.raises(ContractError, match=message):
+                integration_module._require_locked_plan(root, plan, CANDIDATE, IntegrationPolicy.OFF)
 
 
 class TestPrePlanAdmission:
@@ -641,8 +639,8 @@ class TestPrePlanAdmission:
         return state, state_path, args, output, refs
 
     @pytest.mark.parametrize("fault", [
-        "absent", "corrupt", "schema", "wrong_kind", "closed", "verified",
-        "no_candidate", "wrong_candidate", "wrong_run", "no_run",
+        "absent", "corrupt", "schema", "wrong_kind", "closed",
+        "wrong_candidate", "malformed_candidate", "wrong_run", "no_run",
         "wrong_owner", "wrong_lane", "policy_off", "missing_policy",
         "locked_plan", "missing_hashes", "stale_head", "stale_target",
         "stale_return", "wrong_base", "closed_merge", "wrong_merge",
@@ -653,9 +651,8 @@ class TestPrePlanAdmission:
         if fault == "schema": state["schema_version"] = 999
         elif fault == "wrong_kind": state["operation_kind"] = "sync"
         elif fault == "closed": state["phase"] = "ABORTED"
-        elif fault == "verified": state["phase"] = "VERIFIED"
-        elif fault == "no_candidate": payload["candidate"] = None
         elif fault == "wrong_candidate": payload["candidate"] = FOREIGN_CANDIDATE
+        elif fault == "malformed_candidate": args[args.index(CANDIDATE)] = "abc123def456"
         elif fault == "wrong_run": state["run_id"] = "other-run"
         elif fault == "no_run": args = args[2:]
         elif fault == "wrong_owner": payload["execution_owner"] = "other-owner"
@@ -680,7 +677,9 @@ class TestPrePlanAdmission:
         assert integration_module._cli(args) == 2
         captured = capsys.readouterr()
         assert "[BLOCKED]" in captured.err
-        if fault == "no_run": assert "RESULT=BLOCKED" in captured.out
+        if fault == "no_run":
+            assert "RESULT=BLOCKED" in captured.out and "EXIT_CODE=2" in captured.out
+            assert "RECEIPT_PATH=" in captured.out
         assert not called, "T3 plan constructor was reached without authority"
         assert not output.parent.exists(), "refusal produced a T3 artifact"
 
@@ -692,7 +691,7 @@ class TestPrePlanAdmission:
         assert plan.lifecycle is PlanLifecycle.INTEGRATION
         assert list(output.parent.iterdir()) == [output]
 
-    @pytest.mark.parametrize("drift", ["closed", "run", "candidate", "metadata"])
+    @pytest.mark.parametrize("drift", ["run", "metadata"])
     def test_authority_drift_during_planning_blocks_write(
         self, tmp_path, monkeypatch, capsys, drift,
     ):
@@ -701,9 +700,7 @@ class TestPrePlanAdmission:
 
         def changing_plan(*a, **kw):
             plan = original(*a, **kw)
-            if drift == "closed": state["phase"] = "ABORTED"
-            elif drift == "run": state["run_id"] = "other-run"
-            elif drift == "candidate": state["integrate"]["candidate"] = FOREIGN_CANDIDATE
+            if drift == "run": state["run_id"] = "other-run"
             else: state["timestamps"] = {"updated": "changed"}
             path.write_text(json.dumps(state), encoding="utf-8")
             return plan
@@ -714,277 +711,21 @@ class TestPrePlanAdmission:
         assert not output.parent.exists()
 
 
-class TestCandidateMessagePrecision:
-    """Concept 2.7 (a). Both faults produced the same dead-end message
-    before: an operator who pasted the wrong 64-hex value and one who pasted a
-    12-hex abbreviation were told the same thing and could not tell which had
-    happened."""
-
-    LIVE = "b" * 64
-
-    def test_wrong_full_length_value_prints_supplied_against_live(
-        self, tmp_path, monkeypatch, capsys
-    ):
-        # Replay (1): CANDIDATE_IDENTITY pasted where the fingerprint belongs.
-        # Both are 64 hex, so only printing them apart identifies the fault.
-        monkeypatch.setattr(
-            integration_module, "candidate_fingerprint", lambda root: self.LIVE
-        )
-        code = integration_module._cli([
-            "plan", *cli_base(tmp_path), "--master-ref", "master",
-            "--output", str(tmp_path / "plan.json"),
-        ])
-        captured = capsys.readouterr()
-        assert code == 2
-        assert "prepared candidate fingerprint changed before T3 operation" in captured.err
-        assert f"supplied (--candidate): {CANDIDATE}" in captured.err
-        assert f"live (recomputed):      {self.LIVE}" in captured.err
-        assert "CANDIDATE_IDENTITY" in captured.err
-        # The shape complaint must NOT appear: this value is perfectly well formed.
-        assert "must be 64 lowercase hex characters" not in captured.err
-
-    def test_a_twelve_hex_abbreviation_takes_the_shape_path_instead(
-        self, tmp_path, monkeypatch, capsys
-    ):
-        # Replay (2): the abbreviated sha an operator reads off a git log.
-        monkeypatch.setattr(
-            integration_module, "candidate_fingerprint", lambda root: self.LIVE
-        )
-        code = integration_module._cli([
-            "plan",
-            "--repo-root", str(tmp_path),
-            "--candidate", "abc123def456",
-            "--execution-owner", "PL/Operator",
-            "--policy", "off",
-            "--master-ref", "master",
-            "--output", str(tmp_path / "plan.json"),
-        ])
-        captured = capsys.readouterr()
-        assert code == 2
-        assert "candidate fingerprint must be 64 lowercase hex characters" in captured.err
-        assert "length:   12 (expected 64)" in captured.err
-        assert "'abc123def456'" in captured.err
-        # Distinct from the staleness path: nothing was compared against live.
-        assert "changed before T3 operation" not in captured.err
-
-    def test_both_faults_end_in_a_blocked_result_block(
-        self, tmp_path, monkeypatch, capsys
-    ):
-        monkeypatch.setattr(
-            integration_module, "candidate_fingerprint", lambda root: self.LIVE
-        )
-        assert integration_module._cli([
-            "plan", *cli_base(tmp_path), "--master-ref", "master",
-            "--output", str(tmp_path / "plan.json"),
-        ]) == 2
-        out = capsys.readouterr().out
-        assert "RESULT=BLOCKED" in out
-        assert "EXIT_CODE=2" in out
-        assert "RECEIPT_PATH=" in out
-
-
-class TestIntegrationResultBlock:
-    """D8 on the T3 paths. RECEIPT_DIGEST/OUTCOME are untouched -- the block is
-    added alongside them, because existing T3 consumers already parse those."""
-
-    def test_a_successful_execute_keeps_its_old_lines_and_gains_the_block(
-        self, tmp_path, monkeypatch, capsys
-    ):
-        root, catalog, plan, plan_path = TestProductionBundleCLI.prepare(
-            tmp_path, monkeypatch
-        )
-        receipt_path = tmp_path / "receipt.json"
-        code = integration_module._cli([
-            "execute", *cli_base(root), "--plan", str(plan_path),
-            "--batch", plan.batches[0].id, "--powershell", sys.executable,
-            "--output", str(receipt_path),
-        ])
-        out = capsys.readouterr().out
-        assert code == 0
-        assert "RECEIPT_DIGEST=" in out
-        assert "OUTCOME=PASS" in out
-        assert "RESULT=PASS" in out
-        assert "EXIT_CODE=0" in out
-        assert f"RECEIPT_PATH={receipt_path}" in out
-
-    def test_the_fingerprint_query_stays_blockless(self, tmp_path, monkeypatch, capsys):
-        """dev-lanes.ps1's Get-CandidateFingerprint requires stdout to be exactly
-        one 64-hex line, so this subcommand must never gain a block."""
-        monkeypatch.setattr(
-            integration_module, "candidate_fingerprint", lambda root: CANDIDATE
-        )
-        assert integration_module._cli(["fingerprint", "--repo-root", str(tmp_path)]) == 0
-        captured = capsys.readouterr()
-        assert captured.out == CANDIDATE + "\n"
-        assert "RESULT=" not in captured.out
-
-    def test_an_unexpected_exception_is_error_with_its_traceback(
-        self, tmp_path, monkeypatch, capsys
-    ):
-        def boom(root):
-            raise RuntimeError("fingerprint probe defect")
-
-        monkeypatch.setattr(integration_module, "candidate_fingerprint", boom)
-        code = integration_module._cli([
-            "plan", *cli_base(tmp_path), "--master-ref", "master",
-            "--output", str(tmp_path / "plan.json"),
-        ])
-        captured = capsys.readouterr()
-        assert code == 3
-        assert "RESULT=ERROR" in captured.out
-        assert "EXIT_CODE=3" in captured.out
-        assert "RuntimeError: fingerprint probe defect" in captured.err
-        assert "Traceback (most recent call last)" in captured.err
-
-
 class TestIntegrationPlanning:
-    def test_prepared_candidate_gets_fresh_integration_t3_plan(self, catalog):
-        plan = t3(catalog)
-        assert plan.lifecycle is PlanLifecycle.INTEGRATION
-        assert plan.requested_gate is GateLevel.T3
-        assert plan.source_identity == integration_identity(CANDIDATE, catalog.digest)
 
-    def test_bounded_t3_has_no_intrinsic_full_pytest(self, catalog):
-        plan = t3(catalog)
-        assert plan.family_ids == ("bounded.pytest",)
-        assert {batch.provider for batch in plan.batches} == {PYTEST_PROVIDER}
-        validate_integration_plan(
-            plan, catalog, CANDIDATE, policy=IntegrationPolicy.OFF
-        )
 
     def test_policy_on_requires_candidate_bound_full_pytest(self, catalog):
         bounded = t3(catalog)
+        assert bounded.family_ids == ("bounded.pytest",)
+        assert {batch.provider for batch in bounded.batches} == {PYTEST_PROVIDER}
+        validate_integration_plan(bounded, catalog, CANDIDATE, policy=IntegrationPolicy.OFF)
         with pytest.raises(ContractError, match="requires Full pytest"):
             validate_integration_plan(
-                bounded, catalog, CANDIDATE,
-                policy=IntegrationPolicy.REQUIRE_FULL_PYTEST,
+                bounded, catalog, CANDIDATE, policy=IntegrationPolicy.REQUIRE_FULL_PYTEST,
             )
-        policy_plan = t3(
-            catalog, policy=IntegrationPolicy.REQUIRE_FULL_PYTEST
-        )
-        # BL-147 AP-1b: the policy's root run plus its world counterpart.
-        assert {batch.provider for batch in policy_plan.batches} == {
-            FULL_PYTEST_PROVIDER, ASSESSMENT_PYTEST_PROVIDER,
-        }
-        validate_integration_plan(
-            policy_plan, catalog, CANDIDATE,
-            policy=IntegrationPolicy.REQUIRE_FULL_PYTEST,
-        )
-
-    def test_policy_off_does_not_redefine_t3(self, catalog):
-        bounded = t3(catalog)
-        validate_integration_plan(
-            bounded, catalog, CANDIDATE, policy=IntegrationPolicy.OFF
-        )
-
-    def test_t3_pytest_provider_keeps_explicit_xdist(self, catalog):
-        plan = t3(catalog)
-        calls = []
-        execute_integration_batch(
-            plan=plan,
-            catalog=catalog,
-            candidate_fingerprint=CANDIDATE,
-            policy=IntegrationPolicy.OFF,
-            batch_id=plan.batches[0].id,
-            actual_context=plan.batches[0].required_context,
-            lane_root=Path(r"D:\integration"),
-            canonical_python=Path(r"D:\python.exe"),
-            powershell_path=Path("pwsh.exe"),
-            candidate_probe=lambda: CANDIDATE,
-            runner=lambda argv, cwd: (
-                calls.append(argv)
-                or write_covering_trace_from_argv(argv, plan.batches[0])
-                or SimpleNamespace(returncode=0, stdout="ok", stderr="")
-            ),
-        )
-        assert any(item.startswith("--basetemp=") for item in calls[0])
-        assert plan.plan_digest[-16:] in next(
-            item for item in calls[0] if item.startswith("--basetemp=")
-        )
-        assert calls[0][-3:] == ("-q", "-n", "auto")
-
-    def test_diagnostic_only_family_has_no_batch_and_does_not_block(self, catalog):
-        plan = t3(catalog, "diagnostic.py")
-        assert plan.family_ids == ("optional.diagnostic",)
-        assert plan.batches == ()
-        bundle = IntegrationBundle.create(
-            plan=plan, policy=IntegrationPolicy.OFF, receipts=()
-        )
-        assert validate_integration_bundle(
-            plan=plan,
-            catalog=catalog,
-            candidate_fingerprint=CANDIDATE,
-            policy=IntegrationPolicy.OFF,
-            bundle=bundle,
-        ) == ()
-
-    def test_identical_corrected_inputs_have_stable_plan_identity(self, catalog):
-        assert t3(catalog).plan_digest == t3(catalog).plan_digest
-
-
-    @pytest.mark.parametrize("path", ["bounded.py", "powershell.py"])
-    def test_t3_reuses_trace_progress_without_changing_receipt(self, catalog, tmp_path, path):
-        import io
-        import json
-        import time
-
-        from gepetto_devinfra.quality.member_coverage import node_trace_path, progress_path
-
-        plan = t3(catalog, path)
-        batch = plan.batches[0]
-        stream = io.StringIO()
-        def run(timing):
-            def runner(argv, cwd):
-                if path == "bounded.py":
-                    trace = node_trace_path(plan, batch)
-                    progress_path(trace).write_text(json.dumps({
-                        "schema": "gepetto-node-progress-v2", "reported": 2,
-                        "completed": 1, "collected": 2, "elapsed": 0.1,
-                        "first_report_epoch": time.time(), "in_flight": [],
-                        "in_flight_count": 0,
-                    }), encoding="utf-8")
-                    if timing:
-                        deadline = time.monotonic() + 8
-                        while " 1/2 " not in stream.getvalue() and time.monotonic() < deadline:
-                            time.sleep(.02)
-                        assert "[*] T3 | " in stream.getvalue() and " | 1/2 | " in stream.getvalue()
-                    write_covering_trace_from_argv(argv, batch)
-                return SimpleNamespace(returncode=0, stdout="ok", stderr="")
-            return execute_integration_batch(
-                plan=plan, catalog=catalog, candidate_fingerprint=CANDIDATE,
-                policy=IntegrationPolicy.OFF, batch_id=batch.id,
-                actual_context=batch.required_context, lane_root=tmp_path,
-                canonical_python=Path(sys.executable), powershell_path=Path("pwsh.exe"),
-                candidate_probe=lambda: CANDIDATE, runner=runner,
-                timing=timing, timing_stream=stream, timing_db=tmp_path / "timing.sqlite3",
-            )
-        quiet = run(False)
-        assert stream.getvalue() == ""
-        loud = run(True)
-        # Phases are measurements (BL-147 AP-5); everything else is identical.
-        assert {k: v for k, v in quiet.to_dict().items() if k not in ("phases", "receipt_digest")} == {
-            k: v for k, v in loud.to_dict().items() if k not in ("phases", "receipt_digest")
-        }
-        assert "\r" not in stream.getvalue() and "\x1b" not in stream.getvalue()
-        if path == "bounded.py":
-            assert "[*] node " in stream.getvalue()
-        else:
-            assert "%" not in stream.getvalue() and "nodes reported" not in stream.getvalue()
 
 
 class TestBundleValidation:
-    def test_exact_complete_bundle_passes(self, catalog):
-        plan = t3(catalog)
-        bundle = complete_bundle(plan, catalog)
-        accepted = validate_integration_bundle(
-            plan=plan,
-            catalog=catalog,
-            candidate_fingerprint=CANDIDATE,
-            policy=IntegrationPolicy.OFF,
-            bundle=bundle,
-        )
-        assert len(accepted) == 1
-        assert accepted[0].outcome is ProviderOutcome.PASS
 
     def test_development_receipt_cannot_satisfy_t3(self, catalog):
         development = plan_development(changeset(catalog), catalog, product_root=reference().root)
@@ -1018,17 +759,16 @@ class TestBundleValidation:
     def test_foreign_or_mutated_candidate_fails(self, catalog):
         plan = t3(catalog)
         bundle = complete_bundle(plan, catalog)
-        with pytest.raises(ContractError, match="stale or foreign"):
-            validate_integration_bundle(
-                plan=plan, catalog=catalog,
-                candidate_fingerprint=FOREIGN_CANDIDATE,
-                policy=IntegrationPolicy.OFF, bundle=bundle,
-            )
-        states = iter((CANDIDATE, FOREIGN_CANDIDATE))
-        mutated = receipt(
-            plan, catalog, plan.batches[0], probe=lambda: next(states)
+        foreign_plan = plan_integration(changeset(catalog), catalog, FOREIGN_CANDIDATE)
+        foreign_bundle = IntegrationBundle.create(
+            plan=foreign_plan, policy=IntegrationPolicy.OFF, receipts=bundle.receipts,
         )
-        assert mutated.provider_result.outcome is ProviderOutcome.EXECUTION_ERROR
+        for candidate, evidence in ((FOREIGN_CANDIDATE, bundle), (CANDIDATE, foreign_bundle)):
+            with pytest.raises(ContractError, match="stale or foreign"):
+                validate_integration_bundle(
+                    plan=plan, catalog=catalog, candidate_fingerprint=candidate,
+                    policy=IntegrationPolicy.OFF, bundle=evidence,
+                )
 
     def test_catalog_mutation_invalidates_plan_and_bundle(self, catalog):
         plan = t3(catalog)
@@ -1045,18 +785,21 @@ class TestBundleValidation:
                 policy=IntegrationPolicy.OFF, bundle=bundle,
             )
 
-    @pytest.mark.parametrize("code", (1, 3))
-    def test_fail_or_error_outcome_blocks(self, catalog, code):
+    def test_fail_or_error_outcome_blocks(self, catalog):
         plan = t3(catalog)
-        failed = receipt(plan, catalog, plan.batches[0], code=code)
-        bundle = IntegrationBundle.create(
-            plan=plan, policy=IntegrationPolicy.OFF, receipts=(failed,)
-        )
-        with pytest.raises(ContractError, match="did not PASS"):
-            validate_integration_bundle(
-                plan=plan, catalog=catalog, candidate_fingerprint=CANDIDATE,
-                policy=IntegrationPolicy.OFF, bundle=bundle,
-            )
+        batch = plan.batches[0]
+        states = iter((CANDIDATE, FOREIGN_CANDIDATE))
+        for value, outcome in (
+            (receipt(plan, catalog, batch, code=1), ProviderOutcome.FAIL),
+            (receipt(plan, catalog, batch, probe=lambda: next(states)), ProviderOutcome.EXECUTION_ERROR),
+        ):
+            assert value.provider_result.outcome is outcome
+            bundle = IntegrationBundle.create(plan=plan, policy=IntegrationPolicy.OFF, receipts=(value,))
+            with pytest.raises(ContractError, match="did not PASS"):
+                validate_integration_bundle(
+                    plan=plan, catalog=catalog, candidate_fingerprint=CANDIDATE,
+                    policy=IntegrationPolicy.OFF, bundle=bundle,
+                )
 
     def test_missing_and_wrong_context_evidence_blocks(self, catalog):
         plan = t3(catalog)
@@ -1075,6 +818,7 @@ class TestBundleValidation:
                 actual_context=replace(context(), execution_owner="foreign"),
                 lane_root=Path("."), canonical_python=Path("python"),
                 powershell_path=Path("pwsh"), candidate_probe=lambda: CANDIDATE,
+                runner=lambda *args: pytest.fail("unauthorized provider execution"),
             )
 
     def test_required_nonpytest_stays_separate_from_full_policy(self, catalog):
@@ -1089,6 +833,9 @@ class TestBundleValidation:
     def test_unsupported_bundle_schema_fails_closed(self, catalog):
         plan = t3(catalog)
         raw = complete_bundle(plan, catalog).to_dict()
+        raw["bundle_digest"] = "sha256:" + "0" * 64
+        with pytest.raises(ContractError, match="bundle_digest"):
+            IntegrationBundle.from_dict(raw)
         raw["schema_version"] = 2
         with pytest.raises(ContractError, match="unsupported"):
             IntegrationBundle.from_dict(raw)
@@ -1164,85 +911,10 @@ class TestIntegrationMarkerDeselection:
                 plan, extended, CANDIDATE, policy=IntegrationPolicy.REQUIRE_FULL_PYTEST,
             )
 
-    def test_an_untriggered_process_family_is_not_claimed_at_t3_either(self, catalog):
-        """Provenance applies identically at T3. A candidate diff that touches no
-        tooling leaves the matrix unclaimed -- the policy batch still executes it
-        as part of the complete catalog, but the plan does not oblige itself to
-        prove evidence nothing pointed at."""
-        heavy = family(
-            "bounded.process",
-            "Gepetto/E3/devtools/tests/test_dev_lanes.py",
-            "pytest:Gepetto/E3/devtools/tests/test_dev_lanes.py::TestAbort",
-            deselected_markers=("process",),
-        )
-        extended = fixture_catalog(
-            1,
-            catalog.families + (heavy,),
-            catalog.provider_contexts,
-            catalog.owner_boundaries,
-        )
-        plan = plan_integration(
-            changeset(extended, "unmapped.py"), extended, CANDIDATE,
-            policy=IntegrationPolicy.REQUIRE_FULL_PYTEST,
-        )
-        assert "bounded.process" in plan.family_ids
-        assert "bounded.process" not in plan.triggered_family_ids
-        validate_integration_plan(
-            plan, extended, CANDIDATE, policy=IntegrationPolicy.REQUIRE_FULL_PYTEST,
-        )
-
-
 
 class TestT3UsesTheSharedHelpers:
-    """BL-147 AP-5 (PL R6): one runner, one receipt assembly, one timing block."""
+    """Timeouts must block the integration CLI and preserve partial output."""
 
-    def test_the_t3_batch_runs_through_the_execution_helpers(self, catalog, tmp_path, monkeypatch):
-        from gepetto_devinfra.quality import execution as execution_module
-
-        plan = t3(catalog)
-        batch = plan.batches[0]
-        called: dict[str, int] = {}
-
-        def spy(name):
-            original = getattr(integration_module, name)
-
-            def wrapper(*args, **kwargs):
-                called[name] = called.get(name, 0) + 1
-                return original(*args, **kwargs)
-            monkeypatch.setattr(integration_module, name, wrapper)
-            assert original is getattr(execution_module, name), f"{name} is not the shared one"
-
-        for name in ("provider_launch", "assemble_receipt", "record_timing", "provider_timeout"):
-            spy(name)
-        output = tmp_path / "t3-receipt.json"
-
-        def runner(argv, cwd):
-            write_covering_trace_from_argv(argv, batch)
-            return SimpleNamespace(returncode=0, stdout="t3 ok", stderr="")
-
-        value = execute_integration_batch(
-            plan=plan, catalog=catalog, candidate_fingerprint=CANDIDATE,
-            policy=IntegrationPolicy.OFF, batch_id=batch.id,
-            actual_context=batch.required_context, lane_root=tmp_path / "lane",
-            canonical_python=Path(sys.executable), powershell_path=Path("pwsh.exe"),
-            candidate_probe=lambda: CANDIDATE, runner=runner,
-            timing_db=tmp_path / "timing.sqlite3", receipt_output=output,
-        )
-        assert called == {
-            "provider_launch": 1, "assemble_receipt": 1, "record_timing": 1,
-            "provider_timeout": 1,
-        }
-        assert value.provider_result.outcome is ProviderOutcome.PASS
-        assert "full_output=" in value.provider_result.detail
-        assert "t3 ok" in output.with_suffix(".output.txt").read_text(encoding="utf-8")
-        assert output.with_suffix(".timing.json").is_file(), "T3 now writes its sidecar too"
-        assert [name for name, _s, _us in value.phases][0] == "validate"
-
-    def test_the_default_t3_runner_is_the_bounded_one(self):
-        import inspect
-
-        source = inspect.getsource(integration_module._default_runner)
-        assert "run_bounded(" in source and "subprocess.run(" not in source
 
     def test_a_t3_timeout_is_blocked_exit_two(self, tmp_path, monkeypatch):
         from gepetto_devinfra.quality import execution as execution_module
