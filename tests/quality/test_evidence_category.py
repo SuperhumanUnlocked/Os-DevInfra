@@ -42,7 +42,9 @@ from gepetto_devinfra.quality import (
 )
 from gepetto_devinfra.quality.catalog_devinfra import P6_CROSS_FAMILIES
 from gepetto_devinfra.quality.consumer_map import Graph
-from gepetto_devinfra.quality.contracts import SCOPED_CATEGORIES, selector_path
+from gepetto_devinfra.quality.contracts import (
+    SCOPED_CATEGORIES, EvidenceMember, MemberDerivation, selector_path,
+)
 from gepetto_devinfra.quality.worlds import WORLD_ROOTS
 
 REPO_ROOT = reference().root
@@ -494,12 +496,19 @@ class TestEvidenceCategoryIsDerivedNotLabelled:
         assert declared == derived
 
     def test_wiring_does_not_move_a_domain(self, catalog, tracked, oracle_role):
-        """The red proof for D-1's oracle rule. `ec_ui.behavior` binds the E3
-        `TestBoundaryProof` as WIRING; counted as an ORACLE it would paint the
-        product Family `cross`, which is exactly what the surface rule did."""
+        """The red proof for D-1's oracle rule. A product Family that binds a
+        DevInfra test as WIRING -- `ec_ui.behavior` did, with the UI ledger,
+        until BL-163 AP-5 WO-5-B made it a product test -- keeps its domain;
+        counted as an ORACLE that member would paint the Family `cross`, which is
+        exactly what the surface rule did."""
         from dataclasses import replace
 
-        family = catalog.family("ec_ui.behavior")
+        live = catalog.family("ec_ui.behavior")
+        family = replace(live, members=(*live.members, EvidenceMember(
+            "pytest:Gepetto/E3/quality/tests/test_ui_catalog.py", "pytest",
+            MemberRole.WIRING, MemberDerivation.INDEPENDENT,
+        )))
+        assert _derive(live, tracked, oracle_role) is EvidenceCategory.PRODUCT
         assert _derive(family, tracked, oracle_role) is EvidenceCategory.PRODUCT
         promoted = replace(family, members=tuple(
             replace(member, role=MemberRole.ORACLE)

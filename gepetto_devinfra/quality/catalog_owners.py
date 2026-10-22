@@ -32,6 +32,10 @@ DEVTOOLS_OWNER = "E3.DevTools"
 DEVTOOLS_PREFIX = "Gepetto/E3/devtools/"
 COMMS_HARNESS_OWNER = "E3.CommsHarness"
 COMMS_HARNESS_PREFIX = "Gepetto/E3/comms_harness/"
+#: Static UI root (Node suites); pytest evidence since BL-163 AP-5 WO-5-B, the
+#: product's external-consumer ledger under `tests/`.
+UI_OWNER = "EC.UI"
+UI_ROOT = "Gepetto/EC/ui"
 
 EOL_POLICY_TESTS = "Gepetto/E3/devtools/tests/test_eol_policy.py"
 IMPORT_BOUNDARY_TESTS = "Gepetto/E3/devtools/tests/test_import_boundaries.py"
@@ -57,6 +61,7 @@ RESIDUAL_ROOTS: dict[str, tuple[str, str]] = {
     "S1": ("s1" + RESIDUAL_FAMILY_SUFFIX, "Gepetto/EC/file_service"),
     DEVTOOLS_OWNER: ("e3_devtools" + RESIDUAL_FAMILY_SUFFIX, DEVTOOLS_PREFIX.rstrip("/")),
     COMMS_HARNESS_OWNER: ("e3_comms_harness" + RESIDUAL_FAMILY_SUFFIX, COMMS_HARNESS_PREFIX.rstrip("/")),
+    UI_OWNER: ("ec_ui" + RESIDUAL_FAMILY_SUFFIX, UI_ROOT),
 }
 
 #: The domain each residual's oracle structurally has (`tests/quality/
@@ -67,6 +72,7 @@ _RESIDUAL_DOMAIN: dict[str, tuple[EvidenceCategory, ObservationScope, tuple[str,
     "S1": (EvidenceCategory.PRODUCT, ObservationScope.NOT_ASSESSED, ()),
     DEVTOOLS_OWNER: (EvidenceCategory.PRODUCT, ObservationScope.NOT_ASSESSED, ()),
     COMMS_HARNESS_OWNER: (EvidenceCategory.DEVINFRA, ObservationScope.REPO_WIDE, ()),
+    UI_OWNER: (EvidenceCategory.PRODUCT, ObservationScope.NOT_ASSESSED, ()),
 }
 
 DEVTOOLS_HYGIENE_ID = "e3_devtools.repository_hygiene"

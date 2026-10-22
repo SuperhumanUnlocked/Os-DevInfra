@@ -349,7 +349,7 @@ class TestCrossDomainPlanning:
             ReasonCode.STRUCTURAL_EXPANSION,
         )
         assert {batch.provider for batch in plan.batches} == {
-            "full_pytest", "pytest", "node_test", "pytest_assessment"
+            "full_pytest", "node_test", "pytest_assessment"
         }
         assert_global_substitution_shape(catalog, plan)
 

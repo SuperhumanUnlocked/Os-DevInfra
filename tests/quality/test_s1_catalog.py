@@ -300,7 +300,7 @@ class TestRelocation:
         # ...and CATALOG_CHANGE forces the conservative sweep, so every Family
         # carrying marker-exempt evidence is TRIGGERED and really runs.
         assert {batch.provider for batch in plan.batches} == {
-            "full_pytest", "pytest", "pytest", "node_test", "pytest_assessment"
+            "full_pytest", "node_test", "pytest_assessment"
         }
         assert_global_substitution_shape(catalog, plan)
         sweep = {
@@ -389,7 +389,7 @@ class TestS1Planning:
             (ReasonCode.INCOMPLETE_EDGE, path),
         )
         assert {batch.provider for batch in plan.batches} == {
-            "full_pytest", "pytest", "node_test", "pytest_assessment"
+            "full_pytest", "node_test", "pytest_assessment"
         }
         assert_global_substitution_shape(catalog, plan)
 

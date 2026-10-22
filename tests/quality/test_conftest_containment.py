@@ -49,7 +49,7 @@ S1_CONFTEST = "Gepetto/EC/file_service/tests/conftest.py"
 NEW_M2_CONFTEST = "Gepetto/M2/newpkg/tests/conftest.py"
 
 # BL-147 AP-1b: a GLOBAL plan runs the Assessment world in its own batch.
-GLOBAL_PROVIDERS = {"full_pytest", "pytest", "node_test", "pytest_assessment"}
+GLOBAL_PROVIDERS = {"full_pytest", "node_test", "pytest_assessment"}
 
 
 def context() -> ExecutionContext:

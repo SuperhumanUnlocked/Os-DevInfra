@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tomllib
 
 import pytest
@@ -169,26 +168,16 @@ def test_exclusion_policy_is_digest_bound_and_contains_no_comms_file_deselect(ca
     assert all('::' in row.physical for row in exclusions if 'comms_harness' in row.physical)
 
 
-def test_aggregate_candidate_nodes_are_rebound_to_retained_families(catalog):
-    """The audited candidate guard census is explicit; no directory-wide credit.
+def test_no_devinfra_evidence_is_projected_into_product_plans(catalog):
+    """BL-163 phase 1 end state: product gates carry product evidence only.
 
-    BL-163 AP-5: one DevInfra-owned case is left in product gates, the UI
-    external-consumer ledger (a consumer that reads UI bytes is no import edge).
+    The last DevInfra-owned case, the UI external-consumer ledger, became the
+    product test `Gepetto/EC/ui/tests/test_ui_external_consumer_ledger.py`
+    (BL-163 AP-5 WO-5-B, F163-11).
     """
-    census={'tests/quality/test_ui_catalog.py::TestBoundaryProof':'ec_ui.behavior'}
     assert {selector for d in catalog.repository_selectors if d.kind=='member' and d.world==DEVINFRA
-            for selector in d.product_selectors}==set(census)
-    result=subprocess.run([sys.executable,'-B','-m','pytest','--collect-only','-q','-p','no:cacheprovider','tests/quality'],
-        cwd=TOOL_ROOT,env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'},capture_output=True,text=True,timeout=120)
-    assert result.returncode==0,result.stdout[-2500:]+result.stderr[-1000:]
-    nodes={line.strip() for line in result.stdout.splitlines() if line.startswith('tests/quality/') and '::' in line}
+            for selector in d.product_selectors}==set()
     view=product_catalog(catalog)
-    for selector,family in census.items():
-        measured={node for node in nodes if selector_matches_nodeid(selector,node)}
-        assert measured,selector
-        assert family in {f.id for f in view.families}
-        declared=[r for r in catalog.repository_selectors if r.family_id==family and r.kind=='member' and r.world==DEVINFRA]
-        assert all(any(selector_matches_nodeid(target,node) for row in declared for target in row.product_selectors) for node in measured),(selector,family)
     for family in ('dev.quality_engine_core','dev.quality_engine_tests'):
         assert family not in {f.id for f in view.families}
         assert all(not catalog.declaration(family,'member',m.id).product_selectors for m in catalog.family(family).members)

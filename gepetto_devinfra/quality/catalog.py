@@ -508,10 +508,12 @@ def _assessment_families() -> tuple[EvidenceFamily, ...]:
 
 # EC.UI is an evidence boundary, not a claim of browser/pixel coverage.
 # Exact path partition: adding a product file requires a reviewed disposition.
-# The independent proof is a required member, including in owner fallback.
+# The independent proof is a required member, including in owner fallback: the
+# product's own external-consumer ledger (BL-163 AP-5 WO-5-B, F163-11), which
+# names every product file that reads UI bytes without importing them.
 UI_OWNER = "EC.UI"
 UI_PREFIX = "Gepetto/EC/ui/"
-UI_PROOF = "Gepetto/E3/quality/tests/test_ui_catalog.py::TestBoundaryProof"
+UI_PROOF = "Gepetto/EC/ui/tests/test_ui_external_consumer_ledger.py"
 UI_CONSUMER = "Gepetto/EC/router/tests/test_runtime_launch_contract.py"
 UI_SUITES = {
     "completion": "js/panels/completion-contract-view.test.js",
@@ -554,6 +556,10 @@ UI_PATHS = {
     "js/services/runtime-status-store.js": ("product source", ("runtime", "behavior"), "Backend-fed slot/runtime snapshot and preference state."),
     "js/services/service-registry.js": ("product source", ("pending", "runtime", "behavior"), "Service URL and health facade used by composed UI."),
     **{path: ("test", (key,), "Maintained executable Node property oracle.") for key, path in UI_SUITES.items()},
+    "tests/test_ui_external_consumer_ledger.py": (
+        "test", ("completion", "pending", "runtime", "behavior"),
+        "External-consumer ledger, a member of every UI Family; editing it re-runs them.",
+    ),
 }
 # BL-160 AP-3 (F160-02). Product paths outside `UI_PREFIX` a UI oracle reads:
 # the runtime Node suite asserts the Caddyfile's UI handler revalidates
@@ -589,9 +595,10 @@ def _ui_families() -> tuple[EvidenceFamily, ...]:
             ),
             fallback="OWNER:" + UI_OWNER,
             # BL-147 AP-2 (R-A). The ORACLE is the node_test suite -- product
-            # behaviour. The E3 `TestBoundaryProof` member is WIRING (a UI path
-            # change re-proves the partition); two oracles bundled were never one
-            # oracle spanning two domains, so the domain is PRODUCT (P5/P6).
+            # behaviour. The ledger member is WIRING (a UI path change re-proves
+            # that every outside reader of UI bytes is declared); two oracles
+            # bundled were never one oracle spanning two domains, so the domain
+            # is PRODUCT (P5/P6).
             evidence_category=EvidenceCategory.PRODUCT,
         )
         for key, prop in properties.items()

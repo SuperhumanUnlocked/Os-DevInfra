@@ -478,7 +478,7 @@ class TestDeterminismAndValidation:
             product_root=reference().root,
         )
         assert {batch.provider for batch in plan.batches} == {
-            "full_pytest", "pytest", "python_validator", "node_test",
+            "full_pytest", "python_validator", "node_test",
             "pytest_assessment",
         }
         assert_global_substitution_shape(custom, plan)

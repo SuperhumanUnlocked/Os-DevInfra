@@ -14,11 +14,13 @@ import pytest
 
 from gepetto_devinfra.quality import ContractError, MemberRole, ProviderOutcome, GateLevel, representative_catalog, plan_development
 from gepetto_devinfra.quality.catalog import UI_OWNER, UI_PREFIX, UI_PATHS, UI_SUITES, UI_PROOF, UI_CONSUMER, UI_EXTERNAL_TRIGGERS
+from gepetto_devinfra.quality.catalog_owners import RESIDUAL_ROOTS
 from gepetto_devinfra.quality.node_test import node_selectors, node_result, run_node, resolve_node_runtime, parse_node_results
 from .test_quality_planner import execution_context, changeset, snapshot_entry
 from .test_node_test import xml
 
 ROOT = reference().root
+UI_RESIDUAL = RESIDUAL_ROOTS[UI_OWNER][0]
 TOOL_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -36,52 +38,6 @@ REQUIRED = {
     "runtime": "runtime-launch-contract.test.js",
     "behavior": "ui-behavior.test.js",
 }
-# Terminal external ledger. No directory member or consumer-root trigger is added.
-CONSUMERS = {
-    "Gepetto/E3/quality/FACT_SHEET.md": ("NOT_MATERIAL", "Behavioral documentation mentions UI paths and tokens; it does not consume EC.UI product bytes."),
-    "Gepetto/E3/quality/member_coverage.py": ("NOT_MATERIAL", "Catalog member-stub helper plants disposable evidence, never consumes product UI bytes."),
-    "Gepetto/E3/devtools/tests/dev_lanes_harness.py": ("NOT_MATERIAL", "Isolated catalog/receipt fixture now dispatches its Node stubs; not a UI behavior consumer."),
-    "Gepetto/E3/tests/drill_harness.py": ("NOT_MATERIAL", "Mirrors evidence machinery and plants disposable catalog members; no product UI content dependency."),
-    "Gepetto/E3/quality/catalog.py": ("KEEP", "Owns UI evidence declarations; catalog changes already force GLOBAL including Node."),
-    "Gepetto/E3/quality/catalog_devinfra.py": ("NOT_MATERIAL", "Declares the UI fact sheet as prose; does not consume UI behavior."),
-    "Gepetto/E3/quality/tests/test_quality_planner.py": ("NOT_MATERIAL", "Synthetic unknown UI document path exercises fail-closed planning, not UI bytes."),
-    "Gepetto/E3/quality/tests/test_ui_catalog.py": ("ORACLE", "This exact boundary/member proof accompanies every UI Family; actual Node execution also verifies the four members."),
-    "Gepetto/EC/router/tests/test_runtime_launch_contract.py": ("WIRING", "Reads current UI transport/status/markup sources; exact file retained beside runtime and behavior Node oracles."),
-    "Gepetto/EC/caddy/Caddyfile": ("KEEP", "Opaque static file server, no UI semantic transformation; exact trigger of ec_ui.runtime (BL-160 F160-02) because the runtime Node suite reads its cache-revalidation header."),
-    "Gepetto/EC/bootstrap/facts.py": ("KEEP", "Passes configured absolute UI root through Caddy environment; UI byte changes do not change bootstrap facts."),
-    "Gepetto/config/env_registry.py": ("KEEP", "Declares absolute-only UI-root override; does not read UI files."),
-    "Gepetto/config/models.py": ("KEEP", "Path field only, no UI content consumer."),
-    "Gepetto/config/runtime.json": ("KEEP", "Names static UI root, no behavior dependency on its bytes."),
-    "tools/check-gitattributes.py": ("KEEP", "Checks attribute policy on representative icon/logo names, explicitly independent of file existence/content."),
-    **{path: ("NOT_MATERIAL", "Prose reference, not executable UI consumption.") for path in (
-        "Gepetto/config/FACT_SHEET.md", "Gepetto/EC/caddy/README.md", "Gepetto/EC/bootstrap/FACT_SHEET.md")},
-    **{path: ("NOT_MATERIAL", "Synthetic path/environment fixture; does not read owned UI bytes.") for path in (
-        "Gepetto/EC/bootstrap/tests/support.py", "Gepetto/EC/bootstrap/tests/test_campaign.py",
-        "Gepetto/EC/bootstrap/tests/test_facts.py", "Gepetto/EC/bootstrap/tests/test_preflight.py",
-        "Gepetto/EC/router/tests/test_config_loader.py", "Gepetto/EC/router/tests/test_s2_registry.py",
-        "Gepetto/EC/workerbee/tests/test_config_resolution.py", "Gepetto/M2/tests/test_service_config.py",
-        "Gepetto/config/tests/test_contract.py", "Gepetto/config/tests/test_loader.py",
-        )},
-    "Gepetto/EC/registry/tests/test_migration_011.py": ("NOT_MATERIAL", "Reads M2 DTO source, not owned EC/UI files; ui path token is a different tree."),
-    # BL-152 AP-4 (F152-09 #9-10), PL certification 2026-09-20. Neither file
-    # reads a byte under `Gepetto/EC/ui/`. `test_client_deploy.py` matches on
-    # `TESTS.parent / "dtos" / "ui"`, the Router's own DTO package; the ledger
-    # scan's `/ "ui"` alternative cannot tell those two path expressions apart.
-    # `test_deploy_state.py` matches on the literal `"ui_root": "EC/ui"` inside
-    # a config-key fixture it asserts the Router does NOT consult.
-    **{path: ("NOT_MATERIAL", "false-positive textual match in test fixture; no UI production dependency") for path in (
-        "Gepetto/EC/router/tests/test_client_deploy.py",
-        "Gepetto/EC/router/tests/test_deploy_state.py",
-        )},
-    # BL-157 AP-5 (WO-5-A). Both match on the prose token `EC/ui`: the
-    # assessment sheet cites `EC/ui/js/panels/chat-view.js:582-583` as the
-    # evidence for the chat dropdown's max_tokens default, and the M2 sheet
-    # points the reader at the `EC/ui` FACT_SHEET. Neither reads UI bytes.
-    **{path: ("NOT_MATERIAL", "Prose citation of UI source as evidence; documentation, not UI consumption.") for path in (
-        "Gepetto/E3/assessment/FACT_SHEET.md",
-        "Gepetto/M2/FACT_SHEET.md",
-        )},
-}
 
 
 def catalog():
@@ -97,12 +53,15 @@ def inventory():
 def prove_partition(cat, paths):
     expected = {UI_PREFIX + path for path in UI_PATHS}
     assert paths == expected, ("UI path partition mismatch", sorted(paths - expected), sorted(expected - paths))
-    families = {f.id: f for f in cat.families if f.owner == UI_OWNER}
+    # The residual owns the folder (its pytest evidence); the property Families
+    # are the four Node-backed ones.
+    families = {f.id: f for f in cat.families if f.owner == UI_OWNER and f.id != UI_RESIDUAL}
     assert set(families) == {"ec_ui." + key for key in REQUIRED}
     for relative, (kind, keys, reason) in UI_PATHS.items():
         path = UI_PREFIX + relative
         assert reason and (ROOT / path).is_file(), path
-        derived = ("test" if relative.endswith(".test.js") else "documentation" if relative.endswith(".md")
+        derived = ("test" if relative.endswith(".test.js") or relative.rsplit("/", 1)[-1].startswith("test_")
+                   else "documentation" if relative.endswith(".md")
                    else "static asset" if relative.endswith(".ico") else "product source")
         assert kind == derived, path
         if keys:
@@ -142,31 +101,26 @@ def test_live_partition_both_directions():
     prove_partition(catalog(), inventory())
 
 
-class TestBoundaryProof:
-    # The one inexpensive structural proof that accompanies bounded UI changes.
-    # It never invokes the other Node suites behind a narrower selection. It
-    # stays a product gate: a file that READS UI bytes without importing them is
-    # a consumer the import map (E1/E2) cannot see.
-    def test_external_consumer_ledger_is_terminal(self):
-        result = subprocess.run(["git", "grep", "-l", "--untracked", "--exclude-standard", "-I", "-E",
-            r'GEPETTO_UI_ROOT|EC[/\\]ui|runtime-launch-renderer.js|runtime_specs.v0.json|/ "ui"',
-            "--", "Gepetto", "tools"], cwd=ROOT, text=True, capture_output=True, check=True)
-        candidates = {p for p in result.stdout.splitlines()
-                      if not p.startswith(UI_PREFIX)}
-        assert candidates <= CONSUMERS.keys(), sorted(candidates - CONSUMERS.keys())
-        for path, (disposition, reason) in CONSUMERS.items():
-            assert physical_source(path).is_file() and reason, path
-            assert disposition in {"WIRING", "ORACLE", "KEEP", "NOT_MATERIAL"}
-        cat = catalog()
-        for key in ("runtime", "behavior"):
-            family = cat.family("ec_ui." + key)
-            assert any(m.id == "pytest:" + UI_CONSUMER and m.required and m.role is MemberRole.WIRING for m in family.members)
-        # Consumer evidence stays file/class scoped; no foreign root trigger.
-        external = {t for triggers in UI_EXTERNAL_TRIGGERS.values() for t in triggers}
-        assert all(t.startswith(UI_PREFIX) or t in external
-                   for f in cat.families if f.owner == UI_OWNER for t in f.triggers)
-        assert all(m.id in {"pytest:" + UI_PROOF, "pytest:" + UI_CONSUMER}
-                   for f in cat.families if f.owner == UI_OWNER for m in f.members if m.provider != "node_test")
+def test_ui_families_keep_file_scoped_consumer_evidence():
+    """Catalog facts: the ledger itself is product-owned since BL-163 AP-5 WO-5-B
+    (`Gepetto/EC/ui/tests/test_ui_external_consumer_ledger.py`)."""
+    cat = catalog()
+    for key in ("runtime", "behavior"):
+        family = cat.family("ec_ui." + key)
+        assert any(m.id == "pytest:" + UI_CONSUMER and m.required and m.role is MemberRole.WIRING for m in family.members)
+    # Consumer evidence stays file/class scoped; no foreign root trigger.
+    external = {t for triggers in UI_EXTERNAL_TRIGGERS.values() for t in triggers}
+    assert all(t.startswith(UI_PREFIX) or t in external
+               for f in cat.families if f.owner == UI_OWNER for t in f.triggers)
+    properties = [f for f in cat.families if f.owner == UI_OWNER and f.id != UI_RESIDUAL]
+    assert all(m.id in {"pytest:" + UI_PROOF, "pytest:" + UI_CONSUMER}
+               for f in properties for m in f.members if m.provider != "node_test")
+    # The ledger is product evidence under the owner it guards, and the owner's
+    # residual runs any Python test that joins it there.
+    assert UI_PROOF.startswith(UI_PREFIX)
+    assert all(cat.declaration(f.id, "member", "pytest:" + UI_PROOF).world == "product-candidate"
+               for f in properties)
+    assert [m.id for m in cat.family(UI_RESIDUAL).members] == ["pytest:" + UI_PREFIX.rstrip("/")]
 
 
 @pytest.mark.parametrize("key", REQUIRED)

@@ -70,6 +70,7 @@ from gepetto_devinfra.quality.catalog_scoped import (
     WRITE_BOUNDARY_SENTINEL,
 )
 from gepetto_devinfra.quality.contracts import trigger_matches
+from tests.catalog_fixture import with_projected_hook_drills
 from gepetto_devinfra.quality.worlds import DependencyDeltas
 from tests.quality import (
     planned_with_additions,
@@ -336,7 +337,7 @@ class TestDevInfraPlanning:
         )
         for plan in (unknown, structural):
             assert {batch.provider for batch in plan.batches} == {
-                "full_pytest", "pytest", "node_test", "pytest_assessment"
+                "full_pytest", "node_test", "pytest_assessment"
             }
             assert_global_substitution_shape(catalog, plan)
 
@@ -639,7 +640,7 @@ class TestAssessmentContractMapping:
             reason.code for reason in plan.reasons
         }
         assert {batch.provider for batch in plan.batches} == {
-            "full_pytest", "pytest", "node_test", "pytest_assessment"
+            "full_pytest", "node_test", "pytest_assessment"
         }
         assert_global_substitution_shape(catalog, plan)
 
@@ -1760,6 +1761,9 @@ class TestProcessDeselectionInvariant:
         members substitute into `full_pytest`, which deselects those members -- so
         without the exemption the batch would exit 0 on thousands of other tests
         and the receipt would attest a matrix that never ran."""
+        # The live product view has no marker-exempt member since BL-163 AP-4; the
+        # real-shaped case is the pre-AP-4 hook drill projection.
+        catalog = with_projected_hook_drills(catalog)
         plan = plan_development(changeset(
             catalog,
             entry("tools/dev-lanes.ps1"),
@@ -1783,6 +1787,9 @@ class TestProcessDeselectionInvariant:
         but a stale one on disk, or a hand-written one, must not be executable --
         so the refusal lives where the plan is bound to the live catalog, not only
         where it is built."""
+        # The live product view has no marker-exempt member since BL-163 AP-4; the
+        # real-shaped case is the pre-AP-4 hook drill projection.
+        catalog = with_projected_hook_drills(catalog)
         # A machinery path: GLOBAL, and the conservative sweep makes every
         # process Family TRIGGERED, so the plan really does bind marker-exempt
         # evidence for the fold to attack.
@@ -1889,6 +1896,9 @@ class TestSelectionProvenance:
         # BL-147 AP-4 WO-4-C: `access_service.py` left GLOBAL too -- its peer
         # Families' fallback resolves through the consumer map now -- so the
         # subject is an unmapped path, which nothing will ever bound.
+        # The live product view has no marker-exempt member since BL-163 AP-4; the
+        # real-shaped case is the pre-AP-4 hook drill projection.
+        catalog = with_projected_hook_drills(catalog)
         plan = plan_development(
             changeset(catalog, entry("Gepetto/new_unknown.py")),
             catalog,
@@ -1901,7 +1911,7 @@ class TestSelectionProvenance:
         assert process_families(product_catalog(catalog)) <= set(plan.family_ids)
         assert process_families(product_catalog(catalog)) & set(plan.triggered_family_ids) == set()
         assert {batch.provider for batch in plan.batches} == {
-            "pytest", "full_pytest", "node_test", "pytest_assessment"
+            "full_pytest", "node_test", "pytest_assessment"
         }
         assert not any(catalog.family(r.family_id).members and any(m.deselected_markers for m in catalog.family(r.family_id).members if m.id==r.member_id) for batch in plan.batches for r in batch.members)
         assert_global_substitution_shape(catalog, plan)
@@ -1955,6 +1965,9 @@ class TestSelectionProvenance:
         triggers; these are the changes that can make that trust wrong -- the
         catalog defines the triggers, the machinery decides what a trigger means
         -- so both pay full price regardless of what they appear to point at."""
+        # The live product view has no marker-exempt member since BL-163 AP-4; the
+        # real-shaped case is the pre-AP-4 hook drill projection.
+        catalog = with_projected_hook_drills(catalog)
         plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=product_inputs().root)
         assert plan.requested_gate is GateLevel.T2
         assert process_families(product_catalog(catalog)) <= set(plan.triggered_family_ids)
@@ -2002,7 +2015,6 @@ class TestSelectionProvenance:
         # smuggling has to be attempted against a GLOBAL plan, and M2 is
         # contained now. The process evidence to smuggle is the pre-AP-4 hook
         # projection: the live product view carries none (F163-08).
-        from tests.catalog_fixture import with_projected_hook_drills
         catalog = with_projected_hook_drills(catalog)
         swept = plan_development(
             changeset(catalog, entry("Gepetto/new_unknown.py")),

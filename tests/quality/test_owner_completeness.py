@@ -23,7 +23,6 @@ from gepetto_devinfra.quality.catalog import require_structural_ownership
 from gepetto_devinfra.quality.catalog_devinfra import OWNERSHIP_EXEMPT_REASONS, OWNERSHIP_INVENTORY
 from gepetto_devinfra.quality.catalog_owners import RESIDUAL_ROOTS
 from gepetto_devinfra.quality.member_coverage import (
-    member_selector,
     ownership_census,
     validate_ownership_inventory,
     selector_matches_nodeid,
@@ -51,6 +50,7 @@ def inventory(*, unregistered=None, exempt=None, counts=None):
 M2_RESIDUAL = RESIDUAL_ROOTS["M2"][0]
 DEVTOOLS_RESIDUAL = RESIDUAL_ROOTS["E3.DevTools"][0]
 COMMS_RESIDUAL = RESIDUAL_ROOTS["E3.CommsHarness"][0]
+UI_RESIDUAL = RESIDUAL_ROOTS["EC.UI"][0]
 REFUSAL_TESTS = "Gepetto/E3/comms_harness/tests/test_run_battery.py::TestProductiveRefusal"
 
 
@@ -89,19 +89,24 @@ class TestStructuralCompleteness:
     def test_every_complete_owner_owns_its_folder_whole(self, catalog):
         require_structural_ownership(catalog)
         complete = {b.owner for b in catalog.owner_boundaries if b.complete}
-        assert {"M2", "S1", "E3.DevTools", "E3.CommsHarness"} <= complete
+        assert {"M2", "S1", "E3.DevTools", "E3.CommsHarness", "EC.UI"} <= complete
 
-    @pytest.mark.parametrize("family_id", [M2_RESIDUAL, DEVTOOLS_RESIDUAL])
+    @pytest.mark.parametrize("family_id", [M2_RESIDUAL, DEVTOOLS_RESIDUAL, UI_RESIDUAL])
     def test_a_complete_owner_without_its_residual_is_refused(self, catalog, family_id):
         with pytest.raises(ContractError, match="STRUCTURALLY_INCOMPLETE_OWNER"):
             require_structural_ownership(_without(catalog, family_id))
 
     def test_a_folder_no_pytest_member_reaches_needs_no_residual(self, catalog):
-        ui = catalog.boundary("EC.UI")
-        assert ui.complete and not any(
-            member_selector(m.id).startswith("Gepetto/EC/ui")
-            for f in catalog.families for m in f.members if m.id.startswith("pytest")
-        )
+        """EC.UI was this shape until its ledger became a product test (BL-163 AP-5
+        WO-5-B); the exemption is proven on that earlier shape."""
+        node_only = _without(catalog, UI_RESIDUAL)
+        node_only = dataclass_replace(node_only, repository_selectors=tuple(
+            dataclass_replace(d, product_selectors=()) if d.kind == "member"
+            and d.physical.startswith("Gepetto/EC/ui/") and d.logical.startswith("pytest:") else d
+            for d in node_only.repository_selectors
+        ))
+        assert node_only.boundary("EC.UI").complete
+        require_structural_ownership(node_only)
 
 
 class TestResidualOwnership:
