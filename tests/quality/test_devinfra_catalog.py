@@ -108,7 +108,6 @@ EXPECTED_IDS = (
     "dev.mutation_sentinel",
     "dev.lanes_fact_sheet_consistency",
     "dev.catalog_map_consistency",
-    "dev.ownership_ratchet",
     "dev.mirror_parity",
     "dev.t0_parallel_policy",
     "dev.quality_engine_core",
@@ -223,7 +222,8 @@ class TestDevInfraFamilies:
         # `dev.consumer_map_parity` pins the generated consumer map (PL R3).
         # Twenty-four since BL-162 AP-3 WO-3-B1: `dev.release_tooling` claims
         # `tools/release/**`, the materializer of release roots.
-        assert len(DEV_INFRA_FAMILY_IDS) == len(set(DEV_INFRA_FAMILY_IDS)) == 24
+        # 24 -> 23: `dev.ownership_ratchet` retired into the T3 inventory rules.
+        assert len(DEV_INFRA_FAMILY_IDS) == len(set(DEV_INFRA_FAMILY_IDS)) == 23
         assert all(catalog.family(family_id).owner == "E3" for family_id in EXPECTED_IDS)
         assert_catalog_owners(catalog)
 
@@ -350,7 +350,8 @@ class TestDevInfraPlanning:
         complete = complete_e3_boundary(catalog)
         contained = plan_development(changeset(complete, entry(path)), complete, product_root=product_inputs().root)
         assert contained.requested_gate is GateLevel.T2
-        assert set(contained.family_ids) == set(product_catalog(complete).boundary("E3").blocking_family_ids)
+        # Plus the hygiene Family, which every `.ps1` edit selects as a kind of file.
+        assert set(contained.family_ids) == set(product_catalog(complete).boundary("E3").blocking_family_ids) | {"e3_devtools.repository_hygiene"}
         # BL-147 AP-1b: the E3 boundary blocks on the assessment Families, which
         # run in their own dependency world.
         assert {batch.provider for batch in contained.batches} == {
@@ -585,7 +586,7 @@ class TestAssessmentContractMapping:
         # is a `test_*.py`.
         assert plan.family_ids == planned_with_additions(
             catalog,
-            {"assessment.contracts", "assessment.evaluation_pipeline", "dev.ownership_ratchet"},
+            {"assessment.contracts", "assessment.evaluation_pipeline"},
             "Gepetto/E3/assessment/__init__.py", "Gepetto/E3/assessment/contracts.py",
             "Gepetto/E3/assessment/tests/test_contracts.py",
         )
@@ -974,67 +975,21 @@ class TestLiveDeselectionInteraction:
         )
 
 
-class TestOwnershipInvariantIsReachable:
-    """PL ownership invariant (BL-138 AP-10 WO-B), as catalog data.
-
-    Every newly collected node must be Family-owned before acceptance, and
-    `dev.ownership_ratchet` is what measures it. Until this WO it triggered on
-    two paths, so adding an unowned test anywhere else planned a bounded T1 that
-    never ran the guard -- the debt surfaced at the next GLOBAL sweep instead,
-    which is the wrong place and the wrong AP.
-
-    Catalog data rather than a planner-side collection on every plan: only a
-    change that can add a node needs the guard, and only such a change pays for
-    it. Measured cost of that payment: 7.61 s, one `--collect-only` over
-    `_FULL_PYTEST_SCOPE` in a module-scoped fixture.
-    """
-
-    collect = staticmethod(collect)
-
-    @pytest.mark.parametrize("path", [
-        "Gepetto/M2/tests/test_brand_new.py",
-        "Gepetto/EC/registry/tests/nested/test_deep.py",
-        "Gepetto/Epoptis/dependency_reporting/tests/test_added_today.py",
-        "test_at_the_repository_root.py",
-    ])
-    @pytest.mark.parametrize("kind", [ChangeKind.ADDED, ChangeKind.UNTRACKED])
-    def test_a_test_module_that_does_not_exist_yet_still_reaches_the_guard(
-        self, catalog, path, kind
-    ):
-        plan = plan_development(changeset(catalog, entry(path, kind=kind)), catalog, product_root=product_inputs().root)
-        assert "dev.ownership_ratchet" in plan.family_ids, path
-        assert "dev.ownership_ratchet" in plan.triggered_family_ids, path
-        bound = {
-            reference.member_id for batch in plan.batches for reference in batch.members
-        }
-        assert "pytest:Gepetto/E3/devtools/tests/test_ownership_ratchet.py" in bound
-
-    @pytest.mark.parametrize("path", [
-        "Gepetto/M2/service.py",
-        "Gepetto/EC/registry/store.py",
-        "Gepetto/E3/tests/drill_harness.py",
-        "tools/lane-exec.ps1",
-    ])
-    def test_a_change_that_can_add_no_node_does_not_pay_for_the_guard(
-        self, catalog, path
-    ):
-        """The other half of choosing catalog data over a collection per plan."""
-        plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=product_inputs().root)
-        assert "dev.ownership_ratchet" not in plan.triggered_family_ids, path
+class TestSupplementalTriggers:
+    """A `**/<glob>` trigger adds a Family that has something to prove about a kind
+    of file; it never answers which Family maps the path."""
 
     def test_the_supplemental_trigger_never_answers_the_mapping_question(
         self, catalog
     ):
-        """The rule that keeps the guard additive. Without it the ratchet, whose
-        trigger matches every `test_*.py`, would map all of them and DISPLACE
-        their owners: measured before the split existed,
-        `Gepetto/M2/tests/test_profiles.py` planned `['dev.ownership_ratchet']`
-        alone, having silently dropped its M2 containment."""
+        """The rule that keeps a kind-of-file Family additive. The hygiene Family's
+        `**/*.py` matches every module; without the rule it would map all of them
+        and DISPLACE their owners' evidence."""
         plan = plan_development(
             changeset(catalog, entry("Gepetto/M2/tests/test_profiles.py")), catalog,
             product_root=product_inputs().root,
         )
-        assert "dev.ownership_ratchet" in plan.family_ids
+        assert "e3_devtools.repository_hygiene" in plan.family_ids
         assert len(plan.family_ids) > 2, plan.family_ids
         assert plan.requested_gate is GateLevel.T2
 
@@ -1470,7 +1425,7 @@ class TestDirectoryScopedFamilies:
         # ratchet joins. Supplemental -- it adds a Family without answering the
         # mapping question, which is what this test is about and what still holds.
         assert plan.family_ids == planned_with_additions(
-            catalog, {"dev.ownership_ratchet", "persistence.managed_database_lifecycle"},
+            catalog, {"persistence.managed_database_lifecycle"},
             *wo2_internal,
         )
         assert plan.reasons == ()
@@ -1596,8 +1551,8 @@ class TestDirectoryScopedFamilies:
         expected = {
             "Gepetto/E3/tests/drill_harness.py": drill_tree,
             "Gepetto/E3/tests/nested/test_future_drill.py": drill_tree,
-            ".githooks/pre-commit": "dev.master_guard_hooks",
-            ".githooks/nested/helper.sh": "dev.master_guard_hooks",
+            ".githooks/pre-commit": {"dev.master_guard_hooks", "e3_devtools.master_guard_hooks", "e3_devtools.repository_hygiene"},
+            ".githooks/nested/helper.sh": {"dev.master_guard_hooks", "e3_devtools.master_guard_hooks", "e3_devtools.repository_hygiene"},
             "Gepetto/Epoptis/dependency_reporting/observe.py": "epoptis.dependency_reporting",
             "Gepetto/Epoptis/dependency_reporting/tests/test_future.py":
                 "epoptis.dependency_reporting",
@@ -1659,7 +1614,7 @@ class TestDirectoryScopedFamilies:
                 "Gepetto/E3/tests/test_drill_harness.py",
                 (
                     "dev.dependency_surface_preflight", "dev.drill_harness",
-                    "dev.master_guard_hooks", "dev.ownership_ratchet",
+                    "dev.master_guard_hooks",
                     "dev.session_write_boundary",
                 ),
             ),
@@ -1667,20 +1622,20 @@ class TestDirectoryScopedFamilies:
                 "Gepetto/E3/tests/nested/test_future_drill.py",
                 (
                     "dev.dependency_surface_preflight",
-                    "dev.master_guard_hooks", "dev.ownership_ratchet",
+                    "dev.master_guard_hooks",
                     "dev.session_write_boundary",
                 ),
             ),
-            (".githooks/pre-push", ("dev.master_guard_hooks",)),
-            (".githooks/prepare-commit-msg", ("dev.master_guard_hooks",)),
-            (".githooks/pre-commit", ("dev.master_guard_hooks",)),
+            (".githooks/pre-push", ("dev.master_guard_hooks", "e3_devtools.master_guard_hooks", "e3_devtools.repository_hygiene")),
+            (".githooks/prepare-commit-msg", ("dev.master_guard_hooks", "e3_devtools.master_guard_hooks", "e3_devtools.repository_hygiene")),
+            (".githooks/pre-commit", ("dev.master_guard_hooks", "e3_devtools.master_guard_hooks", "e3_devtools.repository_hygiene")),
             (
                 "Gepetto/Epoptis/dependency_reporting/observe.py",
                 ("epoptis.dependency_reporting",),
             ),
             (
                 "Gepetto/Epoptis/dependency_reporting/tests/test_world_state.py",
-                ("dev.ownership_ratchet", "epoptis.dependency_reporting"),
+                ("epoptis.dependency_reporting",),
             ),
         ],
     )
@@ -1702,9 +1657,9 @@ class TestDirectoryScopedFamilies:
         paths=('.githooks/pre-push','.githooks/prepare-commit-msg','.githooks/pre-commit')
         plan=plan_development(changeset(catalog,*(entry(path) for path in paths)),catalog,product_root=product_inputs().root)
         assert plan.requested_gate is GateLevel.T1 and plan.reasons==()
-        assert plan.family_ids==('dev.master_guard_hooks',)
-        assert len(plan.batches)==1 and plan.batches[0].provider=='pytest'
-        assert {r.member_id for r in plan.batches[0].members}=={m.id for fid in plan.family_ids for m in product_catalog(catalog).family(fid).members}
+        assert plan.family_ids==("dev.master_guard_hooks","e3_devtools.master_guard_hooks","e3_devtools.repository_hygiene")
+        assert plan.batches and all(b.provider=='pytest' for b in plan.batches)
+        assert {r.member_id for b in plan.batches for r in b.members}=={m.id for fid in plan.family_ids for m in product_catalog(catalog).family(fid).members}
 
     def test_hooks_plus_unowned_wrapper_preserves_fail_closed_selection(self, catalog):
         plan=plan_development(changeset(catalog,entry('.githooks/pre-push'),entry('tools/dev-lanes.ps1')),catalog,product_root=product_inputs().root)

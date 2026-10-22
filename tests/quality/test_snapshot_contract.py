@@ -8,9 +8,10 @@ outside the identity the evidence is bound to. The cost BL-161 measured -- nine
 build bundles, nine `INCOMPLETE_EDGE` reasons -- is paid by whoever left the
 bundles unignored; the remedy is `.gitignore`, never a planner exemption.
 
-The ownership ratchet (F084 intent) sees an untracked `test_*.py` twice over:
-the planner's `**/test_*.py` trigger selects `dev.ownership_ratchet` for it,
-and a real collection finds it although Git does not track it.
+An untracked `test_*.py` is seen twice over: it stays in the changeset, so the
+kind-of-file hygiene Family (`**/*.py`) is selected for it, and a real
+collection -- which the T3 ownership census reads -- finds it although Git does
+not track it.
 No code change was needed for either; this module is what keeps it so.
 """
 
@@ -110,15 +111,15 @@ class TestUntrackedStaysInTheChangeset:
             ), path
 
 
-class TestTheRatchetSeesUntrackedTests:
-    def test_an_untracked_test_module_triggers_the_ratchet(self, catalog, repository):
+class TestUntrackedTestModules:
+    def test_an_untracked_test_module_triggers_its_kind_of_file_family(self, catalog, repository):
         changeset = collect_development_changeset(repository, catalog.digest)
         plan = plan_development(changeset, catalog, product_root=reference().root)
-        assert "dev.ownership_ratchet" in plan.family_ids
-        assert "dev.ownership_ratchet" in plan.triggered_family_ids
+        assert "e3_devtools.repository_hygiene" in plan.family_ids
+        assert "e3_devtools.repository_hygiene" in plan.triggered_family_ids
 
     def test_collection_finds_a_file_git_does_not_track(self, repository):
-        """The mechanism the ratchet's oracle relies on, measured: pytest
+        """The mechanism the T3 ownership census relies on, measured: pytest
         collection reads the filesystem, so an untracked test is a node."""
         assert UNTRACKED_TEST not in _git(repository, "ls-files")
         # The wrapper's owned basetemp is an ancestor of this repository, which

@@ -672,8 +672,12 @@ class DrillRepo:
                 # census accepts it only as declared inventory debt, as the
                 # product declares its own unowned nodes.
                 from gepetto_devinfra.quality.catalog_devinfra import OWNERSHIP_INVENTORY
-                self.write(OWNERSHIP_INVENTORY, json.dumps({"unregistered": {"Gepetto/M2/": [
-                    PROVIDER_STUB_PATH + "::test_provider_stub_executes"]}, "exempt": {}}) + "\n")
+                self.write(OWNERSHIP_INVENTORY, json.dumps({
+                    "schema": "gepetto-ownership-inventory-v1",
+                    "counts": {"exempt": 0, "unregistered": 1, "total": 1},
+                    "exempt": {},
+                    "unregistered": {"Gepetto/M2/": [PROVIDER_STUB_PATH + "::test_provider_stub_executes"]},
+                }) + "\n")
             else:
                 plant_member_stubs(self.root)
 

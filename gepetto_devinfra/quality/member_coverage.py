@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from .catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER
-from .catalog_devinfra import ELEVATED_PYTEST_PROVIDER, OWNERSHIP_INVENTORY
+from .catalog_devinfra import ELEVATED_PYTEST_PROVIDER, OWNERSHIP_EXEMPT_REASONS, OWNERSHIP_INVENTORY
 from .contracts import (
     EvidencePlan, ExecutionContext, PrivilegeLevel, ProviderBatch, ProviderOutcome,
 )
@@ -509,6 +509,56 @@ def require_bound_member_coverage(plan: EvidencePlan, batch: ProviderBatch, *, c
         )
 
 
+OWNERSHIP_INVENTORY_SCHEMA = "gepetto-ownership-inventory-v1"
+
+
+def validate_ownership_inventory(inventory: Mapping[str, Any]) -> set[str]:
+    """The inventory's own discipline; returns every declared node id.
+
+    An `exempt` group must name a reason from the fixed catalog set
+    (`OWNERSHIP_EXEMPT_REASONS`), so a new exemption cannot be invented by editing
+    data alone. Every node sits under the prefix of the group it is filed in, an
+    `unregistered` group is never empty and never files an exemptible node, no
+    node is listed twice, and the recorded counts are recomputed from the entries:
+    a hand edit that touches one and not the other is refused.
+    """
+    if not isinstance(inventory, Mapping):
+        raise ContractError("OWNERSHIP_INVENTORY_INVALID: not an object")
+    if inventory.get("schema") != OWNERSHIP_INVENTORY_SCHEMA:
+        raise ContractError(f"OWNERSHIP_INVENTORY_INVALID: schema {inventory.get('schema')!r}")
+    declared: set[str] = set()
+    sizes = {}
+    for section in ("exempt", "unregistered"):
+        groups = inventory.get(section, {})
+        if not isinstance(groups, Mapping) or not all(
+            isinstance(nodes, list) and all(isinstance(node, str) for node in nodes)
+            for nodes in groups.values()
+        ):
+            raise ContractError(f"OWNERSHIP_INVENTORY_INVALID: {section}")
+        for prefix, nodes in groups.items():
+            if section == "exempt" and prefix not in OWNERSHIP_EXEMPT_REASONS:
+                raise ContractError(f"OWNERSHIP_EXEMPT_REASON_UNKNOWN: {prefix!r}")
+            if section == "unregistered":
+                if not nodes:
+                    raise ContractError(f"OWNERSHIP_INVENTORY_INVALID: empty unregistered group {prefix!r}")
+                exemptible = [n for n in nodes if n.startswith(tuple(OWNERSHIP_EXEMPT_REASONS))]
+                if exemptible:
+                    raise ContractError(f"OWNERSHIP_INVENTORY_INVALID: exemptible nodes filed as unregistered: {exemptible[:5]}")
+            misplaced = [n for n in nodes if not n.startswith(prefix)]
+            if misplaced:
+                raise ContractError(f"OWNERSHIP_INVENTORY_INVALID: {section} {prefix!r} holds nodes outside it: {misplaced[:5]}")
+            twice = [n for n in nodes if n in declared]
+            if twice or len(set(nodes)) != len(nodes):
+                raise ContractError(f"OWNERSHIP_INVENTORY_INVALID: duplicate entry {(twice or nodes)[:1]}")
+            declared.update(nodes)
+        sizes[section] = sum(len(nodes) for nodes in groups.values())
+    expected = {"exempt": sizes["exempt"], "unregistered": sizes["unregistered"],
+                "total": sizes["exempt"] + sizes["unregistered"]}
+    if inventory.get("counts") != expected:
+        raise ContractError(f"OWNERSHIP_INVENTORY_COUNTS_MISMATCH: recorded {inventory.get('counts')!r}, entries give {expected!r}")
+    return declared
+
+
 def ownership_census(catalog, nodeids, inventory: Mapping[str, Any]) -> None:
     """Every product node a T3 run reported is owned or inventoried.
 
@@ -520,17 +570,7 @@ def ownership_census(catalog, nodeids, inventory: Mapping[str, Any]) -> None:
     complete owner's folder.
     """
     from .repository_policy import PRODUCT
-    if not isinstance(inventory, Mapping):
-        raise ContractError("OWNERSHIP_INVENTORY_INVALID: not an object")
-    declared: set[str] = set()
-    for section in ("unregistered", "exempt"):
-        groups = inventory.get(section, {})
-        if not isinstance(groups, Mapping) or not all(
-            isinstance(nodes, list) and all(isinstance(node, str) for node in nodes)
-            for nodes in groups.values()
-        ):
-            raise ContractError(f"OWNERSHIP_INVENTORY_INVALID: {section}")
-        declared.update(node for nodes in groups.values() for node in nodes)
+    declared = validate_ownership_inventory(inventory)
     selectors = tuple(
         selector for declaration in catalog.repository_selectors
         if declaration.kind == "member" and declaration.world == PRODUCT
@@ -560,8 +600,11 @@ def require_ownership_census(plan: EvidencePlan, batch: ProviderBatch, *, catalo
     if batch.provider not in (FULL_PYTEST_PROVIDER, *WORLD_PROVIDERS):
         return
     path = lane_root / OWNERSHIP_INVENTORY
+    # No inventory declares no debt: every reported node must then be owned.
+    empty = {"schema": OWNERSHIP_INVENTORY_SCHEMA, "counts": {"exempt": 0, "unregistered": 0, "total": 0},
+             "exempt": {}, "unregistered": {}}
     try:
-        inventory = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        inventory = json.loads(path.read_text(encoding="utf-8")) if path.exists() else empty
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise ContractError(f"OWNERSHIP_INVENTORY_INVALID: {path}: {error}") from error
     ownership_census(catalog, load_reported_nodes(node_trace_path(plan, batch)), inventory)

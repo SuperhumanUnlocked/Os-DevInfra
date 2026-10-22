@@ -36,6 +36,18 @@ COMMS_HARNESS_PREFIX = "Gepetto/E3/comms_harness/"
 EOL_POLICY_TESTS = "Gepetto/E3/devtools/tests/test_eol_policy.py"
 IMPORT_BOUNDARY_TESTS = "Gepetto/E3/devtools/tests/test_import_boundaries.py"
 IMPORT_BOUNDARY_CHECKER = "tools/check_import_boundaries.py"
+MASTER_GUARD_HOOK_TESTS = "Gepetto/E3/devtools/tests/test_master_guard_hooks.py"
+
+#: Every path the EOL policy declares a line ending for: the `eol=` rules of the
+#: root `.gitattributes`, the hooks folder (`.githooks/.gitattributes`:
+#: `* text eol=lf`), and the two files that declare the policy. Kept equal to the
+#: `eol=` patterns of the product's `.gitattributes` files.
+EOL_POLICY_SURFACE: tuple[str, ...] = (
+    *(f"**/*.{ext}" for ext in (
+        "py", "md", "json", "jsonl", "yaml", "yml", "sh", "bash", "ps1", "cmd", "bat",
+    )),
+    ".githooks/**", ".gitattributes", ".githooks/.gitattributes",
+)
 
 #: owner -> (residual Family id, owned folder). One entry per complete owner whose
 #: folder carries pytest evidence; `catalog.require_structural_ownership` refuses a
@@ -58,8 +70,10 @@ _RESIDUAL_DOMAIN: dict[str, tuple[EvidenceCategory, ObservationScope, tuple[str,
 }
 
 DEVTOOLS_HYGIENE_ID = "e3_devtools.repository_hygiene"
+MASTER_GUARD_HOOKS_ID = "e3_devtools.master_guard_hooks"
 OWNER_FAMILY_IDS: tuple[str, ...] = (
     DEVTOOLS_HYGIENE_ID,
+    MASTER_GUARD_HOOKS_ID,
     *(family_id for family_id, _root in RESIDUAL_ROOTS.values()),
 )
 
@@ -94,8 +108,9 @@ def residual_family(owner: str) -> EvidenceFamily:
 
 def owner_families() -> tuple[EvidenceFamily, ...]:
     return (
-        # The two product hygiene oracles: line endings and the import-boundary
-        # baseline, each over the whole tracked tree.
+        # The two product hygiene oracles: line endings over every path the EOL
+        # policy declares, and the import-boundary baseline, which a new import
+        # in any Python module can break.
         EvidenceFamily(
             schema_version=SCHEMA_VERSION,
             id=DEVTOOLS_HYGIENE_ID,
@@ -103,12 +118,30 @@ def owner_families() -> tuple[EvidenceFamily, ...]:
             owner=DEVTOOLS_OWNER,
             evidence_category=EvidenceCategory.PRODUCT,
             observation_scope=ObservationScope.NOT_ASSESSED,
-            triggers=(EOL_POLICY_TESTS, IMPORT_BOUNDARY_TESTS, IMPORT_BOUNDARY_CHECKER),
+            triggers=(
+                EOL_POLICY_TESTS, IMPORT_BOUNDARY_TESTS, IMPORT_BOUNDARY_CHECKER,
+                *EOL_POLICY_SURFACE,
+            ),
             edge_quality=EdgeQuality.EXPLICIT,
             fallback=f"OWNER:{DEVTOOLS_OWNER}",
             semantic_proof_required=True,
             non_vacuity_required=False,
             members=(_oracle(EOL_POLICY_TESTS), _oracle(IMPORT_BOUNDARY_TESTS)),
+        ),
+        # The master guard in the tracked hooks, proven on their own bytes.
+        EvidenceFamily(
+            schema_version=SCHEMA_VERSION,
+            id=MASTER_GUARD_HOOKS_ID,
+            property="A direct commit on master is refused, break-glass is refused without a reason and audited with one, and lane commits and the prepared merge source pass the guard.",
+            owner=DEVTOOLS_OWNER,
+            evidence_category=EvidenceCategory.PRODUCT,
+            observation_scope=ObservationScope.NOT_ASSESSED,
+            triggers=(".githooks/**", MASTER_GUARD_HOOK_TESTS),
+            edge_quality=EdgeQuality.EXPLICIT,
+            fallback=f"OWNER:{DEVTOOLS_OWNER}",
+            semantic_proof_required=True,
+            non_vacuity_required=False,
+            members=(_oracle(MASTER_GUARD_HOOK_TESTS),),
         ),
         *(residual_family(owner) for owner in sorted(RESIDUAL_ROOTS)),
     )

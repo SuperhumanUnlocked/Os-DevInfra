@@ -60,6 +60,7 @@ from gepetto_devinfra.quality import (
     representative_catalog,
 )
 from gepetto_devinfra.quality.catalog import EvidenceCatalog
+from gepetto_devinfra.quality.catalog_devinfra import OWNERSHIP_EXEMPT_REASONS
 from gepetto_devinfra.quality.consumer_map import validate_product
 
 CATALOG_MAP = Path(__file__).resolve().parents[2] / "docs/quality/CATALOG_MAP.md"
@@ -124,6 +125,12 @@ def render(catalog: EvidenceCatalog) -> str:
     # CATALOG_CHANGE.
     lines.append(f"Catalog digest (map context): `{catalog.digest}`\n")
     lines.append(f"Catalog schema: {catalog.schema_version}; digest-bound repository addresses: {len(catalog.repository_selectors)}.\n")
+    lines.append(
+        "Ownership inventory: the only admissible `exempt` reasons "
+        "(`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):\n"
+    )
+    for prefix, reason in sorted(OWNERSHIP_EXEMPT_REASONS.items()):
+        lines.append(f"- `{prefix}` -- {reason}")
     by_owner: dict[str, list] = {}
     for family in catalog.families:
         by_owner.setdefault(family.owner, []).append(family)

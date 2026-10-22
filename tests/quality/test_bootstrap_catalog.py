@@ -367,7 +367,7 @@ class TestContainment:
         # `test_*.py` in the changeset -- supplemental, so it adds a Family
         # without answering the mapping question the rest of this asserts.
         assert tuple(plan.family_ids) == planned_with_additions(
-            catalog, {"dev.ownership_ratchet", "ec_bootstrap.start_decision_core"},
+            catalog, {"ec_bootstrap.start_decision_core"},
             f"{BOOTSTRAP_PREFIX}apply/spawn.py", f"{BOOTSTRAP_PREFIX}apply/tests/test_spawn.py",
         )
 

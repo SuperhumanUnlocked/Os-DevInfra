@@ -37,7 +37,6 @@ DEV_INFRA_FAMILY_IDS: tuple[str, ...] = (
     "dev.mutation_sentinel",
     "dev.lanes_fact_sheet_consistency",
     "dev.catalog_map_consistency",
-    "dev.ownership_ratchet",
     "dev.mirror_parity",
     # BL-138 AP-3c WO-5. `dev.t0_parallel_policy` takes back the twelve cases
     # AP-6 WO-4 parked inside `TestBasetempCollisions` to avoid a catalog edit;
@@ -146,19 +145,21 @@ def _family(
 
 LANE_EXEC_TESTS = "Gepetto/E3/devtools/tests/test_lane_exec.py"
 
-# BL-138. The ratchet is a pair: the guard measures, the inventory records what
-# the measurement is allowed to find. Both are triggers so an edit to either
-# re-runs the guard, and the guard is the only member because it IS the proof.
-# Deliberately under `E3/devtools/` and NOT under `E3/quality/`: anything there
-# is SHARED_GLOBAL_SURFACE, so routine inventory maintenance would plan GLOBAL.
-# The name must never start with `catalog_` either -- `planner._CATALOG_MODULE`
-# prefix-matches it and would force the full sweep on every edit.
 # The lane-lifecycle drill tree. Named once, used by every Family that keeps a
 # re-run relationship with it after the WO-E split.
 DRILL_TREE = "Gepetto/E3/tests/**"
 
 OWNERSHIP_INVENTORY = "Gepetto/E3/devtools/ownership_inventory.json"
-OWNERSHIP_RATCHET_TESTS = "Gepetto/E3/devtools/tests/test_ownership_ratchet.py"
+#: The only reasons an `exempt` inventory group may name, each keyed by the path
+#: prefix it covers. The T3 ownership census refuses any other key, so a new
+#: exemption is a catalog edit a reviewer sees, never a data edit alone.
+OWNERSHIP_EXEMPT_REASONS: dict[str, str] = {
+    "Gepetto/E3/quality/": (
+        "SHARED_GLOBAL_SURFACE for the quality machinery, catalog and "
+        "unclassified modules; every node under this prefix is owned by a "
+        "dev.quality_* Family, so no node here is exempt."
+    ),
+}
 
 # BL-161 AP-1b. The checksum-pinned dev-binary channel: the fetcher, the manifest
 # it is the only reader of, and the module that proves the pair. All three are
@@ -178,32 +179,13 @@ RELEASE_TOOLING_TESTS = "Gepetto/E3/devtools/tests/test_release_materialize.py"
 RELEASE_ACTIVATION_TESTS = "Gepetto/E3/devtools/tests/test_release_activate.py"
 RELEASE_FIXTURES = "Gepetto/E3/devtools/tests/release_fixtures.py"
 
-# BL-138 AP-10 WO-B, PL ownership invariant. Every newly collected node must be
-# Family-owned before acceptance, and the ratchet is what measures that -- but
-# until now it was triggered by exactly two paths, so adding an unowned test
-# anywhere else planned a bounded T1 that never ran it. The debt then surfaced at
-# the next GLOBAL sweep, which is the wrong place and the wrong AP.
-#
-# A basename trigger rather than a directory prefix: test trees are scattered
-# across every package, so a prefix cannot say "wherever a node can appear" and
-# an enumeration of them would be the hand-maintained list this BL has watched
-# drift three times. Implemented as catalog data on purpose -- the alternative
-# was a planner-side collection on every plan, which would charge every change
-# for a guard that only test-touching changes need.
-#
-# Measured cost: the ratchet module runs in 7.61 s serial, all of it one
-# `--collect-only` over `_FULL_PYTEST_SCOPE` in a module-scoped fixture. That is
-# what a test-touching T1 now pays; the escalation bar for this WO was 60 s.
-ANY_TEST_MODULE = "**/test_*.py"
-
 # BL-138 AP-3b wave 2. The AP-4 mirror guard: three hand-maintained lists name
 # the `Gepetto/E3/quality` modules a disposable lane root imports, and the guard
 # proves each list is complete and each listed module closes its imports inside
 # it. Its eight nodes were owned by nothing and triggered by nothing -- the one
 # unregistered surface in `E3/devtools/` -- so an edit to any of the three list
 # holders re-ran nothing that checks them. All three holders are triggers for
-# that reason; the guard is the only member because it IS the proof, the same
-# pair-shape as `dev.ownership_ratchet` above.
+# that reason; the guard is the only member because it IS the proof.
 MIRROR_PARITY_TESTS = "Gepetto/E3/devtools/tests/test_mirror_parity.py"
 DRILL_HARNESS = "Gepetto/E3/tests/drill_harness.py"
 DEV_LANES_CONTROLLER: tuple[str, ...] = (
@@ -316,8 +298,8 @@ QUALITY_CATALOG_TESTS: tuple[str, ...] = tuple(
 QUALITY_GATE_TIMING = f"{QUALITY_PACKAGE}/gate_timing.py"
 # BL-147 AP-4 WO-4-C (PL R3). The consumer map: generated data, its generator and
 # its parity guard. `**/*.py` because any Python edit can add an import edge --
-# the pattern of `ANY_TEST_MODULE` for the ownership ratchet: a statement about a
-# kind of file, supplemental by construction, never a mapping of the path.
+# a statement about a kind of file, supplemental by construction, never a mapping
+# of the path.
 CONSUMER_MAP_DATA = f"{QUALITY_PACKAGE}/catalog_consumers.json"
 CONSUMER_MAP_GENERATOR = f"{QUALITY_TESTS}/consumer_map.py"
 CONSUMER_MAP_TESTS = f"{QUALITY_TESTS}/test_consumer_map.py"
@@ -353,7 +335,7 @@ QUALITY_NODE_TRACE_TESTS: tuple[str, ...] = (
 
 # BL-147 AP-3 SPLIT: `test_dep_surface.py` is named class by class so its one
 # P6-valid oracle, `TestWorldLockParity`, can leave for `cross.world_lock_parity`.
-# A class added later is caught by `dev.ownership_ratchet` until it is named.
+# A class added later is owned by the E3.DevTools residual until it is named.
 DEP_SURFACE_TESTS = "Gepetto/E3/devtools/tests/test_dep_surface.py"
 _DEP_SURFACE_CLASSES: tuple[str, ...] = tuple(
     f"{DEP_SURFACE_TESTS}::{name}"
@@ -456,17 +438,6 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
     """Build the frozen Families without filesystem-dependent state."""
     lane_exec = LANE_EXEC_TESTS
     return (
-        _family(
-            "dev.ownership_ratchet",
-            "The ownership inventory files every unowned node under an admissible disposition and the prefix of its group, and its recorded counts agree with its entries.",
-            # Whether every collected node is owned or inventoried is the engine's
-            # T3 census; a new test module is where a new inventory entry starts.
-            (OWNERSHIP_INVENTORY, OWNERSHIP_RATCHET_TESTS, ANY_TEST_MODULE),
-            EdgeQuality.DERIVABLE_COMPLETE,
-            (_member(OWNERSHIP_RATCHET_TESTS),),
-            # It reads one product file, the inventory.
-            observation_scope=ObservationScope.BOUNDED,
-        ),
         _family(
             "dev.mirror_parity",
             "The three hand-maintained mirror lists name every Gepetto/E3/quality module a disposable lane root will import, and every listed module closes its imports inside the list.",

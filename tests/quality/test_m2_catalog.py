@@ -779,7 +779,7 @@ class TestM2Planning:
         # BL-138 AP-10 WO-B: the rename names a `test_*.py`, so the ownership
         # ratchet joins it; the delete above names production only and does not.
         assert renamed.family_ids == planned_with_additions(
-            catalog, {"dev.ownership_ratchet", "m2.action_vocabulary"},
+            catalog, {"m2.action_vocabulary"},
             "Gepetto/M2/flow/action_registry.py", "Gepetto/M2/flow/tests/test_action_registry.py",
         )
 

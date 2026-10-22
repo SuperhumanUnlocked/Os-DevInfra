@@ -355,7 +355,7 @@ class TestCrossDomainPlanning:
         # is the sharpest available statement that the trigger is a basename
         # rule and not a broadening one.
         assert renamed.family_ids == planned_with_additions(
-            catalog, {*covered, "dev.ownership_ratchet"}, production, evidence,
+            catalog, set(covered), production, evidence,
         )
 
     def test_structural_cross_domain_addition_fails_closed(self, catalog):

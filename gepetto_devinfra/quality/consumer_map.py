@@ -77,7 +77,7 @@ DECLARED_FIXTURE_PROVIDERS: tuple[str, ...] = (
     "Gepetto/EC/file_service/test_support.py",
     "Gepetto/EC/registry/test_support.py",
 )
-#: The shrink-only ownership inventory (`dev.ownership_ratchet`). A test module
+#: The shrink-only ownership inventory (checked by the T3 ownership census). A test module
 #: it lists as `unregistered` is a DECLARED consumer no Family runs -- the live
 #: smokes no development gate executes, Full pytest included -- so the planner
 #: may tell it apart from an undeclared hole.

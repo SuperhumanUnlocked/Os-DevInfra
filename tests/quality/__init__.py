@@ -65,8 +65,9 @@ OWNER_BOUNDARY_SHAPE: dict[str, tuple[int, bool]] = {
     # `config.direct_env_registration` (the ENV scan on every `.py`) joined;
     # `complete` untouched.
     # 58 -> 47: the eleven complete-owner guard Families retired (bootstrap,
-    # nine capabilities, hooks); their ownership is the engine's now.
-    "E3": (47, False),
+    # nine capabilities, hooks); their ownership is the engine's now. 47 -> 46:
+    # `dev.ownership_ratchet` retired into the T3 inventory rules.
+    "E3": (46, False),
 }
 
 
@@ -175,7 +176,9 @@ CONSUMER_MAP_PARITY = "dev.consumer_map_parity"
 #: BL-168 F168-21. The ENV-registration scan, selected the same way.
 DIRECT_ENV_REGISTRATION = "config.direct_env_registration"
 #: Every Family a `**/*.py` trigger adds to a plan for any Python path.
-PYTHON_CHANGE_FAMILIES = frozenset({CONSUMER_MAP_PARITY, DIRECT_ENV_REGISTRATION, "dev.quality_catalog"})
+#: The product hygiene oracles: the import-boundary baseline on every `.py`.
+REPOSITORY_HYGIENE = "e3_devtools.repository_hygiene"
+PYTHON_CHANGE_FAMILIES = frozenset({CONSUMER_MAP_PARITY, DIRECT_ENV_REGISTRATION, "dev.quality_catalog", REPOSITORY_HYGIENE})
 
 
 def consumer_additions(catalog: Any, *paths: str) -> set[str]:

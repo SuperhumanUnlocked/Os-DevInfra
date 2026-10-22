@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace as dataclass_replace
 
 import pytest
@@ -19,10 +20,12 @@ from gepetto_devinfra.quality import (
     representative_catalog,
 )
 from gepetto_devinfra.quality.catalog import require_structural_ownership
+from gepetto_devinfra.quality.catalog_devinfra import OWNERSHIP_EXEMPT_REASONS, OWNERSHIP_INVENTORY
 from gepetto_devinfra.quality.catalog_owners import RESIDUAL_ROOTS
 from gepetto_devinfra.quality.member_coverage import (
     member_selector,
     ownership_census,
+    validate_ownership_inventory,
     selector_matches_nodeid,
 )
 from gepetto_devinfra.quality.repository_policy import (
@@ -33,6 +36,17 @@ from gepetto_devinfra.quality.repository_policy import (
 )
 from tests.catalog_fixture import replace
 from tests.product_reference import reference
+
+
+def inventory(*, unregistered=None, exempt=None, counts=None):
+    """A well-formed ownership inventory over the given groups."""
+    unregistered, exempt = unregistered or {}, exempt or {}
+    sizes = {"exempt": sum(map(len, exempt.values())), "unregistered": sum(map(len, unregistered.values()))}
+    return {
+        "schema": "gepetto-ownership-inventory-v1",
+        "counts": counts or {**sizes, "total": sizes["exempt"] + sizes["unregistered"]},
+        "exempt": exempt, "unregistered": unregistered,
+    }
 
 M2_RESIDUAL = RESIDUAL_ROOTS["M2"][0]
 DEVTOOLS_RESIDUAL = RESIDUAL_ROOTS["E3.DevTools"][0]
@@ -99,12 +113,12 @@ class TestResidualOwnership:
     def test_a_new_test_module_is_owned_and_selected_with_no_catalog_edit(self, catalog, path):
         plan = _plan(catalog, path, ChangeKind.ADDED)
         assert _runs(plan, catalog, path + "::test_x")
-        ownership_census(catalog, [path + "::test_x"], {})
+        ownership_census(catalog, [path + "::test_x"], inventory())
 
     def test_without_the_residual_the_same_module_is_unowned(self, catalog):
         path = "Gepetto/M2/tests/test_added_after_the_catalog.py::test_x"
         with pytest.raises(ContractError, match="UNOWNED_PRODUCT_TESTS"):
-            ownership_census(_without(catalog, M2_RESIDUAL), [path], {})
+            ownership_census(_without(catalog, M2_RESIDUAL), [path], inventory())
 
     def test_a_new_devtools_test_is_product_evidence_not_relocated(self):
         assert maintained_location("Gepetto/E3/devtools/tests/test_new.py") == (
@@ -159,16 +173,50 @@ class TestOwnershipCensus:
 
     def test_owned_and_inventoried_nodes_pass(self, catalog):
         ownership_census(catalog, [self.OWNED, self.LOOSE, "devinfra/tests/x.py::t"],
-                         {"unregistered": {"Gepetto/Epoptis/": [self.LOOSE]}})
+                         inventory(unregistered={"Gepetto/Epoptis/": [self.LOOSE]}))
 
     def test_an_uninventoried_unowned_node_is_refused(self, catalog):
         with pytest.raises(ContractError, match="UNOWNED_PRODUCT_TESTS"):
-            ownership_census(catalog, [self.OWNED, self.LOOSE], {})
+            ownership_census(catalog, [self.OWNED, self.LOOSE], inventory())
 
     def test_an_inventoried_node_that_is_owned_is_stale(self, catalog):
         with pytest.raises(ContractError, match="STALE_OWNERSHIP_INVENTORY"):
-            ownership_census(catalog, [self.OWNED], {"exempt": {"Gepetto/M2/": [self.OWNED]}})
+            ownership_census(catalog, [self.OWNED], inventory(unregistered={"Gepetto/M2/": [self.OWNED]}))
 
     def test_a_malformed_inventory_is_refused(self, catalog):
         with pytest.raises(ContractError, match="OWNERSHIP_INVENTORY_INVALID"):
-            ownership_census(catalog, [], {"unregistered": ["not", "grouped"]})
+            ownership_census(catalog, [], {**inventory(), "unregistered": ["not", "grouped"]})
+
+
+class TestOwnershipInventoryRules:
+    """The inventory's own discipline, enforced by the census before it counts anything."""
+
+    LOOSE = TestOwnershipCensus.LOOSE
+
+    def test_the_live_product_inventory_satisfies_every_rule(self):
+        live = json.loads((reference().root / OWNERSHIP_INVENTORY).read_text(encoding="utf-8"))
+        assert validate_ownership_inventory(live)
+
+    def test_an_exempt_reason_outside_the_fixed_set_is_refused(self):
+        bad = inventory(exempt={"Gepetto/Epoptis/": [self.LOOSE]})
+        with pytest.raises(ContractError, match="OWNERSHIP_EXEMPT_REASON_UNKNOWN"):
+            validate_ownership_inventory(bad)
+
+    def test_an_admissible_exempt_reason_is_accepted(self):
+        prefix = next(iter(OWNERSHIP_EXEMPT_REASONS))
+        validate_ownership_inventory(inventory(exempt={prefix: [prefix + "tests/test_x.py::t"]}))
+
+    def test_recorded_counts_that_disagree_with_the_entries_are_refused(self):
+        bad = inventory(unregistered={"Gepetto/Epoptis/": [self.LOOSE]},
+                        counts={"exempt": 0, "unregistered": 2, "total": 2})
+        with pytest.raises(ContractError, match="OWNERSHIP_INVENTORY_COUNTS_MISMATCH"):
+            validate_ownership_inventory(bad)
+
+    @pytest.mark.parametrize("groups", [
+        {"Gepetto/M2/": ["Gepetto/Epoptis/dependency_reporting/live_tests/x.py::t"]},
+        {"Gepetto/Epoptis/": []},
+        {"Gepetto/E3/quality/": ["Gepetto/E3/quality/tests/test_x.py::t"]},
+    ], ids=["outside-its-group", "empty-group", "exemptible-filed-as-debt"])
+    def test_a_misfiled_unregistered_group_is_refused(self, groups):
+        with pytest.raises(ContractError, match="OWNERSHIP_INVENTORY_INVALID"):
+            validate_ownership_inventory(inventory(unregistered=groups))

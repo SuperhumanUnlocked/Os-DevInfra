@@ -80,8 +80,8 @@ class TestCatalogMapParity:
         cannot. The edit is made to a copy of the file, so nothing on disk moves.
         """
         tampered = map_document.replace(
-            "| `dev.ownership_ratchet` | devinfra |",
-            "| `dev.ownership_ratchet` | product |",
+            "| `dev.consumer_map_parity` | devinfra |",
+            "| `dev.consumer_map_parity` | product |",
             1,
         )
         assert tampered != map_document, "the fixture row moved; pick another"

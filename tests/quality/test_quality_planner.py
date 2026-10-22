@@ -148,7 +148,7 @@ class TestBoundedSelection:
         paths=('Gepetto/EC/file_service/path_resolver.py','Gepetto/EC/bootstrap/plan.py','Gepetto/EC/file_service/tests/test_path_resolver.py')
         plan=plan_development(changeset(catalog,*(snapshot_entry(path) for path in paths)),catalog,product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
-        expected={'s1.workspace_path_containment','ec_bootstrap.start_decision_core','dev.ownership_ratchet'}
+        expected={'s1.workspace_path_containment','ec_bootstrap.start_decision_core'}
         assert plan.family_ids==planned_with_additions(catalog,expected,*paths)
         pairs=[(r.family_id,r.member_id) for b in plan.batches for r in b.members]
         assert len(pairs)==len(set(pairs))
@@ -156,7 +156,7 @@ class TestBoundedSelection:
             assert {member for family,member in pairs if family==fid}=={m.id for m in product_catalog(catalog).family(fid).members if m.required}
         worlds=[(b.provider,catalog.declaration(b.members[0].family_id,'member',b.members[0].member_id).world) for b in plan.batches]
         assert len(worlds)==len(set(worlds))
-        assert ('pytest','product-candidate') in worlds and ('pytest','devinfra') in worlds
+        assert ('pytest','product-candidate') in worlds
 
     def test_known_irrelevant_neighbor_selects_no_extra_family(self, catalog):
         plan = plan_development(changeset(

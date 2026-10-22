@@ -201,7 +201,8 @@ class TestBoundedRules:
     def test_domain_global_selects_the_declared_domain_only(self, catalog):
         """PL R4: an incomplete path whose domain a Family declares widens to
         that domain (plus reach), never to every domain."""
-        path = "tools/zz_domain_probe.ps1"
+        # Not an EOL-policy extension: a kind-of-file Family must not join the probe.
+        path = "tools/zz_domain_probe.txt"
         probe = with_family(
             catalog, id="dev.domain_probe", triggers=[path],
             edge_quality="INCOMPLETE", fallback="OWNER:E3",

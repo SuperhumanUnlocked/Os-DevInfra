@@ -43,7 +43,7 @@ def test_product_plans_never_select_self_tests(catalog,path):
     assert all(not set(m.family_id for m in batch.members)&set(SELF_TEST_FAMILY_IDS) for batch in result.batches)
 
 
-@pytest.mark.parametrize('path,family',[('Gepetto/E3/devtools/ownership_inventory.json','dev.ownership_ratchet'),
+@pytest.mark.parametrize('path,family',[('Gepetto/E3/devtools/ownership_inventory.json','dev.consumer_map_parity'),
     ('.githooks/pre-push','dev.master_guard_hooks'),
     ('Gepetto/M2/service.py','dev.consumer_map_parity'),('Gepetto/M2/service.py','dev.quality_catalog')])
 def test_product_properties_keep_their_guard(catalog,path,family):

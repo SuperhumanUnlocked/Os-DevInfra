@@ -38,10 +38,13 @@ and NARROW owed by AP-3. It is not a planner input.
 
 121 Families over 430 members and 16 owner boundaries.
 
-Catalog digest (map context): `sha256:a650e26d47ef31d6182cecc535f730096a93d9d2b665fe8481ac2b52f6844a8b`
+Catalog digest (map context): `sha256:3d6c5c10dcdf775db114d91950592c4905e49e20cd493aa76f55247c6fb96b4a`
 
-Catalog schema: 2; digest-bound repository addresses: 1041.
+Catalog schema: 2; digest-bound repository addresses: 1054.
 
+Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
+
+- `Gepetto/E3/quality/` -- SHARED_GLOBAL_SURFACE for the quality machinery, catalog and unclassified modules; every node under this prefix is owned by a dev.quality_* Family, so no node here is exempt.
 
 ### E3 — boundary incomplete
 
@@ -73,7 +76,6 @@ Catalog schema: 2; digest-bound repository addresses: 1041.
 | `dev.master_guard_hooks` | devinfra | **bounded** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `.githooks/**` · `Gepetto/E3/tests/**` · 2 exact | Repository hooks enforce the master guard for real, report activation in self-test mode, and write audit evidence only when they are not self-testing. | devinfra, product-candidate | 2 |
 | `dev.mirror_parity` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 4 exact | The three hand-maintained mirror lists name every Gepetto/E3/quality module a disposable lane root will import, and every listed module closes its imports inside the list. | devinfra | 0 |
 | `dev.mutation_sentinel` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 11 exact | Tracked, untracked, staged-candidate, and upstream-master mutation after evidence invalidates verification. | devinfra | 0 |
-| `dev.ownership_ratchet` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `**/test_*.py` · 2 exact | The ownership inventory files every unowned node under an admissible disposition and the prefix of its group, and its recorded counts agree with its entries. | devinfra, product-candidate | 1 |
 | `dev.quality_catalog` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 19 exact | A change to the catalog modules is attested by the catalog proofs: frozen Family sets, owner partitions, consumer containment, the domain derivation and the conftest rule. | devinfra | 1 |
 | `dev.quality_catalog.m2` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/M2/**` | Candidate M2 declared evidence and consumer evidence remain resolvable and honestly labelled. | devinfra, product-candidate | 3 |
 | `dev.quality_catalog.persistence` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/persistence/**` | The entire candidate persistence test directory carries no marker that would silently narrow its declared evidence. | devinfra, product-candidate | 1 |
@@ -105,7 +107,8 @@ Catalog schema: 2; digest-bound repository addresses: 1041.
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `e3_devtools.repository_hygiene` | product | — | KEEP | EXPLICIT | OWNER:E3.DevTools | 3 exact | Tracked text keeps its declared line endings and no production module crosses a declared import boundary. | product-candidate | 2 |
+| `e3_devtools.master_guard_hooks` | product | — | KEEP | EXPLICIT | OWNER:E3.DevTools | `.githooks/**` · `Gepetto/E3/devtools/tests/test_master_guard_hooks.py` | A direct commit on master is refused, break-glass is refused without a reason and audited with one, and lane commits and the prepared merge source pass the guard. | product-candidate | 1 |
+| `e3_devtools.repository_hygiene` | product | — | KEEP | EXPLICIT | OWNER:E3.DevTools | `.githooks/**` · `**/*.bash` · `**/*.bat` · `**/*.cmd` · `**/*.json` · `**/*.jsonl` · `**/*.md` · `**/*.ps1` · `**/*.py` · `**/*.sh` · `**/*.yaml` · `**/*.yml` · 5 exact | Tracked text keeps its declared line endings and no production module crosses a declared import boundary. | product-candidate | 2 |
 | `e3_devtools.residual_tests` | product | — | KEEP | EXPLICIT | OWNER:E3.DevTools | `Gepetto/E3/devtools/__init__.py` | Every test under Gepetto/E3/devtools/ is owned by its complete owner E3.DevTools and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | 1 |
 
 ### EC.Bootstrap — boundary complete
