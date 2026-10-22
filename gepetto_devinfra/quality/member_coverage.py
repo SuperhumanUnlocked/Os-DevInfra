@@ -249,25 +249,30 @@ def write_node_trace(
     seconds: float = 0.0,
     workers: int = 0,
     wall: float = 0.0,
+    unrun: Sequence[str] = (),
+    deselected: Mapping[str, Sequence[str]] | None = None,
 ) -> None:
-    """Write a v3 trace giving every listed node the same outcome and duration.
+    """Write a v4 trace giving every listed node the same outcome and duration.
 
     The uniform outcome is what a mocked run wants; a real run writes per-node
     outcomes and durations from the plugin instead. The duration defaults to
     zero because a mocked run measured nothing, and a fabricated number would
-    enter the timing store indistinguishable from one that was observed.
+    enter the timing store indistinguishable from one that was observed. A
+    mocked run also saw nothing it did not report, unless the caller says so.
     """
     if outcome not in OUTCOMES:
         raise ContractError(f"pytest node trace outcome {outcome!r} is not declarable")
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(
         {
+            "deselected": {key: sorted(set(value)) for key, value in (deselected or {}).items()},
             "nodes": {
                 nodeid: {"outcome": outcome, "seconds": float(seconds)}
                 for nodeid in sorted(set(nodeids))
             },
             "schema": TRACE_SCHEMA,
             "session": {"wall": float(wall), "workers": int(workers)},
+            "unrun": sorted(set(unrun)),
         },
         separators=(",", ":"),
         sort_keys=True,
@@ -311,6 +316,9 @@ class TraceSession(NamedTuple):
 class NodeTrace(NamedTuple):
     session: TraceSession
     nodes: dict[str, NodeRecord]
+    #: E4. Collected and never reported; and removed by a filter, with markers.
+    unrun: tuple[str, ...] = ()
+    deselected: Mapping[str, tuple[str, ...]] = {}
 
 
 def _finite(value: object) -> float | None:
@@ -325,9 +333,10 @@ def _finite(value: object) -> float | None:
 def load_node_trace(path: Path) -> NodeTrace:
     """The invocation's whole trace: session facts and one record per node.
 
-    Fail-closed on every shape that is not exactly v3. A v1 or v2 file is
-    malformed here for the same reason a v1 file was malformed to a v2 reader:
-    it carries no duration, and admitting one would report a measured zero.
+    Fail-closed on every shape that is not exactly v4. An older file is
+    malformed here for the reason each version refused its predecessor: it
+    lacks a fact the readers rely on -- a v3 file cannot say which collected or
+    deselected tests never ran, and admitting one would read as "none".
     """
     if not path.is_file():
         raise ContractError(f"pytest node trace is missing: {path}")
@@ -366,7 +375,24 @@ def load_node_trace(path: Path) -> NodeTrace:
         ):
             raise ContractError("pytest node trace nodes are malformed")
         records[key] = NodeRecord(value["outcome"], seconds)
-    return NodeTrace(TraceSession(workers, wall), records)
+
+    unrun = raw.get("unrun")
+    deselected = raw.get("deselected")
+    if (
+        not isinstance(unrun, list)
+        or not all(isinstance(item, str) and item for item in unrun)
+        or not isinstance(deselected, dict)
+        or not all(
+            isinstance(key, str) and key and isinstance(value, list)
+            and all(isinstance(marker, str) and marker for marker in value)
+            for key, value in deselected.items()
+        )
+    ):
+        raise ContractError("pytest node trace collection is malformed")
+    return NodeTrace(
+        TraceSession(workers, wall), records, tuple(unrun),
+        {key: tuple(value) for key, value in deselected.items()},
+    )
 
 
 def load_reported_nodes(path: Path) -> dict[str, str]:
@@ -460,24 +486,61 @@ def load_live_progress(path: Path) -> LiveProgress | None:
     )
 
 
-def require_bound_member_coverage(plan: EvidencePlan, batch: ProviderBatch, *, catalog=None) -> None:
-    """Refuse PASS when a bound member reported no node, or only skipped ones.
+def _path_index(nodeids) -> dict[str, list[str]]:
+    """Node ids grouped by file path, so a selector scans its own files only."""
+    index: dict[str, list[str]] = {}
+    for node in nodeids:
+        index.setdefault(node.replace("\\", "/").partition("::")[0], []).append(node)
+    return index
 
-    Two refusals, one rule: a member satisfies its Family only by really running.
 
-    The second is BL-138's. A member every one of whose nodes skipped executed
-    nothing, and pytest still exits 0 -- so before v2 it was attested PASS. The
-    rule is deliberately COARSE: one non-skipped node is enough. A per-node rule
-    would refuse `TestEvidencePlanCutover`, whose two basetemp cases skip by
-    design to protect the live session's tmp tree while its other five really
-    run, and refusing that is a green gate blocked for the wrong reason.
-    Narrowing it further needs plan-time applicability, not a stricter count.
+def _selected(selector: str, index: Mapping[str, list[str]]) -> list[str]:
+    """What `selector_matches_nodeid` picks up, read through the path index."""
+    path = selector.replace("\\", "/").partition("::")[0]
+    files = [path] if path in index else []
+    files += [item for item in index if item.startswith(path + "/")]
+    return [node for item in files for node in index[item] if selector_matches_nodeid(selector, node)]
+
+
+def _declared_markers(catalog, reference) -> frozenset[str]:
+    if catalog is None:
+        return frozenset()
+    source = getattr(catalog, "source", catalog)
+    member = next((item for item in source.family(reference.family_id).members
+                   if item.id == reference.member_id), None)
+    return frozenset(member.deselected_markers) if member is not None else frozenset()
+
+
+def member_coverage_refusals(trace: NodeTrace, batch: ProviderBatch, *, catalog=None) -> list[str]:
+    """Every reason a bound member's evidence is not what it claims (E4).
+
+    Per bound member, over the nodes its selector picks up in this invocation:
+
+    - NOT RUN: nothing reported. A deleted, renamed or wholly filtered test.
+    - ALL SKIPPED (BL-138): every reported node skipped, so nothing executed and
+      pytest still exits 0.
+    - PARTIAL RUN: a node pytest collected for the member never reported -- the
+      session stopped early or lost a worker, and the receipt would credit the
+      tests that never ran.
+    - SILENT DESELECTION: a filter (`-m`, `--deselect`) removed a node of the
+      member, and nobody declared it: not the plan (`batch.deselected_selectors`),
+      not the catalog (a `full_pytest_exclusion` carve-out), not the member (a
+      marker it lists in `deselected_markers`). This is the live/process case:
+      part of a member dropped while the receipt credits all of it.
+
+    A runtime skip inside a member that also ran stays admitted, deliberately:
+    it is reported with its outcome, so it is not silent, and the host skips a
+    real T3 carries (symlink privilege, POSIX-only branches) would otherwise
+    refuse a green gate for the wrong reason.
     """
-    if batch.provider not in PYTEST_FAMILY_PROVIDERS:
-        return
-    reported = load_reported_nodes(node_trace_path(plan, batch))
-    uncovered: list[str] = []
-    all_skipped: list[str] = []
+    reported = {nodeid: record.outcome for nodeid, record in trace.nodes.items()}
+    reported_index = _path_index(reported)
+    unrun_index = _path_index(trace.unrun)
+    deselected_index = _path_index(trace.deselected)
+    admitted_out = tuple(batch.deselected_selectors) + (tuple(
+        item.physical for item in catalog.repository_selectors if item.kind == "full_pytest_exclusion"
+    ) if catalog is not None else ())
+    found: dict[str, list[str]] = {"none": [], "skipped": [], "partial": [], "deselected": []}
     for reference in batch.members:
         selectors=(member_selector(reference.member_id),)
         if catalog is not None:
@@ -485,28 +548,50 @@ def require_bound_member_coverage(plan: EvidencePlan, batch: ProviderBatch, *, c
             declaration=catalog.declaration(reference.family_id,'member',reference.member_id)
             if not declaration.product_selectors: raise ContractError('SELF_TEST_NOT_PRODUCT_EVIDENCE')
             selectors=tuple(('devinfra/' if declaration.world==DEVINFRA else '')+item for item in declaration.product_selectors)
+        declared = _declared_markers(catalog, reference)
         for selector in selectors:
-            seen=False
-            live=False
-            for node,outcome in reported.items():
-                if not selector_matches_nodeid(selector,node):continue
-                seen=True
-                if outcome!=SKIPPED:
-                    live=True
-                    break
             label=reference.member_id+(f' -> {selector}' if len(selectors)>1 else '')
-            if not seen:uncovered.append(label)
-            elif not live:all_skipped.append(label)
-    if uncovered:
-        raise ContractError(
-            "bound pytest-family members reported no pytest node: "
-            + ", ".join(uncovered)
-        )
-    if all_skipped:
-        raise ContractError(
-            "bound pytest-family members reported only SKIPPED pytest nodes and "
-            "cannot satisfy their Family: " + ", ".join(all_skipped)
-        )
+            nodes = _selected(selector, reported_index)
+            if not nodes:
+                found["none"].append(label)
+            elif all(reported[node] == SKIPPED for node in nodes):
+                found["skipped"].append(label)
+            unrun = _selected(selector, unrun_index)
+            if unrun:
+                found["partial"].append(f"{label} ({len(unrun)} unrun, e.g. {unrun[0]})")
+            silent = [
+                node for node in _selected(selector, deselected_index)
+                if not declared & set(trace.deselected[node])
+                and not any(selector_matches_nodeid(item, node) for item in admitted_out)
+            ]
+            if silent:
+                found["deselected"].append(f"{label} ({len(silent)} deselected, e.g. {silent[0]})")
+    messages = {
+        "none": "bound pytest-family members reported no pytest node: ",
+        "skipped": "bound pytest-family members reported only SKIPPED pytest nodes and "
+                   "cannot satisfy their Family: ",
+        "partial": "MEMBER_PARTIALLY_RUN: bound pytest-family members have collected "
+                   "nodes that never reported: ",
+        "deselected": "MEMBER_SILENTLY_DESELECTED: bound pytest-family members lost nodes "
+                      "to an undeclared deselection: ",
+    }
+    return [messages[kind] + ", ".join(labels) for kind, labels in found.items() if labels]
+
+
+def require_bound_member_coverage(plan: EvidencePlan, batch: ProviderBatch, *, catalog=None) -> None:
+    """Refuse PASS unless every bound member's declared tests really ran.
+
+    A member satisfies its Family only by really running -- all of it. The
+    refusals are `member_coverage_refusals`; this binds them to the
+    invocation's own trace.
+    """
+    if batch.provider not in PYTEST_FAMILY_PROVIDERS:
+        return
+    refusals = member_coverage_refusals(
+        load_node_trace(node_trace_path(plan, batch)), batch, catalog=catalog,
+    )
+    if refusals:
+        raise ContractError("; ".join(refusals))
 
 
 OWNERSHIP_INVENTORY_SCHEMA = "gepetto-ownership-inventory-v1"

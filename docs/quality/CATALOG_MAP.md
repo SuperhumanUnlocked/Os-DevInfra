@@ -36,11 +36,11 @@ KEEP, or the reshaping ruled for the Family -- RECLASSIFY already applied, SPLIT
 and NARROW owed by AP-3. It is not a planner input.
 
 
-121 Families over 430 members and 16 owner boundaries.
+118 Families over 419 members and 16 owner boundaries.
 
-Catalog digest (map context): `sha256:3d6c5c10dcdf775db114d91950592c4905e49e20cd493aa76f55247c6fb96b4a`
+Catalog digest (map context): `sha256:24ae0388ee560e11ccb52094df2c2674fc763bbdb377f21d0f159267436d3572`
 
-Catalog schema: 2; digest-bound repository addresses: 1054.
+Catalog schema: 2; digest-bound repository addresses: 1038.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -73,15 +73,12 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `dev.integration_candidate_state_machine` | devinfra | **bounded** | **NARROW** | DERIVABLE_COMPLETE | OWNER:E3 | 12 exact | Integration candidates move only through the declared lock, prepare, verify, abort, and release phases. | devinfra | 0 |
 | `dev.lane_provenance` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | Development commands execute from the assigned lane and canonical package origin. | devinfra | 0 |
 | `dev.lanes_fact_sheet_consistency` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 10 exact | The operating FACT_SHEET command, result, phase, recovery, and reference contracts match the live controller. | devinfra | 0 |
-| `dev.master_guard_hooks` | devinfra | **bounded** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `.githooks/**` · `Gepetto/E3/tests/**` · 2 exact | Repository hooks enforce the master guard for real, report activation in self-test mode, and write audit evidence only when they are not self-testing. | devinfra, product-candidate | 2 |
+| `dev.master_guard_hooks` | devinfra | **bounded** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `.githooks/**` · `Gepetto/E3/tests/**` | Repository hooks enforce the master guard for real, report activation in self-test mode, and write audit evidence only when they are not self-testing. | devinfra, product-candidate | 0 |
 | `dev.mirror_parity` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 4 exact | The three hand-maintained mirror lists name every Gepetto/E3/quality module a disposable lane root will import, and every listed module closes its imports inside the list. | devinfra | 0 |
 | `dev.mutation_sentinel` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 11 exact | Tracked, untracked, staged-candidate, and upstream-master mutation after evidence invalidates verification. | devinfra | 0 |
 | `dev.quality_catalog` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 19 exact | A change to the catalog modules is attested by the catalog proofs: frozen Family sets, owner partitions, consumer containment, the domain derivation and the conftest rule. | devinfra | 1 |
-| `dev.quality_catalog.m2` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/M2/**` | Candidate M2 declared evidence and consumer evidence remain resolvable and honestly labelled. | devinfra, product-candidate | 3 |
-| `dev.quality_catalog.persistence` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/persistence/**` | The entire candidate persistence test directory carries no marker that would silently narrow its declared evidence. | devinfra, product-candidate | 1 |
-| `dev.quality_catalog.reporting` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/Epoptis/dependency_reporting/**` | Candidate reporting test directories completely partition live and offline nodes without dishonest member deselection. | devinfra, product-candidate | 2 |
-| `dev.quality_catalog.s1` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/EC/file_service/**` | Candidate S1 declared evidence and consumer evidence remain resolvable and honestly labelled. | devinfra, product-candidate | 2 |
-| `dev.quality_catalog.test_inventory` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/**` | The candidate root-world test inventory and required selectors have honest live/process marker declarations and resolvable consumer evidence. | devinfra, product-candidate | 10 |
+| `dev.quality_catalog.m2` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/M2/**` | Candidate M2 service consumers remain selected by an M2 service change. | devinfra, product-candidate | 1 |
+| `dev.quality_catalog.test_inventory` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/**` | The candidate root-world consumer evidence is resolvable. | devinfra, product-candidate | 7 |
 | `dev.quality_engine_core` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 8 exact | A change to the evidence engine's core -- contracts, identity, planner, execution, integration, worlds and the source snapshot -- is attested by the whole engine suite that proves catalog, planner, execution and integration behaviour. | devinfra | 0 |
 | `dev.quality_engine_tests` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | GLOBAL | `Gepetto/E3/quality/tests/**` | An edit confined to the engine's own tests, fixtures and test helpers re-runs the engine suite it belongs to. | devinfra | 0 |
 | `dev.quality_gate_timing` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 2 exact | Gate timing is recorded per batch, family and member into a diagnostic store that never decides a verdict, keeps a window of three per basis and survives its own corruption. | devinfra | 0 |

@@ -255,15 +255,6 @@ class Lanes:
             install_orchestration_export(self.repo)
         return self
 
-    def fresh_autocrlf_checkout(self):
-        checkout = self.repo.parent / "fresh-checkout"
-        cloned = _git(
-            ".", "-c", "core.autocrlf=true", "clone",
-            str(self.origin), str(checkout), check=False,
-        )
-        assert cloned.returncode == EXIT_OK, cloned.stdout + cloned.stderr
-        return checkout, cloned
-
     # --- repo helpers ---
     def write(self, rel, text):
         p = self.repo / rel

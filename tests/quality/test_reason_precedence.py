@@ -237,6 +237,9 @@ class TestEveryCodeKeepsItsShape:
         assert_contained(catalog, plan, catalog.owner_for_path(path))
 
     def test_devinfra_only_omitted_narrows_the_policy_batch(self, catalog):
+        # The live product view carries no omissible Family since BL-163 AP-4.
+        from tests.catalog_fixture import with_projected_hook_drills
+        catalog = with_projected_hook_drills(catalog)
         paths = ("Gepetto/EC/bootstrap/lock.py", "Gepetto/EC/bootstrap/tests/test_lock.py")
         plan = plan_integration(
             changeset(catalog, *(snapshot_entry(path) for path in paths)), catalog,

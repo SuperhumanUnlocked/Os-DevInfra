@@ -543,10 +543,16 @@ switch. `ProviderOutcome` is closed: `PASS` / `FAIL` / `EXECUTION_ERROR`
 (`contracts.py:315-318`).
 
 **Member coverage.** Every pytest-family batch runs with the `gepetto_devinfra.quality.gepetto_node_trace` plugin
-(`TRACE_OPTION = --gepetto-node-trace`, `TRACE_SCHEMA = gepetto-node-trace-v3`,
-`gepetto_node_trace.py:37-38`). The v3 trace carries outcome **and** duration per node;
-`load_node_trace` fails closed on any shape that is not exactly v3 — a v1 or v2 file is
-rejected, not upgraded (`member_coverage.py:345-389`).
+(`TRACE_OPTION = --gepetto-node-trace`, `TRACE_SCHEMA = gepetto-node-trace-v4`). The v4
+trace carries outcome **and** duration per reported node, plus `unrun` (collected, never
+reported) and `deselected` (removed by `-m`/`--deselect`, with the marker names each node
+carried); `load_node_trace` fails closed on any shape that is not exactly v4 — an older
+file is rejected, not upgraded. **E4 (BL-163 AP-4):** `member_coverage_refusals` refuses
+PASS for a bound member that reported nothing, reported only skips, has a collected node
+that never reported (partial run), or lost a node to a deselection nobody declared — not
+the plan (`deselected_selectors`), not a catalog `full_pytest_exclusion`, not the member's
+own `deselected_markers` (silent deselection). A runtime skip inside a member that also
+ran is admitted: it is reported with its outcome.
 
 **Timing** is written after the receipt exists and outside everything that decides it
 (`execution.py::record_timing`, shared by both executors), wrapped so a timing failure can
@@ -907,9 +913,9 @@ holds it.
   sits in `dependency_reporting/live_tests/`, the offline directory is claimed by one
   member the way the persistence and drill trees are, and a test written later is
   covered the day it lands. The 11 unregistered nodes in the inventory are that live
-  directory, and no required member claims them. Held by
-  `test_devinfra_catalog.py::TestDirectoryScopedFamilies` (partition, both directions)
-  and `::TestLiveDeselectionInteraction::test_no_module_mixes_live_and_offline_tests_any_more`.
+  directory, and no required member claims them. Held at run time by E4 (a live node
+  inside the offline directory is a silent deselection under `-m "not live"`) and at T3
+  by the ownership census (a node in neither directory is unowned).
 - **`PYTEST_XDIST_AUTO_NUM_WORKERS` is not guarded by the wrapper**, and it overrides
   `-n auto`. Provider children are protected only incidentally, by the `PYTEST_XDIST_`
   prefix sweep in `provider_environment` (`member_coverage.py:643-645`), whose stated

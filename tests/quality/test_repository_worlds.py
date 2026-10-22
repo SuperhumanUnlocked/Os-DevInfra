@@ -44,7 +44,7 @@ def test_product_plans_never_select_self_tests(catalog,path):
 
 
 @pytest.mark.parametrize('path,family',[('Gepetto/E3/devtools/ownership_inventory.json','dev.consumer_map_parity'),
-    ('.githooks/pre-push','dev.master_guard_hooks'),
+    ('.githooks/pre-push','e3_devtools.master_guard_hooks'),
     ('Gepetto/M2/service.py','dev.consumer_map_parity'),('Gepetto/M2/service.py','dev.quality_catalog')])
 def test_product_properties_keep_their_guard(catalog,path,family):
     result=plan(catalog,path)
@@ -221,7 +221,6 @@ def test_aggregate_candidate_nodes_are_rebound_to_retained_families(catalog):
 
 @pytest.mark.parametrize('path,scope',[
     ('Gepetto/M2/service.py','m2'),
-    ('Gepetto/persistence/store.py','persistence'),
 ])
 def test_scoped_guards_have_one_domain_and_do_not_answer_ownership(catalog,path,scope):
     from gepetto_devinfra.quality.repository_policy import scoped_guard_specs
@@ -274,7 +273,8 @@ def test_each_explicit_projected_oracle_is_required(catalog,monkeypatch,fault):
     reported={'devinfra/'+sel:coverage.PASSED for sel in selectors}
     if fault=='missing':reported.pop('devinfra/'+selectors[-1])
     elif fault=='skipped':reported['devinfra/'+selectors[-1]]=coverage.SKIPPED
-    monkeypatch.setattr(coverage,'load_reported_nodes',lambda path:reported)
+    trace=coverage.NodeTrace(coverage.TraceSession(0,0.0),{node:coverage.NodeRecord(outcome,0.0) for node,outcome in reported.items()})
+    monkeypatch.setattr(coverage,'load_node_trace',lambda path:trace)
     if fault:
         with pytest.raises(ContractError,match='reported no pytest node|only SKIPPED'):
             coverage.require_bound_member_coverage(result,isolated,catalog=catalog)

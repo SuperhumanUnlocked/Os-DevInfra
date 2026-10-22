@@ -239,7 +239,6 @@ DEV_LANES_STATE = "Gepetto/E3/devtools/tests/test_dev_lanes_state.py"
 DEV_LANES_GATE = "Gepetto/E3/devtools/tests/test_dev_lanes_gate.py"
 DEV_LANES_MUTATION = "Gepetto/E3/devtools/tests/test_dev_lanes_mutation.py"
 DEV_LANES_DEPENDENCY = "Gepetto/E3/devtools/tests/test_dev_lanes_dependency.py"
-DEV_LANES_HOOKS = "Gepetto/E3/devtools/tests/test_dev_lanes_hooks.py"
 DEV_LANES_FORBIDDEN = "Gepetto/E3/devtools/tests/test_dev_lanes_forbidden.py"
 DEV_LANES_FACT_SHEET_TESTS = (
     "Gepetto/E3/devtools/tests/test_dev_lanes_fact_sheet.py"
@@ -249,7 +248,6 @@ DEV_LANES_MATRIX_MODULES: tuple[str, ...] = (
     DEV_LANES_GATE,
     DEV_LANES_MUTATION,
     DEV_LANES_DEPENDENCY,
-    DEV_LANES_HOOKS,
     DEV_LANES_FORBIDDEN,
 )
 LIFECYCLE_DRILLS = "Gepetto/E3/tests/test_lifecycle_drills.py"

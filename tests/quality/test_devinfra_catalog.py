@@ -19,7 +19,6 @@ import pytest
 
 from gepetto_devinfra.devtools.dep_surface import DEPENDENCY_CONTRACT_FILES
 from gepetto_devinfra.quality import (
-    DESELECTABLE_MARKERS,
     DEV_INFRA_FAMILY_IDS,
     SCOPED_FAMILY_IDS,
     ChangeKind,
@@ -57,7 +56,6 @@ from gepetto_devinfra.quality.catalog_devinfra import (
     DEV_LANES_FORBIDDEN,
     DEV_LANES_GATE,
     DEV_LANES_HARNESS,
-    DEV_LANES_HOOKS,
     DEV_LANES_MATRIX_MODULES,
     DEV_LANES_MUTATION,
     DEV_LANES_STATE,
@@ -885,96 +883,6 @@ def required_pytest_members(catalog):
                 yield family,member,declaration.world+'/'+declaration.physical
 
 
-class TestLiveDeselectionInteraction:
-    """D21. `full_pytest` deselects the `live` marker, so a required member that
-    is live-marked would be silently dropped from a substituted run.
-
-    Measured on this tree: that case does NOT fail closed at runtime --
-    the batch still exits 0 because thousands of other tests pass, and the
-    deselected member is attested PASS without ever executing. Escalated for PL.
-    Until the provider learns to notice, the invariant is held HERE: no required
-    member may be live-marked, and this test goes red the day one is.
-    """
-
-    collect = staticmethod(collect)
-
-    def test_no_required_member_is_live_marked(self, catalog):
-        """The invariant the runtime cannot yet enforce.
-
-        Every required pytest member is resolved against the set of live-marked
-        tests. A member naming a live test -- or a whole file whose tests are all
-        live -- would be deselected inside `full_pytest` and attested anyway.
-        """
-        live = self.collect("Gepetto", "-m", "live")
-        assert live, "the live marker must still select something, or this proves nothing"
-        live_files = {node.split("::")[0] for node in live}
-
-        offenders = []
-        for family in catalog.families:
-            for member in family.members:
-                if not member.required or member.provider != "pytest":
-                    continue
-                declaration=catalog.declaration(family.id,"member",member.id)
-                if declaration.world!="product-candidate": continue
-                selector=declaration.physical
-                path, separator, _ = selector.partition("::")
-                if separator and selector in live:
-                    offenders.append((family.id, selector, "names a live test"))
-                elif not separator and path in live_files:
-                    # The file is a member and holds live tests: the member still
-                    # runs, but its evidence is quietly thinner than it looks.
-                    remaining = self.collect(path, "-m", "not live")
-                    if not remaining:
-                        offenders.append((family.id, selector, "all tests live"))
-        assert offenders == [], offenders
-
-    def test_no_required_member_names_a_file_that_holds_live_tests(self, catalog):
-        """D22-b closed the last one.
-
-        Measured: `epoptis.dependency_reporting` named `test_world_state.py`
-        whole while three of its tests were deselected -- the receipt credited
-        more than the run produced. A file-level member of a mixed module is
-        exactly that defect, so none may exist.
-        """
-        live_files = {node.split("::")[0] for node in self.collect("Gepetto", "-m", "live")}
-        file_members = {
-            catalog.declaration(family.id,"member",member.id).physical
-            for family in catalog.families for member in family.members
-            if member.required and member.provider == "pytest"
-            and catalog.declaration(family.id,"member",member.id).world=="product-candidate"
-            and "::" not in catalog.declaration(family.id,"member",member.id).physical
-        }
-        assert sorted(file_members & live_files) == []
-
-    def test_no_module_mixes_live_and_offline_tests_any_more(self, catalog):
-        """BL-138 AP-X-3-FIX (F138-11) replaced the D22-b exception with its
-        absence.
-
-        This used to assert that `test_world_state.py`'s node-level selectors
-        resolved to exactly the tests surviving `-m "not live"` -- the honest
-        way to live with one mixed module. There is now no mixed module to live
-        with: every `live` node in the repository sits in a file that is wholly
-        live, so a member is either credited with everything its selector picks
-        up or with nothing, and the twenty-six node ids that stood between those
-        two cases are gone.
-
-        Stated over the whole tree rather than over the one module the exception
-        used to name, because the property is now general and a NEW mixed module
-        is the thing that has to be noticed.
-        """
-        live_nodes = self.collect("Gepetto", "-m", "live")
-        assert live_nodes, "no live tests collected; this proof would be vacuous"
-        live_files = {node.split("::")[0] for node in live_nodes}
-        mixed = sorted(
-            path for path in live_files if self.collect(path, "-m", "not live")
-        )
-        assert mixed == [], (
-            "these modules mix live and offline tests, so any file- or "
-            "directory-level member covering them is credited with evidence the "
-            f"gate never runs: {mixed}"
-        )
-
-
 class TestSupplementalTriggers:
     """A `**/<glob>` trigger adds a Family that has something to prove about a kind
     of file; it never answers which Family maps the path."""
@@ -1093,7 +1001,6 @@ class TestDrillTreePartition:
         for name in (
             "test_hook_self_test_writes_no_audit_log_on_master_with_break_glass",
             "test_the_same_conditions_do_write_when_the_hook_runs_for_real",
-            "test_direct_master_commit_is_still_blocked_by_the_real_hook",
             "test_hook_self_test_mode_is_wired_into_both_hooks",
             "test_dependency_moved_by_master_is_not_charged_to_the_target",
             "test_target_authored_dependency_change_is_still_detected",
@@ -1237,9 +1144,10 @@ class TestDirectoryScopedFamilies:
         """BL-138 AP-10 WO-E: one module, not four node ids inside a module the
         drill surface binds whole.
 
-        The four cases are unchanged and still the only hook evidence; naming
-        their module instead of their node ids is what lets a T3 omit the drill
-        surface without deleting this `cross` Family's evidence with it.
+        Naming the module instead of node ids is what lets a T3 omit the drill
+        surface without deleting this Family's evidence with it. Since BL-163
+        AP-4 (F163-08) the module keeps only the self-test-mode cases; real
+        enforcement is the product's `e3_devtools.master_guard_hooks`.
         """
         family = catalog.family("dev.master_guard_hooks")
         from tests.process_support import TOOL_ROOT
@@ -1255,26 +1163,13 @@ class TestDirectoryScopedFamilies:
         assert defined == {
             "test_hook_self_test_writes_no_audit_log_on_master_with_break_glass",
             "test_the_same_conditions_do_write_when_the_hook_runs_for_real",
-            "test_direct_master_commit_is_still_blocked_by_the_real_hook",
             "test_hook_self_test_mode_is_wired_into_both_hooks",
         }
-        # The .githooks trigger covers .gitattributes too, and the bytes
-        # contract it governs is proven in the dev-lanes matrix, not in the drill
-        # module -- so the Family names one case from that body as well.
-        checkout_contract = (
-            f"{DEV_LANES_HOOKS}"
-            "::TestHookCheckoutContract::test_fresh_autocrlf_clone_keeps_posix_hook_bytes"
-        )
         # WO-E keeps the drill tree in the triggers although the Family now names
-        # only one module inside it: before the split, ANY edit under that prefix
-        # ran these four cases through the drill Family's file member, and
-        # `drill_harness.py` is shared, so dropping it would be a real reduction.
-        assert family.triggers == tuple(sorted((
-            ".githooks/**", DEV_LANES_HOOKS, DEV_LANES_HARNESS, "Gepetto/E3/tests/**",
-        )))
-        assert sorted(member.id.removeprefix("pytest:") for member in family.members) == [
-            checkout_contract, HOOK_DRILLS,
-        ]
+        # only one module inside it: `drill_harness.py` is shared, so dropping it
+        # would be a real reduction.
+        assert family.triggers == tuple(sorted((".githooks/**", "Gepetto/E3/tests/**")))
+        assert [member.id.removeprefix("pytest:") for member in family.members] == [HOOK_DRILLS]
         for member in family.members:
             # Every member drives a real hook through a real shell, so every one
             # of them declares the marker (the drill tree carries it since D26).
@@ -1303,43 +1198,6 @@ class TestDirectoryScopedFamilies:
         ]
         assert (product_inputs().root / self.REPORTING_OFFLINE).is_dir()
         assert all(member.deselected_markers == () for member in members)
-
-    def test_the_offline_directory_carries_no_live_node_at_all(self, catalog):
-        """Why the directory member is legal here, measured not asserted.
-
-        The persistence tree earns its directory member by carrying no marker.
-        This one earns it the same way, and only because the live nodes were
-        moved out: a directory member cannot exclude a file, which is exactly
-        why AP-10 WO-C gave one up for the drill tree rather than keep one that
-        swallowed `test_write_boundary.py`.
-        """
-        everything = collect(self.REPORTING_OFFLINE)
-        assert everything, "the offline tree must still collect, or this proves nothing"
-        assert collect(self.REPORTING_OFFLINE, "-m", "live") == set()
-        assert collect(self.REPORTING_OFFLINE, "-m", "not live") == everything
-
-    def test_the_two_directories_partition_the_package(self, catalog):
-        """Both directions, over a real collection.
-
-        Nothing was lost in the move -- every node in the package is in exactly
-        one of the two directories -- and the split is by marker, not by
-        convenience: everything offline is owned, everything live is not.
-        """
-        package = collect("Gepetto/Epoptis/dependency_reporting")
-        offline = collect(self.REPORTING_OFFLINE)
-        live = collect(self.REPORTING_LIVE)
-        assert len(package) > 250, (
-            f"only {len(package)} nodes collected; the partition would be thin"
-        )
-        assert offline | live == package
-        assert offline & live == set()
-
-        # The live directory is wholly live, which is what makes it excludable.
-        assert collect(self.REPORTING_LIVE, "-m", "live") == live
-
-        selector = f"{self.REPORTING_OFFLINE}"
-        assert all(selects(selector, node) for node in offline)
-        assert not any(selects(selector, node) for node in live)
 
     def test_no_family_claims_the_live_directory(self, catalog):
         """The other half of the honesty condition.
@@ -1373,28 +1231,6 @@ class TestDirectoryScopedFamilies:
         assert [member.id for member in oracles] == ["pytest:Gepetto/persistence/tests"]
         assert (product_inputs().root / "Gepetto/persistence/tests").is_dir()
         assert all(member.deselected_markers == () for member in members)
-
-    def test_the_persistence_tree_carries_no_marker_to_deselect(self, catalog):
-        """Why the directory member is safe, measured rather than asserted.
-
-        D22-b exists because a member must not be credited for tests a marker
-        deselection silently drops. Enumeration is the remedy only where a
-        directory mixes marked and unmarked tests. This tree mixes nothing: no
-        node under it carries any deselectable marker, so what the member
-        attests and what the provider executes are the same set under every
-        provider in the catalog -- `pytest` and the `-m "not live"` substitution
-        alike.
-        """
-        directory = "Gepetto/persistence/tests"
-        everything = collect(directory)
-        assert everything, "the persistence tree must still collect, or this proves nothing"
-
-        for marker in DESELECTABLE_MARKERS:
-            marked = collect(directory, "-m", marker)
-            assert marked == set(), f"{marker}-marked persistence tests: {sorted(marked)[:5]}"
-            # ...and the complement is therefore the whole tree: nothing is
-            # dropped by any deselection the providers can apply.
-            assert collect(directory, "-m", f"not {marker}") == everything
 
     def test_a_persistence_only_change_plans_bounded_not_global(self, catalog):
         """The defect this Family was registered to close (BL-133 AP-4.5 WO-2).
@@ -1657,7 +1493,7 @@ class TestDirectoryScopedFamilies:
         paths=('.githooks/pre-push','.githooks/prepare-commit-msg','.githooks/pre-commit')
         plan=plan_development(changeset(catalog,*(entry(path) for path in paths)),catalog,product_root=product_inputs().root)
         assert plan.requested_gate is GateLevel.T1 and plan.reasons==()
-        assert plan.family_ids==("dev.master_guard_hooks","e3_devtools.master_guard_hooks","e3_devtools.repository_hygiene")
+        assert plan.family_ids==("e3_devtools.master_guard_hooks","e3_devtools.repository_hygiene")
         assert plan.batches and all(b.provider=='pytest' for b in plan.batches)
         assert {r.member_id for b in plan.batches for r in b.members}=={m.id for fid in plan.family_ids for m in product_catalog(catalog).family(fid).members}
 
@@ -1665,7 +1501,7 @@ class TestDirectoryScopedFamilies:
         plan=plan_development(changeset(catalog,entry('.githooks/pre-push'),entry('tools/dev-lanes.ps1')),catalog,product_root=product_inputs().root)
         assert plan.requested_gate is GateLevel.T2
         assert ReasonCode.INCOMPLETE_EDGE in {r.code for r in plan.reasons}
-        assert 'dev.master_guard_hooks' in plan.family_ids
+        assert 'e3_devtools.master_guard_hooks' in plan.family_ids
 
     def test_an_e3_surface_outside_the_completed_families_still_broadens(self, catalog):
         """The fail-closed path the test above used to prove. `tools/` is E3's,
@@ -1681,7 +1517,7 @@ class TestDirectoryScopedFamilies:
             (ReasonCode.INCOMPLETE_EDGE, "tools/legacy_helper.ps1"),
         ]
         assert plan.family_ids == tuple(sorted(family.id for family in product_catalog(catalog).families))
-        assert "dev.master_guard_hooks" in plan.family_ids
+        assert "e3_devtools.master_guard_hooks" in plan.family_ids
 
     def test_introduced_structural_path_still_broadens_under_a_glob_trigger(self, catalog):
         # A glob can never satisfy the planner's introduced-completeness check, which
@@ -1870,39 +1706,6 @@ class TestProcessDeselectionInvariant:
     substituting run rather than out of the catalog, and these proofs are about
     that exemption actually happening."""
 
-    def test_every_required_member_declares_exactly_the_markers_it_carries(self, catalog):
-        """The declaration is not maintained by hand.
-
-        Each member is resolved against the tests pytest reports for each
-        deselectable marker. A member that carries one must declare it, a member
-        that does not must not, and a member whose cases are split -- some marked,
-        some not -- is refused outright: the run would execute part of it and the
-        receipt would credit all of it."""
-        universe = collect_world("product-candidate", "Gepetto") | collect_world("devinfra", "tests")
-        marked = {marker: collect_world("product-candidate", "Gepetto", "-m", marker) | collect_world("devinfra", "tests", "-m", marker) for marker in DESELECTABLE_MARKERS}
-        assert marked["process"], "the process marker must select something"
-        assert marked["live"], "the live marker must select something"
-
-        offenders = []
-        for family, member, selector in required_pytest_members(catalog):
-            nodes = {node for node in universe if selects(selector, node)}
-            assert nodes, (family.id, selector)
-            carried = set()
-            for marker, marked_nodes in marked.items():
-                overlap = nodes & marked_nodes
-                if not overlap:
-                    continue
-                if overlap != nodes:
-                    offenders.append((family.id, selector, f"{marker}: partially marked"))
-                    continue
-                carried.add(marker)
-            if carried != set(member.deselected_markers):
-                offenders.append((
-                    family.id, selector,
-                    f"declares {sorted(member.deselected_markers)}, carries {sorted(carried)}",
-                ))
-        assert offenders == []
-
     def test_the_marker_exempt_set_is_the_two_subprocess_bodies_and_nothing_else(
         self, catalog
     ):
@@ -1910,7 +1713,9 @@ class TestProcessDeselectionInvariant:
         throwaway repositories and drive real shells; nothing else in the catalog
         costs that, and nothing else may claim the exemption."""
         exempt = marker_exempt_members(catalog)
-        assert {family for family,_ in marker_exempt_members(product_catalog(catalog))} == {"dev.master_guard_hooks"}
+        # BL-163 AP-4 (F163-08): no process-marked evidence is projected into
+        # product plans any more; the hook drills are DevInfra self-tests.
+        assert {family for family,_ in marker_exempt_members(product_catalog(catalog))} == set()
         assert exempt, "the exemption must have members, or the mechanism is untested"
         # BL-147 AP-3: the drill surface is eight Families; the session guard
         # left the exemption with its replica.
@@ -2196,7 +2001,10 @@ class TestSelectionProvenance:
         matrix would attest under a completeness claim it never made."""
         # `access_service.py` rather than `M2/service.py` since AP-3d: the
         # smuggling has to be attempted against a GLOBAL plan, and M2 is
-        # contained now.
+        # contained now. The process evidence to smuggle is the pre-AP-4 hook
+        # projection: the live product view carries none (F163-08).
+        from tests.catalog_fixture import with_projected_hook_drills
+        catalog = with_projected_hook_drills(catalog)
         swept = plan_development(
             changeset(catalog, entry("Gepetto/new_unknown.py")),
             catalog,

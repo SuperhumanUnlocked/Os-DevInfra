@@ -348,25 +348,6 @@ class TestM2Families:
         assert all(catalog.family(family_id).owner == "M2" for family_id in M2_FAMILY_IDS)
         assert_catalog_owners(catalog)
 
-    def test_every_required_member_resolves_to_existing_evidence(self, catalog):
-        for family_id in M2_FAMILY_IDS:
-            family = catalog.family(family_id)
-            assert family.property
-            assert family.triggers
-            required = tuple(member for member in family.members if member.required)
-            assert required
-            for member in required:
-                assert member.provider == "pytest"
-                selector = member.id.removeprefix("pytest:")
-                evidence_path = selector.split("::", 1)[0]
-                # File, directory, or `<file>::<test>` node id -- the same three
-                # shapes `test_devinfra_catalog.py` accepts for the scoped
-                # Families. `is_file` until BL-138 AP-3b WO-9, when
-                # `m2.result_store_durability` took the whole
-                # `flow/stores/tests` directory as one member so a store test
-                # added later is covered without a catalog edit.
-                assert (reference().root / evidence_path).exists(), (family.id, member.id)
-
     def test_displaced_s1_evidence_retains_m2_ownership(self, catalog):
         family = catalog.family("m2.displaced_s1_evidence")
         assert family.owner == "M2"

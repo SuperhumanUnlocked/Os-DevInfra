@@ -361,18 +361,6 @@ class TestFrozenFamilies:
         assert all(boundary.owner != "DevelopmentInfrastructure" for boundary in catalog.owner_boundaries)
         assert b"DevelopmentInfrastructure" not in serialize(catalog)
 
-    def test_all_required_members_point_to_existing_evidence(self, catalog):
-        for family_id in S1_FAMILY_IDS:
-            family = catalog.family(family_id)
-            for member in family.members:
-                if not member.required:
-                    continue
-                assert member.provider == "pytest"
-                assert member.id.startswith("pytest:")
-                selector = member.id.removeprefix("pytest:")
-                evidence_path = selector.split("::", 1)[0]
-                assert (reference().root / evidence_path).is_file(), (family.id, member.id)
-
     def test_s1_boundary_is_complete_and_names_every_s1_owned_family(self, catalog):
         """Complete since BL-147 AP-2 -- earned by `TestS1CompletenessPartition`."""
         boundary = catalog.boundary("S1")

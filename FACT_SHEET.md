@@ -270,7 +270,6 @@ $env:TMP = $env:TEMP
 $env:TMPDIR = $env:TEMP
 New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 $modules = @(
- 'tests/devtools/test_dev_lanes_hooks.py',
  'tests/devtools/test_dev_lanes_state.py',
  'tests/devtools/test_external_hooks.py',
  'tests/drills/test_hook_drills.py',

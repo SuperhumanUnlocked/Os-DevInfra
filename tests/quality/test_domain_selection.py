@@ -407,7 +407,8 @@ class TestExpectedShapes:
         # +1 BL-168 F168-21 config.direct_env_registration: every `.py` change.
         # +2 m2/s1 residual Families: the owner sweeps run their whole folders.
         # -1 the retired capability guard of the swept owner.
-        assert len(result.family_ids) == 70
+        # -1 BL-163 AP-4: the retired declaration-honesty guard (`dev.quality_catalog.s1`/`.reporting`/`.persistence`) of the swept owner.
+        assert len(result.family_ids) == 69
 
     def test_f150_02(self, catalog):
         result = plan(
@@ -424,7 +425,8 @@ class TestExpectedShapes:
         assert "s1.file_action_executor" in result.family_ids
         # +1 BL-168 F168-21 config.direct_env_registration: every `.py` change.
         # +1 s1.residual_tests: the S1 owner sweep runs its whole folder.
-        assert len(result.family_ids) == 46
+        # -1 BL-163 AP-4: the retired declaration-honesty guard (`dev.quality_catalog.s1`/`.reporting`/`.persistence`) of the swept owner.
+        assert len(result.family_ids) == 45
 
     def test_dev_lanes_core_is_unchanged(self,catalog):
         from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
@@ -455,7 +457,8 @@ class TestExpectedShapes:
         # importers are `.py` surfaces.
         # +2 m2/s1 residual Families: the owner sweeps run their whole folders.
         # -6 the retired capability guards of the importers' owners.
-        assert len(result.family_ids) == 79
+        # -1 BL-163 AP-4: the retired declaration-honesty guard (`dev.quality_catalog.s1`/`.reporting`/`.persistence`) of the swept owner.
+        assert len(result.family_ids) == 78
 
 
 class TestTransitiveMovesThroughAMovedParent:

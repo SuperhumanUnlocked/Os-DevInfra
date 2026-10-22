@@ -25,6 +25,21 @@ def fixture_catalog(*args,**kwargs):
     return EvidenceCatalog(*values,**kwargs)
 
 
+def with_projected_hook_drills(catalog):
+    """The catalog with `dev.master_guard_hooks` projected into product plans
+    again, exactly as before BL-163 AP-4 (F163-08).
+
+    It was the one DEVINFRA-category, BOUNDED, `process`-marked Family a product
+    plan carried, so it is what the T3 omission (`DEVINFRA_ONLY_OMITTED`) and the
+    D26 marker exemption were exercised on. The live catalog no longer has such a
+    Family; the mechanisms are still engine code and keep this real-shaped case.
+    """
+    selectors=tuple(dataclass_replace(item,product_selectors=(item.physical,))
+        if item.family_id=='dev.master_guard_hooks' and item.kind=='member' else item
+        for item in catalog.repository_selectors)
+    return dataclass_replace(catalog,repository_selectors=selectors)
+
+
 def replace(value,**changes):
     if isinstance(value,EvidenceCatalog) and 'families' in changes and 'repository_selectors' not in changes:
         changes['repository_selectors']=declarations(changes['families'])

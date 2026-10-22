@@ -197,10 +197,10 @@ def test_catalog_coverage_requires_the_declared_world_and_live_node(tmp_path,mon
     context=ExecutionContext(None,None,PrivilegeLevel.STANDARD,str(sys.executable)+'|3.14','unit EX',True)
     catalog=_catalog(context)
     family=catalog.families[0]
-    batch=SimpleNamespace(provider='pytest',members=(MemberRef(family.id,family.members[0].id),))
+    batch=SimpleNamespace(provider='pytest',members=(MemberRef(family.id,family.members[0].id),),deselected_selectors=())
     trace=tmp_path/'trace.json'
     nodes={} if node is None else {node:dict(outcome=outcome,seconds=0.1)}
-    trace.write_text(json.dumps(dict(schema=coverage.TRACE_SCHEMA,nodes=nodes,session=dict(wall=0.2,workers=0))))
+    trace.write_text(json.dumps(dict(schema=coverage.TRACE_SCHEMA,nodes=nodes,session=dict(wall=0.2,workers=0),unrun=[],deselected={})))
     monkeypatch.setattr(coverage,'node_trace_path',lambda plan,batch:trace)
     if reason is None:
         coverage.enforce_bound_member_coverage(None,batch,ProviderOutcome.PASS,catalog=catalog)

@@ -9,8 +9,8 @@ DEVINFRA = 'devinfra'
 WORLDS = frozenset({PRODUCT, DEVINFRA})
 CATALOG_SCHEMA_VERSION = 2
 
-SELF_TEST_FAMILY_IDS = ('dev.basetemp_privilege_isolation', 'dev.catalog_map_consistency', 'dev.dependency_surface_preflight', 'dev.dev_binary_channel', 'dev.drill_assign_sync', 'dev.drill_control_state', 'dev.drill_harness', 'dev.drill_lifecycle_status', 'dev.drill_park', 'dev.drill_retire_recover', 'dev.drill_selfcheck', 'dev.drill_t3_orchestration', 'dev.environment_mutation', 'dev.gate_declaration', 'dev.gate_evidence_verified', 'dev.integration_candidate_state_machine', 'dev.lane_provenance', 'dev.lanes_fact_sheet_consistency', 'dev.mirror_parity', 'dev.mutation_sentinel', 'dev.quality_engine_core', 'dev.quality_engine_tests', 'dev.quality_gate_timing', 'dev.quality_node_trace', 'dev.run_result_contract', 'dev.session_write_boundary', 'dev.shell_python_identity', 'dev.t0_parallel_policy', 'dev.worktree_mode_observation', 'e3.comms_harness_capture')
-PRODUCT_FAMILY_IDS = ('dev.master_guard_hooks', 'assessment.contracts', 'assessment.evaluation_pipeline', 'config.direct_env_registration', 'config.runtime_configuration_contract', 'cross.action_parameter_parity', 'cross.adapter_parity', 'cross.contract_declaration_surface', 'cross.failure_vocabulary', 'cross.governance_diagnostics', 'cross.governance_library_surface', 'cross.persistence_library_surface', 'cross.runtime_config_surface', 'cross.tool_catalog', 'cross.tool_failure_surface', 'cross.ui_dto_discipline', 'cross.ui_endpoint_dto_discipline', 'cross.worker_tool_surface', 'cross.world_lock_parity', 'dev.consumer_map_parity', 'dev.quality_catalog', 'dev.release_tooling', 'ec_bootstrap.real_observation_contract', 'ec_bootstrap.start_decision_core', 'ec_contracts.declaration_authority', 'ec_device_agents.target_launch_contract', 'ec_mainhost_lifecycle.process_lifecycle_authority', 'ec_profiles.desired_release_convergence', 'ec_registry.instance_lifecycle_authority', 'ec_router.runtime_orchestration', 'ec_ui.behavior', 'ec_ui.completion', 'ec_ui.pending', 'ec_ui.runtime', 'ec_workerbee.tool_execution_contract', 'epoptis.dependency_reporting', 'epoptis.real_observation_contract', 'governance.ops_authorization', 'governance.session_approval_poll', 'm2.action_vocabulary', 'm2.batch_preflight', 'm2.caller_gate', 'm2.capability_gate', 'm2.component_journey', 'm2.config_dynamic_endpoint', 'm2.confirmation_lifecycle', 'm2.correlation', 'm2.discovery', 'm2.displaced_s1_evidence', 'm2.execute_dto', 'm2.governance_bundle', 'm2.identity_binding', 'm2.instance_selection', 'm2.package_surface', 'm2.poll_projection', 'm2.profile_dto', 'm2.result_capture', 'm2.result_store_durability', 'm2.result_wire_contracts', 'm2.routing', 'm2.s2_forwarding', 'm2.s5_forwarding', 'm2.sessions', 'm2.thin_boundary_sentinel', 'm2.validation_outcome', 'm2.worker_policy_actions', 'mk.governance_authority', 'persistence.managed_database_lifecycle', 's1.file_action_executor', 's1.file_io_search_resource_bounds', 's1.http_projection', 's1.mcp_projection', 's1.package_surface', 's1.pending_write_integrity', 's1.persistence_bootstrap', 's1.ui_dto_response_shape', 's1.workspace_path_containment', 's1.workspace_root_isolation', 'shared.input_bound_parity', 'shared.tool_catalog_contract',
+SELF_TEST_FAMILY_IDS = ('dev.basetemp_privilege_isolation', 'dev.catalog_map_consistency', 'dev.dependency_surface_preflight', 'dev.dev_binary_channel', 'dev.drill_assign_sync', 'dev.drill_control_state', 'dev.drill_harness', 'dev.drill_lifecycle_status', 'dev.drill_park', 'dev.drill_retire_recover', 'dev.drill_selfcheck', 'dev.drill_t3_orchestration', 'dev.environment_mutation', 'dev.gate_declaration', 'dev.gate_evidence_verified', 'dev.integration_candidate_state_machine', 'dev.lane_provenance', 'dev.lanes_fact_sheet_consistency', 'dev.master_guard_hooks', 'dev.mirror_parity', 'dev.mutation_sentinel', 'dev.quality_engine_core', 'dev.quality_engine_tests', 'dev.quality_gate_timing', 'dev.quality_node_trace', 'dev.run_result_contract', 'dev.session_write_boundary', 'dev.shell_python_identity', 'dev.t0_parallel_policy', 'dev.worktree_mode_observation', 'e3.comms_harness_capture')
+PRODUCT_FAMILY_IDS = ('assessment.contracts', 'assessment.evaluation_pipeline', 'config.direct_env_registration', 'config.runtime_configuration_contract', 'cross.action_parameter_parity', 'cross.adapter_parity', 'cross.contract_declaration_surface', 'cross.failure_vocabulary', 'cross.governance_diagnostics', 'cross.governance_library_surface', 'cross.persistence_library_surface', 'cross.runtime_config_surface', 'cross.tool_catalog', 'cross.tool_failure_surface', 'cross.ui_dto_discipline', 'cross.ui_endpoint_dto_discipline', 'cross.worker_tool_surface', 'cross.world_lock_parity', 'dev.consumer_map_parity', 'dev.quality_catalog', 'dev.release_tooling', 'ec_bootstrap.real_observation_contract', 'ec_bootstrap.start_decision_core', 'ec_contracts.declaration_authority', 'ec_device_agents.target_launch_contract', 'ec_mainhost_lifecycle.process_lifecycle_authority', 'ec_profiles.desired_release_convergence', 'ec_registry.instance_lifecycle_authority', 'ec_router.runtime_orchestration', 'ec_ui.behavior', 'ec_ui.completion', 'ec_ui.pending', 'ec_ui.runtime', 'ec_workerbee.tool_execution_contract', 'epoptis.dependency_reporting', 'epoptis.real_observation_contract', 'governance.ops_authorization', 'governance.session_approval_poll', 'm2.action_vocabulary', 'm2.batch_preflight', 'm2.caller_gate', 'm2.capability_gate', 'm2.component_journey', 'm2.config_dynamic_endpoint', 'm2.confirmation_lifecycle', 'm2.correlation', 'm2.discovery', 'm2.displaced_s1_evidence', 'm2.execute_dto', 'm2.governance_bundle', 'm2.identity_binding', 'm2.instance_selection', 'm2.package_surface', 'm2.poll_projection', 'm2.profile_dto', 'm2.result_capture', 'm2.result_store_durability', 'm2.result_wire_contracts', 'm2.routing', 'm2.s2_forwarding', 'm2.s5_forwarding', 'm2.sessions', 'm2.thin_boundary_sentinel', 'm2.validation_outcome', 'm2.worker_policy_actions', 'mk.governance_authority', 'persistence.managed_database_lifecycle', 's1.file_action_executor', 's1.file_io_search_resource_bounds', 's1.http_projection', 's1.mcp_projection', 's1.package_surface', 's1.pending_write_integrity', 's1.persistence_bootstrap', 's1.ui_dto_response_shape', 's1.workspace_path_containment', 's1.workspace_root_isolation', 'shared.input_bound_parity', 'shared.tool_catalog_contract',
     'e3_devtools.repository_hygiene', 'e3_devtools.master_guard_hooks', 'e3_comms_harness.residual_tests', 'e3_devtools.residual_tests', 'm2.residual_tests', 's1.residual_tests')
 
 
@@ -117,7 +117,7 @@ BATTERY_SELF_CLASSES = ("TestBatteryFile","TestPromptsAreVerbatim","TestRootCove
 # under `Gepetto/E3/devtools/tests`. Only these names relocate: any other file in
 # that folder is product evidence of the complete `E3.DevTools` owner, so a new
 # product test there can never be silently turned into a DevInfra selector.
-DEVINFRA_DEVTOOLS_TESTS = frozenset({'dev_lanes_harness.py','test_dev_lanes_dependency.py','test_dev_lanes_fact_sheet.py','test_dev_lanes_forbidden.py','test_dev_lanes_gate.py','test_dev_lanes_hooks.py','test_dev_lanes_mutation.py','test_dev_lanes_state.py','test_env_guard.py','test_fetch_dev_binaries.py','test_lane_exec.py','test_mirror_parity.py','test_provenance.py'})
+DEVINFRA_DEVTOOLS_TESTS = frozenset({'dev_lanes_harness.py','test_dev_lanes_dependency.py','test_dev_lanes_fact_sheet.py','test_dev_lanes_forbidden.py','test_dev_lanes_gate.py','test_dev_lanes_mutation.py','test_dev_lanes_state.py','test_env_guard.py','test_fetch_dev_binaries.py','test_lane_exec.py','test_mirror_parity.py','test_provenance.py'})
 
 # A complete owner's residual Family (`catalog_owners`) owns, and an owner sweep
 # runs, every test under the owner's folder; the suffix is how the exclusion guard
@@ -173,24 +173,10 @@ CATALOG_PRODUCT_NODES = {
         'test_no_new_external_production_relation_can_hide_behind_complete_true',
         'test_m2_service_keeps_its_foreign_consumers_and_fixture',
     ),
-    'test_cross_domain_catalog.py': (
-        'TestCrossDomainFamilies::test_all_required_members_resolve_to_current_evidence',
-    ),
-    'test_devinfra_catalog.py': (
-        'TestLiveDeselectionInteraction',
-        'TestDirectoryScopedFamilies::test_the_offline_directory_carries_no_live_node_at_all',
-        'TestDirectoryScopedFamilies::test_the_two_directories_partition_the_package',
-        'TestDirectoryScopedFamilies::test_the_persistence_tree_carries_no_marker_to_deselect',
-        'TestProcessDeselectionInvariant::test_every_required_member_declares_exactly_the_markers_it_carries',
-    ),
-    'test_m2_catalog.py': (
-        'TestM2Families::test_every_required_member_resolves_to_existing_evidence',
-        'TestM2ConsumerMembers::test_a_consumer_member_is_wiring_and_independent_never_an_oracle',
-    ),
-    'test_s1_catalog.py': (
-        'TestFrozenFamilies::test_all_required_members_point_to_existing_evidence',
-        'TestS1ConsumerMembers::test_a_consumer_member_is_wiring_and_independent_never_an_oracle',
-    ),
+    # BL-163 AP-4 (E4). Declaration honesty -- a member's tests exist and none is
+    # silently deselected -- is the receipt check's (`member_coverage`), so no
+    # catalog self-check is projected for it; the role-labelling checks stay
+    # DevInfra self-tests.
     # UI candidate import/ownership assertions are already projected explicitly by
     # the four ec_ui.* families; their engine unit tests are not repeated here.
 }
@@ -207,23 +193,15 @@ class ScopedGuard:
 def scoped_guard_specs():
     c=CATALOG_PRODUCT_NODES
     def nodes(module,targets):return tuple('tests/quality/'+module+'::'+node for node in targets)
-    inventory=nodes('test_devinfra_catalog.py',tuple(n for n in c['test_devinfra_catalog.py'] if n.startswith(('TestLiveDeselectionInteraction','TestProcessDeselectionInvariant'))))
-    inventory+=nodes('test_cross_domain_catalog.py',c['test_cross_domain_catalog.py'])
-    inventory+=nodes('test_capability_catalog.py',tuple(n for n in c['test_capability_catalog.py'] if n.startswith('TestConsumedApiRestoresItsConsumers')))
+    inventory=nodes('test_capability_catalog.py',tuple(n for n in c['test_capability_catalog.py'] if n.startswith('TestConsumedApiRestoresItsConsumers')))
     # Complete-owner ownership is the engine's (structural ownership at catalog
     # construction, residual Families, the T3 census), so no guard re-proves it.
     out=[ScopedGuard('dev.quality_catalog.test_inventory','Gepetto/**',
-        'The candidate root-world test inventory and required selectors have honest live/process marker declarations and resolvable consumer evidence.',inventory)]
+        'The candidate root-world consumer evidence is resolvable.',inventory)]
     out.extend((
         ScopedGuard('dev.quality_catalog.m2','Gepetto/M2/**',
-            'Candidate M2 declared evidence and consumer evidence remain resolvable and honestly labelled.',
-            nodes('test_m2_catalog.py',c['test_m2_catalog.py'])+nodes('test_consumer_containment.py',('test_m2_service_keeps_its_foreign_consumers_and_fixture',))),
-        ScopedGuard('dev.quality_catalog.s1','Gepetto/EC/file_service/**',
-            'Candidate S1 declared evidence and consumer evidence remain resolvable and honestly labelled.',nodes('test_s1_catalog.py',c['test_s1_catalog.py'])),
-        ScopedGuard('dev.quality_catalog.reporting','Gepetto/Epoptis/dependency_reporting/**',
-            'Candidate reporting test directories completely partition live and offline nodes without dishonest member deselection.',nodes('test_devinfra_catalog.py',('TestDirectoryScopedFamilies::test_the_offline_directory_carries_no_live_node_at_all','TestDirectoryScopedFamilies::test_the_two_directories_partition_the_package'))),
-        ScopedGuard('dev.quality_catalog.persistence','Gepetto/persistence/**',
-            'The entire candidate persistence test directory carries no marker that would silently narrow its declared evidence.',nodes('test_devinfra_catalog.py',('TestDirectoryScopedFamilies::test_the_persistence_tree_carries_no_marker_to_deselect',))),
+            'Candidate M2 service consumers remain selected by an M2 service change.',
+            nodes('test_consumer_containment.py',('test_m2_service_keeps_its_foreign_consumers_and_fixture',))),
     ))
     return tuple(out)
 

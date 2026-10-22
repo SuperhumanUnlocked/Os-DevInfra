@@ -66,8 +66,10 @@ OWNER_BOUNDARY_SHAPE: dict[str, tuple[int, bool]] = {
     # `complete` untouched.
     # 58 -> 47: the eleven complete-owner guard Families retired (bootstrap,
     # nine capabilities, hooks); their ownership is the engine's now. 47 -> 46:
-    # `dev.ownership_ratchet` retired into the T3 inventory rules.
-    "E3": (46, False),
+    # `dev.ownership_ratchet` retired into the T3 inventory rules. 46 -> 43 at
+    # BL-163 AP-4: the `s1`, `reporting` and `persistence` guards retired into
+    # the E4 receipt rule (declaration honesty); `complete` untouched.
+    "E3": (43, False),
 }
 
 

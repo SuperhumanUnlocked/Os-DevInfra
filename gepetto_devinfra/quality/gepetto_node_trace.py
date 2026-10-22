@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 TRACE_OPTION = "--gepetto-node-trace"
-TRACE_SCHEMA = "gepetto-node-trace-v3"
+TRACE_SCHEMA = "gepetto-node-trace-v4"
 # v2 (BL-147 AP-5, PL R2): `completed` beside `reported`. A node is REPORTED at
 # its setup report and COMPLETED at its call report -- or at its teardown report
 # when there was no call (a setup failure or skip). v1 had only `reported`, so a
@@ -35,7 +35,14 @@ PLUGIN_MODULE = "gepetto_devinfra.quality.gepetto_node_trace"
 # measured is the number the controller merges -- there is no second producer
 # and no terminal text is parsed anywhere.
 #
-# No v1 or v2 compatibility, deliberately. `prepare_node_trace` unlinks a stale
+# v4 (BL-163 AP-4, E4) adds what the session SAW beside what it reported, so a
+# member's declared tests can be compared with the ones that ran: `unrun` lists
+# every node pytest collected and never reported (a stopped session, a lost
+# worker), and `deselected` maps every node a filter removed before the run
+# (`-m`, `--deselect`) to the marker names it carried. A reader can no longer
+# mistake "this member's tests ran" for "some of them did".
+#
+# No older-version compatibility, deliberately. `prepare_node_trace` unlinks a stale
 # trace before every invocation, so an older file can only reach a v3 reader by
 # accident -- and accepting one would report a measured duration of zero, which
 # is worse than refusing to report at all. An older file is malformed to a v3
@@ -140,15 +147,43 @@ def _write_trace(
     *,
     workers: int,
     wall: float,
+    unrun: tuple[str, ...] = (),
+    deselected: dict[str, list[str]] | None = None,
 ) -> None:
     _write_json(path, {
+        "deselected": {nodeid: sorted(set(markers)) for nodeid, markers in sorted((deselected or {}).items())},
         "nodes": {
             nodeid: {"outcome": outcome, "seconds": _seconds(seconds.get(nodeid, 0.0))}
             for nodeid, outcome in sorted(nodes.items())
         },
         "schema": TRACE_SCHEMA,
         "session": {"wall": _seconds(wall), "workers": int(workers)},
+        "unrun": sorted(set(unrun)),
     })
+
+
+def _read_collection(path: Path) -> tuple[set[str], dict[str, list[str]]]:
+    """One worker's collected node ids and deselections; empty on anything odd.
+
+    Read like a shard, defensively: the marker is written once at collection by
+    a sibling that may since have died. A lost marker can only hide a node from
+    `unrun` that its sibling workers collected too -- every worker collects the
+    whole session -- so the union stays complete while one marker survives.
+    """
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return set(), {}
+    if not isinstance(raw, dict):
+        return set(), {}
+    nodeids = raw.get("nodeids")
+    deselected = raw.get("deselected")
+    collected = {item for item in nodeids if isinstance(item, str) and item} if isinstance(nodeids, list) else set()
+    dropped = {
+        key: [marker for marker in value if isinstance(marker, str)]
+        for key, value in deselected.items() if isinstance(key, str) and isinstance(value, list)
+    } if isinstance(deselected, dict) else {}
+    return collected, dropped
 
 
 def _read_shard(path: Path) -> tuple[dict[str, str], dict[str, float], int]:
@@ -217,6 +252,9 @@ class _NodeTracePlugin:
         self.nodes: dict[str, str] = {}
         self.seconds: dict[str, float] = {}
         self.collected = 0
+        # E4: the ids behind `collected`, and what a filter removed before them.
+        self.collected_ids: set[str] = set()
+        self.deselected: dict[str, list[str]] = {}
         self.started = time.monotonic()
         self._reports = 0
         self._progress_at = 0.0
@@ -259,20 +297,39 @@ class _NodeTracePlugin:
     def pytest_collection_finish(self, session: object) -> None:
         items = getattr(session, "items", None)
         self.collected = len(items) if items is not None else 0
-        if self.worker_id is not None and self.collected:
+        self.collected_ids = {self._address(item) for item in items or ()}
+        if self.worker_id is not None:
+            # Written even when this worker collected nothing: a session whose
+            # filter removed every node still has to say what it removed.
             _write_json(
                 collected_path(self.path, self.worker_id),
-                {"collected": self.collected, "schema": PROGRESS_SCHEMA},
+                {"collected": self.collected, "deselected": self.deselected,
+                 "nodeids": sorted(self.collected_ids), "schema": PROGRESS_SCHEMA},
             )
+
+    def _address(self, item) -> str:
+        """The id this trace records for an item: its node id, or its address in
+        the repository world the run was told about."""
+        if self.repository_root is None:
+            return str(item.nodeid)
+        root=Path(self.repository_root).resolve()
+        try: relative=Path(item.path).resolve().relative_to(root).as_posix()
+        except ValueError as error: raise RuntimeError('REPOSITORY_NODE_ESCAPE: '+str(item.path)) from error
+        suffix=item.nodeid.partition('::')[2]
+        return self.repository_world+'/'+relative+('::'+suffix if suffix else '')
 
     def pytest_collection_modifyitems(self, session, config, items):
         if self.repository_root is None: return
-        root=Path(self.repository_root).resolve()
         for item in items:
-            try: relative=Path(item.path).resolve().relative_to(root).as_posix()
-            except ValueError as error: raise RuntimeError('REPOSITORY_NODE_ESCAPE: '+str(item.path)) from error
-            suffix=item.nodeid.partition('::')[2]
-            self.node_addresses[item.nodeid]=self.repository_world+'/'+relative+('::'+suffix if suffix else '')
+            self.node_addresses[item.nodeid]=self._address(item)
+
+    def pytest_deselected(self, items) -> None:
+        """E4: a deselected node never reaches a report, so this is the only
+        place it can be seen. Recorded with the marker names it carried, which
+        is what a member's `deselected_markers` declaration is compared with."""
+        for item in items:
+            names = sorted({marker.name for marker in item.iter_markers()})
+            self.deselected[self._address(item)] = names
 
     # --- reporting -------------------------------------------------------
 
@@ -414,10 +471,17 @@ class _NodeTracePlugin:
                 shard.unlink()
             except OSError:
                 pass
+        collected = set(self.collected_ids)
+        deselected = dict(self.deselected)
+        for marker in self.path.parent.glob(self.path.name + ".collected.*"):
+            marker_ids, marker_dropped = _read_collection(marker)
+            collected |= marker_ids
+            deselected.update(marker_dropped)
         # The controller's own span is the session's span; a shard's is only
         # that worker's slice of it, so `wall` is never merged from shards.
         _write_trace(
             self.path, merged_nodes, merged_seconds, workers=workers, wall=wall,
+            unrun=tuple(collected - set(merged_nodes)), deselected=deselected,
         )
         for marker in self.path.parent.glob(self.path.name + ".collected.*"):
             try:

@@ -7,7 +7,6 @@ from tests.catalog_fixture import fixture_catalog
 from tests.product_reference import reference
 from gepetto_devinfra.quality import catalog as catalog_module
 
-import re
 from tests.catalog_fixture import replace
 from pathlib import Path
 
@@ -201,24 +200,6 @@ class TestCrossDomainFamilies:
         forbidden = {"Shared", "CrossDomain", "Cross-Domain", "DevelopmentInfrastructure"}
         assert not forbidden.intersection(family.owner for family in catalog.families)
         assert_catalog_owners(catalog)
-
-    def test_all_required_members_resolve_to_current_evidence(self, catalog):
-        for family_id in CROSS_DOMAIN_FAMILY_IDS:
-            family = catalog.family(family_id)
-            required = tuple(member for member in family.members if member.required)
-            assert required
-            for member in required:
-                selector = member.id.split(":", 1)[1]
-                parts = selector.split("::")
-                evidence_path = reference().root / parts[0]
-                assert evidence_path.is_file(), (family.id, member.id)
-                source = evidence_path.read_text(encoding="utf-8")
-                for node in parts[1:]:
-                    assert re.search(
-                        rf"^\s*(?:class|def)\s+{re.escape(node)}\b",
-                        source,
-                        re.MULTILINE,
-                    ), (family.id, member.id, node)
 
     def test_producer_peer_consumer_roles_remain_distinct(self, catalog):
         for family_id in CROSS_DOMAIN_FAMILY_IDS[:-1]:

@@ -11,7 +11,7 @@ from tests.catalog_fixture import fixture_catalog
 from tests.product_reference import reference
 
 import hashlib
-from tests.catalog_fixture import replace
+from tests.catalog_fixture import replace, with_projected_hook_drills
 from pathlib import Path
 
 import pytest
@@ -57,7 +57,8 @@ def context() -> ExecutionContext:
 
 @pytest.fixture(scope="module")
 def catalog():
-    return representative_catalog(context())
+    # The live catalog projects no omissible Family any more (BL-163 AP-4).
+    return with_projected_hook_drills(representative_catalog(context()))
 
 
 
@@ -287,6 +288,8 @@ class TestNarrowingNeverDeletesRetainedEvidence:
         only ever blocked by the cascade. Worth 3039 s of the 4188 s a T3 runs.
         """
         from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
+        # A statement about the live catalog, not the module's re-projected one.
+        catalog = representative_catalog(context())
         omitted=set(omissible_family_ids(catalog,{'ec_bootstrap.start_decision_core'}))
         plan=t3(catalog,PRODUCT_CANDIDATE)
         assert not omitted&set(SELF_TEST_FAMILY_IDS)

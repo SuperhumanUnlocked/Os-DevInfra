@@ -9,6 +9,7 @@ import json
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -42,9 +43,14 @@ from gepetto_devinfra.quality.catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVID
 from gepetto_devinfra.quality.contracts import member_is_bound
 from gepetto_devinfra.quality.member_coverage import (
     PLUGIN_MODULE,
+    SKIPPED,
     TRACE_OPTION,
     TRACE_SCHEMA,
+    NodeRecord,
+    NodeTrace,
+    TraceSession,
     load_node_trace,
+    member_coverage_refusals,
     load_reported_durations,
     load_reported_nodeids,
     load_reported_nodes,
@@ -57,11 +63,13 @@ from gepetto_devinfra.quality.member_coverage import (
 
 
 def valid_trace(nodes: dict, session: dict | None = None) -> dict:
-    """A v3 payload, so a malformed-node case fails on the node and not the session."""
+    """A v4 payload, so a malformed-node case fails on the node and not the session."""
     return {
+        "deselected": {},
         "nodes": nodes,
         "schema": TRACE_SCHEMA,
         "session": session if session is not None else {"wall": 1.5, "workers": 0},
+        "unrun": [],
     }
 
 CANDIDATE = "c" * 64
@@ -433,8 +441,10 @@ class TestTraceFailureClosed:
         # invocation, so an older file can only arrive by accident.
         ("gepetto-node-trace-v1", None),
         ("gepetto-node-trace-v2", {"a.py::test": "passed"}),
+        # v3 cannot say which collected or deselected tests never ran (E4).
+        ("gepetto-node-trace-v3", {"a.py::test": {"outcome": "passed", "seconds": 1.0}}),
     ])
-    def test_an_older_trace_is_malformed_to_a_v3_reader(self, tmp_path, schema, nodes):
+    def test_an_older_trace_is_malformed_to_a_current_reader(self, tmp_path, schema, nodes):
         path = tmp_path / "trace.nodeids"
         payload = {"schema": schema}
         payload.update({"nodeids": ["a.py::test"]} if nodes is None else {"nodes": nodes})
@@ -655,6 +665,34 @@ class TestReportedIdentity:
         assert code == 0, output
         names = {item.rpartition("::")[2] for item in load_reported_nodeids(trace)}
         assert names == {"test_keep"}
+        # E4: not reported, but no longer unseen -- recorded with its marker.
+        record = load_node_trace(trace)
+        assert dict(record.deselected) == {"suite.py::test_drop": ("skipme",)}
+        assert record.unrun == ()
+
+    def test_a_stopped_session_records_what_it_collected_and_never_ran(self, tmp_path):
+        # E4, the plugin half of PARTIAL RUN: `-x` stops after the first failure,
+        # so the collected tail never reports. It has to be listed, not vanish.
+        source = "def test_a_fails() -> None:\n    assert False\n" + "".join(
+            f"def test_b_{index}() -> None:\n    assert True\n" for index in range(3)
+        )
+        code, trace, output = _run_plugin(tmp_path, source, extra=("-x",))
+        assert code != 0, output
+        record = load_node_trace(trace)
+        assert set(record.nodes) == {"suite.py::test_a_fails"}
+        assert record.unrun == tuple(f"suite.py::test_b_{index}" for index in range(3))
+
+    def test_xdist_merges_every_workers_collection(self, tmp_path):
+        # Workers collect, the controller does not: the deselection a worker
+        # saw reaches the merged trace, and a completed run leaves nothing unrun.
+        source = "import pytest\n" + "".join(
+            f"def test_keep_{index}() -> None:\n    assert True\n" for index in range(4)
+        ) + "@pytest.mark.skipme\ndef test_drop() -> None:\n    assert True\n"
+        code, trace, output = _run_plugin(tmp_path, source, extra=("-n", "2", "-m", "not skipme"))
+        assert code == 0, output
+        record = load_node_trace(trace)
+        assert len(record.nodes) == 4 and record.unrun == ()
+        assert dict(record.deselected) == {"suite.py::test_drop": ("skipme",)}
 
 
 class TestAllSkippedMember:
@@ -690,6 +728,87 @@ class TestAllSkippedMember:
             run_pair_batch(catalog, plan, plan.batches[0], tmp_path)
         assert "pytest:ghost.py" in str(raised.value)
         assert "pytest:present.py" not in str(raised.value)
+
+
+def _trace(nodes, *, skipped=(), unrun=(), deselected=None):
+    return NodeTrace(
+        TraceSession(0, 0.0),
+        {node: NodeRecord(SKIPPED if node in skipped else "passed", 0.0) for node in nodes},
+        tuple(unrun), dict(deselected or {}),
+    )
+
+
+def marked_catalog(markers=("live",)):
+    """`two_member_catalog`, but `present.py` declares the markers it may lose."""
+    family = EvidenceFamily(
+        1, "bounded.pair", "pair coverage", "E3", EvidenceCategory.DEVINFRA,
+        ObservationScope.BOUNDED, ("pair.py", "present.py"), EdgeQuality.DERIVABLE_COMPLETE, None,
+        True, False,
+        (
+            EvidenceMember("pytest:present.py", PYTEST_PROVIDER, MemberRole.ORACLE,
+                           MemberDerivation.INDEPENDENT, True, markers),
+            EvidenceMember("pytest:ghost.py", PYTEST_PROVIDER, MemberRole.ORACLE,
+                           MemberDerivation.INDEPENDENT),
+        ),
+    )
+    standard = context()
+    return fixture_catalog(
+        1, (family,),
+        (ProviderContext(PYTEST_PROVIDER, standard), ProviderContext(FULL_PYTEST_PROVIDER, standard)),
+        (OwnerBoundary("E3", ("owned/",), ("bounded.pair",), (), False),),
+    )
+
+
+_BOTH = ("present.py::test_a", "ghost.py::test_g")
+
+
+class TestDeclaredNodesRan:
+    """E4 (BL-163 AP-4). One receipt rule over the trace: a member's declared
+    tests ran -- all of them. Each case is a fixture trace and its negative
+    probe; nothing here runs pytest."""
+
+    def batch(self, catalog=None):
+        catalog = catalog or two_member_catalog()
+        return catalog, pair_plan(catalog).batches[0]
+
+    def test_a_member_with_no_reported_node_is_refused(self):
+        _catalog, batch = self.batch()
+        assert member_coverage_refusals(_trace(_BOTH), batch) == []
+        refusals = member_coverage_refusals(_trace(("present.py::test_a",)), batch)
+        assert len(refusals) == 1 and "reported no pytest node: pytest:ghost.py" in refusals[0]
+
+    def test_a_member_whose_nodes_all_skipped_is_refused(self):
+        _catalog, batch = self.batch()
+        assert member_coverage_refusals(_trace(_BOTH, skipped=("present.py::test_b",)), batch) == []
+        refusals = member_coverage_refusals(_trace(_BOTH, skipped=("ghost.py::test_g",)), batch)
+        assert len(refusals) == 1 and "only SKIPPED" in refusals[0] and "pytest:ghost.py" in refusals[0]
+
+    def test_a_partially_run_member_is_refused(self):
+        # The receipt would credit `present.py` with a test that was collected and
+        # never reported. The member that fully ran is not named.
+        _catalog, batch = self.batch()
+        refusals = member_coverage_refusals(_trace(_BOTH, unrun=("present.py::test_b",)), batch)
+        assert len(refusals) == 1 and refusals[0].startswith("MEMBER_PARTIALLY_RUN")
+        assert "pytest:present.py" in refusals[0] and "pytest:ghost.py" not in refusals[0]
+        # An unrun node outside every bound member is not this batch's evidence.
+        assert member_coverage_refusals(_trace(_BOTH, unrun=("other.py::test_x",)), batch) == []
+
+    def test_an_undeclared_deselection_is_refused_and_a_declared_one_admitted(self):
+        # The live/process case: a filter dropped part of a member. Refused unless
+        # the member declares the marker or the plan declares the deselection.
+        dropped = {"present.py::test_live": ("live",)}
+        catalog, batch = self.batch()
+        refusals = member_coverage_refusals(_trace(_BOTH, deselected=dropped), batch, catalog=catalog)
+        assert len(refusals) == 1 and refusals[0].startswith("MEMBER_SILENTLY_DESELECTED")
+        assert "present.py::test_live" in refusals[0]
+        planned = replace(batch, deselected_selectors=("present.py::test_live",))
+        assert member_coverage_refusals(_trace(_BOTH, deselected=dropped), planned, catalog=catalog) == []
+        catalog, batch = self.batch(marked_catalog(("live",)))
+        assert member_coverage_refusals(_trace(_BOTH, deselected=dropped), batch, catalog=catalog) == []
+        # Declaring `live` does not cover a `process` drop.
+        other = {"present.py::test_slow": ("process",)}
+        refusals = member_coverage_refusals(_trace(_BOTH, deselected=other), batch, catalog=catalog)
+        assert len(refusals) == 1 and "present.py::test_slow" in refusals[0]
 
 
 class TestCoveringMockStillPass:

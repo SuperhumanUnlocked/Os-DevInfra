@@ -6,7 +6,6 @@ from .catalog_devinfra import (
     ANY_PYTHON_MODULE,
     DEPENDENCY_CONTRACT_TRIGGERS,
     DEV_LANES_HARNESS,
-    DEV_LANES_HOOKS,
     DRILL_HARNESS,
     DRILL_TREE,
     QUALITY_EXECUTION,
@@ -213,14 +212,6 @@ OBSERVATION_MODULES: tuple[str, ...] = (
 # BL-138 AP-10 WO-E: the master-guard drills, in their own module so that the
 # hook Family and the omissible drill surface are separately deselectable.
 HOOK_DRILLS = "Gepetto/E3/tests/test_hook_drills.py"
-# The hook Family triggers on the whole .githooks directory, and
-# .gitattributes lives in it: the bytes contract for the hooks is part of what a
-# change there can break, so the case that proves it has to be a member. It was
-# not, which left the Family claiming DERIVABLE_COMPLETE for a surface whose
-# checkout normalization nothing in the selected set exercised.
-_HOOK_CHECKOUT_CONTRACT = (
-    f"{DEV_LANES_HOOKS}::TestHookCheckoutContract::test_fresh_autocrlf_clone_keeps_posix_hook_bytes"
-)
 
 # BL-138 AP-X-3-FIX (F138-11) retired `_WORLD_STATE_OFFLINE`, the 26 node ids
 # that used to sit here, and the eight file selectors beside them.
@@ -492,26 +483,23 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             ".githooks",
             (),
             # Every member of this Family drives a real hook through a real shell,
-            # so the whole set carries `process`: the four hook drills in the
-            # lifecycle module (D26/E2 marked that tree) and the checkout-bytes
-            # case in the dev-lanes matrix.
-            # BL-138 AP-10 WO-E. One module, not four node ids inside a module
-            # another Family binds whole. The four cases are unchanged; what
-            # moved with them is deselectability -- while they sat inside
+            # so the whole set carries `process` (D26/E2 marked the drill tree).
+            # BL-138 AP-10 WO-E. One module, not node ids inside a module
+            # another Family binds whole: while they sat inside
             # `test_lifecycle_drills.py`, no T3 could omit the drill surface
-            # without deleting this `cross` Family's evidence too, because
+            # without deleting this Family's evidence too, because
             # `--deselect` matches by node-id prefix.
-            process_selectors=(HOOK_DRILLS, _HOOK_CHECKOUT_CONTRACT),
-            # The checkout-bytes case lives in the dev-lanes matrix module,
-            # and provenance gates it on this Family's triggers -- so this Family
-            # has to name that module, or an edit to the case itself would never
-            # trigger the only Family that binds it.
+            # BL-163 AP-4 (F163-08). A DevInfra self-test only: the product
+            # obligation is `e3_devtools.master_guard_hooks`, the hook bytes are
+            # the product EOL guard's, and pre-push runs for real in BL-176's
+            # TestMasterPushGuard. What stays is the dev-lanes self-test mode and
+            # its positive control, which nothing else proves.
+            process_selectors=(HOOK_DRILLS,),
             # BL-138 AP-10 WO-E keeps the drill tree as a trigger although this
-            # Family now names only one module inside it: before the split, ANY
-            # edit under that prefix ran these four cases through the drill
-            # Family's file member, and `drill_harness.py` is shared, so losing
-            # that would be a real reduction in what a harness change re-proves.
-            extra_triggers=(DEV_LANES_HOOKS, DEV_LANES_HARNESS, DRILL_TREE),
+            # Family names only one module inside it: `drill_harness.py` is
+            # shared, so losing that would be a real reduction in what a harness
+            # change re-proves.
+            extra_triggers=(DRILL_TREE,),
             # BL-147 AP-2 (R-A). Was CROSS only because `.githooks/**` sits at the
             # repository root (BL-138 AP-10 WO-A). The hooks guard lane/master
             # discipline -- a Test Center property. BOUNDED: the drills build
