@@ -91,7 +91,7 @@ def parse_node_results(output: str, lane_root: Path) -> dict[str, list[str]]:
         raise ContractError("unknown Node result root")
     records: dict[str, list[str]] = {}
 
-    def visit(element: ET.Element) -> None:
+    def visit(element: ET.Element, suite_name: str | None = None) -> None:
         if element.tag in {"testsuites", "testsuite"}:
             allowed = {"name", "time", "disabled", "errors", "tests", "failures", "skipped", "timestamp", "hostname"}
             if set(element.attrib) - allowed:
@@ -102,6 +102,7 @@ def parse_node_results(output: str, lane_root: Path) -> dict[str, list[str]]:
                 required = {"name", "time", "disabled", "errors", "tests", "failures", "skipped"}
                 if not required <= set(element.attrib) or not element.get("name"):
                     raise ContractError("malformed Node suite attributes")
+                suite_name = element.attrib["name"]
                 for field in ("disabled", "errors", "tests", "failures", "skipped"):
                     if not re.fullmatch(r"[0-9]+", element.attrib[field]):
                         raise ContractError("malformed Node suite counts")
@@ -116,7 +117,7 @@ def parse_node_results(output: str, lane_root: Path) -> dict[str, list[str]]:
                 if int(element.attrib["failures"]) and not any(child.tag == "failure" for child in element.iter()):
                     raise ContractError("Node suite failure lacks structured testcase failure")
             for child in element:
-                visit(child)
+                visit(child, suite_name)
                 if child.tail and child.tail.strip():
                     raise ContractError("malformed Node result text")
             return
@@ -125,7 +126,7 @@ def parse_node_results(output: str, lane_root: Path) -> dict[str, list[str]]:
         required = {"name", "time", "classname", "file"}
         if not required <= set(element.attrib) or set(element.attrib) - required - {"failure"}:
             raise ContractError("malformed Node testcase attributes or missing file attribution")
-        if element.get("classname") != "test" or not element.get("name"):
+        if element.get("classname") not in {"test", suite_name} or not element.get("name"):
             raise ContractError("unknown Node testcase kind")
         try:
             seconds = float(element.attrib["time"])

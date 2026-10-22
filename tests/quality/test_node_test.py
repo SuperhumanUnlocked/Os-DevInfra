@@ -219,6 +219,53 @@ def test_malformed_attributes_and_statuses_forced_red(mutation):
         parse_node_results(mutation(xml(ROOT)), ROOT)
 
 
+def nested_xml(root, classname='suite', suites=('suite',), **kwargs):
+    testcase = xml(root, **kwargs).removeprefix('<testsuites>').removesuffix('</testsuites>')
+    output = testcase.replace('classname="test"', f'classname="{classname}"')
+    for name in reversed(suites):
+        output = (f'<testsuite name="{name}" time="0.1" disabled="0" errors="0" '
+                  f'tests="1" failures="0" skipped="0">{output}</testsuite>')
+    return f'<testsuites>{output}</testsuites>'
+
+
+@pytest.mark.parametrize('suites,classname,accepted', [
+    (('suite',), 'suite', True),
+    (('suite',), 'test', True),
+    (('suite',), 'unknown', False),
+    (('outer', 'inner'), 'inner', True),
+    (('outer', 'inner'), 'outer', False),
+])
+def test_nested_class_matches_immediate_suite(suites, classname, accepted):
+    output = nested_xml(ROOT, classname, suites)
+    if accepted:
+        assert parse_node_results(output, ROOT) == {FIXTURE: ['PASS']}
+    else:
+        with pytest.raises(ContractError, match='unknown Node testcase kind'):
+            parse_node_results(output, ROOT)
+
+
+@pytest.mark.parametrize('damage,reason', [
+    ('synthetic', 'no reported tests'),
+    ('foreign', 'time/file'),
+    ('missing-file', 'missing file attribution'),
+    ('unknown-status', 'unknown Node testcase status'),
+])
+def test_nested_class_does_not_bypass_evidence_refusals(damage, reason):
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(nested_xml(ROOT))
+    testcase = root.find('./testsuite/testcase')
+    if damage == 'synthetic':
+        testcase.set('name', FIXTURE)
+    elif damage == 'foreign':
+        testcase.set('file', str(ROOT.parent / 'foreign.test.cjs'))
+    elif damage == 'missing-file':
+        del testcase.attrib['file']
+    else:
+        ET.SubElement(testcase, 'skipped', type='unknown', message='control')
+    with pytest.raises(ContractError, match=reason):
+        parse_node_results(ET.tostring(root, encoding='unicode'), ROOT)
+
+
 def test_node_ignores_inherited_preload_flags(monkeypatch):
     monkeypatch.setenv('NODE_OPTIONS', '--require=missing-bl144-preload')
     _, receipt = execute_node(node_catalog())
