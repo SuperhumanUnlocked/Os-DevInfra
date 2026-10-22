@@ -13,7 +13,6 @@ be exactly the surface this module is about.
 """
 
 from __future__ import annotations
-from tests.quality import guard_additions
 from gepetto_devinfra.quality.repository_policy import product_catalog
 from tests.catalog_fixture import fixture_catalog
 
@@ -130,12 +129,12 @@ class TestCompleteOwnerContains:
         assert boundary.complete is True
         result = plan(catalog, path, kind)
         assert result.requested_gate is GateLevel.T2
-        # BL-147 AP-4 WO-4-C (PL R3): plus the consumer-map parity every `.py`
-        # change selects (and since BL-168 F168-21 the ENV-registration scan);
-        # a conftest imports nothing the map would close over.
+        # Plus the Families every `.py` change selects (BL-168 F168-21: the
+        # ENV-registration scan; the import-boundary baseline); a conftest
+        # imports nothing the map would close over.
         assert set(result.family_ids) == set(owner_sweep_family_ids(catalog, owner)) | (
             PYTHON_CHANGE_FAMILIES
-        ) | guard_additions(catalog,path)
+        )
         # Contained, never substituted: plain pytest, plus the Assessment world's
         # batch when the owner binds a caller suite that lives there (BL-147 AP-1b;
         # EC.Registry does, for `test_method_v2_runner.py`).

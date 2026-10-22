@@ -234,7 +234,7 @@ class TestPlanningAcrossWorlds:
         # moving on its own is exactly what breaks.
         assert result.family_ids == (
             "assessment.evaluation_pipeline", "cross.world_lock_parity",
-            "dev.quality_catalog.test_inventory", "epoptis.dependency_reporting",
+            "epoptis.dependency_reporting",
         )
         assert result.reasons == ()
         assert not any(batch.provider == "full_pytest" for batch in result.batches)

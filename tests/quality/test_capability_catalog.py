@@ -451,8 +451,10 @@ class TestContainment:
         reached = ["pytest_assessment"] if world_family_ids(catalog, "assessment") & set(
             plan.family_ids
         ) else []
+        # BL-163 AP-5: no DevInfra-world batch any more -- the map parity it ran
+        # is the planner's own check (E1).
         assert sorted(batch.provider for batch in plan.batches) == sorted(
-            ["pytest", "pytest", *sorted(set(world)|set(reached))]
+            ["pytest", *sorted(set(world)|set(reached))]
         )
 
     @pytest.mark.parametrize("owner", OWNERS)
@@ -582,134 +584,31 @@ LIBRARY_SURFACES = [
     TOOL_FAILURE_SURFACE, RUNTIME_CONFIG_SURFACE, PERSISTENCE_LIBRARY_SURFACE,
 ]
 
-# The measured consumer sets: every test file outside the capability root that
-# imports the module. Asserted by count so a consumer silently dropping out is a
-# failure, not a quiet regression.
-WORKER_CONSUMERS = {
-    "Gepetto/EC/workerbee/tool_schema.py": (
-        "Gepetto/EC/contracts/tests/test_adapter_parity.py",
-        "Gepetto/EC/contracts/tests/test_conformance_matrix.py",
-        "Gepetto/EC/contracts/tests/test_tool_catalog.py",
-        "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py",
-    ),
-    "Gepetto/EC/workerbee/tool_result_projection.py": (
-        "Gepetto/EC/contracts/tests/test_governance_diagnostics.py",
-    ),
-    "Gepetto/EC/workerbee/preflight.py": (
-        "Gepetto/EC/file_service/tests/test_health_workspace_root.py",
-    ),
-}
-GOVERNANCE_CONSUMERS = {
-    "Gepetto/MK/governance/store.py": (
-        "Gepetto/EC/file_service/tests/test_identity_resolver.py",
-    ),
-    "Gepetto/MK/governance/models.py": (
-        "Gepetto/EC/router/tests/test_api_clients.py",
-        "Gepetto/EC/router/tests/test_dto_factory.py",
-    ),
-    "Gepetto/MK/governance/reconstruction_oracle.py": (
-        "Gepetto/persistence/tests/test_semantic_export_gate.py",
-    ),
-    "Gepetto/MK/governance/testing.py": (
-        "Gepetto/EC/file_service/tests/test_bounds.py",
-        "Gepetto/EC/file_service/tests/test_ops_authz.py",
-        "Gepetto/M2/policy/tests/test_granular_actions.py",
-        "Gepetto/persistence/tests/test_boot_semantic_emission.py",
-    ),
-}
-CONTRACT_CONSUMERS = {
-    "Gepetto/EC/contracts/__init__.py": (
-        "Gepetto/EC/file_service/tests/test_mcp_failure_emission.py",
-        "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py",
-        "Gepetto/EC/file_service/tests/test_schema_fingerprint.py",
-    ),
-    "Gepetto/EC/contracts/domains/__init__.py": (
-        "Gepetto/EC/file_service/tests/test_bounds.py",
-    ),
-    "Gepetto/EC/contracts/governance_vocab.py": (
-        "Gepetto/EC/file_service/tests/test_workspace_root_per_client.py",
-        "Gepetto/M2/flow/tests/test_operation_router_read.py",
-        "Gepetto/M2/flow/tests/test_operation_router_write.py",
-    ),
-}
-# BL-138 AP-3c WO-2. Same measurement, three more surfaces. Nine production
-# modules outside `EC/contracts` import `tool_failure_contract.py`; the whole
-# WorkerBee suite is downstream of it.
-FAILURE_CONSUMERS = {
-    "Gepetto/EC/contracts/tool_failure_contract.py": (
-        "Gepetto/EC/file_service/tests/test_mcp_failure_emission.py",
-        "Gepetto/EC/workerbee/tests/test_loop_control.py",
-        "Gepetto/EC/workerbee/tests/test_result_envelope.py",
-        "Gepetto/EC/workerbee/tests/test_tool_decode.py",
-        "Gepetto/M2/flow/tests/test_operation_router_read.py",
-        "Gepetto/M2/flow/tests/test_wire_renderers.py",
-    ),
-}
-# `Gepetto/config` was registered as a leaf and is the most widely consumed
-# library in the system: five foreign boundaries read it.
-RUNTIME_CONFIG_CONSUMERS = {
-    "Gepetto/config/env_registry.py": (
-        "Gepetto/EC/bootstrap/tests/test_config_snapshot.py",
-        "Gepetto/EC/bootstrap/tests/test_preflight.py",
-    ),
-    "Gepetto/config/errors.py": (
-        "Gepetto/EC/bootstrap/tests/test_config_snapshot.py",
-        "Gepetto/EC/router/tests/test_config_loader.py",
-        "Gepetto/EC/router/tests/test_s2_registry.py",
-        "Gepetto/EC/workerbee/tests/test_config_resolution.py",
-        "Gepetto/M2/tests/test_dynamic_endpoint.py",
-        "Gepetto/M2/tests/test_service_config.py",
-    ),
-    "Gepetto/config/loader.py": (
-        "Gepetto/EC/bootstrap/tests/test_config_snapshot.py",
-        "Gepetto/EC/bootstrap/tests/test_preflight.py",
-    ),
-    "Gepetto/config/models.py": (
-        "Gepetto/EC/router/tests/test_s2_registry.py",
-        "Gepetto/M2/tests/test_dynamic_endpoint.py",
-    ),
-}
-# `Gepetto/persistence` the same, one wave later. `__init__.py` is absent from
-# this per-module test map: its production package-surface consumers are checked
-# by `test_a_transitively_consumed_module_is_not_bounded` below instead.
-PERSISTENCE_CONSUMERS = {
-    "Gepetto/persistence/baseline.py": (
-        "Gepetto/EC/registry/tests/test_import_baseline.py",
-        "Gepetto/MK/governance/tests/test_baseline_export.py",
-        "Gepetto/MK/governance/tests/test_consistency_checks.py",
-    ),
-    "Gepetto/persistence/classification.py": (
-        "Gepetto/EC/registry/tests/test_import_baseline.py",
-        "Gepetto/MK/governance/tests/test_baseline_export.py",
-        "Gepetto/MK/governance/tests/test_consistency_checks.py",
-        "Gepetto/MK/governance/tests/test_reconstruction_sweep.py",
-    ),
-    "Gepetto/persistence/db_registry.py": (
-        "Gepetto/MK/governance/tests/test_baseline_export.py",
-        "Gepetto/MK/governance/tests/test_cli.py",
-        "Gepetto/MK/governance/tests/test_persistence_integration.py",
-        "Gepetto/MK/governance/tests/test_reconstruction_sweep.py",
-        "Gepetto/MK/governance/tests/test_store.py",
-    ),
-    "Gepetto/persistence/identity.py": (
-        "Gepetto/EC/registry/tests/test_import_baseline.py",
-        "Gepetto/MK/governance/tests/test_baseline_export.py",
-    ),
-    "Gepetto/persistence/runner.py": (
-        "Gepetto/MK/governance/tests/test_cli.py",
-        "Gepetto/MK/governance/tests/test_persistence_integration.py",
-        "Gepetto/MK/governance/tests/test_store.py",
-    ),
-    "Gepetto/persistence/seed.py": (
-        "Gepetto/MK/governance/tests/test_cli.py",
-        "Gepetto/MK/governance/tests/test_persistence_integration.py",
-        "Gepetto/MK/governance/tests/test_store.py",
-    ),
-    "Gepetto/persistence/seed_validation.py": (
-        "Gepetto/EC/registry/tests/test_consistency_scan.py",
-        "Gepetto/MK/governance/tests/test_consistency_checks.py",
-    ),
-}
+# BL-163 AP-5 (E2). Every test module that imports a changed module -- the hand
+# lists of measured consumers that stood here -- is the planner's to require
+# (`planner.require_plan_completeness`), on every plan. One production hop out,
+# E2 requires a selected Family that bounds the importer, not the tests that
+# Family runs; these are the consumers the lists pinned beyond that. Which tests
+# a bounding Family runs is a catalog fact, so it is proven here, not in a gate.
+INDIRECT_CONSUMERS = (
+    # (changed module, consumer, through the importer)
+    ("Gepetto/EC/contracts/governance_vocab.py", "Gepetto/M2/flow/tests/test_operation_router_read.py",
+     "Gepetto/M2/flow/routed_results.py"),
+    ("Gepetto/EC/contracts/governance_vocab.py", "Gepetto/M2/flow/tests/test_operation_router_write.py",
+     "Gepetto/M2/flow/routed_results.py"),
+    ("Gepetto/persistence/db_registry.py", "Gepetto/MK/governance/tests/test_cli.py",
+     "Gepetto/MK/governance/store.py"),
+    ("Gepetto/persistence/db_registry.py", "Gepetto/MK/governance/tests/test_store.py",
+     "Gepetto/MK/governance/store.py"),
+    ("Gepetto/persistence/runner.py", "Gepetto/MK/governance/tests/test_cli.py",
+     "Gepetto/MK/governance/testing.py"),
+    ("Gepetto/persistence/runner.py", "Gepetto/MK/governance/tests/test_store.py",
+     "Gepetto/MK/governance/testing.py"),
+    ("Gepetto/persistence/seed.py", "Gepetto/MK/governance/tests/test_cli.py",
+     "Gepetto/MK/governance/testing.py"),
+    ("Gepetto/persistence/seed.py", "Gepetto/MK/governance/tests/test_store.py",
+     "Gepetto/MK/governance/testing.py"),
+)
 # The production modules outside `Gepetto/persistence` that import its
 # package surface. They require consumer evidence beyond the package's own
 # directory, which is why `__init__.py` is a library-surface trigger.
@@ -741,22 +640,6 @@ BOUNDED_INTERNALS = {
 }
 
 
-def executed_nodes(catalog, path):
-    """Node ids a plan for one changed path actually runs."""
-    plan = plan_for(catalog, [path])
-    if any(batch.provider == "full_pytest" for batch in plan.batches):
-        return collect("Gepetto"), plan
-    selectors = [
-        member.member_id.removeprefix("pytest:").removeprefix("pytest-elevated:")
-        for batch in plan.batches for member in batch.members
-    ]
-    universe = collect("Gepetto")
-    return (
-        {node for node in universe for sel in selectors if selects(sel, node)},
-        plan,
-    )
-
-
 class TestLibrarySurfaceFamilies:
     @pytest.mark.parametrize("family_id", LIBRARY_SURFACES)
     def test_the_family_is_not_owned_by_the_capability_it_covers(self, catalog, family_id):
@@ -781,92 +664,18 @@ class TestLibrarySurfaceFamilies:
 
 class TestConsumedApiRestoresItsConsumers:
     """WO-2 cut these off and WO-3 put them back; WO-6 and WO-7 are the same
-    pair one wave later, for the contracts declaration surface. Asserted by
-    count, so a consumer silently dropping out is a failure and not a quiet
-    regression."""
+    pair one wave later, for the contracts declaration surface."""
 
-    @pytest.mark.parametrize("module", sorted(WORKER_CONSUMERS))
-    def test_a_worker_surface_change_runs_every_consumer(self, catalog, module):
-        expected = WORKER_CONSUMERS[module]
-        assert module in catalog.family(WORKER_TOOL_SURFACE).triggers
-        executed, plan = executed_nodes(catalog, module)
-        missing = [
-            consumer for consumer in expected
-            if not any(node.startswith(consumer + "::") for node in executed)
+    @pytest.mark.parametrize("module,consumer,importer", INDIRECT_CONSUMERS)
+    def test_a_bounding_family_runs_the_indirect_consumer(self, catalog, module, consumer, importer):
+        plan = plan_for(catalog, [module])
+        selectors = [
+            member.member_id.partition(":")[2]
+            for batch in plan.batches for member in batch.members
         ]
-        assert missing == [], (
-            f"{module} plans {plan.requested_gate.value} "
-            f"{sorted(plan.family_ids)} and does not run {missing}"
-        )
-
-    @pytest.mark.parametrize("module", sorted(GOVERNANCE_CONSUMERS))
-    def test_a_governance_surface_change_runs_every_consumer(self, catalog, module):
-        expected = GOVERNANCE_CONSUMERS[module]
-        assert module in catalog.family(GOVERNANCE_LIBRARY_SURFACE).triggers
-        executed, plan = executed_nodes(catalog, module)
-        missing = [
-            consumer for consumer in expected
-            if not any(node.startswith(consumer + "::") for node in executed)
-        ]
-        assert missing == [], (
-            f"{module} plans {plan.requested_gate.value} "
-            f"{sorted(plan.family_ids)} and does not run {missing}"
-        )
-
-    @pytest.mark.parametrize("module", sorted(CONTRACT_CONSUMERS))
-    def test_a_declaration_surface_change_runs_every_consumer(self, catalog, module):
-        expected = CONTRACT_CONSUMERS[module]
-        assert module in catalog.family(CONTRACT_DECLARATION_SURFACE).triggers
-        executed, plan = executed_nodes(catalog, module)
-        missing = [
-            consumer for consumer in expected
-            if not any(node.startswith(consumer + "::") for node in executed)
-        ]
-        assert missing == [], (
-            f"{module} plans {plan.requested_gate.value} "
-            f"{sorted(plan.family_ids)} and does not run {missing}"
-        )
-
-    @pytest.mark.parametrize("module", sorted(FAILURE_CONSUMERS))
-    def test_a_failure_surface_change_runs_every_consumer(self, catalog, module):
-        expected = FAILURE_CONSUMERS[module]
-        assert module in catalog.family(TOOL_FAILURE_SURFACE).triggers
-        executed, plan = executed_nodes(catalog, module)
-        missing = [
-            consumer for consumer in expected
-            if not any(node.startswith(consumer + "::") for node in executed)
-        ]
-        assert missing == [], (
-            f"{module} plans {plan.requested_gate.value} "
-            f"{sorted(plan.family_ids)} and does not run {missing}"
-        )
-
-    @pytest.mark.parametrize("module", sorted(RUNTIME_CONFIG_CONSUMERS))
-    def test_a_runtime_config_change_runs_every_consumer(self, catalog, module):
-        expected = RUNTIME_CONFIG_CONSUMERS[module]
-        assert module in catalog.family(RUNTIME_CONFIG_SURFACE).triggers
-        executed, plan = executed_nodes(catalog, module)
-        missing = [
-            consumer for consumer in expected
-            if not any(node.startswith(consumer + "::") for node in executed)
-        ]
-        assert missing == [], (
-            f"{module} plans {plan.requested_gate.value} "
-            f"{sorted(plan.family_ids)} and does not run {missing}"
-        )
-
-    @pytest.mark.parametrize("module", sorted(PERSISTENCE_CONSUMERS))
-    def test_a_persistence_surface_change_runs_every_consumer(self, catalog, module):
-        expected = PERSISTENCE_CONSUMERS[module]
-        assert module in catalog.family(PERSISTENCE_LIBRARY_SURFACE).triggers
-        executed, plan = executed_nodes(catalog, module)
-        missing = [
-            consumer for consumer in expected
-            if not any(node.startswith(consumer + "::") for node in executed)
-        ]
-        assert missing == [], (
-            f"{module} plans {plan.requested_gate.value} "
-            f"{sorted(plan.family_ids)} and does not run {missing}"
+        assert any(selects(selector.partition("::")[0], consumer) for selector in selectors), (
+            f"{module} plans {sorted(plan.family_ids)} and does not run {consumer} "
+            f"(through {importer})"
         )
 
     def test_a_transitively_consumed_module_is_not_bounded(self, catalog):

@@ -35,6 +35,7 @@ from .contracts import (
     trigger_matches,
     selector_path,
 )
+from .consumer_map import freshness_refusals
 from .identity import ContractError, digest_payload
 from .worlds import (
     DEPENDENCY_CLI_TOOLS,
@@ -220,7 +221,7 @@ def _contained_conftest_owner(catalog: EvidenceCatalog, path: str) -> str | None
     ):
         return None
     # A `**/<glob>` trigger names a kind of file, not this one (see
-    # `_bounds_surface`): `dev.consumer_map_parity` matches every `.py`,
+    # `_bounds_surface`): the ENV-registration scan matches every `.py`,
     # conftests included, and claims none of them (BL-147 AP-4 WO-4-C).
     if any(
         family.id not in boundary.blocking_family_ids and _bounds_surface(family, path)
@@ -238,7 +239,6 @@ def _bounds_surface(family: "EvidenceFamily", path: str) -> bool:
     trigger is a statement about a KIND of file wherever it lives; it adds a
     Family that has something to prove, and settles nothing about ownership.
     """
-    if getattr(family,"supplemental_guard",False): return False
     return any(
         trigger_matches(trigger, path) and not trigger.startswith("**/")
         for trigger in family.triggers
@@ -504,8 +504,8 @@ def _quality_bounded(
 # consumers was GLOBAL: every cross/INCOMPLETE fallback planned the whole
 # catalog, and a complete edge silently ran none of its importers' tests (F-C).
 # `catalog_consumers.json` is the generated answer to "who runs this file",
-# derived from source by `tests/consumer_map.py` and pinned by
-# `tests/test_consumer_map.py`, which every `.py` change selects. A `catalog_`
+# derived from source by `consumer_map.py` and regenerated against the tree each
+# time the planner loads it (E1, `committed_consumer_map`). A `catalog_`
 # file: regenerating it is a CATALOG_CHANGE, exactly like editing a trigger --
 # unless the measured diff is confined to test modules' own edges (BL-160 AP-3,
 # F160-01, `ConsumerMapDelta` below).
@@ -586,8 +586,8 @@ class ConsumerMap:
 # says which test module imports what -- evidence for a surface, never its
 # reach -- and the test module that moved it is itself in the change set and
 # planned by its owner. So a diff made of nothing else plans what that test
-# file already plans; `dev.consumer_map_parity` still proves the regenerated
-# map equals the tree. The planner cannot see the base map, so the caller
+# file already plans, and E1 still proves the regenerated map equals the tree
+# when it is loaded. The planner cannot see the base map, so the caller
 # measures the diff (`production_consumer_map_delta`, as `worlds.dependency_
 # deltas` for locks); without a measured delta the map stays CATALOG_CHANGE.
 
@@ -692,7 +692,11 @@ def _test_only_map_families(
     catalog: EvidenceCatalog, path: str, delta: ConsumerMapDelta | None,
     changed_paths: frozenset[str],
 ) -> list[EvidenceFamily] | None:
-    """The complete exact-trigger Families of a tests-only map diff, else None."""
+    """The complete exact-trigger Families of a tests-only map diff, else None.
+
+    Possibly none: E1 has already proven the map equal to the tree, so a
+    tests-only diff needs no Family of its own.
+    """
     if (
         path != CONSUMER_MAP_DATA or delta is None or not delta.tests_only
         or not delta.test_modules <= changed_paths
@@ -703,18 +707,32 @@ def _test_only_map_families(
         if family.edge_quality in (EdgeQuality.EXPLICIT, EdgeQuality.DERIVABLE_COMPLETE)
         and any(_exact_trigger(trigger, path) for trigger in family.triggers)
     ]
-    return families or None
+    return families
 
 
 @functools.lru_cache(maxsize=1)
 def committed_consumer_map(product_root: Path | None) -> ConsumerMap:
-    """Read only the explicit candidate's map; absent or unreadable fails closed."""
+    """Read only the explicit candidate's map; absent or unreadable fails closed.
+
+    E1 (BL-163 AP-5): a map that is there is trusted only once it equals what the
+    single parser derives from the tree (`consumer_map.freshness_refusals`); a
+    stale one refuses the plan, naming the entries. Verified once per root per
+    process, as the planner reads it once per plan.
+    """
     if product_root is None:
         return ConsumerMap.unavailable()
     try:
-        return ConsumerMap.from_dict(json.loads(consumer_map_path(product_root).read_text(encoding="utf-8")))
+        loaded = ConsumerMap.from_dict(json.loads(consumer_map_path(product_root).read_text(encoding="utf-8")))
     except (OSError, UnicodeError, ValueError, TypeError, AttributeError, ContractError):
         return ConsumerMap.unavailable()
+    stale = freshness_refusals(Path(product_root))
+    if stale:
+        raise ContractError(
+            "CONSUMER_MAP_STALE: the committed map is not what the tree generates; "
+            "regenerate it with `python -m gepetto_devinfra.quality.consumer_map --write`:\n  "
+            + "\n  ".join(stale)
+        )
+    return loaded
 
 
 @dataclass(frozen=True, slots=True)
@@ -836,6 +854,139 @@ def consumer_closure(
                 return _Closure(frozenset(), f"no Family bounds importer {importer!r}", reach=reach)
             found |= bounding
     return _Closure(frozenset(found | reach), None, consumed or bool(reach), reach)
+
+
+# --- BL-163 AP-5 (E2): plan completeness ----------------------------------------
+#
+# The closure above SELECTS. This CHECKS what was selected, from the map and the
+# plan's batches alone, and refuses a plan that leaves out a consumer of a file it
+# changes -- so a selection defect is a refused plan, not a quietly narrow gate.
+#
+#   CONSUMER_NOT_RUN      a product test module that uses a changed module --
+#                         imports it, imports a fixture provider that does, or
+#                         lives under a conftest that does (or under a changed
+#                         conftest) -- is run by no batch;
+#   IMPORTER_NOT_BOUNDED  a production module outside the changed module's owner
+#                         imports it, and no selected Family bounds the importer
+#                         (the one production hop of rule (c));
+#   WORLD_NOT_RUN         a dependency world executes the changed module and the
+#                         plan runs nothing in that world.
+#
+# A test module counts as run when a batch selector names it or a part of it; a
+# Full-pytest batch runs every root-world test it does not deselect. Declared
+# unowned consumers (the live smokes) and DevInfra-world modules are no gate's.
+
+
+def _test_module_under(consumers: ConsumerMap, directory: str) -> list[str]:
+    return [
+        module for module in consumers.modules
+        if module.startswith(directory + "/") and module.rsplit("/", 1)[-1].startswith("test_")
+    ]
+
+
+def _consumer_tests(consumers: ConsumerMap, path: str) -> set[str]:
+    """Test modules that use `path`: direct, through providers, under a conftest."""
+    found: set[str] = set()
+    if path.rsplit("/", 1)[-1] == "conftest.py":
+        found.update(_test_module_under(consumers, path.rsplit("/", 1)[0]))
+    visited = {path}
+    pending = [path]
+    while pending:
+        row = consumers.modules.get(pending.pop())
+        if row is None:
+            continue
+        found.update(row["tests"])
+        for provider in row["providers"]:
+            if provider in visited:
+                continue
+            visited.add(provider)
+            if provider.rsplit("/", 1)[-1] == "conftest.py":
+                found.update(_test_module_under(consumers, provider.rsplit("/", 1)[0]))
+            else:
+                pending.append(provider)
+    return found
+
+
+def changed_surface_paths(changeset: ChangeSet) -> frozenset[str]:
+    """Every path a changeset touches, a rename's old path included."""
+    return frozenset(surface.path for surface in _surfaces(changeset))
+
+
+def plan_completeness_refusals(
+    plan: EvidencePlan, catalog: EvidenceCatalog, consumers: ConsumerMap,
+    changed_paths: Iterable[str],
+) -> list[str]:
+    """E2: what `plan` leaves out of the map's consumers of `changed_paths`."""
+    if not consumers.available:
+        return []
+    catalog = product_catalog(catalog)
+    selectors: list[str] = []
+    full: list[ProviderBatch] = []
+    worlds: set[str] = set()
+    for batch in plan.batches:
+        if batch.provider == FULL_PYTEST_PROVIDER:
+            full.append(batch)
+        worlds.add(WORLD_PROVIDERS.get(batch.provider, ROOT_WORLD))
+        for reference in batch.members:
+            declaration = catalog.declaration(reference.family_id, "member", reference.member_id)
+            if declaration.world == PRODUCT:
+                selectors.extend(declaration.product_selectors)
+    excluded = {
+        declaration.physical for declaration in catalog.repository_selectors
+        if declaration.kind == "full_pytest_exclusion"
+    }
+
+    def runs(test: str) -> bool:
+        if any(
+            (base := selector.partition("::")[0]) == test or test.startswith(base + "/")
+            for selector in selectors
+        ):
+            return True
+        return world_of_selector(test) is None and test not in excluded and any(
+            test not in batch.deselected_selectors for batch in full
+        )
+
+    selected = [catalog.family(family_id) for family_id in plan.family_ids
+                if any(family.id == family_id for family in catalog.families)]
+    refusals: list[str] = []
+    for path in sorted(set(changed_paths)):
+        if path not in consumers.modules and not path.endswith("/conftest.py"):
+            continue
+        for test in sorted(_consumer_tests(consumers, path)):
+            # By path, never by projection: a test module whose Family left the
+            # product view would otherwise read as a DevInfra self-test, and the
+            # check would excuse the very defect it exists to find. Importers keep
+            # the catalog's reading -- the comms harness's capture modules are tool
+            # code that only a self-test Family bounds.
+            if test in consumers.unowned or catalog.world_for_candidate_path(test) != PRODUCT:
+                continue
+            if not runs(test):
+                refusals.append(f"CONSUMER_NOT_RUN: {test} uses {path}")
+        owner = catalog.owner_for_path(path)
+        for importer in consumers.modules.get(path, {}).get("production", ()):
+            if not catalog.is_product_consumer(importer):
+                continue
+            if owner is not None and catalog.owner_for_path(importer) == owner:
+                continue
+            if (world_of_selector(importer) or ROOT_WORLD) == ROOT_WORLD and full:
+                continue
+            if not any(_bounds_surface(family, importer) for family in selected):
+                refusals.append(f"IMPORTER_NOT_BOUNDED: {importer} imports {path}")
+        for world, executed in sorted(consumers.executed.items()):
+            if path in executed and world_of_selector(path) != world and world not in worlds:
+                refusals.append(f"WORLD_NOT_RUN: the {world} world executes {path}")
+    return refusals
+
+
+def require_plan_completeness(
+    plan: EvidencePlan, catalog: EvidenceCatalog, consumers: ConsumerMap,
+    changed_paths: Iterable[str],
+) -> EvidencePlan:
+    """Refuse the plan with every consumer it leaves out named (E2)."""
+    refusals = plan_completeness_refusals(plan, catalog, consumers, changed_paths)
+    if refusals:
+        raise ContractError("PLAN_INCOMPLETE:\n  " + "\n  ".join(refusals))
+    return plan
 
 
 def supplemental_only_family_ids(
@@ -1559,7 +1710,7 @@ def plan_development(
         for surface in surfaces
     ):
         raise ContractError("non-documentation mapping selects zero executable members")
-    return EvidencePlan.create(
+    plan = EvidencePlan.create(
         requested_gate=level,
         lifecycle=PlanLifecycle.DEVELOPMENT,
         source_identity=changeset.development_identity,
@@ -1571,3 +1722,7 @@ def plan_development(
         secondary_reasons=tuple(sorted(secondary, key=lambda item: item.sort_key())),
         lock_deltas=() if lock_deltas is None else lock_deltas.describe(changed_paths),
     )
+    # E2 at plan time, not at acceptance: an incomplete plan is refused before a
+    # single batch spends time, and every entry point (T1/T2 here, T3 through
+    # `plan_integration`) passes this one check.
+    return require_plan_completeness(plan, catalog, consumers, changed_paths)

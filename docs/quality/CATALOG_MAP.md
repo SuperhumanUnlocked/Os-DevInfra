@@ -36,11 +36,11 @@ KEEP, or the reshaping ruled for the Family -- RECLASSIFY already applied, SPLIT
 and NARROW owed by AP-3. It is not a planner input.
 
 
-118 Families over 419 members and 16 owner boundaries.
+115 Families over 410 members and 16 owner boundaries.
 
-Catalog digest (map context): `sha256:24ae0388ee560e11ccb52094df2c2674fc763bbdb377f21d0f159267436d3572`
+Catalog digest (map context): `sha256:167474ccde8508d569062d8e308e014926eb643f446032bd3b7098f0eaacaed1`
 
-Catalog schema: 2; digest-bound repository addresses: 1038.
+Catalog schema: 2; digest-bound repository addresses: 1022.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -56,7 +56,6 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `cross.world_lock_parity` | cross | — | KEEP | EXPLICIT | OWNER:E3 | 5 exact | The root and Assessment dependency worlds agree: every shared package resolves to one version, the root runtime dependencies are declared verbatim in the Assessment world, and the root declares no Assessment package. | product-candidate | 1 |
 | `dev.basetemp_privilege_isolation` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | Gate basetemps are isolated by lane and privilege and cannot be caller-selected or reused dirty. | devinfra | 0 |
 | `dev.catalog_map_consistency` | devinfra | **repo_wide** | KEEP | EXPLICIT | GLOBAL | 3 exact | The generated catalog map matches the live catalog and preserves its validated-document declarations. | devinfra | 0 |
-| `dev.consumer_map_parity` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | GLOBAL | `**/*.py` · 4 exact | The committed consumer map is exactly what the tracked tree, the ownership inventory and the two dependency-world venvs produce: every module's test, fixture-provider and production importers, each world's executed set and imported distributions. | devinfra, product-candidate | 1 |
 | `dev.dependency_surface_preflight` | devinfra | **repo_wide** | **SPLIT** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/E3/tests/**` · 21 exact | Dependency-contract changes are detected from the intended branch and require declared maintenance authority; a dependency-contract artifact re-proves that control surface, never the consumer impact of the change it carries. | devinfra, product-candidate | 0 |
 | `dev.dev_binary_channel` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 3 exact | Every pinned development binary is the artifact its manifest digest names: a single-file entry extracts and verifies its one member, a bundle entry verifies every member's own digest before writing any of them and writes nothing at all if one fails, the entry point must resolve to a member that verified, and --check reports 0/1/2 naming the member at fault without ever repairing it. | devinfra | 0 |
 | `dev.drill_assign_sync` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 9 exact | Assign and sync (prepare and finalize) move a lane only from a guarded branch state to its declared successor, and refuse every other, in disposable repositories built under tmp_path from a partial mirror of the lane root, observing nothing outside that mirror and never touching live lane state. | devinfra | 0 |
@@ -76,10 +75,8 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `dev.master_guard_hooks` | devinfra | **bounded** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `.githooks/**` · `Gepetto/E3/tests/**` | Repository hooks enforce the master guard for real, report activation in self-test mode, and write audit evidence only when they are not self-testing. | devinfra, product-candidate | 0 |
 | `dev.mirror_parity` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 4 exact | The three hand-maintained mirror lists name every Gepetto/E3/quality module a disposable lane root will import, and every listed module closes its imports inside the list. | devinfra | 0 |
 | `dev.mutation_sentinel` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 11 exact | Tracked, untracked, staged-candidate, and upstream-master mutation after evidence invalidates verification. | devinfra | 0 |
-| `dev.quality_catalog` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 19 exact | A change to the catalog modules is attested by the catalog proofs: frozen Family sets, owner partitions, consumer containment, the domain derivation and the conftest rule. | devinfra | 1 |
-| `dev.quality_catalog.m2` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/M2/**` | Candidate M2 service consumers remain selected by an M2 service change. | devinfra, product-candidate | 1 |
-| `dev.quality_catalog.test_inventory` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/**` | The candidate root-world consumer evidence is resolvable. | devinfra, product-candidate | 7 |
-| `dev.quality_engine_core` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 8 exact | A change to the evidence engine's core -- contracts, identity, planner, execution, integration, worlds and the source snapshot -- is attested by the whole engine suite that proves catalog, planner, execution and integration behaviour. | devinfra | 0 |
+| `dev.quality_catalog` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 19 exact | A change to the catalog modules is attested by the catalog proofs: frozen Family sets, owner partitions, consumer containment, the domain derivation and the conftest rule. | devinfra | 0 |
+| `dev.quality_engine_core` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 9 exact | A change to the evidence engine's core -- contracts, identity, planner, execution, integration, worlds, the source snapshot and the consumer-map generator -- is attested by the whole engine suite that proves catalog, planner, execution and integration behaviour. | devinfra | 0 |
 | `dev.quality_engine_tests` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | GLOBAL | `Gepetto/E3/quality/tests/**` | An edit confined to the engine's own tests, fixtures and test helpers re-runs the engine suite it belongs to. | devinfra | 0 |
 | `dev.quality_gate_timing` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 2 exact | Gate timing is recorded per batch, family and member into a diagnostic store that never decides a verdict, keeps a window of three per basis and survives its own corruption. | devinfra | 0 |
 | `dev.quality_node_trace` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 5 exact | Every pytest-family member is bound to the node ids its invocation really reported, a node_test member to its structured result, and a member that ran nothing cannot be attested. | devinfra | 0 |

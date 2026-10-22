@@ -92,9 +92,12 @@ from .member_coverage import (
     provider_environment,
 )
 from .planner import (
+    changed_surface_paths,
+    committed_consumer_map,
     eligible_for_omission,
     omissible_family_ids,
     plan_development,
+    require_plan_completeness,
     supplemental_only_family_ids,
 )
 from .source import collect_development_changeset
@@ -392,7 +395,7 @@ def plan_integration(
                 PlanReason(ReasonCode.DEVINFRA_ONLY_OMITTED, family_id)
                 for family_id in omitted
             )
-    return EvidencePlan.create(
+    plan = EvidencePlan.create(
         requested_gate=GateLevel.T3,
         lifecycle=PlanLifecycle.INTEGRATION,
         source_identity=integration_identity(candidate_fingerprint, catalog.digest),
@@ -403,6 +406,10 @@ def plan_integration(
         batches=tuple(batches),
         secondary_reasons=architecture.secondary_reasons,
         lock_deltas=architecture.lock_deltas,
+    )
+    # E2 again on what T3 will run: the policy rewrite above replaced batches.
+    return require_plan_completeness(
+        plan, catalog, committed_consumer_map(product_root), changed_surface_paths(changeset),
     )
 
 

@@ -668,8 +668,7 @@ def representative_catalog(required_context: ExecutionContext) -> EvidenceCatalo
         + directory_scoped + shared_families + ec_bootstrap_families
         + ec_capability_families + _ui_families()
     )
-    from .repository_policy import scoped_guard_families
-    all_families=(*all_families,*scoped_guard_families(),*owner_families())
+    all_families=(*all_families,*owner_families())
     # Residual Families are swept by owner, never blocked on (catalog_owners).
     blocking_families = tuple(
         family for family in all_families

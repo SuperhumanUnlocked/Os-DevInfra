@@ -308,20 +308,13 @@ class TestRelocation:
             if any(m.required and m.deselected_markers for m in family.members)
         }
         assert sweep <= set(plan.triggered_family_ids)
-        # BL-138 AP-3c WO-5: the sweep is no longer the whole triggered set. A
-        # catalog module IS a change to the evidence engine, and since BL-147
-        # AP-3 `dev.quality_catalog` names each catalog module exactly, so it is
-        # claimed here on its own merit rather than by the sweep. Asserted as an
+        # Beyond the sweep, only the `**/*.py` Families (BL-168 F168-21: the
+        # ENV-registration scan; the import-boundary baseline). Asserted as an
         # exact difference, not tolerated: anything else appearing would mean a
-        # Family started matching the catalog modules by accident. A module that
-        # does not exist yet (`catalog/new.py`) is named by nothing -- the
-        # planner's CATALOG_CHANGE still sweeps for it.
-        expected = {"dev.quality_catalog"} if path.endswith(".py") and "/catalog/" not in path else set()
-        # BL-147 AP-4 WO-4-C (PL R3): any Python path triggers the map's parity,
-        # and since BL-168 F168-21 the ENV-registration scan.
-        from tests.quality import guard_additions
-        expected |= PYTHON_CHANGE_FAMILIES if path.endswith(".py") else set()
-        expected |= guard_additions(catalog,path)
+        # Family started matching the catalog modules by accident. The catalog's
+        # own Family, `dev.quality_catalog`, is a DevInfra self-test since BL-163
+        # AP-5 and never enters a product plan.
+        expected = PYTHON_CHANGE_FAMILIES if path.endswith(".py") else set()
         assert set(plan.triggered_family_ids) - sweep == expected
 
     def test_a_neighbouring_quality_module_is_not_a_catalog_change(self, catalog):

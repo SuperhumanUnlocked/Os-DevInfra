@@ -59,10 +59,6 @@ DEV_INFRA_FAMILY_IDS: tuple[str, ...] = (
     # manifest produced `INCOMPLETE_EDGE` and swept 88 of 95 Families into a
     # GLOBAL T2 that still executed nothing testing the change.
     "dev.dev_binary_channel",
-    # BL-147 AP-4 WO-4-C (PL R3). The consumer map's parity guard, selected by
-    # every `.py` change so an import edge the committed map lacks is red in the
-    # plan that introduced it.
-    "dev.consumer_map_parity",
     # BL-162 AP-3 WO-3-B1. `tools/release/**`, the materializer of release roots.
     "dev.release_tooling",
 )
@@ -294,13 +290,13 @@ QUALITY_CATALOG_TESTS: tuple[str, ...] = tuple(
     )
 )
 QUALITY_GATE_TIMING = f"{QUALITY_PACKAGE}/gate_timing.py"
-# BL-147 AP-4 WO-4-C (PL R3). The consumer map: generated data, its generator and
-# its parity guard. `**/*.py` because any Python edit can add an import edge --
-# a statement about a kind of file, supplemental by construction, never a mapping
-# of the path.
+# BL-147 AP-4 WO-4-C (PL R3). The consumer map: generated data and its generator,
+# which BL-163 AP-5 made engine core -- the planner regenerates the map on load
+# (E1) instead of a parity Family re-checking it on every `.py` change.
 CONSUMER_MAP_DATA = f"{QUALITY_PACKAGE}/catalog_consumers.json"
 CONSUMER_MAP_GENERATOR = f"{QUALITY_TESTS}/consumer_map.py"
-CONSUMER_MAP_TESTS = f"{QUALITY_TESTS}/test_consumer_map.py"
+#: A statement about a kind of file, supplemental by construction, never a
+#: mapping of the path.
 ANY_PYTHON_MODULE = "**/*.py"
 QUALITY_GATE_TIMING_TESTS = f"{QUALITY_TESTS}/test_gate_timing.py"
 QUALITY_NODE_TRACE_MODULES: tuple[str, ...] = tuple(
@@ -521,8 +517,8 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
         ),
         _family(
             "dev.quality_engine_core",
-            "A change to the evidence engine's core -- contracts, identity, planner, execution, integration, worlds and the source snapshot -- is attested by the whole engine suite that proves catalog, planner, execution and integration behaviour.",
-            QUALITY_CORE_MODULES,
+            "A change to the evidence engine's core -- contracts, identity, planner, execution, integration, worlds, the source snapshot and the consumer-map generator -- is attested by the whole engine suite that proves catalog, planner, execution and integration behaviour.",
+            QUALITY_CORE_MODULES + (CONSUMER_MAP_GENERATOR,),
             # INCOMPLETE with a GLOBAL fallback, and that is the honest edge
             # rather than a weaker one. `planner._special_global_reason` broadens
             # every path under this prefix to GLOBAL before it ever looks at a
@@ -726,20 +722,6 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
             tuple(
                 _process_member(selector) for selector in _MUTATION_SENTINEL_EVIDENCE
             ),
-        ),
-        _family(
-            "dev.consumer_map_parity",
-            "The committed consumer map is exactly what the tracked tree, the ownership inventory and the two dependency-world venvs produce: every module's test, fixture-provider and production importers, each world's executed set and imported distributions.",
-            (
-                CONSUMER_MAP_DATA, CONSUMER_MAP_GENERATOR, CONSUMER_MAP_TESTS,
-                OWNERSHIP_INVENTORY, ANY_PYTHON_MODULE,
-            ),
-            EdgeQuality.DERIVABLE_COMPLETE,
-            (_member(CONSUMER_MAP_TESTS),),
-            fallback="GLOBAL",
-            # It regenerates from `git ls-files` over the whole tree and reads
-            # both venvs' metadata: a repo-wide observation by construction.
-            observation_scope=ObservationScope.REPO_WIDE,
         ),
         _family(
             "dev.catalog_map_consistency",

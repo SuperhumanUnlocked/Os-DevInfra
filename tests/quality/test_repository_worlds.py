@@ -43,9 +43,7 @@ def test_product_plans_never_select_self_tests(catalog,path):
     assert all(not set(m.family_id for m in batch.members)&set(SELF_TEST_FAMILY_IDS) for batch in result.batches)
 
 
-@pytest.mark.parametrize('path,family',[('Gepetto/E3/devtools/ownership_inventory.json','dev.consumer_map_parity'),
-    ('.githooks/pre-push','e3_devtools.master_guard_hooks'),
-    ('Gepetto/M2/service.py','dev.consumer_map_parity'),('Gepetto/M2/service.py','dev.quality_catalog')])
+@pytest.mark.parametrize('path,family',[('.githooks/pre-push','e3_devtools.master_guard_hooks')])
 def test_product_properties_keep_their_guard(catalog,path,family):
     result=plan(catalog,path)
     assert family in result.family_ids
@@ -132,29 +130,6 @@ def test_catalog_roundtrip_world_identity_and_distinct_fact_sheets(catalog):
     assert changed.digest!=catalog.digest
 
 
-@pytest.mark.parametrize('family',['dev.consumer_map_parity','dev.quality_catalog'])
-def test_projection_is_explicit_nonempty_and_excluded_members_are_lane9_nodes(catalog,family):
-    f=catalog.family(family)
-    rows=[catalog.declaration(f.id,'member',m.id) for m in f.members]
-    assert any(row.product_selectors for row in rows)
-    paths=sorted({row.physical.partition('::')[0] for row in rows if row.world==DEVINFRA})
-    result=subprocess.run([sys.executable,'-B','-m','pytest','--collect-only','-q','-p','no:cacheprovider',*paths],
-        cwd=TOOL_ROOT,env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'},capture_output=True,text=True,timeout=120)
-    assert result.returncode==0,result.stdout[-2500:]+result.stderr[-1000:]
-    nodes={line.strip() for line in result.stdout.splitlines() if line.startswith('tests/') and '::' in line}
-    assert nodes
-    for row in rows:
-        if row.world!=DEVINFRA:continue
-        owned={node for node in nodes if selector_matches_nodeid(row.physical,node)}
-        assert owned,(row,sorted(nodes)[:5])
-        projected={node for node in owned if any(selector_matches_nodeid(sel,node) for sel in row.product_selectors)}
-        for selector in row.product_selectors:
-            assert any(selector_matches_nodeid(selector,node) for node in owned),(row,selector)
-        assert owned-projected or row.product_selectors
-    removed=tuple(replace(r,product_selectors=()) if r.family_id==family and r.kind=='member' else r for r in catalog.repository_selectors)
-    with pytest.raises(ContractError,match='EMPTY_PRODUCT_PROJECTION'):replace(catalog,repository_selectors=removed)
-
-
 def test_comms_product_node_coverage_survives_via_m2(catalog,product_reference):
     selector='Gepetto/E3/comms_harness/tests/test_comms_harness.py'
     result=subprocess.run([str(product_reference.python),'-B','-m','pytest','--collect-only','-q','-p','no:cacheprovider',selector],
@@ -195,14 +170,14 @@ def test_exclusion_policy_is_digest_bound_and_contains_no_comms_file_deselect(ca
 
 
 def test_aggregate_candidate_nodes_are_rebound_to_retained_families(catalog):
-    """The audited candidate guard census is explicit; no directory-wide credit."""
-    from gepetto_devinfra.quality.repository_policy import CATALOG_PRODUCT_NODES, CONSUMER_PRODUCT_NODES
-    census={
-        'tests/quality/'+module+'::'+node:'dev.quality_catalog'
-        for module,targets in CATALOG_PRODUCT_NODES.items() for node in targets
-    }
-    census.update({'tests/quality/test_consumer_map.py::'+node:'dev.consumer_map_parity' for node in CONSUMER_PRODUCT_NODES})
-    census['tests/quality/test_ui_catalog.py::TestBoundaryProof']='ec_ui.behavior'
+    """The audited candidate guard census is explicit; no directory-wide credit.
+
+    BL-163 AP-5: one DevInfra-owned case is left in product gates, the UI
+    external-consumer ledger (a consumer that reads UI bytes is no import edge).
+    """
+    census={'tests/quality/test_ui_catalog.py::TestBoundaryProof':'ec_ui.behavior'}
+    assert {selector for d in catalog.repository_selectors if d.kind=='member' and d.world==DEVINFRA
+            for selector in d.product_selectors}==set(census)
     result=subprocess.run([sys.executable,'-B','-m','pytest','--collect-only','-q','-p','no:cacheprovider','tests/quality'],
         cwd=TOOL_ROOT,env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'},capture_output=True,text=True,timeout=120)
     assert result.returncode==0,result.stdout[-2500:]+result.stderr[-1000:]
@@ -212,25 +187,11 @@ def test_aggregate_candidate_nodes_are_rebound_to_retained_families(catalog):
         measured={node for node in nodes if selector_matches_nodeid(selector,node)}
         assert measured,selector
         assert family in {f.id for f in view.families}
-        declared=[r for r in catalog.repository_selectors if (r.family_id==family or (family=='dev.quality_catalog' and r.family_id.startswith('dev.quality_catalog.'))) and r.kind=='member' and r.world==DEVINFRA]
+        declared=[r for r in catalog.repository_selectors if r.family_id==family and r.kind=='member' and r.world==DEVINFRA]
         assert all(any(selector_matches_nodeid(target,node) for row in declared for target in row.product_selectors) for node in measured),(selector,family)
     for family in ('dev.quality_engine_core','dev.quality_engine_tests'):
         assert family not in {f.id for f in view.families}
         assert all(not catalog.declaration(family,'member',m.id).product_selectors for m in catalog.family(family).members)
-
-
-@pytest.mark.parametrize('path,scope',[
-    ('Gepetto/M2/service.py','m2'),
-])
-def test_scoped_guards_have_one_domain_and_do_not_answer_ownership(catalog,path,scope):
-    from gepetto_devinfra.quality.repository_policy import scoped_guard_specs
-    from gepetto_devinfra.quality.contracts import trigger_matches
-    result=plan(catalog,path)
-    expected={spec.id for spec in scoped_guard_specs() if trigger_matches(spec.domain,path)}
-    assert {f for f in result.family_ids if f.startswith('dev.quality_catalog.')}==expected
-    assert 'dev.quality_catalog.'+scope in expected
-    assert all(len(catalog.family(fid).triggers)==1 for fid in expected)
-    assert not any(batch.provider=='full_pytest' for batch in result.batches)
 
 
 def test_catalog_source_keeps_original_edge_and_ordinary_python_stays_bounded(catalog):
@@ -239,7 +200,8 @@ def test_catalog_source_keeps_original_edge_and_ordinary_python_stays_bounded(ca
     assert raw.edge_quality is EdgeQuality.INCOMPLETE and raw.fallback=='GLOBAL'
     ordinary=plan(catalog,'Gepetto/EC/bootstrap/plan.py')
     assert ordinary.requested_gate.value=='T1'
-    assert 'dev.quality_catalog' in ordinary.family_ids
+    # A DevInfra self-test Family since BL-163 AP-5: never in a product plan.
+    assert 'dev.quality_catalog' not in ordinary.family_ids
     source=plan(catalog,'Gepetto/E3/quality/catalog.py')
     assert source.requested_gate.value=='T2'
     assert any(r.code.value=='CATALOG_CHANGE' for r in source.reasons)
@@ -264,15 +226,17 @@ def test_tool_only_consumer_is_not_a_product_hole_but_unknown_product_importer_i
 @pytest.mark.parametrize('fault',[None,'missing','skipped'])
 def test_each_explicit_projected_oracle_is_required(catalog,monkeypatch,fault):
     from gepetto_devinfra.quality import member_coverage as coverage
-    result=plan(catalog,'Gepetto/EC/bootstrap/plan.py')
-    batch=next(b for b in result.batches if any(r.family_id=='dev.consumer_map_parity' and 'test_consumer_map.py' in r.member_id for r in b.members))
-    ref=next(r for r in batch.members if r.family_id=='dev.consumer_map_parity' and 'test_consumer_map.py' in r.member_id)
+    # The class-projected comms harness member: one member, five selectors.
+    result=plan(catalog,'Gepetto/M2/service.py')
+    def projected(r):return r.family_id=='m2.component_journey' and 'test_comms_harness.py' in r.member_id
+    batch=next(b for b in result.batches if any(projected(r) for r in b.members))
+    ref=next(r for r in batch.members if projected(r))
     isolated=replace(batch,members=(ref,))
     selectors=catalog.declaration(ref.family_id,'member',ref.member_id).product_selectors
     assert len(selectors)>1
-    reported={'devinfra/'+sel:coverage.PASSED for sel in selectors}
-    if fault=='missing':reported.pop('devinfra/'+selectors[-1])
-    elif fault=='skipped':reported['devinfra/'+selectors[-1]]=coverage.SKIPPED
+    reported={sel+'::test_case':coverage.PASSED for sel in selectors}
+    if fault=='missing':reported.pop(selectors[-1]+'::test_case')
+    elif fault=='skipped':reported[selectors[-1]+'::test_case']=coverage.SKIPPED
     trace=coverage.NodeTrace(coverage.TraceSession(0,0.0),{node:coverage.NodeRecord(outcome,0.0) for node,outcome in reported.items()})
     monkeypatch.setattr(coverage,'load_node_trace',lambda path:trace)
     if fault:

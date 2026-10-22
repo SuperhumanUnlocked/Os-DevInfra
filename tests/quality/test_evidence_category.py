@@ -41,6 +41,7 @@ from gepetto_devinfra.quality import (
     representative_catalog,
 )
 from gepetto_devinfra.quality.catalog_devinfra import P6_CROSS_FAMILIES
+from gepetto_devinfra.quality.consumer_map import Graph
 from gepetto_devinfra.quality.contracts import SCOPED_CATEGORIES, selector_path
 from gepetto_devinfra.quality.worlds import WORLD_ROOTS
 
@@ -133,11 +134,12 @@ def _is_test(path: str) -> bool:
 
 
 class _Graph:
-    """Import graph over the tracked Python files, relative imports resolved.
+    """The engine's import parser (`consumer_map.Graph`), read through its import
+    statements alone (`direct`): what a module imports, not what it names.
 
-    Written here rather than imported from the package because it is a guard,
-    not runtime: nothing in a gate may depend on it, and a planner that needed an
-    import graph to read a category would defeat the point of declaring one.
+    One parser for the planner's map and these guards (BL-163 AP-5): a second
+    one here could only ever disagree with the map the planner trusts. DevInfra
+    files carry a `devinfra/` prefix; their own imports resolve inside it.
     """
 
     def __init__(self, tracked: tuple[str, ...]) -> None:
@@ -146,66 +148,12 @@ class _Graph:
             if path.endswith(".py") and "device_agents/.venv" not in path
         )
         self.fileset = set(self.files)
-        self.imports: dict[str, set[str]] = {}
-        for path in self.files:
-            self.imports[path] = self._targets(path)
+        self._graph = Graph(self.files, _read)
+        self.imports: dict[str, set[str]] = self._graph.direct
 
     def _path_of(self, module: str) -> str | None:
-        direct = "/".join(module.split(".")) + ".py"
-        if direct in self.fileset:
-            return direct
-        package = "/".join(module.split(".")) + "/__init__.py"
-        if package in self.fileset:
-            return package
-        for candidate in ('devinfra/' + direct, 'devinfra/' + package):
-            if candidate in self.fileset:
-                return candidate
-        return None
-
-    def _resolve(self, module: str) -> str | None:
         parts = module.split(".")
-        for count in range(len(parts), 0, -1):
-            hit = self._path_of(".".join(parts[:count]))
-            if hit:
-                return hit
-        return None
-
-    def _targets(self, path: str) -> set[str]:
-        try:
-            tree = ast.parse(_read(path))
-        except SyntaxError:  # pragma: no cover - a tracked file must parse
-            return set()
-        physical = path.removeprefix('devinfra/')
-        module_name = (
-            physical[: -len("/__init__.py")] if physical.endswith("/__init__.py")
-            else physical[:-3]
-        ).replace("/", ".")
-        package = (
-            module_name if path.endswith("/__init__.py")
-            else module_name.rpartition(".")[0]
-        )
-        found: set[str] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name.startswith(("Gepetto", "gepetto_devinfra", "tests")):
-                        found.add(alias.name)
-            elif isinstance(node, ast.ImportFrom):
-                if node.level:
-                    base = package.split(".")
-                    up = node.level - 1
-                    stem = ".".join(
-                        (base[: len(base) - up] if up else base)
-                        + ([node.module] if node.module else [])
-                    )
-                else:
-                    stem = node.module or ""
-                if not stem.startswith(("Gepetto", "gepetto_devinfra", "tests")):
-                    continue
-                found.add(stem)
-                found.update(f"{stem}.{alias.name}" for alias in node.names)
-        resolved = {self._resolve(name) for name in found}
-        return {hit for hit in resolved if hit and hit != path}
+        return self._graph._path_of(parts) or self._graph._path_of(["devinfra", *parts])
 
     def closure(self, seeds: set[str], *, skip_tests: bool = True) -> set[str]:
         seen = {seed for seed in seeds if seed}
@@ -488,7 +436,7 @@ class TestEvidenceCategoryIsDerivedNotLabelled:
         family = replace(catalog.family("ec_ui.behavior"), id="dev.product_property")
         assert _derive(family, tracked, oracle_role) is EvidenceCategory.PRODUCT
 
-    @pytest.mark.parametrize("family_id", ["dev.quality_engine_core", "dev.lane_provenance", "dev.consumer_map_parity"])
+    @pytest.mark.parametrize("family_id", ["dev.quality_engine_core", "dev.lane_provenance"])
     def test_gate_properties_remain_devinfra(self, catalog, tracked, oracle_role, family_id):
         family = catalog.family(family_id)
         assert family.evidence_category is EvidenceCategory.DEVINFRA
@@ -705,9 +653,7 @@ class TestObservationScopeIsDeclaredAndPaired:
             # `git ls-files` in their evidence (gate timing and node trace do not).
             "dev.quality_engine_core", "dev.quality_catalog",
             "dev.quality_engine_tests",
-            # BL-147 AP-4 WO-4-C: regenerates the consumer map from `git ls-files`.
-            "dev.consumer_map_parity",
-        } - {"dev.session_write_boundary"} | {spec.id for spec in __import__("gepetto_devinfra.quality.repository_policy",fromlist=["scoped_guard_specs"]).scoped_guard_specs()}
+        } - {"dev.session_write_boundary"}
 
     def test_a_bounded_claim_outside_devinfra_is_refused_at_construction(self, catalog):
         from dataclasses import replace

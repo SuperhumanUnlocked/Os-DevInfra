@@ -199,7 +199,7 @@ class TestContainment:
         assert reason_pairs(plan) == ((ReasonCode.INCOMPLETE_EDGE, path),)
         assert not batches_for(plan, "full_pytest")
         ordinary = batches_for(plan, "pytest")
-        assert len(ordinary) == 2
+        assert len(ordinary) == 1
         references = {
             (ref.family_id, ref.member_id) for batch in ordinary for ref in batch.members
         }

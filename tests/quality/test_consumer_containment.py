@@ -4,17 +4,13 @@ from __future__ import annotations
 
 from tests.product_reference import reference
 
-import ast
 from tests.catalog_fixture import replace
-from pathlib import Path
-import subprocess
 
 import pytest
 
 from gepetto_devinfra.quality import MemberRole, plan_development, representative_catalog
 from gepetto_devinfra.quality.worlds import pytest_provider_for
 from tests.quality.test_quality_planner import changeset, snapshot_entry, execution_context
-from tests.quality.test_evidence_category import _Graph, _is_test
 
 ROOT = reference().root
 # Reviewed producer -> consumer relations; deliberately independent of catalog data.
@@ -684,39 +680,6 @@ def test_every_reviewed_relation_selects_its_foreign_assertion(catalog, family, 
     assert_relation(catalog, family, producer, selector)
 
 
-def test_no_new_external_production_relation_can_hide_behind_complete_true():
-    tracked = tuple(subprocess.check_output(["git", "ls-files", "*.py"], cwd=ROOT, text=True).splitlines())
-    tracked = tuple(path for path in tracked if (ROOT / path).is_file())
-    graph = _Graph(tracked)
-    actual = set()
-    for consumer, producers in graph.imports.items():
-        if _is_test(consumer):
-            continue
-        for producer in producers:
-            if _is_test(producer):
-                continue
-            root = next((r for r in PRODUCER_ROOTS if producer.startswith(r)), None)
-            if root and not consumer.startswith(root):
-                actual.add((producer, consumer))
-    # The CLI invocation is separately asserted, not a static import edge.
-    expected = {(p, c) for _, p, c, _, _, _ in RELATIONS
-        if c != "Gepetto/EC/bootstrap/campaign.py" and p.startswith(tuple(PRODUCER_ROOTS))}
-    assert actual == expected, ("unreviewed", actual - expected, "stale", expected - actual)
-    from gepetto_devinfra.quality.repository_policy import DEVINFRA, maintained_location
-    from tests.process_support import TOOL_ROOT
-    tool_files = tuple('devinfra/' + path.relative_to(TOOL_ROOT).as_posix()
-                       for path in (TOOL_ROOT / 'gepetto_devinfra').rglob('*.py'))
-    tool_graph = _Graph(tool_files)
-    for _, producer, consumer, _, _, _ in EXTRA_RELATIONS + INTERNAL_RELATIONS:
-        producer_world, producer_path = maintained_location(producer)
-        consumer_world, consumer_path = maintained_location(consumer)
-        assert producer_world == consumer_world, (producer, consumer)
-        if producer_world == DEVINFRA:
-            assert 'devinfra/' + producer_path in tool_graph.imports['devinfra/' + consumer_path], (producer_path, consumer_path)
-        else:
-            assert producer in graph.imports[consumer], (producer, consumer)
-
-
 @pytest.mark.parametrize("family_id,selectors", REQUIRED_WIRING.items())
 def test_foreign_members_never_widen_consumer_root_triggers(catalog, family_id, selectors):
     family = catalog.family(family_id)
@@ -751,20 +714,6 @@ def test_access_service_reaches_existing_explicit_evidence(catalog):
     assert any(r.member_id == "pytest:Gepetto/M2/policy/tests/test_granular_actions.py"
         for b in plan.batches for r in b.members)
     assert not (ROOT / "Gepetto/EC/file_service/tests/test_access_service.py").exists()
-
-
-def test_m2_service_keeps_its_foreign_consumers_and_fixture(catalog):
-    plan = plan_development(changeset(catalog, snapshot_entry("Gepetto/M2/service.py")), catalog, product_root=reference().root)
-    selectors = [r.member_id.removeprefix("pytest:") for b in plan.batches for r in b.members]
-    for consumer in (
-        "Gepetto/EC/workerbee/tests/integration/test_e2e.py",
-        "Gepetto/E3/comms_harness/tests/test_comms_harness.py",
-        "Gepetto/M2/tests/test_m2_execution_integration.py",
-    ):
-        assert any(covers(s, consumer) for s in selectors)
-    # conftest is fixture support, automatically loaded by those selected M2 nodes.
-    tree = ast.parse((ROOT / "Gepetto/M2/tests/conftest.py").read_text(encoding="utf-8"))
-    assert not any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test_") for n in ast.walk(tree))
 
 
 ORACLE_RELATIONS = (('s1.workspace_root_isolation',

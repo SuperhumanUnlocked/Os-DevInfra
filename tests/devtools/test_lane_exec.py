@@ -26,9 +26,8 @@ from gepetto_devinfra.quality import (
 )
 from gepetto_devinfra.quality.planner import ConsumerMap
 
-#: The Families every `.py` change selects (see `make_plan`): the consumer-map
-#: parity (BL-147 AP-4 WO-4-C) and the ENV-registration scan (BL-168 F168-21).
-CONSUMER_MAP_PARITY = "dev.consumer_map_parity"
+#: A Family every `.py` change selects (see `make_plan`): the ENV-registration
+#: scan (BL-168 F168-21).
 DIRECT_ENV_REGISTRATION = "config.direct_env_registration"
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]

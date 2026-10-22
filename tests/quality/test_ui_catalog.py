@@ -132,12 +132,21 @@ def prove_partition(cat, paths):
     assert not boundary.peer_family_ids
 
 
-class TestBoundaryProof:
-    # Only these inexpensive structural proofs accompany bounded UI changes.
-    # They never invoke the other Node suites behind a narrower selection.
-    def test_live_partition_both_directions(self):
-        prove_partition(catalog(), inventory())
+def test_live_partition_both_directions():
+    """Catalog facts against the live tree: a DevInfra self-test since BL-163 AP-5.
 
+    An undeclared UI file still plans the whole UI owner (the planner's owner
+    sweep, `test_unmapped_new_product_path_forced_red`), and a Node member whose
+    file is gone is refused at the receipt (E4), so no product gate re-proves it.
+    """
+    prove_partition(catalog(), inventory())
+
+
+class TestBoundaryProof:
+    # The one inexpensive structural proof that accompanies bounded UI changes.
+    # It never invokes the other Node suites behind a narrower selection. It
+    # stays a product gate: a file that READS UI bytes without importing them is
+    # a consumer the import map (E1/E2) cannot see.
     def test_external_consumer_ledger_is_terminal(self):
         result = subprocess.run(["git", "grep", "-l", "--untracked", "--exclude-standard", "-I", "-E",
             r'GEPETTO_UI_ROOT|EC[/\\]ui|runtime-launch-renderer.js|runtime_specs.v0.json|/ "ui"',

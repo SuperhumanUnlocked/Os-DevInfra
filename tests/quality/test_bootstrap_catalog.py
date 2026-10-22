@@ -373,8 +373,9 @@ class TestContainment:
 
     def test_a_bounded_plan_selects_one_ordinary_pytest_batch(self, catalog):
         plan = self._plan(catalog, [f"{BOOTSTRAP_PREFIX}plan.py"])
-        assert [batch.provider for batch in plan.batches] == ["pytest", "pytest"]
-        assert {catalog.declaration(r.family_id,"member",r.member_id).world for b in plan.batches for r in b.members}=={"product-candidate","devinfra"}
+        assert [batch.provider for batch in plan.batches] == ["pytest"]
+        # BL-163 AP-5: product evidence only; no DevInfra self-check rides along.
+        assert {catalog.declaration(r.family_id,"member",r.member_id).world for b in plan.batches for r in b.members}=={"product-candidate"}
 
     def test_no_unmapped_changed_path_reason_can_arise_under_the_boundary(self, catalog):
         for path in (f"{BOOTSTRAP_PREFIX}plan.py", f"{BOOTSTRAP_PREFIX}tests/support.py"):

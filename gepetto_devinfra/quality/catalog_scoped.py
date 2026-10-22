@@ -163,25 +163,6 @@ _DRILL_PROPERTY_TAIL = (
 
 _PERSISTENCE_TESTS = "Gepetto/persistence/tests"
 
-# BL-147 AP-2 (F-2). The root-world product modules the Assessment tree imports
-# (`check_import_boundaries` E3->EC/MK edges plus test imports). They were exact
-# reach triggers of `assessment.evaluation_pipeline` until BL-147 AP-4 WO-4-C:
-# the consumer map now derives the Assessment world's whole executed set (136
-# modules outside the tree, not 9 -- F-B), and the planner selects the world's
-# Families for every one of them. Kept as the record the derivation is pinned
-# against (`tests/test_consumer_map.py`): every one of the nine stays reached.
-ASSESSMENT_PRODUCT_IMPORTS: tuple[str, ...] = (
-    "Gepetto/EC/file_service/adapters/http_adapter.py",
-    "Gepetto/EC/file_service/test_support.py",
-    "Gepetto/EC/registry/launch_schema.py",
-    "Gepetto/EC/registry/store.py",
-    "Gepetto/EC/registry/tooling.py",
-    "Gepetto/EC/workerbee/result_envelope.py",
-    "Gepetto/EC/workerbee/tool_result_projection.py",
-    "Gepetto/EC/workerbee/tool_schema.py",
-    "Gepetto/MK/governance/testing.py",
-)
-
 # BL-147 AP-2 (R-A). The product modules the comms harness imports
 # (`check_import_boundaries` E3->EC/M2/MK edges), as exact reach triggers for the
 # same reason: the harness measures product traffic and a product edit can break

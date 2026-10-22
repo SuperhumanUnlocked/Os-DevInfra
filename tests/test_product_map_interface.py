@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from gepetto_devinfra.quality import consumer_map, planner, representative_catalog
+from gepetto_devinfra.quality import ContractError, consumer_map, planner, representative_catalog
 from gepetto_devinfra.quality.catalog_map import context
 
 
@@ -33,13 +33,22 @@ def test_no_product_root_never_uses_tool_location(tmp_path, monkeypatch):
     assert not planner.committed_consumer_map(None).available
 
 
-def test_map_is_resolved_only_under_the_explicit_candidate(tmp_path, product_reference):
+def test_map_is_resolved_only_under_the_explicit_candidate(tmp_path, product_reference, monkeypatch):
     path = planner.consumer_map_path(tmp_path)
     path.parent.mkdir(parents=True)
     raw = planner.consumer_map_path(product_reference.root).read_bytes()
     path.write_bytes(raw)
-    assert planner.committed_consumer_map(tmp_path).available
-    assert not planner.committed_consumer_map(tmp_path / "other-candidate").available
+    planner.committed_consumer_map.cache_clear()
+    try:
+        # A borrowed map is no map of this tree: E1 refuses it (BL-163 AP-5).
+        with pytest.raises(ContractError, match="CONSUMER_MAP_"):
+            planner.committed_consumer_map(tmp_path)
+        # Resolution itself, with freshness out of the way.
+        monkeypatch.setattr(planner, "freshness_refusals", lambda root: [])
+        assert planner.committed_consumer_map(tmp_path).available
+        assert not planner.committed_consumer_map(tmp_path / "other-candidate").available
+    finally:
+        planner.committed_consumer_map.cache_clear()
     assert path.read_bytes() == raw
 
 

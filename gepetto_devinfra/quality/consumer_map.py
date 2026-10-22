@@ -55,15 +55,19 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
+import uuid
 from collections import deque
 from importlib import metadata
 from pathlib import Path
 
+from gepetto_devinfra.quality.identity import ContractError
 from gepetto_devinfra.quality.worlds import WORLD_ROOTS, world_interpreter
 
 CONSUMER_MAP_RELATIVE = Path("Gepetto/E3/quality/catalog_consumers.json")
@@ -137,18 +141,86 @@ def tracked_python(root: Path) -> tuple[str, ...]:
     return tuple(sorted(path for path in listed if path and (root / path).is_file()))
 
 
-class Graph:
-    """Import edges over the tracked Python files (module docstring: WHAT AN EDGE IS)."""
+_STDLIB = frozenset(sys.stdlib_module_names) | {"__future__"}
 
-    def __init__(self, files: tuple[str, ...], read) -> None:
+
+def scan(path: str, source: str) -> dict:
+    """What one file names, before any of it is resolved against a tree.
+
+    Pure in `(path, source)` and this interpreter's stdlib, which is what lets
+    `ScanCache` keep it by content: parsing is nearly all of a build's cost.
+    """
+    tree = ast.parse(source)
+    module_name = (
+        path[: -len("/__init__.py")] if path.endswith("/__init__.py") else path[:-3]
+    ).replace("/", ".")
+    package = module_name if path.endswith("/__init__.py") else module_name.rpartition(".")[0]
+    absolute: list[list] = []
+    bare: list[list] = []
+    literals: list[str] = []
+    dynamic = False
+
+    def named(stem: str, names: list[str]) -> None:
+        if stem.split(".")[0] == "Gepetto":
+            absolute.append([stem, names])
+        elif stem.split(".")[0] not in _STDLIB:
+            bare.append([stem, names])
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                named(alias.name, [])
+        elif isinstance(node, ast.ImportFrom):
+            names = [alias.name for alias in node.names if alias.name != "*"]
+            if node.level:
+                base = package.split(".")
+                up = node.level - 1
+                absolute.append([".".join(
+                    (base[: len(base) - up] if up else base)
+                    + ([node.module] if node.module else [])
+                ), names])
+            elif node.module:
+                named(node.module, names)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            literals.extend(_MODULE_LITERAL.findall(node.value))
+            relative = _RELATIVE_LITERAL.fullmatch(node.value)
+            if relative:
+                up = len(relative.group(1)) - 1
+                base = package.split(".")
+                literals.append(".".join(
+                    (base[: len(base) - up] if up else base) + relative.group(2).split(".")
+                ))
+        elif isinstance(node, ast.Call):
+            func = node.func
+            name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+            if name in _DYNAMIC_IMPORTS and not (
+                node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
+                dynamic = True
+    return {"absolute": absolute, "bare": bare, "literals": literals, "dynamic": dynamic}
+
+
+class Graph:
+    """Import edges over the tracked Python files (module docstring: WHAT AN EDGE IS).
+
+    The one import parser of the engine and its self-tests. `imports` holds every
+    edge; `direct` only the import statements themselves (absolute, relative and
+    `sys.path`-relative), the narrower view the evidence-category guards read.
+    """
+
+    def __init__(self, files: tuple[str, ...], read, *, scanner=scan) -> None:
         self.files = files
         self.fileset = set(files)
         self.imports: dict[str, set[str]] = {}
+        self.direct: dict[str, set[str]] = {}
         self.third_party: dict[str, set[str]] = {}
         self.opaque: dict[str, list[str]] = {}
-        stdlib = set(sys.stdlib_module_names) | {"__future__"}
         for path in files:
-            self.imports[path], external, walked = self._targets(path, read(path), stdlib)
+            self.imports[path], self.direct[path], external, walked = self._targets(
+                path, scanner(path, read(path)),
+            )
             self.third_party[path] = external
             if walked is not None:
                 self.opaque[path] = walked
@@ -200,18 +272,12 @@ class Graph:
                 return None
             directory = directory.rsplit("/", 1)[0] if "/" in directory else ""
 
-    def _targets(self, path: str, source: str, stdlib: set[str]):
-        tree = ast.parse(source)
-        module_name = (
-            path[: -len("/__init__.py")] if path.endswith("/__init__.py") else path[:-3]
-        ).replace("/", ".")
-        package = module_name if path.endswith("/__init__.py") else module_name.rpartition(".")[0]
+    def _targets(self, path: str, facts: dict):
         found: set[str] = set()
         external: set[str] = set()
         named_packages: set[str] = set()
-        dynamic = False
 
-        def absolute(stem: str, names: list[str]) -> None:
+        for stem, names in facts["absolute"]:
             parts = stem.split(".")
             hit = self._resolve(parts)
             if hit:
@@ -222,74 +288,31 @@ class Graph:
                 sub = self._resolve(parts + [name])
                 if sub:
                     found.add(sub)
-
-        def bare_or_external(stem: str, names: list[str]) -> None:
-            top = stem.split(".")[0]
-            if top in stdlib:
-                return
+        for stem, names in facts["bare"]:
             hit = self._bare(path, stem.split("."))
+            if not hit:
+                external.add(stem.split(".")[0])
+                continue
+            found.add(hit)
+            for name in names:
+                sub = self._bare(path, stem.split(".") + [name])
+                if sub:
+                    found.add(sub)
+        direct = found - {path}
+        for literal in facts["literals"]:
+            hit = self._literal(literal.split("."))
             if hit:
                 found.add(hit)
-                for name in names:
-                    sub = self._bare(path, stem.split(".") + [name])
-                    if sub:
-                        found.add(sub)
-                return
-            external.add(top)
-
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name.split(".")[0] == "Gepetto":
-                        absolute(alias.name, [])
-                    else:
-                        bare_or_external(alias.name, [])
-            elif isinstance(node, ast.ImportFrom):
-                names = [alias.name for alias in node.names if alias.name != "*"]
-                if node.level:
-                    base = package.split(".")
-                    up = node.level - 1
-                    stem = ".".join(
-                        (base[: len(base) - up] if up else base)
-                        + ([node.module] if node.module else [])
-                    )
-                    absolute(stem, names)
-                elif (node.module or "").split(".")[0] == "Gepetto":
-                    absolute(node.module, names)
-                elif node.module:
-                    bare_or_external(node.module, names)
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                literals = _MODULE_LITERAL.findall(node.value)
-                relative = _RELATIVE_LITERAL.fullmatch(node.value)
-                if relative:
-                    up = len(relative.group(1)) - 1
-                    base = package.split(".")
-                    literals.append(".".join(
-                        (base[: len(base) - up] if up else base) + relative.group(2).split(".")
-                    ))
-                for literal in literals:
-                    hit = self._literal(literal.split("."))
-                    if hit:
-                        found.add(hit)
-                        if hit.endswith("/__init__.py"):
-                            named_packages.add(hit)
-                            main = hit[: -len("__init__.py")] + "__main__.py"
-                            if main in self.fileset:
-                                found.add(main)
-            elif isinstance(node, ast.Call):
-                func = node.func
-                name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
-                if name in _DYNAMIC_IMPORTS and not (
-                    node.args
-                    and isinstance(node.args[0], ast.Constant)
-                    and isinstance(node.args[0].value, str)
-                ):
-                    dynamic = True
+                if hit.endswith("/__init__.py"):
+                    named_packages.add(hit)
+                    main = hit[: -len("__init__.py")] + "__main__.py"
+                    if main in self.fileset:
+                        found.add(main)
 
         for target in tuple(found):
             found |= self._ancestors(target)
         walked = None
-        if dynamic:
+        if facts["dynamic"]:
             walked = sorted(named_packages)
             for init in named_packages:
                 prefix = init[: -len("__init__.py")]
@@ -299,7 +322,7 @@ class Graph:
                     and "/tests/" not in "/" + other[len(prefix):]
                 )
         found.discard(path)
-        return found, external, walked
+        return found, direct, external, walked
 
     def closure(self, seeds: set[str]) -> set[str]:
         seen = set(seeds)
@@ -379,7 +402,7 @@ def unowned_test_modules(inventory: Path) -> list[str]:
 
 def build(
     root: Path, *, canonical_python: Path | None = None, files: tuple[str, ...] | None = None, read=None,
-    worlds=None, unowned: list[str] | None = None,
+    worlds=None, unowned: list[str] | None = None, scanner=scan,
 ) -> dict:
     """The whole map, deterministic for a given tree and pair of venvs."""
     root = Path(root).resolve()
@@ -391,7 +414,7 @@ def build(
         worlds = lambda world: world_metadata(world, canonical_python)
     files = tracked_python(root) if files is None else files
     read = read or (lambda path: (root / path).read_text(encoding="utf-8-sig"))
-    graph = Graph(files, read)
+    graph = Graph(files, read, scanner=scanner)
 
     modules: dict[str, dict[str, list[str]]] = {
         path: {"tests": [], "providers": [], "production": []} for path in files
@@ -441,6 +464,180 @@ def build(
 
 def render(value: dict) -> str:
     return json.dumps(value, indent=1, sort_keys=True) + "\n"
+
+
+# --- BL-163 AP-5 (E1): map freshness at load --------------------------------------
+#
+# The planner trusts this map for every consumer closure and, through E2, for
+# every completeness verdict, so it is regenerated each time it is loaded and
+# compared byte for byte; any difference refuses the plan with the stale entries
+# named. The cost is the parse, so scans are kept by content and world metadata
+# by its venv's distribution listing, in the product's git common directory:
+# shared by every lane, and keyed so a hit is never another tree's answer.
+
+CACHE_RELATIVE = Path("gepetto-devinfra/cache/consumer-map-v1.json")
+CACHE_SCHEMA = 1
+_INTERPRETERS = (("Scripts", "python.exe"), ("bin", "python"), ("bin", "python3"))
+
+
+def product_interpreter(root: Path) -> Path | None:
+    """The root venv interpreter of a product tree, or None."""
+    for shape in _INTERPRETERS:
+        candidate = Path(root) / ".venv" / Path(*shape)
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def cache_path(root: Path) -> Path | None:
+    completed = subprocess.run(
+        ("git", "-C", str(root), "rev-parse", "--git-common-dir"),
+        capture_output=True, text=True, check=False,
+    )
+    if completed.returncode != 0 or not completed.stdout.strip():
+        return None
+    return (Path(root) / completed.stdout.strip()).resolve() / CACHE_RELATIVE
+
+
+def _venv_fingerprint(interpreter: Path) -> str:
+    venv = interpreter.parents[1]
+    listing = []
+    for site in (venv / "Lib" / "site-packages", *sorted(venv.glob("lib/python*/site-packages"))):
+        if site.is_dir():
+            for entry in sorted(site.iterdir()):
+                if entry.name.endswith((".dist-info", ".egg-info")):
+                    stat = entry.stat()
+                    listing.append(f"{entry.name}:{stat.st_mtime_ns}:{stat.st_size}")
+            listing.append(str(site))
+    return hashlib.sha256("\n".join(listing).encode("utf-8")).hexdigest()
+
+
+class ScanCache:
+    """Scans by `(path, content)` and world metadata by venv listing (E1 cost)."""
+
+    def __init__(self, path: Path | None) -> None:
+        self.path = path
+        self.files: dict[str, dict] = {}
+        self.world_rows: dict[str, dict] = {}
+        self.used: dict[str, dict] = {}
+        self.dirty = False
+        stamp = f"{sys.version_info.major}.{sys.version_info.minor}"
+        try:
+            value = json.loads(path.read_text(encoding="utf-8")) if path else None
+        except (OSError, ValueError):
+            value = None
+        if isinstance(value, dict) and value.get("schema") == CACHE_SCHEMA and value.get("python") == stamp:
+            self.files = value.get("files", {})
+            self.world_rows = value.get("worlds", {})
+        self.stamp = stamp
+
+    def scan(self, path: str, source: str) -> dict:
+        key = hashlib.sha256(f"{path}\0{source}".encode("utf-8", "surrogatepass")).hexdigest()
+        facts = self.files.get(key)
+        if facts is None:
+            facts = scan(path, source)
+            self.dirty = True
+        self.used[key] = facts
+        return facts
+
+    def worlds(self, root: Path, canonical_python: Path):
+        validated = []
+
+        def metadata(world: str):
+            interpreter = canonical_python if world == ROOT_WORLD else world_interpreter(canonical_python, world)
+            fingerprint = _venv_fingerprint(interpreter)
+            row = self.world_rows.get(world)
+            if not row or row.get("fingerprint") != fingerprint:
+                if not validated:
+                    validate_product(root, canonical_python)
+                    validated.append(True)
+                providers, plugins = world_metadata(world, canonical_python)
+                row = {"fingerprint": fingerprint, "plugins": sorted(plugins),
+                       "providers": {name: sorted(owners) for name, owners in providers.items()}}
+                self.world_rows[world] = row
+                self.dirty = True
+            return {name: set(owners) for name, owners in row["providers"].items()}, set(row["plugins"])
+        return metadata
+
+    def save(self) -> None:
+        if not self.dirty or self.path is None:
+            return
+        value = {"schema": CACHE_SCHEMA, "python": self.stamp, "files": self.used, "worlds": self.world_rows}
+        temporary = self.path.with_name(f"{self.path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            temporary.write_text(json.dumps(value, sort_keys=True), encoding="utf-8")
+            os.replace(temporary, self.path)
+        except OSError:
+            # Lanes share the file; a concurrent reader can hold it. Losing one
+            # save costs the next plan a parse, never a wrong answer.
+            with contextlib.suppress(OSError):
+                temporary.unlink(missing_ok=True)
+
+
+def stale_entries(committed: bytes, generated: bytes, *, limit: int = 20) -> list[str]:
+    """The differences between the committed and the regenerated map, by entry."""
+    try:
+        old = json.loads(committed)
+    except ValueError:
+        return ["the committed map is not JSON"]
+    new = json.loads(generated)
+    if not isinstance(old, dict):
+        return ["the committed map is not an object"]
+    found: list[str] = []
+    for key in sorted(set(old) | set(new)):
+        before, after = old.get(key), new.get(key)
+        if before == after:
+            continue
+        if key == "modules" and isinstance(before, dict):
+            for path in sorted(set(before) | set(after)):
+                if path not in after:
+                    found.append(f"modules: {path} is mapped but no longer tracked")
+                elif path not in before:
+                    found.append(f"modules: {path} is tracked but not mapped")
+                elif before[path] != after[path]:
+                    for kind in _CLASSES:
+                        was, now = set(before[path].get(kind, ())), set(after[path].get(kind, ()))
+                        found.extend(f"modules: {path} lacks {kind} importer {item}" for item in sorted(now - was))
+                        found.extend(f"modules: {path} names stale {kind} importer {item}" for item in sorted(was - now))
+        elif key == "worlds" and isinstance(before, dict):
+            found.extend(
+                f"worlds: {world}.{part} differs"
+                for world in sorted(set(before) | set(after))
+                for part in sorted(set((before.get(world) or {})) | set(after.get(world) or {}))
+                if (before.get(world) or {}).get(part) != (after.get(world) or {}).get(part)
+            )
+        else:
+            found.append(f"{key}: differs")
+    if not found:
+        found.append("the byte form differs (line endings or layout)")
+    return found if len(found) <= limit else [*found[:limit], f"... and {len(found) - limit} more"]
+
+
+_CLASSES = ("tests", "providers", "production")
+
+
+def freshness_refusals(
+    root: Path, *, canonical_python: Path | None = None, worlds=None,
+) -> list[str]:
+    """E1: [] when the committed map is the map this tree generates, else why not.
+
+    `worlds` replaces the venv metadata reader (a fixture tree has no venvs).
+    """
+    root = Path(root).resolve()
+    cache = ScanCache(cache_path(root))
+    if worlds is None:
+        python = canonical_python or product_interpreter(root)
+        if python is None:
+            raise ContractError(
+                f"CONSUMER_MAP_UNVERIFIABLE: no product interpreter under {root / '.venv'} "
+                "to derive the world metadata the map records"
+            )
+        worlds = cache.worlds(root, Path(python).resolve())
+    committed = (root / CONSUMER_MAP_RELATIVE).read_bytes()
+    generated = render(build(root, worlds=worlds, scanner=cache.scan)).encode("utf-8")
+    cache.save()
+    return [] if generated == committed else stale_entries(committed, generated)
 
 
 def main(argv: list[str] | None = None) -> int:

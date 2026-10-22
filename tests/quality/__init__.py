@@ -68,8 +68,10 @@ OWNER_BOUNDARY_SHAPE: dict[str, tuple[int, bool]] = {
     # nine capabilities, hooks); their ownership is the engine's now. 47 -> 46:
     # `dev.ownership_ratchet` retired into the T3 inventory rules. 46 -> 43 at
     # BL-163 AP-4: the `s1`, `reporting` and `persistence` guards retired into
-    # the E4 receipt rule (declaration honesty); `complete` untouched.
-    "E3": (43, False),
+    # the E4 receipt rule (declaration honesty); `complete` untouched. 43 -> 40
+    # at BL-163 AP-5: map parity and the two scoped catalog guards retired into
+    # the planner's E1/E2 checks; `complete` untouched.
+    "E3": (40, False),
 }
 
 
@@ -173,22 +175,22 @@ def assert_global_substitution_shape(catalog: Any, plan: Any) -> None:
 
 
 
-#: BL-147 AP-4 WO-4-C (PL R3). Selected, supplementally, by every `.py` change.
-CONSUMER_MAP_PARITY = "dev.consumer_map_parity"
-#: BL-168 F168-21. The ENV-registration scan, selected the same way.
+#: BL-168 F168-21. The ENV-registration scan, selected by every `.py` change.
 DIRECT_ENV_REGISTRATION = "config.direct_env_registration"
-#: Every Family a `**/*.py` trigger adds to a plan for any Python path.
 #: The product hygiene oracles: the import-boundary baseline on every `.py`.
 REPOSITORY_HYGIENE = "e3_devtools.repository_hygiene"
-PYTHON_CHANGE_FAMILIES = frozenset({CONSUMER_MAP_PARITY, DIRECT_ENV_REGISTRATION, "dev.quality_catalog", REPOSITORY_HYGIENE})
+#: Every Family a `**/*.py` trigger adds to a plan for any Python path. The
+#: consumer-map parity Family left with BL-163 AP-5: the planner checks the map
+#: itself (E1).
+PYTHON_CHANGE_FAMILIES = frozenset({DIRECT_ENV_REGISTRATION, REPOSITORY_HYGIENE})
 
 
 def consumer_additions(catalog: Any, *paths: str) -> set[str]:
     """What PL R1/R3 add to a plan on top of the Families a surface declares.
 
     The consumer closure of each path (its world reach alone when the closure
-    has a hole) and, for any Python path, the `**/*.py` Families (consumer-map
-    parity and the ENV-registration scan). Pins
+    has a hole) and, for any Python path, the `**/*.py` Families (the
+    ENV-registration scan and the import-boundary baseline). Pins
     that were exact before WO-4-C stay exact by naming this set, rather than
     loosening to a subset.
     """
@@ -203,7 +205,6 @@ def consumer_additions(catalog: Any, *paths: str) -> set[str]:
         added |= closure.families if closure.hole is None else closure.reach
         if path.endswith(".py"):
             added |= PYTHON_CHANGE_FAMILIES
-        added |= {family.id for family in catalog.families if getattr(family,"supplemental_guard",False) and any(__import__("gepetto_devinfra.quality.contracts",fromlist=["trigger_matches"]).trigger_matches(trigger,path) for trigger in family.triggers)}
     return added
 
 
@@ -213,8 +214,3 @@ def planned_with_additions(catalog: Any, expected: Any, *paths: str) -> tuple[st
     eligible={f.id for f in product_catalog(catalog).families}
     return tuple(sorted((set(expected)&eligible) | consumer_additions(catalog, *paths)))
 
-
-def guard_additions(catalog,path):
-    from gepetto_devinfra.quality.repository_policy import product_catalog
-    from gepetto_devinfra.quality.contracts import trigger_matches
-    return {f.id for f in product_catalog(catalog).families if getattr(f,'supplemental_guard',False) and any(trigger_matches(t,path) for t in f.triggers)}

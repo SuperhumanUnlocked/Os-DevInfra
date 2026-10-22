@@ -115,7 +115,6 @@ EXPECTED_IDS = (
     "dev.quality_engine_tests",
     "dev.worktree_mode_observation",
     "dev.dev_binary_channel",
-    "dev.consumer_map_parity",
     "dev.release_tooling",
 )
 
@@ -221,7 +220,9 @@ class TestDevInfraFamilies:
         # Twenty-four since BL-162 AP-3 WO-3-B1: `dev.release_tooling` claims
         # `tools/release/**`, the materializer of release roots.
         # 24 -> 23: `dev.ownership_ratchet` retired into the T3 inventory rules.
-        assert len(DEV_INFRA_FAMILY_IDS) == len(set(DEV_INFRA_FAMILY_IDS)) == 23
+        # 23 -> 22 at BL-163 AP-5: `dev.consumer_map_parity` retired into the
+        # planner's map-freshness check (E1).
+        assert len(DEV_INFRA_FAMILY_IDS) == len(set(DEV_INFRA_FAMILY_IDS)) == 22
         assert all(catalog.family(family_id).owner == "E3" for family_id in EXPECTED_IDS)
         assert_catalog_owners(catalog)
 
@@ -589,10 +590,10 @@ class TestAssessmentContractMapping:
             "Gepetto/E3/assessment/tests/test_contracts.py",
         )
         assert plan.reasons == ()
-        # BL-147 AP-1b: the assessment evidence runs in its own world; only the
-        # ratchet (a devinfra oracle over the root collection) stays plain pytest.
+        # BL-147 AP-1b: the assessment evidence runs in its own world; the
+        # `**/*.py` Families stay plain pytest.
         assert sorted(batch.provider for batch in plan.batches) == [
-            "pytest", "pytest", "pytest_assessment",
+            "pytest", "pytest_assessment",
         ]
 
     def test_a_future_assessment_file_is_bounded_not_global(self, catalog):
@@ -615,8 +616,8 @@ class TestAssessmentContractMapping:
         assert plan.family_ids == planned_with_additions(
             catalog, {"assessment.evaluation_pipeline"}, "Gepetto/E3/assessment/runner.py",
         )
-        # The parity Family every `.py` change selects is the one root batch.
-        assert sorted(batch.provider for batch in plan.batches) == ["pytest", "pytest", "pytest_assessment"]
+        # The `**/*.py` Families every `.py` change selects are the one root batch.
+        assert sorted(batch.provider for batch in plan.batches) == ["pytest", "pytest_assessment"]
 
     def test_a_structurally_named_assessment_addition_still_escalates(self, catalog):
         """The fail-closed half the registration keeps.
@@ -762,7 +763,7 @@ class TestDevInfraCatalogInvariants:
             "tools/",
         )
         assert e3.blocking_family_ids == tuple(sorted(
-            DEV_INFRA_FAMILY_IDS + tuple(spec.id for spec in __import__("gepetto_devinfra.quality.repository_policy",fromlist=["scoped_guard_specs"]).scoped_guard_specs()) + ("assessment.contracts", "cross.world_lock_parity")
+            DEV_INFRA_FAMILY_IDS + ("assessment.contracts", "cross.world_lock_parity")
             + SCOPED_FAMILY_IDS
         ))
         # M2 is complete since BL-138 AP-3d (PL ruling E4) and is no longer a
@@ -1407,8 +1408,6 @@ class TestDirectoryScopedFamilies:
                 )
             }
             want = family_ids if isinstance(family_ids, set) else {family_ids}
-            from gepetto_devinfra.quality.repository_policy import scoped_guard_specs
-            want=set(want)|{spec.id for spec in scoped_guard_specs() if trigger_matches(spec.domain,path)}
             assert matched == want, path
 
     def test_neighbouring_surfaces_stay_outside_the_globs(self, catalog):

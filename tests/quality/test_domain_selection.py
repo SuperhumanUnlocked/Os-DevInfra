@@ -408,7 +408,8 @@ class TestExpectedShapes:
         # +2 m2/s1 residual Families: the owner sweeps run their whole folders.
         # -1 the retired capability guard of the swept owner.
         # -1 BL-163 AP-4: the retired declaration-honesty guard (`dev.quality_catalog.s1`/`.reporting`/`.persistence`) of the swept owner.
-        assert len(result.family_ids) == 69
+        # -4 BL-163 AP-5: map parity, the catalog guard and its two scoped guards (E1/E2).
+        assert len(result.family_ids) == 65
 
     def test_f150_02(self, catalog):
         result = plan(
@@ -426,7 +427,8 @@ class TestExpectedShapes:
         # +1 BL-168 F168-21 config.direct_env_registration: every `.py` change.
         # +1 s1.residual_tests: the S1 owner sweep runs its whole folder.
         # -1 BL-163 AP-4: the retired declaration-honesty guard (`dev.quality_catalog.s1`/`.reporting`/`.persistence`) of the swept owner.
-        assert len(result.family_ids) == 45
+        # -3 BL-163 AP-5: map parity, the catalog guard and the inventory guard (E1/E2).
+        assert len(result.family_ids) == 42
 
     def test_dev_lanes_core_is_unchanged(self,catalog):
         from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
@@ -438,7 +440,8 @@ class TestExpectedShapes:
         result = plan(catalog, WORLD_LOCK, deltas=moved((WORLD_LOCK, "inspect-ai")))
         assert not is_global(result)
         assert world_family_ids(catalog, "assessment") <= set(result.family_ids)
-        assert len(result.family_ids) == 6  # design: lock-file Families + 2
+        # design: lock-file Families + 2; -1 BL-163 AP-5: the inventory guard (E2).
+        assert len(result.family_ids) == 5
 
     def test_shared_package_bump(self, catalog):
         result = plan(
@@ -458,7 +461,8 @@ class TestExpectedShapes:
         # +2 m2/s1 residual Families: the owner sweeps run their whole folders.
         # -6 the retired capability guards of the importers' owners.
         # -1 BL-163 AP-4: the retired declaration-honesty guard (`dev.quality_catalog.s1`/`.reporting`/`.persistence`) of the swept owner.
-        assert len(result.family_ids) == 78
+        # -4 BL-163 AP-5: map parity, the catalog guard and its two scoped guards (E1/E2).
+        assert len(result.family_ids) == 74
 
 
 class TestTransitiveMovesThroughAMovedParent:
@@ -505,6 +509,16 @@ class TestTransitiveMovesThroughAMovedParent:
 class TestEveryProductionCallerPassesDeltas:
     """PL R1 (WO-4-D): the development entry point and T3 planning compute the
     world deltas themselves; a caller that cannot passes None -> GLOBAL."""
+
+    @pytest.fixture(autouse=True)
+    def _borrowed_map(self, monkeypatch):
+        """The fixture repository borrows the reference product's map for a tree
+        of one lock file; E1 rightly refuses that map, so it is not asked here."""
+        from gepetto_devinfra.quality import planner
+        monkeypatch.setattr(planner, "freshness_refusals", lambda root: [])
+        planner.committed_consumer_map.cache_clear()
+        yield
+        planner.committed_consumer_map.cache_clear()
 
     def _repo(self, tmp_path):
         def git(*args):
