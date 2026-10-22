@@ -36,11 +36,11 @@ KEEP, or the reshaping ruled for the Family -- RECLASSIFY already applied, SPLIT
 and NARROW owed by AP-3. It is not a planner input.
 
 
-127 Families over 480 members and 14 owner boundaries.
+127 Families over 476 members and 14 owner boundaries.
 
-Catalog digest (map context): `sha256:dbda5d141ff9e4036cac595b1b0161018787ffffae914356b3f91e90f5757f30`
+Catalog digest (map context): `sha256:5770a51442907acf0d6937c9cce278742604fe44e6378ed30bc750295622583c`
 
-Catalog schema: 2; digest-bound repository addresses: 1113.
+Catalog schema: 2; digest-bound repository addresses: 1109.
 
 
 ### E3 — boundary incomplete

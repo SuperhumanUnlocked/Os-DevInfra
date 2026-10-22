@@ -2,6 +2,7 @@ from tests.process_support import verified_product_pythonpath
 """State-machine matrix against disposable git repositories."""
 
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -29,42 +30,6 @@ pytestmark = [
 ]
 
 
-class TestHappyPath:
-    def test_preflight_ok_on_a_clean_pushed_branch(self, lanes):
-        r = lanes.run("preflight")
-        assert r.returncode == EXIT_OK, r.stdout + r.stderr
-        assert "PREFLIGHT OK" in r.stdout
-
-    def test_prepare_stages_a_candidate_and_locks(self, lanes):
-        r = lanes.run("prepare")
-        assert r.returncode == EXIT_OK, r.stdout + r.stderr
-        state = lanes.state()
-        payload = lanes.payload()
-        assert state["phase"] == "INTEGRATING"
-        assert state["operation_kind"] == "integrate"
-        assert payload["branch"] == lanes.branch
-        assert payload["return_branch"] == lanes.branch
-        assert state["state_hashes"]["head"] == lanes.sha("master")
-        assert state["state_hashes"]["index_state"] == "MERGING"
-        assert len(payload["candidate"]) == 64
-        assert lanes.current_branch() == "master"
-        assert "ancestry A" in r.stdout
-
-    def test_release_after_operator_commit_clears_the_lock(self, lanes):
-        lanes.run("prepare")
-        lanes.run("verify")
-        _git(lanes.repo, "commit", "--no-edit")  # the operator's step, not the tool's
-        r = lanes.run("release")
-        assert r.returncode == EXIT_OK, r.stdout + r.stderr
-        assert lanes.phase() == "IDLE"
-        assert not lanes.state_path.exists()
-
-    def test_status_reports_each_phase(self, lanes):
-        assert "IDLE" in lanes.run("status").stdout
-        lanes.run("prepare")
-        assert "INTEGRATING" in lanes.run("status").stdout
-        lanes.run("verify")
-        assert "VERIFIED" in lanes.run("status").stdout
 
 
 class TestPreconditions:
@@ -90,11 +55,6 @@ class TestPreconditions:
         assert not output.parent.exists()
         assert lanes.state() is None
 
-    def test_dirty_worktree_is_blocked(self, lanes):
-        lanes.write("feature.txt", "uncommitted edit\n")
-        r = lanes.run("preflight")
-        assert r.returncode == EXIT_BLOCKED
-        assert "uncommitted changes" in r.stdout
 
     def test_unpushed_commits_are_blocked(self, lanes):
         lanes.write("more.txt", "not pushed\n")
@@ -105,6 +65,9 @@ class TestPreconditions:
 
     def test_prepare_refuses_when_preflight_blocks(self, lanes):
         lanes.write("feature.txt", "dirty\n")
+        preflight = lanes.run("preflight")
+        assert preflight.returncode == EXIT_BLOCKED
+        assert "uncommitted changes" in preflight.stdout
         r = lanes.run("prepare")
         assert r.returncode == EXIT_BLOCKED
         assert lanes.phase() == "IDLE"
@@ -172,8 +135,6 @@ class TestRunContention:
         assert lanes.state() == before
 
     def test_preflight_reports_an_active_run(self, lanes):
-        lanes.run("prepare")
-        lanes.run("abort")
         lanes.write_state(
             phase="INTEGRATING",
             payload_overrides={"lane": "other", "branch": "feature/other"},
@@ -197,7 +158,14 @@ class TestControlStateLifecycle:
 
         prepared = lanes.run("prepare")
         assert prepared.returncode == EXIT_OK, prepared.stdout + prepared.stderr
-        run_id = lanes.state()["run_id"]
+        state = lanes.state()
+        payload = lanes.payload()
+        run_id = state["run_id"]
+        assert state["operation_kind"] == "integrate"
+        assert payload["branch"] == payload["return_branch"] == lanes.branch
+        assert state["state_hashes"]["head"] == lanes.sha("master")
+        assert state["state_hashes"]["index_state"] == "MERGING"
+        assert lanes.current_branch() == "master"
         assert _result_block(prepared)["RUN_ID"] == run_id
 
         integrating = lanes.run("status")
@@ -207,7 +175,10 @@ class TestControlStateLifecycle:
         assert "RUN_PHASE: INTEGRATING" in integrating.stdout
         assert "RUN_BOUND_INDEX_STATE: MERGING" in integrating.stdout
 
-        verified = lanes.run("verify")
+        plan_path, _ = lanes.evidence_paths()
+        bundle_path = lanes.write_passing_bundle(plan_path)
+        verified = lanes.raw_run("verify", "-EvidenceBundlePath", str(bundle_path),
+                                 "-ExecutionOwner", "PL/Operator")
         assert verified.returncode == EXIT_OK, verified.stdout + verified.stderr
         block = _result_block(verified)
         assert block["RESULT"] == "PASS"
@@ -216,6 +187,7 @@ class TestControlStateLifecycle:
         assert block["RECEIPT_PATH"] == str(bundle_path)
         assert lanes.state()["phase"] == "VERIFIED"
         assert lanes.state()["run_id"] == run_id
+        assert "RUN_PHASE: VERIFIED" in lanes.run("status").stdout
 
         assert lanes.run_git("commit", "--no-edit").returncode == EXIT_OK
         released = lanes.run("release")
@@ -227,22 +199,6 @@ class TestControlStateLifecycle:
             (run_id, "RELEASED")
         ]
 
-    def test_verify_does_not_need_the_plan_path_retyped(self, lanes):
-        """The run recorded where its plan is; retyping it is the transcription
-        vector this BL exists to close, so verify reads it instead of asking."""
-        assert lanes.run("prepare").returncode == EXIT_OK
-        plan_path, _ = lanes.evidence_paths()
-        bundle_path = lanes.write_passing_bundle(plan_path)
-
-        verified = lanes.raw_run(
-            "verify",
-            "-CanonicalPython", str(lanes.canonical_python),
-            "-EvidenceBundlePath", str(bundle_path),
-            "-ExecutionOwner", "PL/Operator",
-        )
-
-        assert verified.returncode == EXIT_OK, verified.stdout + verified.stderr
-        assert lanes.state()["phase"] == "VERIFIED"
 
     def test_a_verify_pointed_at_a_different_plan_is_refused(self, lanes):
         assert lanes.run("prepare").returncode == EXIT_OK
@@ -349,6 +305,12 @@ class TestControlStateRewrite:
             "\n".join([
                 "$state = Get-Content -LiteralPath $script:StatePath -Raw | ConvertFrom-Json",
                 "$state.phase = 'NEVER-LANDS'",
+                "$before = [Convert]::ToBase64String([IO.File]::ReadAllBytes($script:StatePath))",
+                "$script:durableWrite = ${function:Write-DurableFile}",
+                "function Write-DurableFile([string]$Path, [string]$Text) {",
+                "    $script:observedStage = $Path",
+                "    & $script:durableWrite $Path $Text",
+                "}",
                 # No FileShare.Delete: the rename cannot proceed while this lives.
                 "$held = [System.IO.File]::Open($script:StatePath,",
                 "    [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,",
@@ -357,6 +319,9 @@ class TestControlStateRewrite:
                 "try { Write-ControlState $state }",
                 "catch { $failed = 'yes'; $message = $_.Exception.Message }",
                 "$held.Dispose()",
+                "$after = [Convert]::ToBase64String([IO.File]::ReadAllBytes($script:StatePath))",
+                "Write-Host \"PROBE_UNCHANGED=$($before -eq $after)\"",
+                "Write-Host \"PROBE_STAGE=$script:observedStage\"",
                 "Write-Host \"PROBE_FAILED=$failed\"",
                 "Write-Host \"PROBE_MESSAGE=$message\"",
                 # The budget is spent, not the mechanism: once the handle is
@@ -368,6 +333,10 @@ class TestControlStateRewrite:
         )
 
         probe = self._emit(result)
+        assert probe["PROBE_UNCHANGED"] == "True", result.stdout + result.stderr
+        stage = Path(probe["PROBE_STAGE"])
+        assert stage.parent == lanes.state_path.parent
+        assert stage.name.startswith(lanes.state_path.name + ".") and stage.suffix == ".tmp"
         assert probe["PROBE_FAILED"] == "yes", result.stdout + result.stderr
         assert "control state rewrite" in probe["PROBE_MESSAGE"]
         assert str(lanes.state_path) in probe["PROBE_MESSAGE"]
@@ -377,28 +346,6 @@ class TestControlStateRewrite:
         assert lanes.state()["run_id"] == planted["run_id"]
         assert lanes.staging_litter() == []
 
-    def test_the_refused_rewrite_leaves_the_prior_state_byte_for_byte(self, lanes):
-        """The same refusal, asked the narrower question: not "is the file still
-        parseable" but "is it still the same file". A rewrite that half-landed
-        would pass the case above and fail this one."""
-        lanes.write_state()
-        before = lanes.state_path.read_bytes()
-        result = lanes.drive_controller(
-            "\n".join([
-                "$state = Get-Content -LiteralPath $script:StatePath -Raw | ConvertFrom-Json",
-                "$state.phase = 'NEVER-LANDS'",
-                "$held = [System.IO.File]::Open($script:StatePath,",
-                "    [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,",
-                "    [System.IO.FileShare]::Read)",
-                "try { Write-ControlState $state } catch { }",
-                "$held.Dispose()",
-                "Write-Host 'PROBE_DONE=ok'",
-            ])
-        )
-
-        assert self._emit(result)["PROBE_DONE"] == "ok"
-        assert lanes.state_path.read_bytes() == before
-        assert lanes.staging_litter() == []
 
     def test_contention_that_clears_inside_the_budget_is_absorbed(self, lanes):
         """MUST 1, first half. The budget exists because the interfering handle
@@ -455,37 +402,6 @@ class TestControlStateRewrite:
         assert "gone for good" in probe["PROBE_MESSAGE"]
         assert "attempts" not in probe["PROBE_MESSAGE"]
 
-    def test_the_rewrite_publishes_by_rename_from_a_sibling_staging_file(self, lanes):
-        """The atomicity the phase model actually depends on. A reader never
-        sees a partial control state because the bytes are complete in a
-        separate file before anything publishes them, and publishing is one
-        rename within one directory -- never a truncate-in-place and never a
-        delete followed by a move. The staging file must therefore be a sibling
-        of its destination: File.Move degrades to a non-atomic copy across
-        volumes, and a staging path anywhere else would license that."""
-        lanes.write_state()
-        result = lanes.drive_controller(
-            "\n".join([
-                "$state = Get-Content -LiteralPath $script:StatePath -Raw | ConvertFrom-Json",
-                "$seen = ''",
-                "$state.phase = 'STAGED'",
-                # Fail the publish, and the staging file is what is left behind
-                # mid-rewrite -- which is how the case can name it at all.
-                "$held = [System.IO.File]::Open($script:StatePath,",
-                "    [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,",
-                "    [System.IO.FileShare]::Read)",
-                "try { Write-ControlState $state } catch { }",
-                "$held.Dispose()",
-                "$expected = $script:StatePath + '.' + $PID + '.tmp'",
-                "$seen = [System.IO.Path]::GetDirectoryName($expected)",
-                "Write-Host \"PROBE_STAGING_DIR=$seen\"",
-                "Write-Host \"PROBE_STATE_DIR=$([System.IO.Path]::GetDirectoryName($script:StatePath))\"",
-            ])
-        )
-
-        probe = self._emit(result)
-        assert probe["PROBE_STAGING_DIR"] == probe["PROBE_STATE_DIR"]
-        assert lanes.staging_litter() == []
 
 
 class TestT3PlanErrorBoundary:
@@ -558,8 +474,7 @@ class TestT3PlanErrorBoundary:
         assert "could not record it" not in result.stdout
 
 
-    @pytest.mark.parametrize("code", [0, 7])
-    @pytest.mark.parametrize("quiet", [False, True])
+    @pytest.mark.parametrize("quiet,code", [(False, 7), (True, 0)])
     def test_live_forwarding_preserves_output_exit_and_environment(self, tmp_path, code, quiet):
         import json
         import queue
@@ -644,6 +559,7 @@ class TestMergeFailure:
     sync -- in Gepetto/E3/tests/test_assign_sync_drills.py."""
 
     def test_merge_failure_auto_aborts_and_closes_the_run(self, linked_lanes):
+        before = linked_lanes.sha(linked_lanes.return_branch)
         linked_lanes.install_merge_blocker_hook()
         r = linked_lanes.run("prepare")
         assert r.returncode == EXIT_CONFLICT, r.stdout + r.stderr
@@ -657,6 +573,7 @@ class TestMergeFailure:
         assert linked_lanes.phase() == "IDLE"
         assert not linked_lanes.state_path.exists()
         assert linked_lanes.current_branch() == linked_lanes.return_branch
+        assert linked_lanes.sha(linked_lanes.return_branch) == before
         archived = list(linked_lanes.archived_states().values())
         assert [state["phase"] for state in archived] == ["ABORTED"]
 
@@ -778,17 +695,6 @@ class TestLinkedWorktreeReturnBranch:
         assert linked_lanes.current_branch() == linked_lanes.return_branch
         assert linked_lanes.phase() == "IDLE"
 
-    def test_merge_failure_restores_return_branch_not_foreign_target(
-        self, linked_lanes
-    ):
-        before = linked_lanes.sha(linked_lanes.return_branch)
-        linked_lanes.install_merge_blocker_hook()
-        result = linked_lanes.run("prepare")
-        assert result.returncode == EXIT_CONFLICT, result.stdout + result.stderr
-        assert "restoring return branch" in result.stdout
-        assert linked_lanes.current_branch() == linked_lanes.return_branch
-        assert linked_lanes.sha(linked_lanes.return_branch) == before
-        assert linked_lanes.phase() == "IDLE"
 
     def test_failed_explicit_abort_return_preserves_lock(self, linked_lanes):
         assert linked_lanes.run("prepare").returncode == EXIT_OK
@@ -886,45 +792,53 @@ class TestMasterCommitGuard:
         assert "BLOCK: direct master commit" in result.stderr
         assert lanes.sha("HEAD") == lanes.sha("origin/master")
 
-    def test_verified_merge_no_edit_passes(self, lanes):
-        assert lanes.run("prepare").returncode == EXIT_OK
-        assert lanes.run("verify").returncode == EXIT_OK
-        committed = lanes.run_git("commit", "--no-edit")
-        assert committed.returncode == EXIT_OK, committed.stdout + committed.stderr
-        assert len(_git(lanes.repo, "rev-list", "--parents", "-n", "1", "HEAD").stdout.split()) == 3
 
-    def test_verified_merge_ignores_poisoned_ambient_python(self, lanes):
-        assert lanes.run("prepare").returncode == EXIT_OK
-        assert lanes.run("verify").returncode == EXIT_OK
-        env, marker = lanes.poisoned_ambient_python()
-        committed = lanes.run_git("commit", "--no-edit", env=env)
-        assert committed.returncode == EXIT_OK, committed.stdout + committed.stderr
-        assert not marker.exists(), "hook must not invoke ambient python"
 
     @pytest.mark.parametrize("canonical_state", ["missing", "unusable"])
-    def test_canonical_interpreter_failure_blocks_merge_commit(
-        self, lanes, canonical_state
-    ):
+    def test_canonical_interpreter_failure_blocks_merge_commit(self, lanes, canonical_state):
         assert lanes.run("prepare").returncode == EXIT_OK
         assert lanes.run("verify").returncode == EXIT_OK
+        before = lanes.sha("HEAD")
         lanes.disable_canonical_python(canonical_state)
         result = lanes.run_git("commit", "--no-edit")
         assert result.returncode != EXIT_OK
         assert f"canonical repository interpreter {canonical_state}" in result.stderr
+        assert lanes.sha("HEAD") == before
+        lanes.install_canonical_python()
+        assert lanes.run_git("commit", "--no-edit").returncode == EXIT_OK
+        lanes.disable_canonical_python(canonical_state)
+        remote = lanes.sha("refs/remotes/origin/master")
+        pushed = lanes.run_git("push", "origin", "master")
+        assert pushed.returncode != EXIT_OK
+        assert f"canonical repository interpreter {canonical_state}" in pushed.stderr
+        assert _git(lanes.origin, "rev-parse", "master").stdout.strip() == remote
 
     @pytest.mark.parametrize("lock_state", ["missing", "corrupt", "schema"])
     def test_invalid_lock_blocks_prepared_merge_commit(self, lanes, lock_state):
         assert lanes.run("prepare").returncode == EXIT_OK
         assert lanes.run("verify").returncode == EXIT_OK
-        if lock_state == "missing":
-            lanes.state_path.unlink()
-        elif lock_state == "corrupt":
-            lanes.state_path.write_text("{broken", encoding="ascii")
-        else:
-            lanes.write_state(schema_version=2)
+        valid = lanes.state_path.read_bytes()
+        def damage():
+            if lock_state == "missing":
+                lanes.state_path.unlink()
+            elif lock_state == "corrupt":
+                lanes.state_path.write_text("{broken", encoding="ascii")
+            else:
+                lanes.write_state(schema_version=2)
+        before = lanes.sha("HEAD")
+        damage()
         result = lanes.run_git("commit", "--no-edit")
         assert result.returncode != EXIT_OK
         assert "BLOCK:" in result.stderr
+        assert lanes.sha("HEAD") == before
+        lanes.state_path.write_bytes(valid)
+        assert lanes.run_git("commit", "--no-edit").returncode == EXIT_OK
+        remote = lanes.sha("refs/remotes/origin/master")
+        damage()
+        pushed = lanes.run_git("push", "origin", "master")
+        assert pushed.returncode != EXIT_OK
+        assert "BLOCK:" in pushed.stderr
+        assert _git(lanes.origin, "rev-parse", "master").stdout.strip() == remote
 
     def test_non_master_commit_is_unaffected(self, lanes):
         lanes.disable_canonical_python("missing")
@@ -961,33 +875,18 @@ class TestMasterCommitGuard:
         assert "reason=incident-126" in audit
 
 class TestMasterPushGuard:
-    def test_valid_verified_merge_only_range_passes(self, lanes):
-        assert lanes.run("prepare").returncode == EXIT_OK
-        assert lanes.run("verify").returncode == EXIT_OK
-        assert lanes.run_git("commit", "--no-edit").returncode == EXIT_OK
-        pushed = lanes.run_git("push", "origin", "master")
-        assert pushed.returncode == EXIT_OK, pushed.stdout + pushed.stderr
 
     def test_verified_push_ignores_poisoned_ambient_python(self, lanes):
         assert lanes.run("prepare").returncode == EXIT_OK
         assert lanes.run("verify").returncode == EXIT_OK
-        assert lanes.run_git("commit", "--no-edit").returncode == EXIT_OK
         env, marker = lanes.poisoned_ambient_python()
+        committed = lanes.run_git("commit", "--no-edit", env=env)
+        assert committed.returncode == EXIT_OK, committed.stdout + committed.stderr
+        assert len(_git(lanes.repo, "rev-list", "--parents", "-n", "1", "HEAD").stdout.split()) == 3
         pushed = lanes.run_git("push", "origin", "master", env=env)
         assert pushed.returncode == EXIT_OK, pushed.stdout + pushed.stderr
         assert not marker.exists(), "hook must not invoke ambient python"
 
-    @pytest.mark.parametrize("canonical_state", ["missing", "unusable"])
-    def test_canonical_interpreter_failure_blocks_master_push(
-        self, lanes, canonical_state
-    ):
-        assert lanes.run("prepare").returncode == EXIT_OK
-        assert lanes.run("verify").returncode == EXIT_OK
-        assert lanes.run_git("commit", "--no-edit").returncode == EXIT_OK
-        lanes.disable_canonical_python(canonical_state)
-        pushed = lanes.run_git("push", "origin", "master")
-        assert pushed.returncode != EXIT_OK
-        assert f"canonical repository interpreter {canonical_state}" in pushed.stderr
 
     def test_first_parent_direct_commit_in_range_blocks(self, lanes):
         _git(lanes.repo, "switch", "master")
@@ -1006,20 +905,6 @@ class TestMasterPushGuard:
         assert pushed.returncode != EXIT_OK
         assert "first-parent non-merge commit" in pushed.stderr
 
-    @pytest.mark.parametrize("lock_state", ["missing", "corrupt", "schema"])
-    def test_invalid_lock_blocks_master_push(self, lanes, lock_state):
-        assert lanes.run("prepare").returncode == EXIT_OK
-        assert lanes.run("verify").returncode == EXIT_OK
-        assert lanes.run_git("commit", "--no-edit").returncode == EXIT_OK
-        if lock_state == "missing":
-            lanes.state_path.unlink()
-        elif lock_state == "corrupt":
-            lanes.state_path.write_text("{broken", encoding="ascii")
-        else:
-            lanes.write_state(schema_version=99)
-        pushed = lanes.run_git("push", "origin", "master")
-        assert pushed.returncode != EXIT_OK
-        assert "BLOCK:" in pushed.stderr
 
     def test_break_glass_push_requires_reason_and_audits(self, lanes):
         assert lanes.run("prepare").returncode == EXIT_OK

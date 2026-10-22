@@ -405,10 +405,6 @@ _DEPENDENCY_SURFACE_DRILLS: tuple[str, ...] = (DEPENDENCY_DRILLS,)
 # says VERIFIED -- and a corrupt or missing lock is a state-machine fault.
 _STATE_MACHINE_EVIDENCE: tuple[str, ...] = (
     f"{DEV_LANES_STATE}::TestPreconditions",
-    f"{DEV_LANES_STATE}::TestHappyPath::test_preflight_ok_on_a_clean_pushed_branch",
-    f"{DEV_LANES_STATE}::TestHappyPath::test_prepare_stages_a_candidate_and_locks",
-    f"{DEV_LANES_STATE}::TestHappyPath::test_release_after_operator_commit_clears_the_lock",
-    f"{DEV_LANES_STATE}::TestHappyPath::test_status_reports_each_phase",
     f"{DEV_LANES_STATE}::TestReturnBranchFreshness::test_stale_return_fast_forwards_locally_then_requires_retry",
     f"{DEV_LANES_STATE}::TestReturnBranchFreshness::test_divergent_return_blocks_without_mutation",
     f"{DEV_LANES_STATE}::TestRunContention",

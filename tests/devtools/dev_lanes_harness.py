@@ -31,7 +31,8 @@ from gepetto_devinfra.quality.node_test import run_node
 from gepetto_devinfra.quality.worlds import WORLD_PROVIDERS
 from gepetto_devinfra.quality.member_coverage import (
     plant_member_stubs,
-    write_covering_trace_from_argv,
+    trace_path_from_argv,
+    write_node_trace,
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -563,6 +564,22 @@ class Lanes:
         from tests.process_support import catalog_for_fixture
         catalog = catalog_for_fixture(self.repo, standard)
         policy = IntegrationPolicy(self.payload()["policy"])
+
+        def mocked_provider(argv, cwd, *, batch):
+            if batch.provider == "node_test":
+                return run_node(argv, cwd)
+            path = trace_path_from_argv(argv)
+            if path is not None:
+                # A synthetic PASS must name the same projected world/node IDs
+                # the real coverage verifier requires, not legacy member IDs.
+                selectors = set()
+                for ref in batch.members:
+                    declaration = catalog.declaration(ref.family_id, "member", ref.member_id)
+                    prefix = "devinfra/" if declaration.world == "devinfra" else ""
+                    selectors.update(prefix + item for item in declaration.product_selectors)
+                write_node_trace(path, sorted(selectors))
+            return type("Result", (), {"returncode": 0, "stdout": "ok", "stderr": ""})()
+
         receipts = tuple(
             execute_integration_batch(
                 plan=plan,
@@ -575,12 +592,7 @@ class Lanes:
                 canonical_python=self.canonical_python,
                 powershell_path=Path(self.shell.path),
                 candidate_probe=lambda: self.payload()["candidate"],
-                runner=lambda argv, cwd, _batch=batch: run_node(argv, cwd) if _batch.provider == "node_test" else (
-                    write_covering_trace_from_argv(argv, _batch)
-                    or type(
-                        "Result", (), {"returncode": 0, "stdout": "ok", "stderr": ""}
-                    )()
-                ),
+                runner=lambda argv, cwd, _batch=batch: mocked_provider(argv, cwd, batch=_batch),
             )
             for batch in plan.batches
             if batch.provider != omit_provider
