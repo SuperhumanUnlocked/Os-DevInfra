@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .repository_policy import product_catalog, PRODUCT, maintained_location
+from .repository_policy import product_catalog, PRODUCT, RESIDUAL_FAMILY_SUFFIX, maintained_location
 
 import functools
 import json
@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER, EvidenceCatalog
+from .catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER, EvidenceCatalog, residual_family_ids
 from .catalog_devinfra import (
     CONSUMER_MAP_DATA, DECLARED_DOCUMENTATION, DOCUMENTATION_CONSUMERS,
     DOCUMENTATION_ORACLE_FAMILIES, ELEVATED_PYTEST_PROVIDER,
@@ -754,6 +754,17 @@ def _runs_under(family: EvidenceFamily, directory: str) -> bool:
     )
 
 
+def _named_first(running: set[str]) -> set[str]:
+    """A residual Family runs a consumer only when no named Family does.
+
+    It selects its owner's whole folder, so letting it answer for a consumer that a
+    named Family already runs would turn every bounded plan touching that folder
+    into a folder sweep.
+    """
+    named = {family_id for family_id in running if not family_id.endswith(RESIDUAL_FAMILY_SUFFIX)}
+    return named or running
+
+
 def world_family_ids(catalog: EvidenceCatalog, world: str) -> frozenset[str]:
     """The Families a dependency world runs: those with a member of its provider."""
     return frozenset(
@@ -788,7 +799,7 @@ def consumer_closure(
         for test in current["tests"]:
             if hasattr(catalog,"source") and not catalog.is_product_consumer(test): continue
             consumed = True
-            running = {family.id for family in catalog.families if _runs(family, test)}
+            running = _named_first({family.id for family in catalog.families if _runs(family, test)})
             if not running and test not in consumers.unowned:
                 return _Closure(frozenset(), f"no Family runs consumer {test!r}", reach=reach)
             found |= running
@@ -800,7 +811,7 @@ def consumer_closure(
             visited.add(provider)
             if provider.rsplit("/", 1)[-1] == "conftest.py":
                 directory = provider.rsplit("/", 1)[0]
-                running = {f.id for f in catalog.families if _runs_under(f, directory)}
+                running = _named_first({f.id for f in catalog.families if _runs_under(f, directory)})
                 if not running and not all(
                     module in consumers.unowned for module in consumers.modules
                     if module.startswith(directory + "/")
@@ -1528,6 +1539,9 @@ def plan_development(
                 raise ContractError(f"owner mapping {owner!r} selects zero executable members")
             selected.update(boundary.blocking_family_ids)
             selected.update(boundary.peer_family_ids)
+            # The owner's residual Family runs every test under its folder, so a
+            # test no Family names yet is still executed.
+            selected.update(residual_family_ids(catalog, owner))
         level = GateLevel.T2
     elif incomplete_resolved:
         level = GateLevel.T2

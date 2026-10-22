@@ -79,6 +79,7 @@ MIRRORED_MODULES = (
     'gepetto_devinfra/quality/catalog_devinfra.py',
     'gepetto_devinfra/quality/catalog_m2.py',
     'gepetto_devinfra/quality/catalog_map.py',
+    'gepetto_devinfra/quality/catalog_owners.py',
     'gepetto_devinfra/quality/catalog_s1.py',
     'gepetto_devinfra/quality/catalog_scoped.py',
     'gepetto_devinfra/quality/catalog_shared.py',
@@ -667,6 +668,12 @@ class DrillRepo:
             if orchestration_catalog:
                 from tests.orchestration_catalog import plant_oracles
                 plant_oracles(self.root)
+                # The fixture catalog owns no node of the stub; the T3 ownership
+                # census accepts it only as declared inventory debt, as the
+                # product declares its own unowned nodes.
+                from gepetto_devinfra.quality.catalog_devinfra import OWNERSHIP_INVENTORY
+                self.write(OWNERSHIP_INVENTORY, json.dumps({"unregistered": {"Gepetto/M2/": [
+                    PROVIDER_STUB_PATH + "::test_provider_stub_executes"]}, "exempt": {}}) + "\n")
             else:
                 plant_member_stubs(self.root)
 

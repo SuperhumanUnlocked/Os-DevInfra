@@ -686,6 +686,12 @@ class TestObservationScopeIsDeclaredAndPaired:
 
             # a real `--collect-only` over `execution._FULL_PYTEST_SCOPE`
             "dev.ownership_ratchet",
+            # the EOL and import-boundary oracles read every tracked file
+            "e3_devtools.repository_hygiene",
+            # the harness residual and the capture Family both run
+            # `test_run_battery.py`, whose campaign tests walk their output tree
+            "e3_comms_harness.residual_tests",
+            "e3.comms_harness_capture",
             # enumerates every tracked file's mode in the live repository
             "dev.worktree_mode_observation",
             # spawns the whole `Gepetto` scope and hashes every live data dir

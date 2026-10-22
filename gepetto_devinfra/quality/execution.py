@@ -75,6 +75,7 @@ from .member_coverage import (
     PYTEST_FAMILY_PROVIDERS,
     LiveProgress,
     enforce_bound_member_coverage,
+    require_ownership_census,
     load_live_progress,
     load_node_trace,
     lane_key,
@@ -2156,6 +2157,8 @@ def assemble_receipt(
     """Coverage, full output, short text, attestations, receipt -- one place."""
     with phases.phase("receipt", progress):
         enforce_bound_member_coverage(plan, batch, outcome, catalog=catalog)
+        if outcome is ProviderOutcome.PASS:
+            require_ownership_census(plan, batch, catalog=catalog, lane_root=lane_root)
         output_ref = ""
         if output is not None:
             output_ref = write_full_output(output_text_path(output), raw, lane_root)

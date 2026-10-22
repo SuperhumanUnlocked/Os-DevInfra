@@ -139,8 +139,6 @@ class TestEffectiveOrderIsTheTable:
          ReasonCode.STRUCTURAL_EXPANSION, [ReasonCode.INCOMPLETE_EDGE]),
         (".gitignore", ChangeKind.MODIFIED,
          ReasonCode.GLOBAL_TEST_INFRA_CHANGE, [ReasonCode.UNMAPPED_CHANGED_PATH]),
-        ("Gepetto/E3/devtools/tests/conftest.py", ChangeKind.MODIFIED,
-         ReasonCode.GLOBAL_TEST_INFRA_CHANGE, [ReasonCode.INCOMPLETE_EDGE]),
     ))
     def test_contested_surfaces_of_the_live_catalog(self, catalog, path, kind, primary, secondary):
         """Measured, not constructed: every combination the live catalog produces

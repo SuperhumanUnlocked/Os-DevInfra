@@ -36,6 +36,7 @@ from gepetto_devinfra.quality import (
 from gepetto_devinfra.quality.catalog_devinfra import DECLARED_DOCUMENTATION
 from gepetto_devinfra.quality.planner import ConsumerMap
 from tests.quality import (
+    owner_sweep_family_ids,
     assert_global_substitution_shape,
     marker_exempt_members,
     planned_with_additions,
@@ -174,7 +175,7 @@ class TestContainment:
     def test_representative_incomplete_owner_boundary_uses_global_full_pytest(self, catalog):
         # E3, not S1: S1 earned `complete=True` in BL-147 AP-2, so E3 is the
         # representative incomplete owner now.
-        path = "Gepetto/E3/devtools/legacy_internal.py"
+        path = "Gepetto/Epoptis/legacy_internal.py"
         plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert set(plan.family_ids) == {family.id for family in product_catalog(catalog).families}
@@ -193,7 +194,7 @@ class TestContainment:
         assert plan.requested_gate is GateLevel.T2
         boundary = complete.boundary("S1")
         assert plan.family_ids == planned_with_additions(
-            complete, boundary.blocking_family_ids + boundary.peer_family_ids, path,
+            complete, owner_sweep_family_ids(complete, "S1"), path,
         )
         assert reason_pairs(plan) == ((ReasonCode.INCOMPLETE_EDGE, path),)
         assert not batches_for(plan, "full_pytest")
@@ -361,7 +362,7 @@ class TestChangeKindsAndExpansion:
 
     def test_structural_expansion_cannot_inherit_parent_completeness(self, catalog):
         """The fail-closed edge: under the incomplete E3 owner it still sweeps."""
-        path = "Gepetto/E3/devtools/adapters/new_adapter.py"
+        path = "Gepetto/Epoptis/adapters/new_adapter.py"
         plan = plan_development(changeset(catalog, snapshot_entry(
             path, kind=ChangeKind.ADDED, area=SnapshotArea.INDEX,
         )), catalog, product_root=reference().root)

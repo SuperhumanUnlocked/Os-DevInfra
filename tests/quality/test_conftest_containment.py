@@ -23,7 +23,7 @@ from tests.catalog_fixture import replace
 
 import pytest
 
-from tests.quality import PYTHON_CHANGE_FAMILIES
+from tests.quality import PYTHON_CHANGE_FAMILIES, owner_sweep_family_ids
 
 from gepetto_devinfra.quality import (
     ChangeKind,
@@ -123,6 +123,7 @@ class TestCompleteOwnerContains:
         (M2_CONFTEST, "M2", ChangeKind.DELETED),
         (REGISTRY_CONFTEST, "EC.Registry", ChangeKind.MODIFIED),
         (S1_CONFTEST, "S1", ChangeKind.MODIFIED),
+        ("Gepetto/E3/devtools/tests/conftest.py", "E3.DevTools", ChangeKind.MODIFIED),
     ))
     def test_the_owner_contains_it(self, catalog, path, owner, kind):
         boundary = catalog.boundary(owner)
@@ -132,9 +133,9 @@ class TestCompleteOwnerContains:
         # BL-147 AP-4 WO-4-C (PL R3): plus the consumer-map parity every `.py`
         # change selects (and since BL-168 F168-21 the ENV-registration scan);
         # a conftest imports nothing the map would close over.
-        assert set(result.family_ids) == set(boundary.blocking_family_ids) | set(
-            boundary.peer_family_ids
-        ) | PYTHON_CHANGE_FAMILIES | guard_additions(catalog,path)
+        assert set(result.family_ids) == set(owner_sweep_family_ids(catalog, owner)) | (
+            PYTHON_CHANGE_FAMILIES
+        ) | guard_additions(catalog,path)
         # Contained, never substituted: plain pytest, plus the Assessment world's
         # batch when the owner binds a caller suite that lives there (BL-147 AP-1b;
         # EC.Registry does, for `test_method_v2_runner.py`).
@@ -201,8 +202,8 @@ class TestEverythingElseStaysGlobal:
         assert_global(catalog, plan(catalog, path), path, ReasonCode.GLOBAL_TEST_INFRA_CHANGE)
 
     @pytest.mark.parametrize("path", (
-        "Gepetto/E3/devtools/tests/conftest.py",
         "Gepetto/Epoptis/dependency_reporting/tests/conftest.py",
+        "Gepetto/Epoptis/dependency_reporting/live_tests/conftest.py",
     ))
     def test_a_conftest_under_an_incomplete_owner(self, catalog, path):
         owner = catalog.owner_for_path(path)

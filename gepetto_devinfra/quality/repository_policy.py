@@ -10,7 +10,8 @@ WORLDS = frozenset({PRODUCT, DEVINFRA})
 CATALOG_SCHEMA_VERSION = 2
 
 SELF_TEST_FAMILY_IDS = ('dev.basetemp_privilege_isolation', 'dev.catalog_map_consistency', 'dev.dependency_surface_preflight', 'dev.dev_binary_channel', 'dev.drill_assign_sync', 'dev.drill_control_state', 'dev.drill_harness', 'dev.drill_lifecycle_status', 'dev.drill_park', 'dev.drill_retire_recover', 'dev.drill_selfcheck', 'dev.drill_t3_orchestration', 'dev.environment_mutation', 'dev.gate_declaration', 'dev.gate_evidence_verified', 'dev.integration_candidate_state_machine', 'dev.lane_provenance', 'dev.lanes_fact_sheet_consistency', 'dev.mirror_parity', 'dev.mutation_sentinel', 'dev.quality_engine_core', 'dev.quality_engine_tests', 'dev.quality_gate_timing', 'dev.quality_node_trace', 'dev.run_result_contract', 'dev.session_write_boundary', 'dev.shell_python_identity', 'dev.t0_parallel_policy', 'dev.worktree_mode_observation', 'e3.comms_harness_capture')
-PRODUCT_FAMILY_IDS = ('dev.master_guard_hooks', 'assessment.contracts', 'assessment.evaluation_pipeline', 'config.direct_env_registration', 'config.runtime_configuration_contract', 'cross.action_parameter_parity', 'cross.adapter_parity', 'cross.contract_declaration_surface', 'cross.failure_vocabulary', 'cross.governance_diagnostics', 'cross.governance_library_surface', 'cross.persistence_library_surface', 'cross.runtime_config_surface', 'cross.tool_catalog', 'cross.tool_failure_surface', 'cross.ui_dto_discipline', 'cross.ui_endpoint_dto_discipline', 'cross.worker_tool_surface', 'cross.world_lock_parity', 'dev.consumer_map_parity', 'dev.ownership_ratchet', 'dev.quality_catalog', 'dev.release_tooling', 'ec_bootstrap.real_observation_contract', 'ec_bootstrap.start_decision_core', 'ec_contracts.declaration_authority', 'ec_device_agents.target_launch_contract', 'ec_mainhost_lifecycle.process_lifecycle_authority', 'ec_profiles.desired_release_convergence', 'ec_registry.instance_lifecycle_authority', 'ec_router.runtime_orchestration', 'ec_ui.behavior', 'ec_ui.completion', 'ec_ui.pending', 'ec_ui.runtime', 'ec_workerbee.tool_execution_contract', 'epoptis.dependency_reporting', 'epoptis.real_observation_contract', 'governance.ops_authorization', 'governance.session_approval_poll', 'm2.action_vocabulary', 'm2.batch_preflight', 'm2.caller_gate', 'm2.capability_gate', 'm2.component_journey', 'm2.config_dynamic_endpoint', 'm2.confirmation_lifecycle', 'm2.correlation', 'm2.discovery', 'm2.displaced_s1_evidence', 'm2.execute_dto', 'm2.governance_bundle', 'm2.identity_binding', 'm2.instance_selection', 'm2.package_surface', 'm2.poll_projection', 'm2.profile_dto', 'm2.result_capture', 'm2.result_store_durability', 'm2.result_wire_contracts', 'm2.routing', 'm2.s2_forwarding', 'm2.s5_forwarding', 'm2.sessions', 'm2.thin_boundary_sentinel', 'm2.validation_outcome', 'm2.worker_policy_actions', 'mk.governance_authority', 'persistence.managed_database_lifecycle', 's1.file_action_executor', 's1.file_io_search_resource_bounds', 's1.http_projection', 's1.mcp_projection', 's1.package_surface', 's1.pending_write_integrity', 's1.persistence_bootstrap', 's1.ui_dto_response_shape', 's1.workspace_path_containment', 's1.workspace_root_isolation', 'shared.input_bound_parity', 'shared.tool_catalog_contract')
+PRODUCT_FAMILY_IDS = ('dev.master_guard_hooks', 'assessment.contracts', 'assessment.evaluation_pipeline', 'config.direct_env_registration', 'config.runtime_configuration_contract', 'cross.action_parameter_parity', 'cross.adapter_parity', 'cross.contract_declaration_surface', 'cross.failure_vocabulary', 'cross.governance_diagnostics', 'cross.governance_library_surface', 'cross.persistence_library_surface', 'cross.runtime_config_surface', 'cross.tool_catalog', 'cross.tool_failure_surface', 'cross.ui_dto_discipline', 'cross.ui_endpoint_dto_discipline', 'cross.worker_tool_surface', 'cross.world_lock_parity', 'dev.consumer_map_parity', 'dev.ownership_ratchet', 'dev.quality_catalog', 'dev.release_tooling', 'ec_bootstrap.real_observation_contract', 'ec_bootstrap.start_decision_core', 'ec_contracts.declaration_authority', 'ec_device_agents.target_launch_contract', 'ec_mainhost_lifecycle.process_lifecycle_authority', 'ec_profiles.desired_release_convergence', 'ec_registry.instance_lifecycle_authority', 'ec_router.runtime_orchestration', 'ec_ui.behavior', 'ec_ui.completion', 'ec_ui.pending', 'ec_ui.runtime', 'ec_workerbee.tool_execution_contract', 'epoptis.dependency_reporting', 'epoptis.real_observation_contract', 'governance.ops_authorization', 'governance.session_approval_poll', 'm2.action_vocabulary', 'm2.batch_preflight', 'm2.caller_gate', 'm2.capability_gate', 'm2.component_journey', 'm2.config_dynamic_endpoint', 'm2.confirmation_lifecycle', 'm2.correlation', 'm2.discovery', 'm2.displaced_s1_evidence', 'm2.execute_dto', 'm2.governance_bundle', 'm2.identity_binding', 'm2.instance_selection', 'm2.package_surface', 'm2.poll_projection', 'm2.profile_dto', 'm2.result_capture', 'm2.result_store_durability', 'm2.result_wire_contracts', 'm2.routing', 'm2.s2_forwarding', 'm2.s5_forwarding', 'm2.sessions', 'm2.thin_boundary_sentinel', 'm2.validation_outcome', 'm2.worker_policy_actions', 'mk.governance_authority', 'persistence.managed_database_lifecycle', 's1.file_action_executor', 's1.file_io_search_resource_bounds', 's1.http_projection', 's1.mcp_projection', 's1.package_surface', 's1.pending_write_integrity', 's1.persistence_bootstrap', 's1.ui_dto_response_shape', 's1.workspace_path_containment', 's1.workspace_root_isolation', 'shared.input_bound_parity', 'shared.tool_catalog_contract',
+    'e3_devtools.repository_hygiene', 'e3_comms_harness.residual_tests', 'e3_devtools.residual_tests', 'm2.residual_tests', 's1.residual_tests')
 
 
 @dataclass(frozen=True)
@@ -76,15 +77,52 @@ def validate_declarations(families,declarations):
     if len(set(keys))!=len(keys): raise ContractError('DUPLICATE_REPOSITORY_DECLARATION')
     if any(d.kind=='complete_guard_trigger' and (d.family_id!='dev.quality_catalog' or d.world!=PRODUCT or d.physical!='**/*.py' or d.logical!=d.physical or d.product_selectors) for d in declarations): raise ContractError('INVALID_COMPLETE_GUARD_TRIGGER')
     if {key for key in keys if key[1]!='full_pytest_exclusion'}!=expected: raise ContractError('REPOSITORY_DECLARATIONS_INCOMPLETE: '+str(sorted(expected-set(keys))))
+    require_honest_exclusions(families,declarations)
 
 
-# Ownership is explicit; the legacy logical identity is retained across relocation.
-LEGACY_PRODUCT_TOOL_TESTS = ('Gepetto/E3/devtools/tests/test_dev_lanes_dependency.py', 'Gepetto/E3/devtools/tests/test_dev_lanes_fact_sheet.py', 'Gepetto/E3/devtools/tests/test_dev_lanes_forbidden.py', 'Gepetto/E3/devtools/tests/test_dev_lanes_gate.py', 'Gepetto/E3/devtools/tests/test_dev_lanes_hooks.py', 'Gepetto/E3/devtools/tests/test_dev_lanes_mutation.py', 'Gepetto/E3/devtools/tests/test_dev_lanes_state.py', 'Gepetto/E3/devtools/tests/test_env_guard.py', 'Gepetto/E3/devtools/tests/test_fetch_dev_binaries.py', 'Gepetto/E3/devtools/tests/test_lane_exec.py', 'Gepetto/E3/devtools/tests/test_mirror_parity.py', 'Gepetto/E3/devtools/tests/test_ownership_ratchet.py', 'Gepetto/E3/devtools/tests/test_provenance.py', 'Gepetto/E3/devtools/tests/test_dep_surface_devinfra.py')
+def _overlaps(a,b):
+    from .member_coverage import selector_matches_nodeid
+    return selector_matches_nodeid(a,b) or selector_matches_nodeid(b,a)
+
+
+def require_honest_exclusions(families,declarations):
+    """A full-pytest exclusion may hide only declared self-tests inside a complete owner's folder.
+
+    Two refusals. An exclusion overlapping a product member's selector deselects
+    evidence a product Family claims -- in either direction: the exclusion inside
+    the member, or the member inside the exclusion. And an exclusion outside every
+    residual folder deselects tests no owner accounts for, so the T3 census can
+    never see them: that is how a dead or misplaced name hid a future file. Inside
+    a residual folder the exclusion is the owner's explicit self-test carve-out,
+    and the residual member (a directory) is the one selector it may overlap.
+    """
+    residual={s for d in declarations if d.kind=='member' and d.world==PRODUCT
+              and d.family_id.endswith(RESIDUAL_FAMILY_SUFFIX) for s in d.product_selectors}
+    claimed=[(d.family_id,s) for d in declarations if d.kind=='member' and d.world==PRODUCT
+             and not d.family_id.endswith(RESIDUAL_FAMILY_SUFFIX) for s in d.product_selectors]
+    for d in declarations:
+        if d.kind!='full_pytest_exclusion': continue
+        hidden=sorted(f'{family}:{selector}' for family,selector in claimed if _overlaps(d.physical,selector))
+        if hidden:
+            raise ContractError('EXCLUSION_HIDES_PRODUCT_EVIDENCE: '+d.physical+' -> '+', '.join(hidden))
+        if not any(_overlaps(root,d.physical) and d.physical!=root for root in residual):
+            raise ContractError('EXCLUSION_OUTSIDE_COMPLETE_OWNER: '+d.physical)
+
+
 COMMS_PRODUCT_CLASSES = ("TestSerializationAnchors","TestPerToolAllowance","TestBl084ToolsAreServed","TestFrameworkStructure","TestCaptureMirrorsLiveCodePaths")
 COMMS_SELF_CLASSES = ("TestFrozenMethod","TestCaptureCompleteness","TestDiffHazardRules","TestDiffVerdict","TestTokenizeIsLazy","TestCommandLine")
 BATTERY_SELF_CLASSES = ("TestBatteryFile","TestPromptsAreVerbatim","TestRootCoverage","TestSubstitution","TestScratchBuilder","TestSummaryExtraction","TestWriteGrantPrecondition")
 
-PRODUCT_RETAINED_TESTS = frozenset({'test_eol_policy.py','test_import_boundaries.py','release_fixtures.py'})
+# DevInfra self-test modules the catalog still names by their legacy product path
+# under `Gepetto/E3/devtools/tests`. Only these names relocate: any other file in
+# that folder is product evidence of the complete `E3.DevTools` owner, so a new
+# product test there can never be silently turned into a DevInfra selector.
+DEVINFRA_DEVTOOLS_TESTS = frozenset({'dev_lanes_harness.py','test_dev_lanes_dependency.py','test_dev_lanes_fact_sheet.py','test_dev_lanes_forbidden.py','test_dev_lanes_gate.py','test_dev_lanes_hooks.py','test_dev_lanes_mutation.py','test_dev_lanes_state.py','test_env_guard.py','test_fetch_dev_binaries.py','test_lane_exec.py','test_mirror_parity.py','test_ownership_ratchet.py','test_provenance.py'})
+
+# A complete owner's residual Family (`catalog_owners`) owns, and an owner sweep
+# runs, every test under the owner's folder; the suffix is how the exclusion guard
+# below recognises it.
+RESIDUAL_FAMILY_SUFFIX = '.residual_tests'
 
 def maintained_location(selector):
     path,sep,suffix=selector.partition('::')
@@ -93,9 +131,13 @@ def maintained_location(selector):
     if path=='Gepetto/E3/quality/catalog_consumers.json': return PRODUCT,selector
     if path in {'Gepetto/E3/quality/tests/consumer_map.py','Gepetto/E3/quality/tests/catalog_map.py'}:
         return DEVINFRA,'gepetto_devinfra/quality/'+retained+(sep+suffix if sep else '')
-    if path.startswith('Gepetto/E3/devtools/tests/') and (retained in PRODUCT_RETAINED_TESTS or retained.startswith('test_release_') or (retained=='test_dep_surface.py' and (not suffix or suffix.startswith('TestWorldLockParity')))):
+    if path=='Gepetto/E3/devtools/tests/test_dep_surface.py' and suffix and not suffix.startswith('TestWorldLockParity'):
+        return DEVINFRA,'tests/devtools/test_dep_surface.py'+sep+suffix
+    if path=='Gepetto/E3/devtools/tests' or path.startswith('Gepetto/E3/devtools/tests/'):
+        if path.rsplit('/',1)[0]=='Gepetto/E3/devtools/tests' and retained in DEVINFRA_DEVTOOLS_TESTS:
+            return DEVINFRA,'tests/devtools/'+retained+(sep+suffix if sep else '')
         return PRODUCT,selector
-    for legacy,physical in (('Gepetto/E3/quality/tests','tests/quality'),('Gepetto/E3/devtools/tests','tests/devtools'),('Gepetto/E3/tests','tests/drills'),('Gepetto/E3/quality','gepetto_devinfra/quality'),('Gepetto/E3/devtools/provenance.py','gepetto_devinfra/devtools/provenance.py'),('Gepetto/E3/devtools/env_guard.py','gepetto_devinfra/devtools/env_guard.py'),('Gepetto/E3/devtools/dep_surface.py','gepetto_devinfra/devtools/dep_surface.py')):
+    for legacy,physical in (('Gepetto/E3/quality/tests','tests/quality'),('Gepetto/E3/tests','tests/drills'),('Gepetto/E3/quality','gepetto_devinfra/quality'),('Gepetto/E3/devtools/provenance.py','gepetto_devinfra/devtools/provenance.py'),('Gepetto/E3/devtools/env_guard.py','gepetto_devinfra/devtools/env_guard.py'),('Gepetto/E3/devtools/dep_surface.py','gepetto_devinfra/devtools/dep_surface.py')):
         if path==legacy or path.startswith(legacy+'/'):
             return DEVINFRA,physical+path[len(legacy):]+(sep+suffix if sep else '')
     if path.startswith('docs/quality/') or path.startswith('tools/dev-lanes') or path in {'tools/lane-exec.ps1','tools/fetch_dev_binaries.py','tools/bin/manifest.toml'}:
@@ -246,9 +288,6 @@ def maintained_declarations(families):
             out.append(RepositorySelector(family.id,'member',member.id,world,physical,projection))
     if 'dev.quality_catalog' in {f.id for f in families}:
         out.append(RepositorySelector('dev.quality_catalog','complete_guard_trigger','**/*.py',PRODUCT,'**/*.py'))
-    if 'dev.quality_engine_core' in {f.id for f in families}:
-        for selector in ('Gepetto/E3/quality/tests','Gepetto/E3/tests',*LEGACY_PRODUCT_TOOL_TESTS):
-            out.append(RepositorySelector('dev.quality_engine_core','full_pytest_exclusion',selector,PRODUCT,selector))
     if 'e3.comms_harness_capture' in {f.id for f in families}:
         for module,classes in [('test_comms_harness.py',COMMS_SELF_CLASSES),('test_run_battery.py',BATTERY_SELF_CLASSES)]:
             for name in classes:
@@ -294,6 +333,12 @@ class ProductCatalog:
         return maintained_location(path)[0]
     def is_product_consumer(self,path):
         if self.world_for_candidate_path(path)!=PRODUCT:return False
+        # A test module a product member executes is product evidence whatever a
+        # self-test Family's triggers say about its folder. Test modules only: a
+        # residual member selects a whole folder, production files included.
+        if path.rsplit('/',1)[-1].startswith('test_') and any(
+                base==path or path.startswith(base+'/') for f in self.families
+                for base in (s.partition('::')[0] for s in f.product_node_selectors)):return True
         from .contracts import trigger_matches
         guards={'dev.quality_catalog',*(spec.id for spec in scoped_guard_specs())}
         bounds={f.id for f in self.source.families if f.id not in guards and any(

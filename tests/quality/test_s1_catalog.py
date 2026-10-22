@@ -43,6 +43,7 @@ from gepetto_devinfra.quality import (
 from gepetto_devinfra.quality.member_coverage import member_selector, selector_matches_nodeid
 from gepetto_devinfra.quality.planner import documentation_only
 from tests.quality import (
+    owner_sweep_family_ids,
     PYTHON_CHANGE_FAMILIES,
     assert_boundary_shape,
     assert_catalog_owners,
@@ -284,6 +285,7 @@ class TestRelocation:
         "Gepetto/E3/quality/catalog_capabilities.py",
         "Gepetto/E3/quality/catalog_devinfra.py",
         "Gepetto/E3/quality/catalog_m2.py",
+        "Gepetto/E3/quality/catalog_owners.py",
         "Gepetto/E3/quality/catalog_s1.py",
         "Gepetto/E3/quality/catalog_scoped.py",
         "Gepetto/E3/quality/catalog_shared.py",
@@ -393,10 +395,12 @@ class TestS1Planning:
         plan=plan_development(changeset(catalog,entry(path)),catalog,product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert 'dev.lane_provenance' not in plan.family_ids
-        assert any(b.provider=='full_pytest' for b in plan.batches)
+        # The legacy path now lies under the complete E3.DevTools owner: swept, not GLOBAL.
+        assert 'e3_devtools.residual_tests' in plan.family_ids
+        assert not any(b.provider=='full_pytest' for b in plan.batches)
 
     def test_unknown_devtools_surface_fails_closed_to_global_t2(self, catalog):
-        path = "Gepetto/E3/devtools/new_quality_helper.py"
+        path = "Gepetto/Epoptis/new_quality_helper.py"
         plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert set(plan.family_ids) == {family.id for family in product_catalog(catalog).families}
@@ -443,7 +447,7 @@ class TestS1Planning:
         boundary = catalog.boundary("S1")
         assert plan.requested_gate is GateLevel.T2
         assert plan.family_ids == planned_with_additions(
-            catalog, boundary.blocking_family_ids + boundary.peer_family_ids, path,
+            catalog, owner_sweep_family_ids(catalog, "S1"), path,
         )
         assert tuple((reason.code, reason.affected_surface) for reason in plan.reasons) == (
             (ReasonCode.INCOMPLETE_EDGE, path),
@@ -457,7 +461,7 @@ class TestS1Planning:
         contained = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         boundary = catalog.boundary("S1")
         assert contained.family_ids == planned_with_additions(
-            catalog, boundary.blocking_family_ids + boundary.peer_family_ids, path,
+            catalog, owner_sweep_family_ids(catalog, "S1"), path,
         )
         assert {batch.provider for batch in contained.batches} <= BOUNDED_PROVIDERS
         incomplete_catalog = fixture_catalog(

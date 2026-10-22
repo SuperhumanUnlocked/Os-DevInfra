@@ -41,6 +41,7 @@ from gepetto_devinfra.quality import (
 from gepetto_devinfra.quality.member_coverage import member_selector, selector_matches_nodeid
 from gepetto_devinfra.quality.planner import domain_family_ids
 from tests.quality import (
+    owner_sweep_family_ids,
     assert_boundary_shape,
     assert_catalog_owners,
     assert_global_substitution_shape,
@@ -385,9 +386,7 @@ class TestM2Families:
         assert boundary is not None
         assert boundary.complete is True
         assert boundary.path_prefixes == ("Gepetto/M2/",)
-        assert boundary.blocking_family_ids == tuple(sorted(
-            family.id for family in catalog.families if family.owner == "M2"
-        ))
+        assert boundary.blocking_family_ids == owner_family_ids(catalog, "M2")
         assert set(M2_FAMILY_IDS).issubset(boundary.blocking_family_ids)
         assert boundary.peer_family_ids == ()
 
@@ -625,7 +624,7 @@ class TestM2ConsumerMembers:
         # names it as an exact reach trigger since it left `cross` for devinfra.
         # A trigger of another domain, never a widening of the M2 boundary.
         assert set(plan.family_ids) == set(planned_with_additions(
-            catalog, set(boundary.blocking_family_ids) | {"e3.comms_harness_capture"},
+            catalog, set(owner_sweep_family_ids(catalog, "M2")) | {"e3.comms_harness_capture"},
             "Gepetto/M2/service.py",
         ))
         assert {batch.provider for batch in plan.batches} <= BOUNDED_PROVIDERS
@@ -765,7 +764,7 @@ class TestM2Planning:
         contained = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert contained.requested_gate is GateLevel.T2
         assert set(contained.family_ids) == set(planned_with_additions(
-            catalog, catalog.boundary("M2").blocking_family_ids, path,
+            catalog, owner_sweep_family_ids(catalog, "M2"), path,
         ))
         assert {batch.provider for batch in contained.batches} <= BOUNDED_PROVIDERS
 

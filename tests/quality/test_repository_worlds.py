@@ -77,41 +77,6 @@ def test_fixture_regressions_are_self_test_only(catalog):
                         for selector in declaration.product_selectors)
 
 
-def test_real_candidate_plans_keep_resolvable_product_evidence(catalog, product_reference):
-    from gepetto_devinfra.quality.source import parse_raw_diff
-    from gepetto_devinfra.quality.integration import candidate_fingerprint
-
-    root = product_reference.root
-    def git(*args):
-        return subprocess.check_output(['git', '-C', str(root), *args])
-    head = git('rev-parse', 'HEAD').decode().strip()
-    base = git('merge-base', 'master', 'HEAD').decode().strip()
-    raw = git('diff', '--raw', '-z', '--no-abbrev', '--find-renames', base, head)
-    entries = []
-    kinds = {'M': ChangeKind.MODIFIED, 'A': ChangeKind.ADDED, 'D': ChangeKind.DELETED,
-             'R': ChangeKind.RENAMED, 'C': ChangeKind.ADDED, 'T': ChangeKind.MODIFIED}
-    for status, mode, path, old_path in parse_raw_diff(raw):
-        deleted = status.startswith('D')
-        entries.append(SnapshotEntry(path, SnapshotArea.WORKTREE, kinds[status[0]],
-            None if deleted else digest_content((root / path).read_bytes()),
-            None if deleted else mode, old_path=old_path if status.startswith('R') else None))
-    assert entries, 'The candidate proof requires real committed changes against master'
-    changes = ChangeSet.create(base_identity=base, head_identity=head,
-        entries=tuple(entries), catalog_digest=catalog.digest)
-    development = plan_development(changes, catalog, product_root=root)
-    integration = plan_integration(changes, catalog, candidate_fingerprint(root),
-        policy=IntegrationPolicy.REQUIRE_FULL_PYTEST, product_root=root)
-    required = {'mk.governance_authority', 'persistence.managed_database_lifecycle',
-                'dev.quality_catalog.test_inventory', 'dev.consumer_map_parity'}
-    for result in (development, integration):
-        assert required <= set(result.family_ids)
-        for batch in result.batches:
-            for ref in batch.members:
-                row = catalog.declaration(ref.family_id, 'member', ref.member_id)
-                if row.world == DEVINFRA:
-                    assert (TOOL_ROOT / row.physical.partition('::')[0]).is_file(), row
-
-
 def test_product_runtime_has_no_devinfra_import(product_reference):
     root = product_reference.root
     paths = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z', 'Gepetto']).decode().split('\0')

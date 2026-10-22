@@ -22,6 +22,8 @@ CATALOG_OWNERS: frozenset[str] = frozenset({
     # `complete=True` with it. Before this the package was unmapped, so every
     # WO that touched it planned T2 GLOBAL on UNMAPPED_CHANGED_PATH alone.
     "EC.Profiles", "EC.UI",
+    # Complete owners whose folder is owned whole by a residual Family.
+    "E3.DevTools", "E3.CommsHarness",
 })
 
 #: `owner -> (blocking Family count, complete)` for the three architectural
@@ -81,10 +83,26 @@ def assert_boundary_shape(catalog: Any, owner: str) -> None:
 
 
 def owner_family_ids(catalog: Any, owner: str) -> tuple[str, ...]:
-    """Every Family this owner owns, in the order a boundary stores them."""
+    """Every Family this owner blocks on, in the order a boundary stores them.
+
+    A residual Family is owned but never blocked on: the planner sweeps it by
+    owner (`catalog.residual_family_ids`).
+    """
+    from gepetto_devinfra.quality.repository_policy import RESIDUAL_FAMILY_SUFFIX
     return tuple(sorted(
-        family.id for family in catalog.families if family.owner == owner
+        family.id for family in catalog.families
+        if family.owner == owner and not family.id.endswith(RESIDUAL_FAMILY_SUFFIX)
     ))
+
+
+def owner_sweep_family_ids(catalog: Any, owner: str) -> tuple[str, ...]:
+    """What an owner sweep selects: blocking, peer and residual Families."""
+    from gepetto_devinfra.quality.catalog import residual_family_ids
+    boundary = catalog.boundary(owner)
+    return tuple(sorted({
+        *boundary.blocking_family_ids, *boundary.peer_family_ids,
+        *residual_family_ids(catalog, owner),
+    }))
 
 
 def marker_exempt_members(catalog: Any) -> set[tuple[str, str]]:

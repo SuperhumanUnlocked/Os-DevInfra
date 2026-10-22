@@ -63,6 +63,7 @@ DECLARED = {
     "Gepetto/E3/quality/catalog_capabilities.py": QUALITY_CATALOG,
     "Gepetto/E3/quality/catalog_devinfra.py": QUALITY_CATALOG,
     "Gepetto/E3/quality/catalog_m2.py": QUALITY_CATALOG,
+    "Gepetto/E3/quality/catalog_owners.py": QUALITY_CATALOG,
     "Gepetto/E3/quality/catalog_s1.py": QUALITY_CATALOG,
     "Gepetto/E3/quality/catalog_scoped.py": QUALITY_CATALOG,
     "Gepetto/E3/quality/catalog_shared.py": QUALITY_CATALOG,

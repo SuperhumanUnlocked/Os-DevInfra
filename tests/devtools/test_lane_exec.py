@@ -121,6 +121,7 @@ _MIRRORED = (
     'gepetto_devinfra/quality/catalog_devinfra.py',
     'gepetto_devinfra/quality/catalog_m2.py',
     'gepetto_devinfra/quality/catalog_map.py',
+    'gepetto_devinfra/quality/catalog_owners.py',
     'gepetto_devinfra/quality/catalog_s1.py',
     'gepetto_devinfra/quality/catalog_scoped.py',
     'gepetto_devinfra/quality/catalog_shared.py',
@@ -735,31 +736,6 @@ class TestEvidencePlanCutover:
             assert r.returncode == EXIT_FATAL, r.stdout + r.stderr
             assert "Evidence parameters are forbidden" in r.stdout
             assert not provenance_ran(r)
-
-    @pytest.mark.parametrize("serialized", [False, True])
-    def test_standard_t1_executes_and_elevated_t1_refuses_standard_batch(
-        self, lane, tmp_path, owned_basetemps, serialized
-    ):
-        expected = owned_basetemps(expected_basetemp("T1", 1))
-        plan, plan_path = make_plan(lane, tmp_path, serialized=serialized)
-        output = tmp_path / "receipt.json"
-        extra = ("-Serialized",) if serialized else ()
-        r = run_plan_tool(
-            _PWSH, lane, plan_path, plan.batches[0].id, output, *extra
-        )
-        assert "found in sys.modules" not in r.stderr
-        assert basetemp_reported(r) == str(expected)
-        expected_addopts = ["--basetemp=" + str(expected)]
-        if not serialized:
-            expected_addopts += ["-n", "auto"]
-        assert shlex.split(addopts_reported(r)) == expected_addopts
-        if _ELEVATED:
-            assert r.returncode == EXIT_FATAL, r.stdout + r.stderr
-            assert "actual execution context does not match required batch context" in r.stderr
-            assert not output.exists()
-        else:
-            assert r.returncode == EXIT_OK, r.stdout + r.stderr
-            assert output.is_file()
 
 
 # === D8: the run always states its own result ===

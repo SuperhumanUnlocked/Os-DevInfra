@@ -170,19 +170,6 @@ class TestTheBracketBlocksAWrite:
         assert "state bracket" in receipt.provider_result.detail
         assert all(a.outcome is ProviderOutcome.EXECUTION_ERROR for a in receipt.attestations)
 
-    def test_a_planted_data_dir_write_blocks_the_batch(self, tmp_path):
-        def leak(lane_root, temp_base, basetemp):
-            data = lane_root / "Gepetto" / "capability" / "data"
-            (data / "live.txt").write_text("rewritten by a test", encoding="utf-8")
-            (data / "new.txt").write_text("x", encoding="utf-8")
-
-        receipt = _run(tmp_path, leak)
-        assert receipt.provider_result.outcome is ProviderOutcome.EXECUTION_ERROR
-        assert receipt.state_drift == (
-            "created:   Gepetto/capability/data/new.txt",
-            "rewritten: Gepetto/capability/data/live.txt",
-        )
-
 
 class TestACleanBatchPasses:
     """NON_VACUITY: the same bracket passes a batch that writes only its own

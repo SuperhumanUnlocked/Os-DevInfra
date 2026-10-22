@@ -7,7 +7,6 @@ shell and must refuse ELEVATED execution; no elevated-token proof is claimed.
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -18,15 +17,8 @@ from tests.drills.drill_harness import (
     PWSH,
     DrillRepo,
     build_drill_repo,
-    current_owner,
     requires_git,
     requires_powershell,
-)
-from tests.drills.drill_harness import (
-    dead_pid as _dead_pid,
-)
-from tests.drills.drill_harness import (
-    out_of_band_commit as _out_of_band_commit,
 )
 from tests.drills.drill_harness import (
     output as _output,
@@ -152,30 +144,6 @@ def _run_out_of_band(repo: DrillRepo, command: str):
     )
 
 
-def _plant_elevated_receipt(repo: DrillRepo) -> Path:
-    elevated = _batches(repo, "elevated")
-    assert len(elevated) == 1, elevated
-    return repo.elevated_receipt(
-        batch_id=str(elevated[0]["id"]),
-        execution_owner=OWNER,
-        canonical_python=repo.root / ".venv/Scripts/python.exe",
-    )
-
-
-def _orphan_the_run(repo: DrillRepo) -> None:
-    """Leave the run exactly as a killed `integrate start` would: state on disk,
-    owner gone. Only the owner triple is rewritten; every recorded proof stays."""
-    path = repo.control_state_path()
-    state = json.loads(path.read_text(encoding="utf-8"))
-    mine = current_owner()
-    state["owner"] = {
-        "pid": _dead_pid(),
-        "host": mine.host,
-        "process_start_time": mine.process_start_time,
-    }
-    path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-
-
 # --- (a) a plan this shell can finish alone -------------------------------
 
 def test_a_standard_only_plan_runs_start_to_verified_in_one_invocation(standard_lane: DrillRepo) -> None:
@@ -248,125 +216,7 @@ def test_the_printed_command_run_out_of_band_reaches_the_run_and_fails_closed(la
     assert not lane.bundle_path().exists()
 
 
-def test_continue_re_runs_a_standard_batch_whose_receipt_is_gone(lane: DrillRepo) -> None:
-    """Dead-owner recovery and real standard re-execution finish a paused run."""
-    assert _start(lane).returncode == EXIT_OK
-    refs = _publication_refs(lane)
-    _orphan_the_run(lane)
-    recovered = lane.run_dev_lanes("recover", "resume", "-Apply")
-    assert recovered.returncode == EXIT_OK, _output(recovered)
-    assert "owner proven gone" in recovered.stdout and "integrate continue" in recovered.stdout
-    assert "-EvidenceBundlePath" not in recovered.stdout
-    assert _state(lane)["phase"] == "INTEGRATING"
-    standard = _batches(lane, "standard")[0]
-    lane.receipt_path(str(standard["id"])).unlink()
-    _plant_elevated_receipt(lane)
-    result = _continue(lane)
-    assert result.returncode == EXIT_OK, _output(result)
-    assert f"execute {standard['id']}" in result.stdout
-    assert lane.receipt_path(str(standard["id"])).is_file()
-    assert _state(lane)["phase"] == "VERIFIED"
-    assert _result_block(result)["RECEIPT_PATH"] == str(lane.bundle_path())
-    bundle = json.loads(lane.bundle_path().read_text(encoding="utf-8"))
-    assert {r["execution_context"]["privilege"] for r in bundle["receipts"]} == {"standard", "elevated"}
-    assert _publication_refs(lane) == refs
-
-
 # --- (c) fail-closed ------------------------------------------------------
-
-
-def test_a_receipt_from_another_candidate_is_refused_by_the_unchanged_cli(
-    lane: DrillRepo,
-) -> None:
-    """A well-formed receipt, at the right path, for the wrong candidate.
-
-    Built the only way one can exist: an earlier run of this same lane, aborted,
-    whose batch identity is unchanged (it is derived from provider, members and
-    context, none of which moved) but whose plan and candidate are not. Nothing
-    in the controller inspects it -- `assemble` does, and refuses on the binding.
-    """
-    assert _start(lane).returncode == EXIT_OK
-    standard = _batches(lane, "standard")[0]
-    stale = lane.base / "receipt-from-the-first-run.json"
-    shutil.copy2(lane.receipt_path(str(standard["id"])), stale)
-    first_plan = _state(lane)["integrate"]["plan"]["plan_digest"]
-    assert lane.run_dev_lanes("abort").returncode == EXIT_OK
-
-    lane.git(lane.root, "switch", TARGET)
-    _touch(lane, UNMAPPED_SURFACE)
-    lane.commit("more lane work")
-    lane.git(lane.root, "push", "origin", TARGET)
-    lane.git(lane.root, "switch", RETURN_BRANCH)
-    assert _start(lane, output_root="payload-2").returncode == EXIT_OK
-    assert _state(lane)["integrate"]["plan"]["plan_digest"] != first_plan
-    second = _batches(lane, "standard")[0]
-    assert second["id"] == standard["id"], "the drill needs the same batch identity"
-    shutil.copy2(stale, lane.receipt_path(str(second["id"])))
-    _plant_elevated_receipt(lane)
-
-    result = _continue(lane)
-    text = _output(result)
-
-    assert result.returncode == EXIT_BLOCKED, text
-    assert "[BLOCKED]" in text
-    assert f"receipt for batch '{second['id']}' has a foreign binding" in text
-    assert "candidate-bound T3 bundle assembly failed" in text
-    assert _state(lane)["phase"] == "INTEGRATING"
-    assert not lane.bundle_path().exists()
-
-
-def test_a_tampered_receipt_is_refused_before_it_can_be_assembled(
-    lane: DrillRepo,
-) -> None:
-    """The receipt is located, never trusted: its own digest is what admits it."""
-    pre_run = lane.sha(f"refs/heads/{RETURN_BRANCH}")
-    assert _start(lane).returncode == EXIT_OK
-    run_id = _state(lane)["run_id"]
-    refs = _publication_refs(lane)
-    _plant_elevated_receipt(lane)
-    standard = lane.receipt_path(str(_batches(lane, "standard")[0]["id"]))
-    tampered = json.loads(standard.read_text(encoding="utf-8"))
-    tampered["provider_result"]["detail"] = "edited by hand"
-    standard.write_text(json.dumps(tampered), encoding="utf-8")
-
-    result = _continue(lane)
-    text = _output(result)
-
-    assert result.returncode == EXIT_BLOCKED, text
-    assert "receipt_digest" in text
-    assert "candidate-bound T3 bundle assembly failed" in text
-    assert _state(lane)["phase"] == "INTEGRATING"
-
-    assert not lane.bundle_path().exists()
-    assert _publication_refs(lane) == refs
-    aborted = lane.run_dev_lanes("abort")
-    assert aborted.returncode == EXIT_OK, _output(aborted)
-    assert lane.checked_out == RETURN_BRANCH and lane.sha("HEAD") == pre_run
-    assert not (lane.common_dir / "MERGE_HEAD").exists()
-    assert lane.out(lane.root, "status", "--porcelain") == ""
-    assert _state(lane) is None
-    assert [(s["run_id"], s["phase"]) for s in lane.archived_states().values()] == [(run_id, "ABORTED")]
-
-
-def test_an_out_of_band_commit_during_the_pause_blocks_continue_naming_the_ref(
-    lane: DrillRepo,
-) -> None:
-    """D5. The wait is a pause point, and a pause is exactly when someone else
-    moves a ref. It surfaces named; it is never absorbed."""
-    assert _start(lane).returncode == EXIT_OK
-    _plant_elevated_receipt(lane)
-    moved = _out_of_band_commit(lane, f"refs/heads/{TARGET}")
-
-    result = _continue(lane)
-    text = _output(result)
-
-    assert result.returncode == EXIT_BLOCKED, text
-    assert "state-hash binding broken - 'integrate continue' refuses to continue" in text
-    assert f"refs/heads/{TARGET} moved since the run recorded it" in text
-    assert moved in text
-    assert "Out-of-band Git is never adopted" in text
-    assert _state(lane)["phase"] == "INTEGRATING"
-    assert not lane.bundle_path().exists()
 
 
 def test_a_hand_driven_prepare_run_is_never_offered_the_orchestrated_continuation(

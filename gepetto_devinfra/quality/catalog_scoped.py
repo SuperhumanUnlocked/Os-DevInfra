@@ -277,6 +277,7 @@ def _family(
     # Mixed protected domains require an explicit category at every call.
     evidence_category: EvidenceCategory,
     observation_scope: ObservationScope = ObservationScope.NOT_ASSESSED,
+    fallback: str = "OWNER:E3",
 ) -> EvidenceFamily:
     """`selectors` are the Family's own oracles; `wiring` its callers.
 
@@ -305,7 +306,7 @@ def _family(
         evidence_category=evidence_category,
         observation_scope=observation_scope,
         edge_quality=EdgeQuality.DERIVABLE_COMPLETE,
-        fallback="OWNER:E3",
+        fallback=fallback,
         semantic_proof_required=True,
         non_vacuity_required=non_vacuity_required,
         members=(
@@ -457,9 +458,12 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             # capture fidelity, a dev-tooling property. Where
             # `tests/test_comms_harness.py` protects product it already does so
             # as a member of `m2.component_journey` and `m2.worker_policy_actions`.
-            # BOUNDED: the refutation detector finds no repository read.
+            # REPO_WIDE: the detector refutes BOUNDED (its campaign tests walk a
+            # tree), and a detector may refute a scope, never grant one.
             evidence_category=EvidenceCategory.DEVINFRA,
-            observation_scope=ObservationScope.BOUNDED,
+            observation_scope=ObservationScope.REPO_WIDE,
+            # The tree has its own complete owner.
+            fallback="OWNER:E3.CommsHarness",
         ),
         *(_drill_family(*spec) for spec in DRILL_FAMILIES),
         _family(

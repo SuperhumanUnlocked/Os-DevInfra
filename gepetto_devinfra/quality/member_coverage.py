@@ -11,12 +11,12 @@ import json
 import os
 import re
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from .catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER
-from .catalog_devinfra import ELEVATED_PYTEST_PROVIDER
+from .catalog_devinfra import ELEVATED_PYTEST_PROVIDER, OWNERSHIP_INVENTORY
 from .contracts import (
     EvidencePlan, ExecutionContext, PrivilegeLevel, ProviderBatch, ProviderOutcome,
 )
@@ -507,6 +507,64 @@ def require_bound_member_coverage(plan: EvidencePlan, batch: ProviderBatch, *, c
             "bound pytest-family members reported only SKIPPED pytest nodes and "
             "cannot satisfy their Family: " + ", ".join(all_skipped)
         )
+
+
+def ownership_census(catalog, nodeids, inventory: Mapping[str, Any]) -> None:
+    """Every product node a T3 run reported is owned or inventoried.
+
+    Applied by the engine to the nodes T3 really ran: owned means a product-world
+    member selector picks the node up; anything else must be listed in the
+    product inventory (`unregistered` or `exempt`), and an inventoried node that
+    is now owned is stale. Deselected nodes never reach a trace -- which is why
+    `repository_policy.require_honest_exclusions` keeps every exclusion inside a
+    complete owner's folder.
+    """
+    from .repository_policy import PRODUCT
+    if not isinstance(inventory, Mapping):
+        raise ContractError("OWNERSHIP_INVENTORY_INVALID: not an object")
+    declared: set[str] = set()
+    for section in ("unregistered", "exempt"):
+        groups = inventory.get(section, {})
+        if not isinstance(groups, Mapping) or not all(
+            isinstance(nodes, list) and all(isinstance(node, str) for node in nodes)
+            for nodes in groups.values()
+        ):
+            raise ContractError(f"OWNERSHIP_INVENTORY_INVALID: {section}")
+        declared.update(node for nodes in groups.values() for node in nodes)
+    selectors = tuple(
+        selector for declaration in catalog.repository_selectors
+        if declaration.kind == "member" and declaration.world == PRODUCT
+        for selector in declaration.product_selectors
+    )
+    product = sorted({node.replace("\\", "/") for node in nodeids if node.replace("\\", "/").startswith("Gepetto/")})
+    owned = {node for node in product if any(selector_matches_nodeid(s, node) for s in selectors)}
+    unowned = sorted(set(product) - owned - declared)
+    if unowned:
+        raise ContractError(
+            f"UNOWNED_PRODUCT_TESTS: {len(unowned)} reported node(s) are owned by no "
+            f"product Family and absent from {OWNERSHIP_INVENTORY}: " + ", ".join(unowned[:10])
+        )
+    stale = sorted(owned & declared)
+    if stale:
+        raise ContractError(
+            f"STALE_OWNERSHIP_INVENTORY: {len(stale)} node(s) in {OWNERSHIP_INVENTORY} "
+            "are owned now; remove them: " + ", ".join(stale[:10])
+        )
+
+
+def require_ownership_census(plan: EvidencePlan, batch: ProviderBatch, *, catalog, lane_root: Path) -> None:
+    """Apply `ownership_census` to a T3 policy batch that runs a whole tree."""
+    from .contracts import PlanLifecycle
+    if catalog is None or plan.lifecycle is not PlanLifecycle.INTEGRATION:
+        return
+    if batch.provider not in (FULL_PYTEST_PROVIDER, *WORLD_PROVIDERS):
+        return
+    path = lane_root / OWNERSHIP_INVENTORY
+    try:
+        inventory = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise ContractError(f"OWNERSHIP_INVENTORY_INVALID: {path}: {error}") from error
+    ownership_census(catalog, load_reported_nodes(node_trace_path(plan, batch)), inventory)
 
 
 def enforce_bound_member_coverage(

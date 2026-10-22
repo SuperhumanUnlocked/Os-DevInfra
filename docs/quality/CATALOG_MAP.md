@@ -36,11 +36,11 @@ KEEP, or the reshaping ruled for the Family -- RECLASSIFY already applied, SPLIT
 and NARROW owed by AP-3. It is not a planner input.
 
 
-127 Families over 476 members and 14 owner boundaries.
+132 Families over 482 members and 16 owner boundaries.
 
-Catalog digest (map context): `sha256:5770a51442907acf0d6937c9cce278742604fe44e6378ed30bc750295622583c`
+Catalog digest (map context): `sha256:c654029c21c068c61412dcc2726a9116fa08780eabc05f70d3f919e825c8d1bb`
 
-Catalog schema: 2; digest-bound repository addresses: 1109.
+Catalog schema: 2; digest-bound repository addresses: 1108.
 
 
 ### E3 — boundary incomplete
@@ -74,7 +74,7 @@ Catalog schema: 2; digest-bound repository addresses: 1109.
 | `dev.mirror_parity` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 4 exact | The three hand-maintained mirror lists name every Gepetto/E3/quality module a disposable lane root will import, and every listed module closes its imports inside the list. | devinfra | 0 |
 | `dev.mutation_sentinel` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 11 exact | Tracked, untracked, staged-candidate, and upstream-master mutation after evidence invalidates verification. | devinfra | 0 |
 | `dev.ownership_ratchet` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `**/test_*.py` · 4 exact | Every collected pytest node is either claimed by a catalog Family member or listed in the shrink-only ownership inventory with a disposition. | devinfra, product-candidate | 2 |
-| `dev.quality_catalog` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 18 exact | A change to the catalog modules is attested by the catalog proofs: frozen Family sets, owner partitions, consumer containment, the domain derivation and the conftest rule. | devinfra | 1 |
+| `dev.quality_catalog` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 19 exact | A change to the catalog modules is attested by the catalog proofs: frozen Family sets, owner partitions, consumer containment, the domain derivation and the conftest rule. | devinfra | 1 |
 | `dev.quality_catalog.bootstrap` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/EC/bootstrap/**` | Every candidate bootstrap path and collected test remains covered by its complete boundary, without an unaccounted conftest. | devinfra, product-candidate | 4 |
 | `dev.quality_catalog.ec_contracts` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/EC/contracts/**` | The candidate EC.Contracts boundary completely maps its owned paths and collected nodes, with resolvable external consumer evidence. | devinfra, product-candidate | 4 |
 | `dev.quality_catalog.ec_deviceagents` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | — | `Gepetto/EC/device_agents/**` | The candidate EC.DeviceAgents boundary completely maps its owned paths and collected nodes, with resolvable external consumer evidence. | devinfra, product-candidate | 4 |
@@ -101,10 +101,23 @@ Catalog schema: 2; digest-bound repository addresses: 1109.
 | `dev.shell_python_identity` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | The lane wrapper binds canonical Python and a resolved PowerShell 7 child without fallback, and provenance, interpreter binding, shell resolution and child execution occur in fail-closed order. | devinfra | 0 |
 | `dev.t0_parallel_policy` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | The wrapper owns PYTEST_ADDOPTS for T0: it decides parallel or serial from the command it is given, states the reason, emits exactly the tokens that decision implies, and never rewrites the caller's command. | devinfra | 0 |
 | `dev.worktree_mode_observation` | devinfra | **repo_wide** | KEEP | EXPLICIT | OWNER:E3 | 2 exact | The development snapshot translates live inode state into Git's mode vocabulary exactly as this host reports it: an untracked regular file is 100644, an untracked executable is 100755, a tracked path keeps the mode Git recorded, a deletion carries no mode at all, and an ignored path is not observed. | devinfra | 0 |
-| `e3.comms_harness_capture` | devinfra | **bounded** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/E3/comms_harness/**` · 7 exact | The comms harness captures, tokenizes and diffs a real S1/M2/worker exchange without changing what it observes. | product-candidate | 0 |
+| `e3.comms_harness_capture` | devinfra | **repo_wide** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3.CommsHarness | `Gepetto/E3/comms_harness/**` · 7 exact | The comms harness captures, tokenizes and diffs a real S1/M2/worker exchange without changing what it observes. | product-candidate | 0 |
 | `epoptis.dependency_reporting` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/Epoptis/dependency_reporting/**` · 3 exact | Dependency observation, declaration loading, world state, and rendering stay contract-bound and free of observation interference; a lockfile change re-proves declaration truth, lock currency, environment population and interpreter conformity in every uv world, and proves nothing about the consumer impact of the versions it moved. | product-candidate | 1 |
 | `epoptis.real_observation_contract` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | 3 exact | The reporter's readings of the live host are proved against it rather than against a transcript: argv is resolved through the real PATH before it is spawned, a process that never started is typed apart from one that exited non-zero, installed metadata is parsed from the environment's own `*.dist-info` and agrees with an independent reader, a declared interpreter is located on the real filesystem, and the cache three offline suites replay is a cache of a real observation and not a fake. | product-candidate | 8 |
 | `persistence.managed_database_lifecycle` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/persistence/**` | The managed-database lifecycle stays contract-bound end to end: migrations apply linearly, one transaction per file, and never below the SQLite version floor; bootstrap, identity and classification read a DB without mutating it; seed and baseline round-trip only through the export gate; snapshot and recovery restore a verified DB under the MK resilience policy; and every framework connection carries the floor, the FK pragma and the WAL journal mode that the single-file copy paths depend on. | product-candidate | 7 |
+
+### E3.CommsHarness — boundary complete
+
+| family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
+|---|---|---|---|---|---|---|---|---|---|
+| `e3_comms_harness.residual_tests` | devinfra | **repo_wide** | KEEP | EXPLICIT | OWNER:E3.CommsHarness | `Gepetto/E3/comms_harness/__init__.py` | Every test under Gepetto/E3/comms_harness/ is owned by its complete owner E3.CommsHarness and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | 1 |
+
+### E3.DevTools — boundary complete
+
+| family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
+|---|---|---|---|---|---|---|---|---|---|
+| `e3_devtools.repository_hygiene` | devinfra | **repo_wide** | KEEP | EXPLICIT | OWNER:E3.DevTools | 3 exact | Tracked text keeps its declared line endings and no production module crosses a declared import boundary. | product-candidate | 2 |
+| `e3_devtools.residual_tests` | cross | — | KEEP | EXPLICIT | OWNER:E3.DevTools | 2 exact | Every test under Gepetto/E3/devtools/ is owned by its complete owner E3.DevTools and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | 1 |
 
 ### EC.Bootstrap — boundary complete
 
@@ -199,6 +212,7 @@ Catalog schema: 2; digest-bound repository addresses: 1109.
 | `m2.package_surface` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 13 exact | The M2 surfaces that carry no behaviour of their own - the package re-exports its callers import, and the fact sheet that documents them - stay claimed by M2 evidence instead of falling through the boundary unnamed. | product-candidate | 1 |
 | `m2.poll_projection` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | M2 poll routing and surface projection preserve ownership, continuation, and terminal outcomes. | product-candidate | 3 |
 | `m2.profile_dto` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 3 exact | M2 profile DTOs preserve unified runtime and governed worker profile shapes. | product-candidate | 2 |
+| `m2.residual_tests` | product | — | KEEP | EXPLICIT | OWNER:M2 | `Gepetto/M2/__init__.py` | Every test under Gepetto/M2/ is owned by its complete owner M2 and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | 1 |
 | `m2.result_capture` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 2 exact | M2 capture hooks persist exactly one terminal result for the governed correlation and caller slot. | product-candidate | 1 |
 | `m2.result_store_durability` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | `Gepetto/M2/flow/stores/**` · 4 exact | The pending and result stores keep a submitted execution recoverable: retention, lock contracts and the downstream status a caller reads survive a process restart. | product-candidate | 9 |
 | `m2.result_wire_contracts` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 7 exact | M2 result models and wire renderers preserve outcomes, issues, signals, diagnostics, and metadata. | product-candidate | 15 |
@@ -234,6 +248,7 @@ Catalog schema: 2; digest-bound repository addresses: 1109.
 | `s1.package_surface` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 9 exact | The S1 surfaces that carry no behaviour of their own - the package markers and UI DTO re-exports its callers import, the access-service fact sheet and the MCP client config template - stay claimed by S1 evidence instead of falling through the boundary unnamed. | product-candidate | 1 |
 | `s1.pending_write_integrity` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:S1 | 11 exact | Pending and automatic writes preserve pre-hash, staged content, and final-file integrity. | product-candidate | 10 |
 | `s1.persistence_bootstrap` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:S1 | 9 exact | S1 persistence bootstrap and startup maintenance produce a usable current schema. | product-candidate | 2 |
+| `s1.residual_tests` | product | — | KEEP | EXPLICIT | OWNER:S1 | `Gepetto/EC/file_service/__init__.py` | Every test under Gepetto/EC/file_service/ is owned by its complete owner S1 and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | 1 |
 | `s1.ui_dto_response_shape` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:S1 | 7 exact | S1 UI-facing governance and session DTOs reject drift and preserve response shapes. | product-candidate | 5 |
 | `s1.workspace_path_containment` | product | — | KEEP | EXPLICIT | OWNER:S1 | 3 exact | S1 path resolution keeps requested resources inside the bound workspace root. | product-candidate | 6 |
 | `s1.workspace_root_isolation` | product | — | KEEP | EXPLICIT | OWNER:S1 | 5 exact | Concurrent clients retain isolated workspace roots across S1 request handling. | product-candidate | 3 |

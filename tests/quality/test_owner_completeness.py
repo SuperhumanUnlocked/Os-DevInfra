@@ -1,0 +1,174 @@
+"""Ownership as an engine property: structural completeness, residual ownership, honest exclusions, T3 census."""
+
+from __future__ import annotations
+
+from dataclasses import replace as dataclass_replace
+
+import pytest
+
+from gepetto_devinfra.quality import (
+    ChangeKind,
+    ChangeSet,
+    ContractError,
+    ExecutionContext,
+    PrivilegeLevel,
+    SnapshotArea,
+    SnapshotEntry,
+    digest_content,
+    plan_development,
+    representative_catalog,
+)
+from gepetto_devinfra.quality.catalog import require_structural_ownership
+from gepetto_devinfra.quality.catalog_owners import RESIDUAL_ROOTS
+from gepetto_devinfra.quality.member_coverage import (
+    member_selector,
+    ownership_census,
+    selector_matches_nodeid,
+)
+from gepetto_devinfra.quality.repository_policy import (
+    DEVINFRA,
+    PRODUCT,
+    RepositorySelector,
+    maintained_location,
+)
+from tests.catalog_fixture import replace
+from tests.product_reference import reference
+
+M2_RESIDUAL = RESIDUAL_ROOTS["M2"][0]
+DEVTOOLS_RESIDUAL = RESIDUAL_ROOTS["E3.DevTools"][0]
+COMMS_RESIDUAL = RESIDUAL_ROOTS["E3.CommsHarness"][0]
+REFUSAL_TESTS = "Gepetto/E3/comms_harness/tests/test_run_battery.py::TestProductiveRefusal"
+
+
+@pytest.fixture(scope="module")
+def catalog():
+    return representative_catalog(ExecutionContext("1", "wt", PrivilegeLevel.STANDARD, "py", "EX1", False))
+
+
+def _without(catalog, family_id):
+    return replace(catalog, families=tuple(f for f in catalog.families if f.id != family_id))
+
+
+def _plan(catalog, path, kind=ChangeKind.MODIFIED):
+    entry = SnapshotEntry(
+        path=path, area=SnapshotArea.WORKTREE, kind=kind,
+        content_digest=digest_content(path.encode()), file_mode="100644", old_path=None,
+    )
+    changeset = ChangeSet.create(
+        base_identity="base:owners", head_identity="head:owners",
+        entries=(entry,), catalog_digest=catalog.digest,
+    )
+    return plan_development(changeset, catalog, product_root=reference().root)
+
+
+def _runs(plan, catalog, nodeid):
+    """Whether a batch of `plan` binds a member whose product selector selects `nodeid`."""
+    return any(
+        selector_matches_nodeid(selector, nodeid)
+        for batch in plan.batches for ref in batch.members
+        if ref.member_id.startswith("pytest:")
+        for selector in catalog.declaration(ref.family_id, "member", ref.member_id).product_selectors
+    )
+
+
+class TestStructuralCompleteness:
+    def test_every_complete_owner_owns_its_folder_whole(self, catalog):
+        require_structural_ownership(catalog)
+        complete = {b.owner for b in catalog.owner_boundaries if b.complete}
+        assert {"M2", "S1", "E3.DevTools", "E3.CommsHarness"} <= complete
+
+    @pytest.mark.parametrize("family_id", [M2_RESIDUAL, DEVTOOLS_RESIDUAL])
+    def test_a_complete_owner_without_its_residual_is_refused(self, catalog, family_id):
+        with pytest.raises(ContractError, match="STRUCTURALLY_INCOMPLETE_OWNER"):
+            require_structural_ownership(_without(catalog, family_id))
+
+    def test_a_folder_no_pytest_member_reaches_needs_no_residual(self, catalog):
+        ui = catalog.boundary("EC.UI")
+        assert ui.complete and not any(
+            member_selector(m.id).startswith("Gepetto/EC/ui")
+            for f in catalog.families for m in f.members if m.id.startswith("pytest")
+        )
+
+
+class TestResidualOwnership:
+    @pytest.mark.parametrize("path", [
+        "Gepetto/M2/tests/test_added_after_the_catalog.py",
+        "Gepetto/E3/devtools/tests/test_added_after_the_catalog.py",
+        "Gepetto/E3/comms_harness/tests/test_added_after_the_catalog.py",
+    ])
+    def test_a_new_test_module_is_owned_and_selected_with_no_catalog_edit(self, catalog, path):
+        plan = _plan(catalog, path, ChangeKind.ADDED)
+        assert _runs(plan, catalog, path + "::test_x")
+        ownership_census(catalog, [path + "::test_x"], {})
+
+    def test_without_the_residual_the_same_module_is_unowned(self, catalog):
+        path = "Gepetto/M2/tests/test_added_after_the_catalog.py::test_x"
+        with pytest.raises(ContractError, match="UNOWNED_PRODUCT_TESTS"):
+            ownership_census(_without(catalog, M2_RESIDUAL), [path], {})
+
+    def test_a_new_devtools_test_is_product_evidence_not_relocated(self):
+        assert maintained_location("Gepetto/E3/devtools/tests/test_new.py") == (
+            PRODUCT, "Gepetto/E3/devtools/tests/test_new.py",
+        )
+        assert maintained_location("Gepetto/E3/devtools/tests/test_lane_exec.py::TestX") == (
+            DEVINFRA, "tests/devtools/test_lane_exec.py::TestX",
+        )
+
+    @pytest.mark.parametrize("path", [
+        "Gepetto/E3/comms_harness/run_battery.py",
+        "Gepetto/E3/comms_harness/capture.py",
+    ])
+    def test_the_productive_refusal_tests_run_on_a_harness_change(self, catalog, path):
+        plan = _plan(catalog, path)
+        assert COMMS_RESIDUAL in plan.family_ids
+        assert _runs(plan, catalog, REFUSAL_TESTS + "::test_the_capture_cli_prints_one_typed_line")
+
+    def test_an_unrelated_change_does_not_run_them(self, catalog):
+        plan = _plan(catalog, "Gepetto/EC/file_service/path_resolver.py")
+        assert COMMS_RESIDUAL not in plan.family_ids
+        assert not _runs(plan, catalog, REFUSAL_TESTS + "::test_the_capture_cli_prints_one_typed_line")
+
+
+class TestHonestExclusions:
+    def _with_exclusion(self, catalog, selector):
+        extra = RepositorySelector("e3.comms_harness_capture", "full_pytest_exclusion", selector, PRODUCT, selector)
+        return dataclass_replace(catalog, repository_selectors=catalog.repository_selectors + (extra,))
+
+    def test_the_declared_self_test_classes_are_accepted(self, catalog):
+        excluded = [d.physical for d in catalog.repository_selectors if d.kind == "full_pytest_exclusion"]
+        assert excluded and all(p.startswith("Gepetto/E3/comms_harness/tests/") for p in excluded)
+        assert not any(selector_matches_nodeid(p, REFUSAL_TESTS + "::t") for p in excluded)
+
+    def test_an_exclusion_hiding_a_product_member_is_refused(self, catalog):
+        claimed = next(
+            s for d in catalog.repository_selectors if d.kind == "member" and d.world == PRODUCT
+            and d.family_id == "m2.worker_policy_actions" for s in d.product_selectors
+            if s.startswith("Gepetto/E3/comms_harness/")
+        )
+        with pytest.raises(ContractError, match="EXCLUSION_HIDES_PRODUCT_EVIDENCE"):
+            self._with_exclusion(catalog, claimed)
+
+    def test_an_exclusion_outside_every_complete_owner_is_refused(self, catalog):
+        with pytest.raises(ContractError, match="EXCLUSION_OUTSIDE_COMPLETE_OWNER"):
+            self._with_exclusion(catalog, "Gepetto/Epoptis/dependency_reporting/live_tests/test_live_smoke.py")
+
+
+class TestOwnershipCensus:
+    OWNED = "Gepetto/M2/tests/test_service.py::test_x"
+    LOOSE = "Gepetto/Epoptis/dependency_reporting/live_tests/test_future.py::test_x"
+
+    def test_owned_and_inventoried_nodes_pass(self, catalog):
+        ownership_census(catalog, [self.OWNED, self.LOOSE, "devinfra/tests/x.py::t"],
+                         {"unregistered": {"Gepetto/Epoptis/": [self.LOOSE]}})
+
+    def test_an_uninventoried_unowned_node_is_refused(self, catalog):
+        with pytest.raises(ContractError, match="UNOWNED_PRODUCT_TESTS"):
+            ownership_census(catalog, [self.OWNED, self.LOOSE], {})
+
+    def test_an_inventoried_node_that_is_owned_is_stale(self, catalog):
+        with pytest.raises(ContractError, match="STALE_OWNERSHIP_INVENTORY"):
+            ownership_census(catalog, [self.OWNED], {"exempt": {"Gepetto/M2/": [self.OWNED]}})
+
+    def test_a_malformed_inventory_is_refused(self, catalog):
+        with pytest.raises(ContractError, match="OWNERSHIP_INVENTORY_INVALID"):
+            ownership_census(catalog, [], {"unregistered": ["not", "grouped"]})

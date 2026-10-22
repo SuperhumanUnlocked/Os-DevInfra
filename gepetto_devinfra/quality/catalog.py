@@ -21,6 +21,13 @@ from .catalog_devinfra import (
     devinfra_families,
 )
 from .catalog_m2 import m2_families as _m2_families
+from .catalog_owners import (
+    COMMS_HARNESS_OWNER,
+    COMMS_HARNESS_PREFIX,
+    DEVTOOLS_OWNER,
+    DEVTOOLS_PREFIX,
+    owner_families,
+)
 from .catalog_s1 import s1_families as _s1_families
 from .catalog_scoped import scoped_families
 from .catalog_shared import (
@@ -43,7 +50,14 @@ from .contracts import (
     require_reachable_marker_exempt_evidence,
 )
 from .identity import ContractError, require_schema, require_text, strict_object
-from .repository_policy import RepositorySelector, require_catalog_schema, validate_declarations, maintained_declarations
+from .repository_policy import (
+    PRODUCT,
+    RESIDUAL_FAMILY_SUFFIX,
+    RepositorySelector,
+    maintained_declarations,
+    require_catalog_schema,
+    validate_declarations,
+)
 from .node_test import NODE_TEST_PROVIDER
 from .worlds import (
     ASSESSMENT_PYTEST_PROVIDER,
@@ -329,6 +343,64 @@ class EvidenceCatalog:
 
 
 
+def residual_family_ids(catalog: Any, owner: str) -> tuple[str, ...]:
+    """The residual Families an owner sweep of `owner` runs besides its boundary."""
+    return tuple(
+        family.id for family in catalog.families
+        if family.owner == owner and family.id.endswith(RESIDUAL_FAMILY_SUFFIX)
+    )
+
+
+def require_structural_ownership(catalog: Any) -> None:
+    """A complete owner must own its whole folder by construction.
+
+    `complete=True` promises that nothing under the prefix is unowned; a proof that
+    enumerates today's tree cannot hold that promise for a test added tomorrow. So
+    each prefix of a complete boundary must be selected whole by a required product
+    pytest member of a Family the owner sweep runs -- a blocking or peer Family, or
+    the owner's residual Family -- and a new test file is owned the moment it exists.
+
+    One shape is exempt: a folder no pytest member of any Family reaches at all
+    (EC.UI, whose evidence is Node suites). A Python test placed there is owned by
+    nothing, and the T3 ownership census refuses it.
+    """
+    pytest_family = frozenset({PYTEST_PROVIDER, ELEVATED_PYTEST_PROVIDER, *WORLD_PROVIDERS})
+    declarations = {item.key: item for item in catalog.repository_selectors}
+    product_rows = [
+        (family, member, selector)
+        for family in catalog.families
+        for member in family.members
+        if member.provider in pytest_family
+        for declaration in (declarations[(family.id, "member", member.id)],)
+        if declaration.world == PRODUCT
+        for selector in declaration.product_selectors
+    ]
+    for boundary in catalog.owner_boundaries:
+        if not boundary.complete:
+            continue
+        sweep = {
+            *boundary.blocking_family_ids, *boundary.peer_family_ids,
+            *residual_family_ids(catalog, boundary.owner),
+        }
+        for prefix in boundary.path_prefixes:
+            root = prefix.rstrip("/")
+            if any(
+                family.id in sweep and member.required and selector == root
+                for family, member, selector in product_rows
+            ):
+                continue
+            if not any(
+                selector == root or selector.startswith(root + "/")
+                for _family, _member, selector in product_rows
+            ):
+                continue
+            raise ContractError(
+                f"STRUCTURALLY_INCOMPLETE_OWNER: complete boundary {boundary.owner!r} "
+                f"does not own {prefix!r} whole; declare a residual Family "
+                f"(catalog_owners.RESIDUAL_ROOTS) or a blocking whole-folder member"
+            )
+
+
 def _require_world_placement(families: tuple[EvidenceFamily, ...]) -> None:
     """BL-147 AP-1b, PL R2. A world root is run by its world's provider and nothing else.
 
@@ -597,10 +669,12 @@ def representative_catalog(required_context: ExecutionContext) -> EvidenceCatalo
         + ec_capability_families + _ui_families()
     )
     from .repository_policy import scoped_guard_families
-    all_families=(*all_families,*scoped_guard_families())
+    all_families=(*all_families,*scoped_guard_families(),*owner_families())
+    # Residual Families are swept by owner, never blocked on (catalog_owners).
     blocking_families = tuple(
         family for family in all_families
         if any(member.required for member in family.members)
+        and not family.id.endswith(RESIDUAL_FAMILY_SUFFIX)
     )
     s1_blocking = tuple(family.id for family in blocking_families if family.owner == "S1")
     m2_blocking = tuple(family.id for family in blocking_families if family.owner == "M2")
@@ -618,7 +692,7 @@ def representative_catalog(required_context: ExecutionContext) -> EvidenceCatalo
         )
         for owner in sorted(CAPABILITY_PREFIXES)
     )
-    return EvidenceCatalog(
+    catalog = EvidenceCatalog(
         schema_version=2,
         repository_selectors=maintained_declarations(all_families),
         families=all_families,
@@ -704,14 +778,28 @@ def representative_catalog(required_context: ExecutionContext) -> EvidenceCatalo
                 "E3",
                 (
                     "Gepetto/E3/assessment/",
-                    "Gepetto/E3/comms_harness/",
-                    "Gepetto/E3/devtools/",
                     "Gepetto/E3/tests/",
                     "Gepetto/Epoptis/",
                     "Gepetto/persistence/",
                     "tools/",
                 ),
                 e3_blocking, (), False,
+            ),
+            # Complete owners carved out of the incomplete `E3` boundary: a product
+            # test added under either is owned and swept by the owner's residual
+            # Family. The peers are E3-owned evidence living in the devtools folder.
+            OwnerBoundary(
+                DEVTOOLS_OWNER, (DEVTOOLS_PREFIX,),
+                tuple(f.id for f in blocking_families if f.owner == DEVTOOLS_OWNER),
+                ("cross.world_lock_parity", "dev.release_tooling"), True,
+            ),
+            # The harness has no product Family of its own (its capture property
+            # is the self-test `e3.comms_harness_capture`), so its residual is the
+            # one Family the boundary can block on.
+            OwnerBoundary(
+                COMMS_HARNESS_OWNER, (COMMS_HARNESS_PREFIX,),
+                tuple(f.id for f in all_families if f.owner == COMMS_HARNESS_OWNER),
+                (), True,
             ),
             # complete=True, and unlike its three neighbours that claim is
             # provable: the Family's trigger is the whole prefix and its member
@@ -737,3 +825,5 @@ def representative_catalog(required_context: ExecutionContext) -> EvidenceCatalo
             document for document, _consumer in DOCUMENTATION_CONSUMERS
         ),
     )
+    require_structural_ownership(catalog)
+    return catalog

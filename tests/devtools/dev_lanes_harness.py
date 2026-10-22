@@ -121,6 +121,7 @@ _MIRRORED = (
     'gepetto_devinfra/quality/catalog_devinfra.py',
     'gepetto_devinfra/quality/catalog_m2.py',
     'gepetto_devinfra/quality/catalog_map.py',
+    'gepetto_devinfra/quality/catalog_owners.py',
     'gepetto_devinfra/quality/catalog_s1.py',
     'gepetto_devinfra/quality/catalog_scoped.py',
     'gepetto_devinfra/quality/catalog_shared.py',

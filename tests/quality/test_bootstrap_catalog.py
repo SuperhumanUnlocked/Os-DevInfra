@@ -82,8 +82,6 @@ FENCED_BOUNDARIES = {
     "E3": (
         (
             "Gepetto/E3/assessment/",
-            "Gepetto/E3/comms_harness/",
-            "Gepetto/E3/devtools/",
             "Gepetto/E3/tests/",
             "Gepetto/Epoptis/",
             "Gepetto/persistence/",
@@ -99,6 +97,13 @@ PROMOTED_BOUNDARIES = {
     # same prefix, partition proved over blocking and peer Families in
     # `test_s1_catalog.py::TestS1CompletenessPartition`.
     "S1": (("Gepetto/EC/file_service/",), True),
+}
+#: Carved out of E3 as complete owners. Their proof is structural rather than a
+#: measured partition: a residual Family owns the whole folder
+#: (`test_owner_completeness.py`).
+RESIDUAL_BOUNDARIES = {
+    "E3.CommsHarness": (("Gepetto/E3/comms_harness/",), True),
+    "E3.DevTools": (("Gepetto/E3/devtools/",), True),
 }
 
 
@@ -504,7 +509,7 @@ class TestNeighbourBoundaryFence:
         # is enumerated rather than counted so a boundary cannot appear by
         # accident and still satisfy an arithmetic check.
         assert {b.owner for b in catalog.owner_boundaries} == {
-            *FENCED_BOUNDARIES, *PROMOTED_BOUNDARIES,
+            *FENCED_BOUNDARIES, *PROMOTED_BOUNDARIES, *RESIDUAL_BOUNDARIES,
             BOOTSTRAP_OWNER, *CAPABILITY_PREFIXES, "EC.UI"
         }
 
@@ -517,7 +522,8 @@ class TestNeighbourBoundaryFence:
         # BL-147 AP-2 -- in test_s1_catalog.py.
         complete = {b.owner for b in catalog.owner_boundaries if b.complete}
         assert complete == {
-            BOOTSTRAP_OWNER, *CAPABILITY_PREFIXES, *PROMOTED_BOUNDARIES, "EC.UI"
+            BOOTSTRAP_OWNER, *CAPABILITY_PREFIXES, *PROMOTED_BOUNDARIES,
+            *RESIDUAL_BOUNDARIES, "EC.UI"
         }
         assert not complete.intersection(FENCED_BOUNDARIES)
 

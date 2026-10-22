@@ -316,13 +316,13 @@ class TestDevInfraPlanning:
         # The dependency-surface edge is closed, so the surface that used to
         # stand for INCOMPLETE here is now bounded. The unmapped neighbour below
         # is what still proves the fail-closed path.
-        incomplete_path = "Gepetto/E3/devtools/dep_surface.py"
+        incomplete_path = "Gepetto/Epoptis/dep_surface.py"
         incomplete = plan_development(changeset(catalog, entry(incomplete_path)), catalog, product_root=product_inputs().root)
         assert incomplete.requested_gate is GateLevel.T2
         assert not set(incomplete.family_ids)&{'dev.dependency_surface_preflight','dev.catalog_map_consistency'}
         assert any(b.provider=='full_pytest' for b in incomplete.batches)
 
-        unknown_path = "Gepetto/E3/devtools/new_guard.py"
+        unknown_path = "Gepetto/Epoptis/new_guard.py"
         unknown = plan_development(changeset(catalog, entry(unknown_path)), catalog, product_root=product_inputs().root)
         assert unknown.requested_gate is GateLevel.T2
         assert tuple(reason.code for reason in unknown.reasons) == (ReasonCode.INCOMPLETE_EDGE,)
@@ -757,8 +757,6 @@ class TestDevInfraCatalogInvariants:
         # two would be seen.
         assert e3.path_prefixes == (
             "Gepetto/E3/assessment/",
-            "Gepetto/E3/comms_harness/",
-            "Gepetto/E3/devtools/",
             "Gepetto/E3/tests/",
             "Gepetto/Epoptis/",
             "Gepetto/persistence/",
@@ -1210,7 +1208,8 @@ class TestDirectoryScopedFamilies:
         for family_id in SCOPED_FAMILY_IDS:
             family = catalog.family(family_id)
             assert family.owner == "E3"
-            assert family.fallback == "OWNER:E3"
+            # The comms harness tree has its own complete owner.
+            assert family.fallback == ("OWNER:E3.CommsHarness" if family_id == "e3.comms_harness_capture" else "OWNER:E3")
             assert family.edge_quality is EdgeQuality.DERIVABLE_COMPLETE
             assert family.semantic_proof_required is True
             required = tuple(member for member in family.members if member.required)

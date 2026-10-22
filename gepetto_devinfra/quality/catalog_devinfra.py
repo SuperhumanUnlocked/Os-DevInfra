@@ -304,7 +304,7 @@ QUALITY_CORE_MODULES: tuple[str, ...] = tuple(
 QUALITY_CATALOG_MODULES: tuple[str, ...] = tuple(
     f"{QUALITY_PACKAGE}/{name}" for name in (
         "catalog.py", "catalog_bootstrap.py", "catalog_capabilities.py",
-        "catalog_devinfra.py", "catalog_m2.py", "catalog_s1.py",
+        "catalog_devinfra.py", "catalog_m2.py", "catalog_owners.py", "catalog_s1.py",
         "catalog_scoped.py", "catalog_shared.py",
     )
 )
@@ -375,6 +375,11 @@ P6_CROSS_FAMILIES: dict[str, str] = {
         "together: shared packages resolve to one version and the root runtime "
         "dependencies are declared verbatim in the Assessment world, so a change "
         "on either side breaks it (PL R3b)."
+    ),
+    "e3_devtools.residual_tests": (
+        "The one residual oracle runs the whole devtools folder, which holds the "
+        "product release oracles and the hygiene oracles classified devinfra, so "
+        "a change on either side reaches it."
     ),
 }
 

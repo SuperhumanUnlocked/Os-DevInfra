@@ -104,7 +104,7 @@ RETAINED = (
     (".gitattributes", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
     ("pyproject.toml", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
     # 4c: a conftest under the incomplete E3 owner.
-    ("Gepetto/E3/devtools/tests/conftest.py", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
+    ("Gepetto/Epoptis/dependency_reporting/live_tests/conftest.py", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
     # 8: no owner, no Family, no consumer -- unknown domain.
     ("Gepetto/nowhere/unmapped_probe.txt", ChangeKind.MODIFIED, ReasonCode.UNMAPPED_CHANGED_PATH),
     # 7: under the incomplete E3 owner, and nothing consumes it.
@@ -182,13 +182,13 @@ class TestBoundedRules:
         assert primary(result)[path] is ReasonCode.INCOMPLETE_EDGE
         assert "cross.adapter_parity" in result.family_ids
 
-    def test_a_package_marker_with_consumers_is_closure_bounded(self, catalog):
-        """Design §2 rule 2: `E3/devtools/__init__.py` has no Family, and every
-        module importing through it is run by one."""
+    def test_a_complete_owners_package_marker_is_bounded_by_its_residual(self, catalog):
+        """`E3/devtools/__init__.py` changes how every test under it imports, so its
+        residual Family names it exactly: bounded T1, never GLOBAL."""
         path = "Gepetto/E3/devtools/__init__.py"
         result = plan(catalog, path)
-        assert not is_global(result)
-        assert primary(result)[path] is ReasonCode.INCOMPLETE_EDGE
+        assert not is_global(result) and result.requested_gate is GateLevel.T1
+        assert "e3_devtools.residual_tests" in result.family_ids
 
     def test_a_structural_file_added_under_a_complete_owner_is_contained(self, catalog):
         """Design §1 #9: M2 is complete; nothing under its prefix is unowned."""
@@ -404,7 +404,8 @@ class TestExpectedShapes:
         # +1 BL-165 AP-3 WO-3-D1 m2.capability_gate via its test's edges.
         assert "m2.capability_gate" in result.family_ids
         # +1 BL-168 F168-21 config.direct_env_registration: every `.py` change.
-        assert len(result.family_ids) == 69
+        # +2 m2/s1 residual Families: the owner sweeps run their whole folders.
+        assert len(result.family_ids) == 71
 
     def test_f150_02(self, catalog):
         result = plan(
@@ -420,7 +421,8 @@ class TestExpectedShapes:
         # +1 BL-165 AP-3 WO-3-C s1.file_action_executor via its test's edges.
         assert "s1.file_action_executor" in result.family_ids
         # +1 BL-168 F168-21 config.direct_env_registration: every `.py` change.
-        assert len(result.family_ids) == 45
+        # +1 s1.residual_tests: the S1 owner sweep runs its whole folder.
+        assert len(result.family_ids) == 46
 
     def test_dev_lanes_core_is_unchanged(self,catalog):
         from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
@@ -449,7 +451,8 @@ class TestExpectedShapes:
         assert "m2.capability_gate" in result.family_ids
         # +1 BL-168 F168-21 config.direct_env_registration: the moved packages'
         # importers are `.py` surfaces.
-        assert len(result.family_ids) == 83
+        # +2 m2/s1 residual Families: the owner sweeps run their whole folders.
+        assert len(result.family_ids) == 85
 
 
 class TestTransitiveMovesThroughAMovedParent:
