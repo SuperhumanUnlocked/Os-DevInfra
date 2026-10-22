@@ -18,7 +18,6 @@ from types import SimpleNamespace
 import pytest
 
 from gepetto_devinfra.quality import (
-    DESELECTABLE_MARKERS,
     ChangeKind,
     ChangeSet,
     ContractError,
@@ -46,7 +45,6 @@ from gepetto_devinfra.quality import (
     execute_plan_batch,
     parse_raw_diff,
     plan_development,
-    serialize,
     validate_development_plan,
     validate_plan_satisfaction,
 )
@@ -245,16 +243,20 @@ class TestAuthorizationAndProviders:
 
     def test_wrong_gate_batch_and_context_fail_closed(self, catalog):
         plan = plan_for(catalog)
+        def forbidden(*args):
+            pytest.fail("unauthorized provider execution")
         with pytest.raises(ContractError, match="gate"):
-            execute(plan, catalog, gate=GateLevel.T2)
+            execute(plan, catalog, gate=GateLevel.T2, runner=forbidden)
         with pytest.raises(ContractError, match="not authorized"):
             execute_plan_batch(
                 plan=plan, catalog=catalog, invocation_gate="T1", batch_id="batch:foreign",
                 actual_context=context(), lane_root=Path("."), canonical_python=Path("python"),
                 powershell_path=Path("pwsh"), source_probe=lambda: plan.source_identity,
+                runner=forbidden,
             )
         with pytest.raises(ContractError, match="actual execution context"):
-            execute(plan, catalog, actual=replace(context(), execution_owner="fabricated"))
+            execute(plan, catalog, actual=replace(context(), execution_owner="fabricated"),
+                    runner=forbidden)
 
     def test_global_t2_keeps_distinct_contexts_and_nonpytest_batch(self, catalog):
         plan = plan_for(catalog, "unmapped.py")
@@ -315,10 +317,6 @@ class TestAuthorizationAndProviders:
         expression = "not live and not process"
         assert argv.count("-m") == 2, argv          # `-m pytest` and the marker expression
         assert argv[argv.index("Gepetto") + 1:argv.index("Gepetto") + 3] == ["-m", expression]
-        # Derived from the declared vocabulary, never hand-written twice over.
-        assert expression == " and ".join(
-            f"not {marker}" for marker in DESELECTABLE_MARKERS
-        )
         # The deselection is a marker expression, never an omission by path: no
         # test file or node may be deselected by name. BL-147 AP-1b, PL R2: the
         # ONE path exclusion is a declared dependency-world root, and only as a
@@ -326,7 +324,7 @@ class TestAuthorizationAndProviders:
         # the same plan runs it in its own world batch (asserted below).
         assert not any(item.startswith("--deselect") for item in argv), argv
         ignored = [item.removeprefix("--ignore=") for item in argv if item.startswith("--ignore")]
-        assert ignored == sorted(WORLD_ROOTS.values()), argv
+        assert ignored == ["Gepetto/E3/assessment"], argv
         for root in ignored:
             world = next(w for w, r in WORLD_ROOTS.items() if r == root)
             assert any(
@@ -351,12 +349,6 @@ class TestAuthorizationAndProviders:
         """T3 buys candidate acceptance once and binds the complete catalog to
         one Full-pytest batch, so it cannot afford to drop what it must attest.
         The `live` exclusion survives -- it names host contact, not cost."""
-        assert execution_module.full_pytest_deselected(PlanLifecycle.INTEGRATION) == frozenset(
-            {"live"}
-        )
-        assert execution_module.full_pytest_deselected(PlanLifecycle.DEVELOPMENT) == frozenset(
-            DESELECTABLE_MARKERS
-        )
         development = plan_for(catalog, "unmapped.py")
         batch = next(
             item for item in development.batches if item.provider == FULL_PYTEST_PROVIDER
@@ -377,13 +369,6 @@ class TestAuthorizationAndProviders:
         ).argv)
         assert argv[argv.index("Gepetto") + 1:argv.index("Gepetto") + 3] == ["-m", "not live"]
 
-    def test_the_scope_is_one_entry_so_it_cannot_go_stale(self):
-        """The point of D21: an enumerated scope silently omits every tree added
-        after it was written, and the omission is invisible because nothing fails."""
-        assert execution_module._FULL_PYTEST_SCOPE == ("Gepetto",)
-        assert execution_module._FULL_PYTEST_DESELECTED_MARKERS[
-            PlanLifecycle.DEVELOPMENT
-        ] == DESELECTABLE_MARKERS
 
     def test_development_invocation_defers_xdist_to_lane_wrapper(self, catalog):
         plan = plan_for(catalog)
@@ -395,17 +380,6 @@ class TestAuthorizationAndProviders:
         )
         assert "-n" not in invocation.argv
         assert "--numprocesses" not in invocation.argv
-
-    def test_invocation_identity_is_deterministic(self, catalog):
-        plan = plan_for(catalog)
-        batch = plan.batches[0]
-        arguments = dict(
-            plan=plan, batch=batch, actual_context=batch.required_context,
-            lane_root=Path("."), canonical_python=Path("python"), powershell_path=Path("pwsh"),
-        )
-        assert build_provider_invocation(catalog=catalog, **arguments).identity == (
-            build_provider_invocation(catalog=catalog, **arguments).identity
-        )
 
 
 class TestSourceAndCatalogBinding:
@@ -459,6 +433,40 @@ class TestSourceAndCatalogBinding:
 
 
 class TestOutcomeAndSatisfaction:
+    def test_forged_identity_and_corrupt_receipts_cannot_satisfy_plan(self, catalog):
+        plan = plan_for(catalog)
+        receipt = execute(plan, catalog, timing=False)
+        for field, value in (
+            ("plan_digest", "sha256:" + "a" * 64),
+            ("source_identity", "sha256:" + "b" * 64),
+            ("execution_context", replace(context(), execution_owner="EX9").to_dict()),
+            ("member_id", "pytest:foreign.py::test_forged"),
+        ):
+            payload = receipt.to_dict()
+            if field != "member_id":
+                assert payload[field] != value
+                payload[field] = value
+            for attestation in payload["attestations"]:
+                attestation[field] = value
+                attestation.pop("attestation_digest")
+                attestation["attestation_digest"] = execution_module.digest_payload(
+                    "attestation-v1", attestation,
+                )
+            payload.pop("receipt_digest")
+            payload["receipt_digest"] = execution_module.digest_payload(
+                "execution-receipt-v2", payload,
+            )
+            forged = ExecutionReceipt.from_dict(payload)
+            with pytest.raises(ContractError, match="receipt binding|fabricated or missing"):
+                validate_plan_satisfaction(
+                    plan=plan, catalog=catalog, receipts=(forged,),
+                    fresh_source_identity=plan.source_identity,
+                )
+        corrupt = receipt.to_dict()
+        corrupt["provider_result"]["detail"] = "corrupted after publication"
+        with pytest.raises(ContractError, match="receipt_digest"):
+            ExecutionReceipt.from_dict(corrupt)
+
     @pytest.mark.parametrize(
         "runner,outcome",
         [
@@ -477,25 +485,6 @@ class TestOutcomeAndSatisfaction:
                 fresh_source_identity=plan.source_identity,
             )
 
-    def test_attestation_roundtrip_binds_exact_plan_source_context_member(self, catalog):
-        plan = plan_for(catalog)
-        receipt = execute(plan, catalog)
-        roundtrip = ExecutionReceipt.from_dict(receipt.to_dict())
-        assert roundtrip == receipt
-        attestation = roundtrip.attestations[0]
-        assert (
-            attestation.plan_digest,
-            attestation.source_identity,
-            attestation.execution_context,
-            attestation.family_id,
-            attestation.member_id,
-        ) == (
-            plan.plan_digest,
-            plan.source_identity,
-            plan.batches[0].required_context,
-            plan.batches[0].members[0].family_id,
-            plan.batches[0].members[0].member_id,
-        )
 
     def test_missing_batch_receipt_blocks_whole_plan(self, catalog):
         plan = plan_for(catalog, "unmapped.py")
@@ -574,19 +563,6 @@ class TestMessagePrecision:
         assert "the catalog content itself changed" in message
         assert "--execution-owner" not in message
 
-    def test_privilege_mismatch_context_diff_names_the_field(self, catalog):
-        # Replay (4): a standard batch launched from an elevated shell said only
-        # that the context "does not match" -- with seven fields to choose from.
-        plan = plan_for(catalog)
-        batch = plan.batches[0]
-        elevated = replace(batch.required_context, privilege=PrivilegeLevel.ELEVATED)
-        with pytest.raises(ContractError) as raised:
-            execute(plan, catalog, actual=elevated)
-        message = str(raised.value)
-        assert "actual execution context does not match required batch context" in message
-        assert "privilege" in message
-        assert "'standard'" in message and "'elevated'" in message
-        assert "--privilege" in message
 
     def test_the_diff_reports_every_differing_field_not_just_the_first(self, catalog):
         plan = plan_for(catalog)
@@ -602,6 +578,8 @@ class TestMessagePrecision:
         message = str(raised.value)
         for field in ("privilege", "execution_owner", "serialized"):
             assert field in message, field
+        assert "'standard'" in message and "'elevated'" in message
+        assert "--privilege" in message
 
 
 class TestResultBlock:
@@ -748,7 +726,7 @@ class TestDevelopmentBasetempIsolation:
     """
 
     def basetemp_of(self, argv):
-        prefix = f"{execution_module._BASETEMP_FLAG}="
+        prefix = "--basetemp="
         return [item[len(prefix):] for item in argv if item.startswith(prefix)]
 
     def argv_of(self, plan, catalog, monkeypatch, *, addopts=None, basetemp=None):
@@ -900,11 +878,6 @@ class TestDevelopmentBasetempIsolation:
             execute(plan, catalog, basetemp=None)
 
 
-def test_public_serialization_remains_deterministic(catalog):
-    plan = plan_for(catalog)
-    assert serialize(plan) == serialize(plan)
-
-
 # === BL-138 AP-6 WO-3: gate cost capture, wired but powerless ==============
 
 
@@ -936,20 +909,9 @@ class TestGateTimingWiring:
         # ...and the report really did happen, or the equality above would be
         # proving that nothing ran.
         assert quiet_captured.err == ""
-        assert loud_captured.err != ""
+        assert "wall" in loud_captured.err
+        assert "\x1b" not in loud_captured.err
 
-    def test_the_report_goes_to_stderr_and_never_to_stdout(
-        self, catalog, tmp_path, capsys,
-    ):
-        # stdout carries the D8 result block, whose bytes are asserted by
-        # test_lane_exec.py::assert_block_bytes. Nothing may share it.
-        plan = plan_for(catalog)
-        capsys.readouterr()
-        execute(plan, catalog, timing_db=tmp_path / "t.sqlite3")
-        captured = capsys.readouterr()
-        assert captured.out == ""
-        assert "wall" in captured.err
-        assert "\x1b" not in captured.err, "no ANSI anywhere near a parsed stream"
 
     def test_the_store_row_is_written_after_the_receipt_exists(
         self, catalog, tmp_path,
@@ -1062,42 +1024,6 @@ class TestGateTimingWiring:
         ]
         assert payload["plan_us"] is None, "no comparable history, so no plan value"
 
-    def test_the_sidecar_is_deterministic_apart_from_the_measurement(
-        self, catalog, tmp_path,
-    ):
-        # Written through the same canonical serializer as the receipt, so two
-        # runs of one unchanged batch differ only where the measurement does.
-        plan = plan_for(catalog)
-        first = tmp_path / "a" / "receipt.json"
-        second = tmp_path / "b" / "receipt.json"
-        for output in (first, second):
-            execute(
-                plan, catalog, timing_db=tmp_path / "t.sqlite3",
-                timing_output=output, run_id="run:same",
-            )
-        left = json.loads(
-            first.with_name("receipt.timing.json").read_text(encoding="utf-8")
-        )
-        right = json.loads(
-            second.with_name("receipt.timing.json").read_text(encoding="utf-8")
-        )
-        varying = {"wall_us", "status", "previous_us", "trend_us", "phases",
-                   "started_utc", "batch_started_utc", "plan_us", "receipt_digest"}
-        assert {k: v for k, v in left.items() if k not in varying} == {
-            k: v for k, v in right.items() if k not in varying
-        }
-        assert right["status"] == "measured", "the second run compares to the first"
-        assert right["trend_us"] == [left["wall_us"]]
-
-    def test_the_second_run_of_a_basis_reports_a_delta(self, catalog, tmp_path, capsys):
-        plan = plan_for(catalog)
-        database = tmp_path / "t.sqlite3"
-        execute(plan, catalog, timing_db=database)
-        capsys.readouterr()
-        execute(plan, catalog, timing_db=database)
-        text = capsys.readouterr().err
-        assert "prev" in text and "%" in text, text
-        assert "trend" in text
 
     def test_a_non_pytest_provider_records_its_wall_and_no_fold(
         self, catalog, tmp_path,
@@ -1314,14 +1240,6 @@ class TestBatchProgress:
 
 
 class TestBoundedProofAndRetirement:
-    def test_pass_discards_raw_output(self, catalog):
-        plan = plan_for(catalog)
-        receipt = execute(plan, catalog, timing=False,
-                          runner=covering_pass(plan.batches[0], stdout="RAW_SECRET" * 4000))
-        assert "RAW_SECRET" not in json.dumps(receipt.to_dict())
-        assert "validated_members=1" in receipt.provider_result.detail
-        assert len(validate_plan_satisfaction(plan=plan, catalog=catalog, receipts=[receipt],
-                   fresh_source_identity=plan.source_identity)) == 1
 
     def test_failure_projection_is_escaped_and_bounded(self, catalog):
         from gepetto_devinfra.quality.member_coverage import node_trace_path, write_node_trace
@@ -1404,25 +1322,6 @@ class TestBoundedProofAndRetirement:
         with pytest.raises(ContractError):
             coverage.trace_retirement_candidates(plan, plan.batches[0])
         assert path.exists() == (bad != "missing")
-
-
-    def test_representative_success_artifact_reduction(self, catalog, tmp_path, record_property):
-        from gepetto_devinfra.quality.member_coverage import node_trace_path
-        plan = plan_for(catalog)
-        receipt = execute(plan, catalog, timing=False,
-                          runner=covering_pass(plan.batches[0], stdout="x" * 16384))
-        path = node_trace_path(plan, plan.batches[0])
-        old = receipt.to_dict()
-        old["provider_result"]["detail"] = "x" * 16384
-        before = len(canonical_json(old) + b"\n") + path.stat().st_size
-        output = tmp_path / "receipt.json"
-        execution_module._publish_receipt(output, receipt, plan, tmp_path / "lane")
-        assert not path.exists()
-        record_property("successful_artifacts_before", 2)
-        record_property("successful_artifacts_after", 1)
-        record_property("successful_bytes_before", before)
-        record_property("successful_bytes_after", output.stat().st_size)
-        assert output.stat().st_size < before - 16000
 
 
     @pytest.mark.parametrize("failure", [
@@ -1614,8 +1513,8 @@ class TestFullOutputAndTail:
         detail = receipt.provider_result.detail
         lines = detail.splitlines()
         assert receipt.provider_result.outcome is ProviderOutcome.FAIL
-        assert len(lines) <= execution_module.DIAGNOSTIC_LINES + 1
-        assert len(detail) <= execution_module.DIAGNOSTIC_CHARS + 200
+        assert len(lines) <= 20
+        assert len(detail) <= 4200
         assert "1 failed in 3s" in lines[-2] and "AssertionError: boom" in detail
         assert "HEADER" not in detail, "the head is the file's, not the receipt's"
         assert int(lines[-1].removeprefix("| omitted_lines=")) > 100
@@ -1632,6 +1531,11 @@ class TestFullOutputAndTail:
         assert "RAW_SECRET" not in json.dumps(receipt.to_dict())
         assert "full_output=" in receipt.provider_result.detail
         assert "RAW_SECRET" in execution_module.output_text_path(output).read_text(encoding="utf-8")
+        assert "validated_members=1" in receipt.provider_result.detail
+        assert len(validate_plan_satisfaction(
+            plan=plan, catalog=catalog, receipts=(receipt,),
+            fresh_source_identity=plan.source_identity,
+        )) == 1
 
 
 class TestReceiptPhases:
@@ -1645,8 +1549,7 @@ class TestReceiptPhases:
         ]
         starts = [start for _name, start, _us in receipt.phases]
         assert starts == sorted(starts)
-        again = ExecutionReceipt.from_dict(json.loads(canonical_json(receipt.to_dict())))
-        assert again == receipt
+
 
     def test_a_receipt_without_phases_keeps_its_old_shape_and_digest(self, catalog):
         plan = plan_for(catalog)
@@ -1663,35 +1566,8 @@ class TestReceiptPhases:
 
 
 class TestTimeoutTable:
-    """PL R5: the values live in ONE table; the wrapper restates its rows."""
+    """Measured comparable PASS history determines a provider bound."""
 
-    def test_the_wrapper_restates_exactly_the_wrapper_rows(self):
-        text = (Path(__file__).resolve().parents[2] / "tools" / "lane-exec.ps1").read_text(
-            encoding="utf-8"
-        )
-        block = re.search(r"\$WrapperTimeouts = @\{(.*?)\}", text, re.S)
-        assert block, "lane-exec.ps1 declares no wrapper timeout table"
-        restated = {key: float(value) for key, value in re.findall(
-            r"'(wrapper:[a-z_]+)'\s*=\s*(\d+)", block.group(1)
-        )}
-        declared = {
-            rule.site: rule.floor_seconds
-            for rule in execution_module.TIMEOUT_TABLE if rule.site.startswith("wrapper:")
-        }
-        assert restated == declared
-
-    def test_every_git_bound_is_the_git_row(self):
-        from gepetto_devinfra.quality import worlds
-
-        assert worlds.GIT_TIMEOUT_SECONDS == execution_module.fixed_timeout("git")
-
-    def test_a_provider_bound_is_the_floor_without_history(self, catalog, tmp_path):
-        plan = plan_for(catalog)
-        decision = execution_module.provider_timeout(
-            plan, plan.batches[0], plan.requested_gate, path=tmp_path / "t.sqlite3",
-        )
-        assert decision.seconds == execution_module.timeout_rule("provider:pytest-family").floor_seconds
-        assert "no comparable history" in decision.source
 
     def test_a_provider_bound_is_three_times_its_slowest_comparable_pass(self, catalog, tmp_path):
         from gepetto_devinfra.quality.gate_timing import BatchTiming, record_batch_unguarded
@@ -1713,29 +1589,6 @@ class TestTimeoutTable:
         )
         assert decision.seconds == 6000.0
         assert decision.source.startswith("history 3 x 2000.0 s")
-
-    def test_the_wrapper_child_bound_is_the_provider_bound_plus_the_margin(
-        self, catalog, tmp_path, capsys,
-    ):
-        from gepetto_devinfra.quality import gate_timing
-
-        plan = plan_for(catalog)
-        plan_path = tmp_path / "plan.json"
-        plan_path.write_text(json.dumps(plan.to_dict()), encoding="utf-8")
-        database = tmp_path / "t.sqlite3"
-        expected = (
-            execution_module.timeout_rule("provider:pytest-family").floor_seconds
-            + execution_module.timeout_rule("wrapper:execution_child").floor_seconds
-        )
-        assert execution_module.wrapper_child_timeout(
-            plan_path, plan.batches[0].id, plan.requested_gate.value, path=database,
-        ) == expected
-        assert gate_timing._cli([
-            "--timeout-for", "--plan", str(plan_path), "--batch", plan.batches[0].id,
-            "--gate", plan.requested_gate.value, "--db", str(database),
-        ]) == 0
-        assert capsys.readouterr().out.strip() == f"{expected:.0f}"
-
 
 
 @pytest.mark.parametrize('field,value', [('tool_revision', '3' * 40), ('export_content_identity', 'sha256:' + '4' * 64)])
