@@ -314,7 +314,7 @@ class TestAuthorizationAndProviders:
             lane_root=Path("."), canonical_python=Path("python"), powershell_path=Path("pwsh"),
         )
         argv = list(invocation.argv)
-        expression = "not live and not process"
+        expression = "not live and not process and not tier_b"
         assert argv.count("-m") == 2, argv          # `-m pytest` and the marker expression
         assert argv[argv.index("Gepetto") + 1:argv.index("Gepetto") + 3] == ["-m", expression]
         # The deselection is a marker expression, never an omission by path: no

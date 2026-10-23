@@ -596,8 +596,12 @@ def validate_development_plan(plan: EvidencePlan, catalog: EvidenceCatalog) -> N
         (family_id, member.id)
         for family_id in selected
         for member in catalog.family(family_id).members
-        if member_is_bound(member, family_triggered=plan.triggered(family_id))
+        if member_is_bound(member, family_triggered=plan.triggered(family_id), gate=plan.requested_gate)
     }
+    if not expected and any(
+        member.required for family_id in selected for member in catalog.family(family_id).members
+    ):
+        raise ContractError("development plan selects zero gate-admitted required members")
     actual: set[tuple[str, str]] = set()
     for batch in plan.batches:
         if batch.provider not in _SUPPORTED_PROVIDERS:
@@ -617,7 +621,8 @@ def validate_development_plan(plan: EvidencePlan, catalog: EvidenceCatalog) -> N
             member = next((item for item in family.members if item.id == reference.member_id), None)
             if member is None or not member.required:
                 raise ContractError(f"batch references unknown or optional member {key!r}")
-            if not member_is_bound(member, family_triggered=plan.triggered(reference.family_id)):
+            if not member_is_bound(member, family_triggered=plan.triggered(reference.family_id),
+                                   gate=plan.requested_gate):
                 raise ContractError(
                     f"batch {batch.id!r} binds marker-exempt member {reference.member_id!r} "
                     f"of Family {reference.family_id!r}, which this plan records as swept "
@@ -800,6 +805,7 @@ def build_provider_invocation(
         argv = (
             str(python), "-m", "pytest", *trace_plugin_argv(plan, batch),
             *selectors, *oracle_policy, *pytest_policy,
+            *(("-m", "not tier_b") if plan.lifecycle is PlanLifecycle.DEVELOPMENT else ()),
         )
     elif batch.provider == FULL_PYTEST_PROVIDER:
         if repository_world != PRODUCT: raise ContractError("Full pytest cannot execute DevInfra-world selectors")
