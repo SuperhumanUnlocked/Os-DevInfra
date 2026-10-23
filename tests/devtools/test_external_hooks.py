@@ -164,15 +164,19 @@ def test_bound_push_refuses_missing_or_tampered_binding(lanes, fault):
 
 
 def test_export_execution_does_not_require_inherited_bytecode_suppression(lanes, monkeypatch):
+    from gepetto_devinfra import revisions
     monkeypatch.delenv('PYTHONDONTWRITEBYTECODE', raising=False)
     prepared = lanes.run('prepare')
     assert prepared.returncode == 0, prepared.stdout + prepared.stderr
     verified = lanes.run('verify')
     assert verified.returncode == 0, verified.stdout + verified.stderr
-    export = lanes.common_dir / 'gepetto-devinfra' / lanes.state()['devinfra']['revision']
+    binding = lanes.state()['devinfra']
+    export = lanes.common_dir / 'gepetto-devinfra' / binding['revision']
     child = lanes.drive_controller("$r = Invoke-CanonicalPython @('-c', 'import os; assert os.environ.get(\"PYTHONDONTWRITEBYTECODE\") == \"1\"') -Quiet; if ($r.Code -ne 0) { throw 'bytecode flag not inherited' }")
     assert child.returncode == 0, child.stdout + child.stderr
     assert not list(export.rglob('__pycache__'))
+    verified_after = revisions.verify_export(binding['source_root'], binding['revision'], export)
+    assert verified_after.identity == binding['export_identity']
 
 
 
