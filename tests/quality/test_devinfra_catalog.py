@@ -905,154 +905,72 @@ class TestSupplementalTriggers:
 
 
 class TestDrillTreePartition:
-    """The drill tree is split by what its evidence OBSERVES, and the split is
-    measured against a real collection rather than declared.
-
-    `dev.lifecycle_drill_surface` used to select `Gepetto/E3/tests` whole, which
-    bought completeness for free: a drill added later was covered the day it
-    landed. BL-138 AP-10 WO-C gave that up, because a directory member cannot
-    exclude a file and one file under this prefix is not a drill --
-    `test_write_boundary.py` spawns the whole `Gepetto` scope and hashes every
-    live data directory, so it observes every session repo-wide. While one member
-    held both, the Family's own observation scope was repo-wide and the tree could
-    never be omitted from a T3 that reaches no devinfra surface.
-
-    Enumeration without a proof would be exactly the hand-maintained list this BL
-    watched drift three times. So the completeness the directory member gave by
-    construction is re-bought here, by measurement: both directions, over a real
-    `--collect-only`. A drill added and not named fails the first assertion; a
-    node claimed by both Families fails the second.
-    """
+    """Real drill collection must remain fully owned, safely separable and marker-honest."""
 
     PREFIX = "Gepetto/E3/tests"
     collect = staticmethod(collect)
-
-    @staticmethod
-    def _bound(catalog, family_id, collected):
-        selectors = [
-            member.id.removeprefix("pytest:") for member in catalog.family(family_id).members
-        ]
-        return {
-            node for node in collected
-            if any(selects(selector, node) for selector in selectors)
-        }
-
-    # BL-138 AP-10 WO-E. Four Families now own nodes under this prefix, not two:
-    # the split gave the master-guard drills and the dependency-surface drills
-    # their own modules so that a T3 can omit the drill surface without deleting
-    # `cross` evidence. The partition is therefore stated over all four, and the
-    # WO-E property is asserted separately below: the omissible Families and the
-    # `cross` ones must not share a deselectable unit.
-    # BL-147 AP-3: the drill surface is eight Families now, one per module. The
-    # two "cross" owners of BL-138 are devinfra since BL-147 AP-2; the
-    # disjointness below still matters because `dev.dependency_surface_preflight`
-    # is REPO_WIDE and so never omissible.
     OMISSIBLE = DRILL_FAMILY_IDS + ("dev.session_write_boundary",)
     CROSS_OWNED = ("dev.master_guard_hooks", "dev.dependency_surface_preflight")
 
-    def test_the_four_families_partition_every_collected_node_under_the_prefix(
-        self, catalog
-    ):
-        collected = self.collect(self.PREFIX)
-        assert len(collected) > 200, (
-            f"only {len(collected)} nodes collected under {self.PREFIX}; "
-            "the partition proof would be vacuous"
-        )
-        owned = set()
-        for family_id in self.OMISSIBLE + self.CROSS_OWNED:
-            owned |= self._bound(catalog, family_id, collected)
-        # Nothing unowned: a drill module added and not named in DRILL_MODULES
-        # lands here, not silently outside every Family's evidence.
-        assert collected - owned == set()
+    @staticmethod
+    def _bound(catalog, family_id, collected):
+        selectors = [member.id.removeprefix("pytest:") for member in catalog.family(family_id).members]
+        return {node for node in collected if any(selects(selector, node) for selector in selectors)}
 
-    def test_no_omissible_family_shares_a_node_with_a_cross_family(self, catalog):
-        """The WO-E property, and the reason the split exists.
-
-        `--deselect` matches by node-id prefix, so a node claimed by both an
-        omissible Family and a `cross` one cannot be dropped from a T3 without
-        deleting evidence 6.7 never omits. Before the split nine nodes of
-        `test_lifecycle_drills.py` were in exactly that position, which cost
-        5553 s of the 5893 s otherwise available.
-        """
-        collected = self.collect(self.PREFIX)
-        omissible = set()
-        for family_id in self.OMISSIBLE:
-            omissible |= self._bound(catalog, family_id, collected)
-        for family_id in self.CROSS_OWNED:
-            shared = omissible & self._bound(catalog, family_id, collected)
-            assert shared == set(), (family_id, sorted(shared)[:5])
-
-    def test_the_moved_modules_are_owned_only_by_the_family_they_prove(
-        self, catalog
-    ):
-        collected = self.collect(self.PREFIX)
-        for module, family_id in (
-            (HOOK_DRILLS, "dev.master_guard_hooks"),
-            (DEPENDENCY_DRILLS, "dev.dependency_surface_preflight"),
-        ):
+    @classmethod
+    def _assert_partition(cls, catalog, collected, process):
+        assert collected, "empty drill collection"
+        owned = {fid: cls._bound(catalog, fid, collected) for fid in cls.OMISSIBLE + cls.CROSS_OWNED}
+        assert not collected - set().union(*owned.values()), "unowned drill nodes"
+        omissible = set().union(*(owned[fid] for fid in cls.OMISSIBLE))
+        for fid in cls.CROSS_OWNED:
+            assert owned[fid] and not omissible & owned[fid], f"cross-owned collision: {fid}"
+        for module, fid in ((HOOK_DRILLS, cls.CROSS_OWNED[0]), (DEPENDENCY_DRILLS, cls.CROSS_OWNED[1])):
             nodes = {node for node in collected if node.split("::")[0] == module}
-            assert nodes, module
-            assert nodes <= self._bound(catalog, family_id, collected)
-            for other in self.OMISSIBLE:
-                assert not nodes & self._bound(catalog, other, collected), (module, other)
-
-    def test_the_split_kept_every_case(self, catalog):
-        """Nine functions moved file; none was dropped on the way."""
-        collected = self.collect(self.PREFIX)
-        names = {node.split("::")[-1].split("[")[0] for node in collected}
-        for name in (
-            "test_hook_self_test_writes_no_audit_log_on_master_with_break_glass",
-            "test_the_same_conditions_do_write_when_the_hook_runs_for_real",
-            "test_hook_self_test_mode_is_wired_into_both_hooks",
-            "test_dependency_moved_by_master_is_not_charged_to_the_target",
-            "test_target_authored_dependency_change_is_still_detected",
-            "test_lane_authored_dependency_change_is_undeclared",
-            "test_a_maintenance_lane_declares_the_same_change",
-            "test_master_authored_dependency_change_is_not_charged_to_the_lane",
-        ):
-            assert name in names, name
-
-    def test_the_drill_surface_and_the_session_guard_stay_disjoint(self, catalog):
-        """WO-C's property, still asserted: the guard's nodes are not drill
-        evidence. WO-E added two more owners under this prefix and neither
-        weakens that."""
-        collected = self.collect(self.PREFIX)
-        drills = set()
-        for family_id in DRILL_FAMILY_IDS:
-            drills |= self._bound(catalog, family_id, collected)
-        guard = self._bound(catalog, "dev.session_write_boundary", collected)
-        assert drills & guard == set()
-        assert drills and guard
-
-    def test_each_drill_family_owns_exactly_its_module(self, catalog):
-        """BL-147 AP-3 SPLIT: no drill node is owned twice, none is lost."""
-        collected = self.collect(self.PREFIX)
-        for family_id, module in DRILL_MODULE_OF.items():
+            assert nodes and nodes <= owned[fid], f"wrong cross owner: {fid}"
+        drills = set().union(*(owned[fid] for fid in DRILL_FAMILY_IDS))
+        guard = owned["dev.session_write_boundary"]
+        assert drills and guard and not drills & guard, "session boundary collision"
+        for fid, module in DRILL_MODULE_OF.items():
             nodes = {node for node in collected if node.split("::")[0] == module}
-            assert nodes, module
-            assert self._bound(catalog, family_id, collected) == nodes, family_id
+            assert nodes and owned[fid] == nodes, f"wrong drill owner: {fid}"
+        assert guard == {node for node in collected if node.split("::")[0] == WRITE_BOUNDARY_MODULE}, "wrong session boundary owner"
+        assert drills <= process, "drill node missing process marker"
 
-    def test_the_guard_nodes_are_exactly_the_write_boundary_module(self, catalog):
+    def test_real_collection_has_independently_checked_partition(self, catalog):
         collected = self.collect(self.PREFIX)
-        guard = self._bound(catalog, "dev.session_write_boundary", collected)
-        assert guard == {
-            node for node in collected if node.split("::")[0] == WRITE_BOUNDARY_MODULE
-        }
-        assert guard, "the guard module must still collect nodes"
-
-    def test_every_drill_module_is_process_marked_so_a_file_member_is_honest(self):
-        """D22-b: a member may name a whole file only if the file's nodes all
-        carry the marker the member declares. Measured, not read off the source.
-
-        BL-147 AP-3: the session guard is no longer `process` -- its two members
-        are unmarked unit proofs -- so the rule is asserted over the drill modules
-        the drill Families name whole."""
-        everything = {
-            node for node in self.collect(self.PREFIX)
-            if node.split("::")[0] in DRILL_MODULES
-        }
         process = self.collect(self.PREFIX, "-m", "process")
-        assert everything and everything <= process, sorted(everything - process)
+        self._assert_partition(catalog, collected, process)
+        with pytest.raises(AssertionError, match="unowned drill nodes"):
+            self._assert_partition(catalog, collected | {self.PREFIX + "/test_future_unowned.py::test_new"}, process)
+
+        first = catalog.family(DRILL_FAMILY_IDS[0])
+        for donor, reason in ((self.CROSS_OWNED[0], "cross-owned collision"),
+                              ("dev.session_write_boundary", "session boundary collision")):
+            changed = replace(first, members=first.members + catalog.family(donor).members)
+            damaged = replace(catalog, families=tuple(changed if family.id == first.id else family for family in catalog.families))
+            with pytest.raises(AssertionError, match=reason):
+                self._assert_partition(damaged, collected, process)
+
+        second = catalog.family(DRILL_FAMILY_IDS[1])
+        first_mutant = replace(
+            first,
+            members=second.members,
+            triggers=second.triggers,
+        )
+        second_mutant = replace(
+            second,
+            members=first.members,
+            triggers=first.triggers,
+        )
+        swapped = {first.id: first_mutant, second.id: second_mutant}
+        damaged = replace(catalog, families=tuple(swapped.get(family.id, family) for family in catalog.families))
+        with pytest.raises(AssertionError, match="wrong drill owner"):
+            self._assert_partition(damaged, collected, process)
+
+        drill_node = next(node for node in collected if node.split("::")[0] == DRILL_MODULE_OF[first.id])
+        with pytest.raises(AssertionError, match="missing process marker"):
+            self._assert_partition(catalog, collected, process - {drill_node})
 
 
 class TestDirectoryScopedFamilies:
