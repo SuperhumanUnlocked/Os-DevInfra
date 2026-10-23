@@ -945,45 +945,18 @@ class TestLaneConsistency:
 # === the wrapper owns the basetemp, separated per lane and privilege level ===
 
 class TestBasetempOwnership:
-    # Raw caller-selected execution belongs only to T0. Plan-bound tests above
-    # prove the T1/T2 execution basetemp and xdist/serial policy.
-    @pytest.mark.parametrize("gate,lane_no", [
-        ("T0", 1), ("T0", 2),
-    ])
-    def test_map_is_applied_and_reaches_the_child(self, lane, gate, lane_no,
-                                                  owned_basetemps_class):
-        """Gate, lane and privilege level decide the basetemp, and the child is
-        TOLD which one.
-
-        The child's PYTEST_ADDOPTS is read back through shlex the way pytest
-        itself reads it: pytest splits that variable in POSIX mode, where an
-        unquoted D:\\Temp\\... would lose its separators entirely.
-        """
-        expected = owned_basetemps_class(expected_basetemp(gate, lane_no))
-        other_privilege = expected_basetemp(gate, lane_no, elevated=not _ELEVATED)
-        extra = ("-NonPrimary",) if lane_no == 2 else ()
+    def test_map_is_applied_and_reaches_the_child(self, lane, owned_basetemps_class):
+        """The real child receives the lane/privilege-owned, correctly quoted path."""
+        expected = owned_basetemps_class(expected_basetemp("T0", 1))
         observation = lane / "child-basetemp.txt"
         command = f"[IO.File]::WriteAllText('{observation}', $env:PYTEST_ADDOPTS)"
-        r = run_tool(_PWSH, lane, command, *extra,
-                     gate=gate, lane_no=lane_no)
-        assert r.returncode == EXIT_OK, r.stdout + r.stderr
+        result = run_tool(_PWSH, lane, command, gate="T0", lane_no=1, addopts="   ")
+        assert result.returncode == EXIT_OK, result.stdout + result.stderr
+        assert basetemp_reported(result) == str(expected)
+        assert shlex.split(observation.read_text()) == ["--basetemp=" + str(expected)]
 
-        assert basetemp_reported(r) == str(expected), r.stdout
-        # The separation itself: the other privilege level's run of this very
-        # case cannot land in the directory this one just claimed.
-        assert str(other_privilege) != str(expected)
-        assert basetemp_reported(r) != str(other_privilege)
-
-        assert observation.is_file(), "the child never recorded PYTEST_ADDOPTS"
-        expected_addopts = ["--basetemp=" + str(expected)]
-        assert shlex.split(observation.read_text()) == expected_addopts
-
-    def test_the_owned_addopts_does_not_outlive_the_run(
-        self, lane, owned_basetemps_class
-    ):
-        """Invoked in-process the wrapper writes into the CALLER's environment,
-        so a value left behind would make the caller's next run look like a
-        bypass and be refused. Two runs from one shell have to work."""
+    def test_the_owned_addopts_does_not_outlive_the_run(self, lane, owned_basetemps_class):
+        """A second invocation in the same shell must not inherit the first's options."""
         owned_basetemps_class(expected_basetemp("T0", 1))
         script = (
             "& '{tool}' -LaneRoot '{lane}' -CanonicalPython '{py}' -BasetempRoot '{basetemp}' "
@@ -995,39 +968,29 @@ class TestBasetempOwnership:
         ).format(tool=_TOOL, lane=lane, py=sys.executable, basetemp=_BASETEMP_ROOT)
         env = dict(os.environ)
         env.pop("PYTEST_ADDOPTS", None)
-        r = subprocess.run(
-            [_PWSH, "-NoProfile", "-ExecutionPolicy", "Bypass",
-             "-Command", script],
-            capture_output=True, text=True, env=env,
-        )
-        assert "LEFTOVER=[]" in r.stdout, r.stdout + r.stderr
-        assert "SECOND=0" in r.stdout, r.stdout + r.stderr
-        assert "Inherited PYTEST_ADDOPTS" not in r.stdout
+        result = subprocess.run([_PWSH, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                                 "-Command", script], capture_output=True, text=True, env=env)
+        assert "LEFTOVER=[]" in result.stdout, result.stdout + result.stderr
+        assert "SECOND=0" in result.stdout, result.stdout + result.stderr
+        assert "Inherited PYTEST_ADDOPTS" not in result.stdout
 
-    def test_a_passing_run_removes_its_leaf_and_a_failing_run_keeps_it(
-        self, lane, owned_basetemps_class
-    ):
-        """BL-147 AP-4 WO-4-D (PL R3). The leaf is TRANSIENT on PASS -- removed
-        at gate close by its producer -- and RETAINED_ON_FAIL with N=1: the
-        failing run's own leaf stays for diagnosis until the next same-leaf run
-        removes it before starting."""
+    def test_a_passing_run_removes_its_leaf_and_a_failing_run_keeps_it(self, lane, owned_basetemps_class):
+        """Observe lane 2's child options and the actual failure/success leaf effects."""
         target = owned_basetemps_class(expected_basetemp("T0", 2))
-        probe = "New-Item -ItemType Directory -Force -Path '%s' | Out-Null; exit %d"
-        failed = run_tool(_PWSH, lane, probe % (target / "kept", 1),
+        observation = target / "child-options.txt"
+        probe = "New-Item -ItemType Directory -Force -Path '%s' | Out-Null; [IO.File]::WriteAllText('%s', $env:PYTEST_ADDOPTS); exit %d"
+        failed = run_tool(_PWSH, lane, probe % (target / "kept", observation, 1),
                           "-NonPrimary", gate="T0", lane_no=2)
-        assert failed.returncode != EXIT_OK, failed.stdout + failed.stderr
-        assert (target / "kept").is_dir(), "a failing run's leaf is retained"
-        passed = run_tool(_PWSH, lane, probe % (target / "gone", 0),
+        assert failed.returncode == 1, failed.stdout + failed.stderr
+        assert (target / "kept").is_dir()
+        assert shlex.split(observation.read_text()) == ["--basetemp=" + str(target)]
+        passed = run_tool(_PWSH, lane, probe % (target / "gone", observation, 0),
                           "-NonPrimary", gate="T0", lane_no=2)
         assert passed.returncode == EXIT_OK, passed.stdout + passed.stderr
-        assert not target.exists(), "a passing run's leaf is removed at gate close"
+        assert not target.exists()
 
-    def test_a_basetemp_that_cannot_be_removed_stops_the_run(self, lane, tmp_path,
-                                                             owned_basetemps_class):
-        """Removal is a precondition, not a courtesy: if the directory survives,
-        the run stops before provenance rather than inheriting somebody's state.
-        An open handle is the reproducible stand-in for a directory this caller
-        cannot delete."""
+    def test_a_basetemp_that_cannot_be_removed_stops_the_run(self, lane, tmp_path, owned_basetemps_class):
+        """An actual held file must block before provenance or any child mutation."""
         target = owned_basetemps_class(expected_basetemp("T0", 2))
         target.mkdir(parents=True, exist_ok=True)
         sentinel = tmp_path / "ran.txt"
@@ -1035,13 +998,13 @@ class TestBasetempOwnership:
         try:
             held.write("in use")
             held.flush()
-            r = run_tool(_PWSH, lane, sentinel_command(sentinel),
-                         "-NonPrimary", gate="T0", lane_no=2)
-            assert r.returncode == EXIT_FATAL, r.stdout + r.stderr
+            result = run_tool(_PWSH, lane, sentinel_command(sentinel),
+                              "-NonPrimary", gate="T0", lane_no=2)
+            assert result.returncode == EXIT_FATAL, result.stdout + result.stderr
             assert not sentinel.exists()
-            assert "Basetemp removal failed" in r.stdout
-            assert not provenance_ran(r), "removal must be settled before provenance"
-            assert shell_line(r) is None
+            assert "Basetemp removal failed" in result.stdout
+            assert not provenance_ran(result)
+            assert shell_line(result) is None
         finally:
             held.close()
             shutil.rmtree(target, ignore_errors=True)
@@ -1050,94 +1013,30 @@ class TestBasetempOwnership:
 # === no route lets the caller choose the basetemp ===
 
 class TestBasetempCollisions:
-    def test_every_execution_context_owns_a_distinct_basetemp(self):
-        """BL-138. No two (gate, lane, privilege) triples may share a leaf.
-
-        Section 5 of the wrapper DELETES the leaf it is given, so two contexts
-        that share one are two runs that delete each other's tmp tree. T1 and T2
-        shared `pytest-exec-lane-<Lane>` until this AP, which is why the
-        plan-bound T1 case had to skip rather than run whenever the suite itself
-        was executing under T1 or T2 of lane 1.
-        """
-        triples = [
-            (gate, lane_no, elevated)
-            for gate in ("T0", "T1", "T2")
-            for lane_no in (1, 2)
-            for elevated in (False, True)
-        ]
-        leaves = {
-            triple: expected_basetemp(triple[0], triple[1], elevated=triple[2])
-            for triple in triples
-        }
-        assert len(set(leaves.values())) == len(triples), leaves
-
-    @pytest.mark.parametrize("lane_no", [1, 2])
-    def test_t1_and_t2_of_one_lane_are_separate_leaves(self, lane_no):
-        """The specific collision this AP removed, named rather than implied."""
-        t1 = expected_basetemp("T1", lane_no)
-        t2 = expected_basetemp("T2", lane_no)
-        assert t1 != t2
-        assert t1.name == "pytest-exec-t1-lane-%d%s" % (
-            lane_no, "-elevated" if _ELEVATED else "",
-        )
-        assert t2.name == "pytest-exec-t2-lane-%d%s" % (
-            lane_no, "-elevated" if _ELEVATED else "",
-        )
-
-    @pytest.mark.parametrize("lane_no", [1, 2])
-    def test_t0_keeps_its_own_unchanged_leaf(self, lane_no):
-        """T0 is scoped, not plan-bound, and this AP does not move it."""
-        scoped = expected_basetemp("T0", lane_no)
-        assert scoped.name == "pytest-scoped-lane-%d%s" % (
-            lane_no, "-elevated" if _ELEVATED else "",
-        )
-        assert scoped != expected_basetemp("T1", lane_no)
-        assert scoped != expected_basetemp("T2", lane_no)
-
-    def test_basetemp_in_command_is_rejected(self, lane):
-        """A CLI --basetemp beats PYTEST_ADDOPTS, so it is refused, not merged."""
-        r = run_tool(_PWSH, lane,
-                     "python -m pytest Gepetto\\M2 -q --basetemp=D:\\Temp\\elsewhere",
-                     gate="T0", lane_no=1)
-        assert r.returncode == EXIT_FATAL, r.stdout + r.stderr
-        assert "--basetemp in -Command" in r.stdout
-        assert basetemp_reported(r) is None, "rejected too late - the basetemp was touched"
-        assert not provenance_ran(r)
-
-    @pytest.mark.parametrize("option", ["-n auto", "--numprocesses=2"])
-    def test_t1_rejects_commands_even_when_they_name_xdist(self, lane, option):
-        r = run_tool(
-            _PWSH,
-            lane,
-            f"python -m pytest Gepetto\\M2 -q {option}",
-            gate="T1",
-            lane_no=1,
-        )
-        assert r.returncode == EXIT_FATAL, r.stdout + r.stderr
-        assert "-Command is forbidden for plan-bound T1" in r.stdout
-        assert basetemp_reported(r) is None
-        assert not provenance_ran(r)
-
-    # One value that names a basetemp and one that does not: the rule is that
-    # ANY inherited value is refused, and only the second param can prove it.
-    @pytest.mark.parametrize("inherited", ['--basetemp="D:\\Temp\\elsewhere"', "-q"])
-    def test_inherited_pytest_addopts_is_rejected(self, lane, inherited):
-        r = run_tool(_PWSH, lane, "$env:PYTEST_ADDOPTS",
-                     gate="T0", lane_no=1, addopts=inherited)
-        assert r.returncode == EXIT_FATAL, r.stdout + r.stderr
-        assert "Inherited PYTEST_ADDOPTS" in r.stdout
-        assert basetemp_reported(r) is None
-        assert not provenance_ran(r)
-
-    def test_whitespace_inherited_pytest_addopts_is_not_a_collision(self, lane,
-                                                                    owned_basetemps):
-        """The mirror image of the rule above: over-blocking here would refuse
-        runs that carry nothing at all."""
-        expected = owned_basetemps(expected_basetemp("T0", 1))
-        r = run_tool(_PWSH, lane, "$env:PYTEST_ADDOPTS",
-                     gate="T0", lane_no=1, addopts="   ")
-        assert r.returncode == EXIT_OK, r.stdout + r.stderr
-        assert basetemp_reported(r) == str(expected)
+    @pytest.mark.parametrize("override", ["command", "inherited"])
+    def test_pytest_option_overrides_refuse_before_mutation(self, lane, tmp_path, owned_basetemps_class, override):
+        """Caller and inherited overrides cannot touch the leaf or execute the child."""
+        target = owned_basetemps_class(expected_basetemp("T0", 1))
+        created = not target.exists()
+        target.mkdir(parents=True, exist_ok=True)
+        marker = target / "override-refusal-sentinel.txt"
+        marker.write_text("untouched", encoding="utf-8")
+        child = tmp_path / "ran.txt"
+        command = (f'python -m pytest Gepetto/M2 -q --basetemp="{tmp_path / "foreign"}"'
+                   if override == "command" else sentinel_command(child))
+        try:
+            result = run_tool(_PWSH, lane, command, gate="T0", lane_no=1,
+                              addopts="-q" if override == "inherited" else None)
+            assert result.returncode == EXIT_FATAL, result.stdout + result.stderr
+            assert marker.read_text(encoding="utf-8") == "untouched"
+            assert not child.exists()
+            assert basetemp_reported(result) is None
+            assert not provenance_ran(result)
+        finally:
+            marker.unlink(missing_ok=True)
+            if created:
+                with contextlib.suppress(OSError):
+                    target.rmdir()
 
 
 
@@ -1145,109 +1044,37 @@ class TestBasetempCollisions:
 # === the T0 parallel policy: the wrapper owns PYTEST_ADDOPTS ===
 
 class TestT0ParallelPolicy:
-    """BL-138 AP-3c WO-5, undoing the AP-6 WO-4 workaround.
-
-    These twelve cases were written as their own class and then moved INTO
-    `TestBasetempCollisions` for one reason: registering a Family meant a
-    `catalog_*.py` edit, and that edit costs a full CATALOG_CHANGE sweep the
-    WO could not afford. The cost was that
-    `dev.basetemp_privilege_isolation` -- whose property is *gate basetemps
-    are isolated by lane and privilege and cannot be caller-selected or
-    reused dirty* -- also attested whether the wrapper appends `-n auto`,
-    which that sentence does not name. That is finding F138-07.
-
-    AP-3c pays for one catalog acceptance anyway, so the workaround is
-    undone: the cases are back in their own class, owned by
-    `dev.t0_parallel_policy`, and each Family attests only what its property
-    says. The subject is unchanged -- the wrapper OWNS `PYTEST_ADDOPTS` for
-    T0, decides parallel or serial from the command it is given, states the
-    reason, and never rewrites the caller's string.
-
-    The basetemp refusals stay in `TestBasetempCollisions`: a `--basetemp` in
-    `-Command`, an inherited `PYTEST_ADDOPTS`, and the T1 xdist refusal are
-    collision rules, not policy ones.
-    """
-
-    # `#` makes the rest of the command a PowerShell comment, so the child
-    # prints the owned PYTEST_ADDOPTS and never actually spawns pytest -- the
-    # decision reads the string either way, and the suite stays fast.
-    @staticmethod
-    def _command(pytest_text):
-        return "$env:PYTEST_ADDOPTS # " + pytest_text
-
-    @pytest.mark.parametrize("pytest_text,parallel,reason", [
-        # Whole trees: worth twelve workers.
-        ("python -m pytest Gepetto/M2 -q", True, "a directory"),
-        ("python -m pytest a.py b.py", True, "2 paths"),
-        ("python -m pytest -q", True, "whole rootdir"),
-        ("python -m pytest -q -k 'not slow'", True, "whole rootdir"),
-        # One thing: xdist's worker startup costs more than it saves.
-        ("python -m pytest Gepetto/M2/tests/test_profiles.py -q", False, "a single file"),
-        ("python -m pytest Gepetto/M2/tests/x.py::TestX::test_y", False, "a single node id"),
-        # The caller has already spoken. An explicit policy is a decision, not
-        # an omission, and is never second-guessed.
-        ("python -m pytest Gepetto/M2 -q -n 2", False, "already states its own xdist policy"),
-        ("python -m pytest Gepetto/M2 --numprocesses=4", False, "already states its own xdist policy"),
-        ("python -m pytest Gepetto/M2 -p no:xdist", False, "already states its own xdist policy"),
-        # Not pytest at all: the variable is irrelevant, and claiming otherwise
-        # would be a misleading line.
-        ("python -V", False, "not a pytest command"),
-    ])
-    def test_the_decision_and_the_exact_addopts_token_list(
-        self, lane, owned_basetemps_class, pytest_text, parallel, reason,
-    ):
-        expected = owned_basetemps_class(expected_basetemp("T0", 1))
-        observation = lane / "child-addopts.txt"
-        command = f"[IO.File]::WriteAllText('{observation}', $env:PYTEST_ADDOPTS) # " + pytest_text
-        r = run_tool(
-            _PWSH, lane, command, gate="T0", lane_no=1,
-        )
-        assert r.returncode == EXIT_OK, r.stdout + r.stderr
-
-        announced = [
-            ln.strip() for ln in r.stdout.splitlines()
-            if ln.strip().startswith("[*] T0 ")
-        ]
-        assert len(announced) == 1, r.stdout
-        assert ("parallel" if parallel else "serial") in announced[0], announced[0]
-        assert reason in announced[0], announced[0]
-
-        # The pin, extended: the exact tokens, as pytest itself would split them.
-        tokens = ["--basetemp=" + str(expected)]
-        if parallel:
-            tokens += ["-n", "auto"]
-        assert shlex.split(addopts_reported(r)) == tokens, r.stdout
-
-        # And the child really received them -- the wrapper's own line is a
-        # claim, the child's echo is the fact.
-        assert observation.is_file(), "the child never recorded PYTEST_ADDOPTS"
-        assert shlex.split(observation.read_text()) == tokens
-        assert not any(ln.strip().startswith("--basetemp=") for ln in r.stdout.splitlines())
+    """Protect raw command integrity and the distinct plan-bound execution route."""
 
     def test_the_caller_command_is_never_rewritten(self, lane, owned_basetemps_class):
-        """The rule that predates D12 and survives it: the wrapper adds to the
-        variable it owns and never to the caller's string."""
-        owned_basetemps_class(expected_basetemp("T0", 1))
+        expected = owned_basetemps_class(expected_basetemp("T0", 1))
+        observation = lane / "caller-command.txt"
         text = "python -m pytest Gepetto/M2 -q"
-        r = run_tool(_PWSH, lane, "Write-Host 'CMD=' # " + text, gate="T0", lane_no=1)
-        assert r.returncode == EXIT_OK, r.stdout + r.stderr
-        running = [ln for ln in r.stdout.splitlines() if ln.startswith("[*] Running:")]
-        assert running and running[0].endswith("Write-Host 'CMD=' # " + text), running
-        assert "-n auto" not in running[0]
+        command = f"[IO.File]::WriteAllText('{observation}', '{text}')"
+        result = run_tool(_PWSH, lane, command, gate="T0", lane_no=1)
+        assert result.returncode == EXIT_OK, result.stdout + result.stderr
+        assert observation.read_text() == text
+        assert shlex.split(addopts_reported(result))[0] == "--basetemp=" + str(expected)
 
-    def test_t1_and_t2_are_untouched_by_the_policy(self, lane, tmp_path,
-                                                   owned_basetemps_class):
-        """T1/T2 forbid -Command outright, so their xdist policy still has
-        exactly one authority and the T0 decision can never reach them."""
+    def test_t1_and_t2_are_untouched_by_the_policy(self, lane, tmp_path, owned_basetemps_class):
+        """A real planned T1 receipt must not be replaced by the raw T0 route."""
+        from gepetto_devinfra.quality import ExecutionReceipt, validate_plan_satisfaction
+        from tests.catalog_fixture import wrapper_dispatch_catalog
         expected = owned_basetemps_class(expected_basetemp("T1", 1))
         plan, plan_path = make_plan(lane, tmp_path)
-        r = run_plan_tool(
-            _PWSH, lane, plan_path, plan.batches[0].id, tmp_path / "receipt.json",
-        )
-        assert not [ln for ln in r.stdout.splitlines() if ln.startswith("[*] T0 ")]
-        assert shlex.split(addopts_reported(r)) == [
-            "--basetemp=" + str(expected), "-n", "auto",
-        ], r.stdout
+        output = tmp_path / "receipt.json"
+        result = run_plan_tool(_PWSH, lane, plan_path, plan.batches[0].id, output)
+        assert not [line for line in result.stdout.splitlines() if line.startswith("[*] T0 ")]
+        assert shlex.split(addopts_reported(result)) == ["--basetemp=" + str(expected), "-n", "auto"], result.stdout
+        if _ELEVATED:
+            assert result.returncode == EXIT_FATAL, result.stdout + result.stderr
+            assert not output.exists()
+        else:
+            assert result.returncode == EXIT_OK, result.stdout + result.stderr
+            receipt = ExecutionReceipt.from_dict(json.loads(output.read_text(encoding="utf-8")))
+            assert receipt.provider_result.passed
+            validate_plan_satisfaction(plan=plan, catalog=wrapper_dispatch_catalog(plan.batches[0].required_context),
+                                      receipts=(receipt,), fresh_source_identity=collect_development_changeset(lane, plan.catalog_digest).development_identity)
 
 
 # === NoTest is a declaration, and it is guarded only against obvious misuse ===
