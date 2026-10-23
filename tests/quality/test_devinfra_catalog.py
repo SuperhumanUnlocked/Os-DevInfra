@@ -974,6 +974,22 @@ class TestDrillTreePartition:
 
 
 class TestDirectoryScopedFamilies:
+    @staticmethod
+    @cache
+    def _consumer_reference():
+        import hashlib
+        import json
+        from gepetto_devinfra.quality.planner import ConsumerMap
+
+        reference = subprocess.run(
+            ["git", "-C", str(product_inputs().root), "show",
+             "b86a0e62d4dc801fdc29eab9f30d1576ffca2c66:Gepetto/E3/quality/catalog_consumers.json"],
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15,
+        ).stdout
+        if hashlib.sha256(reference).hexdigest() != "0ef2afabd1100787c07c69e8fa12523923983e46a2d0865699ff2524068d125a":
+            raise ContractError("pinned consumer reference SHA256 mismatch")
+        return ConsumerMap.from_dict(json.loads(reference))
+
     def test_every_scoped_family_is_registered_as_derivable_complete_e3_evidence(self, catalog):
         for family_id in SCOPED_FAMILY_IDS:
             family = catalog.family(family_id)
@@ -1174,7 +1190,7 @@ class TestDirectoryScopedFamilies:
         )
         plan = plan_development(
             changeset(catalog, *(entry(path) for path in wo2_internal)), catalog,
-            product_root=product_inputs().root,
+            consumers=self._consumer_reference(), product_root=product_inputs().root,
         )
         assert plan.requested_gate is GateLevel.T1
         # BL-138 AP-10 WO-B: the third path is a `test_*.py`, so the ownership
@@ -1236,7 +1252,7 @@ class TestDirectoryScopedFamilies:
             ),
         }
         for module, consumers in expected.items():
-            plan = plan_development(changeset(catalog, entry(module)), catalog, product_root=product_inputs().root)
+            plan = plan_development(changeset(catalog, entry(module)), catalog, consumers=self._consumer_reference(), product_root=product_inputs().root)
             # Bounded, still: the internals must not join the library surface.
             assert plan.requested_gate is GateLevel.T1, module
             assert plan.family_ids == planned_with_additions(
@@ -1264,7 +1280,7 @@ class TestDirectoryScopedFamilies:
         consumed = ("Gepetto/persistence/__init__.py", "Gepetto/persistence/runner.py")
         plan = plan_development(
             changeset(catalog, *(entry(path) for path in consumed)), catalog,
-            product_root=product_inputs().root,
+            consumers=self._consumer_reference(), product_root=product_inputs().root,
         )
         assert plan.requested_gate is GateLevel.T2
         # BL-147 AP-4 WO-4-C: the declared library surface now resolves through
@@ -1281,7 +1297,7 @@ class TestDirectoryScopedFamilies:
         """The point of the glob over enumeration: coverage without a catalog edit."""
         plan = plan_development(
             changeset(catalog, entry("Gepetto/persistence/future/brand_new.py")), catalog,
-            product_root=product_inputs().root,
+            consumers=self._consumer_reference(), product_root=product_inputs().root,
         )
         assert plan.requested_gate is GateLevel.T1
         assert plan.family_ids == planned_with_additions(
@@ -1395,7 +1411,7 @@ class TestDirectoryScopedFamilies:
     )
     @pytest.mark.parametrize("kind", [ChangeKind.MODIFIED, ChangeKind.UNTRACKED])
     def test_scoped_change_derives_bounded_t1(self, catalog, path, family_ids, kind):
-        plan=plan_development(changeset(catalog,entry(path,kind=kind)),catalog,product_root=product_inputs().root)
+        plan=plan_development(changeset(catalog,entry(path,kind=kind)),catalog,consumers=self._consumer_reference(), product_root=product_inputs().root)
         if path.startswith('Gepetto/E3/tests/'):
             assert plan.requested_gate is GateLevel.T2
             assert not set(plan.family_ids)&set(DRILL_FAMILY_IDS)
@@ -1409,14 +1425,14 @@ class TestDirectoryScopedFamilies:
 
     def test_a_hooks_only_changeset_is_bounded_t1_with_no_unmapped_path(self, catalog):
         paths=('.githooks/pre-push','.githooks/prepare-commit-msg','.githooks/pre-commit')
-        plan=plan_development(changeset(catalog,*(entry(path) for path in paths)),catalog,product_root=product_inputs().root)
+        plan=plan_development(changeset(catalog,*(entry(path) for path in paths)),catalog,consumers=self._consumer_reference(), product_root=product_inputs().root)
         assert plan.requested_gate is GateLevel.T1 and plan.reasons==()
         assert plan.family_ids==("e3_devtools.master_guard_hooks","e3_devtools.repository_hygiene")
         assert plan.batches and all(b.provider=='pytest' for b in plan.batches)
         assert {r.member_id for b in plan.batches for r in b.members}=={m.id for fid in plan.family_ids for m in product_catalog(catalog).family(fid).members}
 
     def test_hooks_plus_unowned_wrapper_preserves_fail_closed_selection(self, catalog):
-        plan=plan_development(changeset(catalog,entry('.githooks/pre-push'),entry('tools/dev-lanes.ps1')),catalog,product_root=product_inputs().root)
+        plan=plan_development(changeset(catalog,entry('.githooks/pre-push'),entry('tools/dev-lanes.ps1')),catalog,consumers=self._consumer_reference(), product_root=product_inputs().root)
         assert plan.requested_gate is GateLevel.T2
         assert ReasonCode.INCOMPLETE_EDGE in {r.code for r in plan.reasons}
         assert 'e3_devtools.master_guard_hooks' in plan.family_ids
@@ -1429,7 +1445,7 @@ class TestDirectoryScopedFamilies:
             catalog,
             entry(".githooks/pre-push"),
             entry("tools/legacy_helper.ps1"),
-        ), catalog, product_root=product_inputs().root)
+        ), catalog, consumers=self._consumer_reference(), product_root=product_inputs().root)
         assert plan.requested_gate is GateLevel.T2
         assert [(reason.code, reason.affected_surface) for reason in plan.reasons] == [
             (ReasonCode.INCOMPLETE_EDGE, "tools/legacy_helper.ps1"),
@@ -1444,7 +1460,7 @@ class TestDirectoryScopedFamilies:
         path = "Gepetto/E3/tests/contracts/test_new_shape.py"
         plan = plan_development(
             changeset(catalog, entry(path, kind=ChangeKind.UNTRACKED)), catalog,
-            product_root=product_inputs().root,
+            consumers=self._consumer_reference(), product_root=product_inputs().root,
         )
         assert plan.requested_gate is GateLevel.T2
         assert tuple(reason.code for reason in plan.reasons) == (
