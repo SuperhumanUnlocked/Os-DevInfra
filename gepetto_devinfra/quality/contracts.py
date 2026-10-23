@@ -25,7 +25,8 @@ SCHEMA_VERSION = 1
 # declares the marker here and planning keeps it out of that substitution. The
 # tuple is the single source of the deselection vocabulary: execution derives the
 # provider's own `-m` expression from it, so the two cannot drift apart.
-DESELECTABLE_MARKERS: tuple[str, ...] = ("live", "process")
+DESELECTABLE_MARKERS: tuple[str, ...] = ("live", "process", "tier_b")
+TRIGGER_DEPENDENT_MARKERS: tuple[str, ...] = ("live", "process")
 
 # Plan and receipt versions are independent of catalog and attestation schemas.
 PLAN_SCHEMA_VERSION = 3
@@ -119,7 +120,7 @@ def require_reachable_marker_exempt_evidence(families: "Sequence[EvidenceFamily]
         (family, selector_path(member.id))
         for family in families
         for member in family.members
-        if member.required and member.deselected_markers
+        if member.required and set(member.deselected_markers) & set(TRIGGER_DEPENDENT_MARKERS)
     ]
     unreachable = sorted({
         f"{family.id}:{path}"
@@ -137,10 +138,14 @@ def require_reachable_marker_exempt_evidence(families: "Sequence[EvidenceFamily]
         )
 
 
-def member_is_bound(member: "EvidenceMember", *, family_triggered: bool) -> bool:
+def member_is_bound(
+    member: "EvidenceMember", *, family_triggered: bool, gate: "GateLevel | None" = None,
+) -> bool:
     """Whether a plan over this Family claims this member as required evidence.
 
-    D26, and the single place the rule is written. A member carrying a marker a
+    Tier-B is exclusive to T3, independent of triggers. D26 remains the
+    trigger rule for live/process, including members also marked tier_b.
+    A member carrying a trigger-dependent marker a
     substituting run deselects is claimed only when something in the changeset
     actually pointed at its Family: TRIGGERED means executed and attested,
     untriggered means neither. Members without such a marker are unaffected --
@@ -148,7 +153,11 @@ def member_is_bound(member: "EvidenceMember", *, family_triggered: bool) -> bool
     """
     if not member.required:
         return False
-    return family_triggered or not member.deselected_markers
+    if "tier_b" in member.deselected_markers and gate is not GateLevel.T3:
+        return False
+    return family_triggered or not (
+        set(member.deselected_markers) & set(TRIGGER_DEPENDENT_MARKERS)
+    )
 
 
 class _ClosedEnum(str, Enum):
@@ -494,7 +503,8 @@ class EvidenceFamily:
         # triggers would let a change it admits it cannot map skip the evidence
         # that change most needs.
         marked = sorted(
-            member.id for member in required if member.deselected_markers
+            member.id for member in required
+            if set(member.deselected_markers) & set(TRIGGER_DEPENDENT_MARKERS)
         )
         if marked and self.edge_quality is not EdgeQuality.DERIVABLE_COMPLETE:
             raise ContractError(

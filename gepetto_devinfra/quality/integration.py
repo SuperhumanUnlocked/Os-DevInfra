@@ -360,8 +360,10 @@ def plan_integration(
     """
     if not isinstance(policy, IntegrationPolicy):
         raise ContractError("policy must be an IntegrationPolicy")
-    architecture = plan_development(
+    from .planner import _plan_architecture
+    architecture = _plan_architecture(
         changeset, catalog, lock_deltas=lock_deltas, product_root=product_root,
+        lifecycle=PlanLifecycle.INTEGRATION,
     )
     catalog = product_catalog(catalog)
     triggered_family_ids = architecture.triggered_family_ids
@@ -473,7 +475,7 @@ def validate_integration_plan(
         (family_id, member.id): member.provider
         for family_id in selected
         for member in catalog.family(family_id).members
-        if member_is_bound(member, family_triggered=plan.triggered(family_id))
+        if member_is_bound(member, family_triggered=plan.triggered(family_id), gate=GateLevel.T3)
     }
     covered: dict[tuple[str, str], str] = {}
     full_batches = tuple(batch for batch in plan.batches if batch.provider == FULL_PYTEST_PROVIDER)

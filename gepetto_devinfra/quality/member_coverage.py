@@ -18,7 +18,7 @@ from typing import Any, NamedTuple
 from .catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER
 from .catalog_devinfra import ELEVATED_PYTEST_PROVIDER, OWNERSHIP_EXEMPT_REASONS, OWNERSHIP_INVENTORY
 from .contracts import (
-    EvidencePlan, ExecutionContext, PrivilegeLevel, ProviderBatch, ProviderOutcome,
+    EvidencePlan, ExecutionContext, GateLevel, PlanLifecycle, PrivilegeLevel, ProviderBatch, ProviderOutcome,
 )
 from .gepetto_node_trace import (
     OUTCOMES,
@@ -511,7 +511,7 @@ def _declared_markers(catalog, reference) -> frozenset[str]:
     return frozenset(member.deselected_markers) if member is not None else frozenset()
 
 
-def member_coverage_refusals(trace: NodeTrace, batch: ProviderBatch, *, catalog=None) -> list[str]:
+def member_coverage_refusals(trace: NodeTrace, batch: ProviderBatch, *, catalog=None, plan=None) -> list[str]:
     """Every reason a bound member's evidence is not what it claims (E4).
 
     Per bound member, over the nodes its selector picks up in this invocation:
@@ -541,6 +541,8 @@ def member_coverage_refusals(trace: NodeTrace, batch: ProviderBatch, *, catalog=
         item.physical for item in catalog.repository_selectors if item.kind == "full_pytest_exclusion"
     ) if catalog is not None else ())
     found: dict[str, list[str]] = {"none": [], "skipped": [], "partial": [], "deselected": []}
+    development = (plan is not None and plan.lifecycle is PlanLifecycle.DEVELOPMENT
+                   and plan.requested_gate in (GateLevel.T1, GateLevel.T2))
     for reference in batch.members:
         selectors=(member_selector(reference.member_id),)
         if catalog is not None:
@@ -548,7 +550,8 @@ def member_coverage_refusals(trace: NodeTrace, batch: ProviderBatch, *, catalog=
             declaration=catalog.declaration(reference.family_id,'member',reference.member_id)
             if not declaration.product_selectors: raise ContractError('SELF_TEST_NOT_PRODUCT_EVIDENCE')
             selectors=tuple(('devinfra/' if declaration.world==DEVINFRA else '')+item for item in declaration.product_selectors)
-        declared = _declared_markers(catalog, reference)
+        # tier_b is gate-exclusive, never a general license to drop evidence.
+        declared = _declared_markers(catalog, reference) - {"tier_b"}
         for selector in selectors:
             label=reference.member_id+(f' -> {selector}' if len(selectors)>1 else '')
             nodes = _selected(selector, reported_index)
@@ -562,10 +565,28 @@ def member_coverage_refusals(trace: NodeTrace, batch: ProviderBatch, *, catalog=
             silent = [
                 node for node in _selected(selector, deselected_index)
                 if not declared & set(trace.deselected[node])
+                and not (development and "tier_b" in trace.deselected[node])
                 and not any(selector_matches_nodeid(item, node) for item in admitted_out)
             ]
             if silent:
                 found["deselected"].append(f"{label} ({len(silent)} deselected, e.g. {silent[0]})")
+    if development and catalog is not None:
+        # A broad B-only declaration overlapping observed A execution is
+        # inconsistent; it cannot be used to hide that A evidence in a mixed
+        # selector. Unbound B declarations never license other deselection.
+        from .repository_policy import DEVINFRA
+        for family_id in plan.family_ids:
+            for member in catalog.family(family_id).members:
+                if not member.required or "tier_b" not in member.deselected_markers:
+                    continue
+                declaration = catalog.declaration(family_id, 'member', member.id)
+                for selector in declaration.product_selectors:
+                    address = ('devinfra/' if declaration.world == DEVINFRA else '') + selector
+                    observed = _selected(address, reported_index)
+                    inconsistent = [node for node in _selected(address, deselected_index)
+                                    if "tier_b" not in trace.deselected[node]]
+                    if observed or inconsistent:
+                        found["deselected"].append(f"TIER_B_DECLARATION_INCONSISTENT: {member.id}")
     messages = {
         "none": "bound pytest-family members reported no pytest node: ",
         "skipped": "bound pytest-family members reported only SKIPPED pytest nodes and "
@@ -588,7 +609,7 @@ def require_bound_member_coverage(plan: EvidencePlan, batch: ProviderBatch, *, c
     if batch.provider not in PYTEST_FAMILY_PROVIDERS:
         return
     refusals = member_coverage_refusals(
-        load_node_trace(node_trace_path(plan, batch)), batch, catalog=catalog,
+        load_node_trace(node_trace_path(plan, batch)), batch, catalog=catalog, plan=plan,
     )
     if refusals:
         raise ContractError("; ".join(refusals))

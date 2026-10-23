@@ -32,6 +32,7 @@ from .contracts import (
     ProviderBatch,
     ReasonCode,
     member_is_bound,
+    TRIGGER_DEPENDENT_MARKERS,
     trigger_matches,
     selector_path,
 )
@@ -444,6 +445,7 @@ def _member_covers(family: EvidenceFamily, path: str) -> bool:
 def _quality_bounded(
     catalog: EvidenceCatalog, surface: _Surface, changed_paths: frozenset[str],
     triggered: set[str],
+    gate: GateLevel = GateLevel.T1,
 ) -> tuple[list[_Candidate], list[EvidenceFamily]]:
     """R3: a bounded quality surface selects the quality Families naming it.
 
@@ -470,7 +472,7 @@ def _quality_bounded(
         or (
             _member_covers(family, path)
             and any(
-                member_is_bound(member, family_triggered=family.id in triggered)
+                member_is_bound(member, family_triggered=family.id in triggered, gate=gate)
                 for member in family.members
             )
         )
@@ -1196,6 +1198,7 @@ def _batches(
     triggered_family_ids: set[str],
     *,
     full_pytest_substitution: bool,
+    gate: GateLevel = GateLevel.T1,
 ) -> tuple[ProviderBatch, ...]:
     grouped: dict[tuple[str, bytes], list[MemberRef]] = {}
     contexts: dict[tuple[str, bytes], object] = {}
@@ -1208,7 +1211,7 @@ def _batches(
             # this plan at all -- not executed and not attested. Skipping it here
             # is what makes the claim and the execution the same set. Every other
             # member is bound exactly as before.
-            if not member_is_bound(member, family_triggered=triggered):
+            if not member_is_bound(member, family_triggered=triggered, gate=gate):
                 continue
             # D24. Substitution is a superset argument: the full run is allowed
             # to stand in for a member because it executes that member too. A
@@ -1219,7 +1222,10 @@ def _batches(
             # costing one full run plus a small standard batch is the difference
             # between attesting and pretending.
             substitutable = (
-                member.provider == PYTEST_PROVIDER and not member.deselected_markers
+                member.provider == PYTEST_PROVIDER
+                and not (set(member.deselected_markers) & (
+                    {"live"} if gate is GateLevel.T3 else {"live", "process", "tier_b"}
+                ))
                 and catalog.declaration(family.id,"member",member.id).world == PRODUCT
             )
             provider = (
@@ -1295,7 +1301,24 @@ def plan_development(
     product_root: Path | None = None,
     consumer_delta: ConsumerMapDelta | None = None,
 ) -> EvidencePlan:
-    """Plan bounded T1 or fail-closed T2 evidence; never emit development T3.
+    """Plan T1/T2 using development marker policy."""
+    return _plan_architecture(
+        changeset, catalog, lock_deltas=lock_deltas, consumers=consumers,
+        product_root=product_root, consumer_delta=consumer_delta,
+    )
+
+
+def _plan_architecture(
+    changeset: ChangeSet,
+    catalog: EvidenceCatalog,
+    *,
+    lock_deltas: DependencyDeltas | None = None,
+    consumers: ConsumerMap | None = None,
+    product_root: Path | None = None,
+    consumer_delta: ConsumerMapDelta | None = None,
+    lifecycle: PlanLifecycle = PlanLifecycle.DEVELOPMENT,
+) -> EvidencePlan:
+    """Select architecture evidence using the destination lifecycle's policy.
 
     `lock_deltas` (BL-147 AP-4 WO-4-C): what moved in the world dependency files
     (`worlds.dependency_deltas`). A world lock in the change set without it plans
@@ -1307,6 +1330,9 @@ def plan_development(
     """
     if not isinstance(changeset, ChangeSet):
         raise ContractError("planner requires a ChangeSet")
+    if not isinstance(lifecycle, PlanLifecycle):
+        raise ContractError("architecture planning requires a PlanLifecycle")
+    binding_gate = GateLevel.T3 if lifecycle is PlanLifecycle.INTEGRATION else GateLevel.T1
     if not isinstance(catalog, EvidenceCatalog):
         raise ContractError("planner requires a validated EvidenceCatalog")
     if changeset.catalog_digest != catalog.digest:
@@ -1389,7 +1415,7 @@ def plan_development(
         if not special and quality_surface_class(path) in (
             QUALITY_BOUNDED, QUALITY_DIGEST_BOUND,
         ):
-            found, selections = _quality_bounded(catalog, surface, changed_paths, triggered)
+            found, selections = _quality_bounded(catalog, surface, changed_paths, triggered, binding_gate)
             candidates.extend(found)
         else:
             matching = tuple(
@@ -1527,8 +1553,13 @@ def plan_development(
     ) -> None:
         nonlocal global_fallback, incomplete_resolved
         for family in selections:
-            if not _optional_diagnostic_only(family) and not any(
-                member_is_bound(member, family_triggered=True) for member in family.members
+            deferred_b = binding_gate is not GateLevel.T3 and any(
+                member.required for member in family.members
+            ) and all("tier_b" in member.deselected_markers
+                      for member in family.members if member.required)
+            if not deferred_b and not _optional_diagnostic_only(family) and not any(
+                member_is_bound(member, family_triggered=True, gate=binding_gate)
+                for member in family.members
             ):
                 raise ContractError(f"mapping {label!r} selects zero executable members in {family.id!r}")
             selected.add(family.id)
@@ -1671,7 +1702,8 @@ def plan_development(
     ):
         triggered |= {
             family.id for family in catalog.families
-            if any(member.required and member.deselected_markers for member in family.members)
+            if any(member.required and set(member.deselected_markers) & set(TRIGGER_DEPENDENT_MARKERS)
+                   for member in family.members)
         }
 
     if global_fallback:
@@ -1683,7 +1715,7 @@ def plan_development(
             if boundary is None or not boundary.complete:
                 raise ContractError(f"known owner {owner!r} has no complete containment boundary")
             if not any(
-                member_is_bound(member, family_triggered=family_id in triggered)
+                member_is_bound(member, family_triggered=family_id in triggered, gate=binding_gate)
                 for family_id in boundary.blocking_family_ids
                 for member in catalog.family(family_id).members
             ):
@@ -1700,9 +1732,11 @@ def plan_development(
         level = GateLevel.T1
 
     triggered &= selected
-    batches = _batches(catalog, selected, triggered, full_pytest_substitution=global_fallback)
+    if lifecycle is PlanLifecycle.INTEGRATION:
+        level = GateLevel.T3
+    batches = _batches(catalog, selected, triggered, full_pytest_substitution=global_fallback, gate=level)
     if not batches and not (
-        level is GateLevel.T1 and selected
+        level in (GateLevel.T1, GateLevel.T3) and selected
         and all(_optional_diagnostic_only(catalog.family(family_id)) for family_id in selected)
     ) and any(
         surface.path not in catalog.irrelevant_surfaces
@@ -1712,7 +1746,7 @@ def plan_development(
         raise ContractError("non-documentation mapping selects zero executable members")
     plan = EvidencePlan.create(
         requested_gate=level,
-        lifecycle=PlanLifecycle.DEVELOPMENT,
+        lifecycle=lifecycle,
         source_identity=changeset.development_identity,
         catalog_digest=catalog.digest,
         family_ids=tuple(sorted(selected)),
