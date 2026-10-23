@@ -1198,7 +1198,7 @@ class TestDirectoryScopedFamilies:
         # mapping question, which is what this test is about and what still holds.
         assert plan.family_ids == planned_with_additions(
             catalog, {"persistence.managed_database_lifecycle"},
-            *wo2_internal,
+            *wo2_internal, consumers=self._consumer_reference()
         )
         assert plan.reasons == ()
         assert not any(
@@ -1256,7 +1256,7 @@ class TestDirectoryScopedFamilies:
             # Bounded, still: the internals must not join the library surface.
             assert plan.requested_gate is GateLevel.T1, module
             assert plan.family_ids == planned_with_additions(
-                catalog, {"persistence.managed_database_lifecycle"}, module,
+                catalog, {"persistence.managed_database_lifecycle"}, module, consumers=self._consumer_reference()
             )
             selectors = {
                 reference.member_id.removeprefix("pytest:")
@@ -1302,7 +1302,7 @@ class TestDirectoryScopedFamilies:
         assert plan.requested_gate is GateLevel.T1
         assert plan.family_ids == planned_with_additions(
             catalog, {"persistence.managed_database_lifecycle"},
-            "Gepetto/persistence/future/brand_new.py",
+            "Gepetto/persistence/future/brand_new.py", consumers=self._consumer_reference()
         )
 
     def test_glob_triggers_reach_paths_that_do_not_exist_yet(self, catalog):
@@ -1418,7 +1418,7 @@ class TestDirectoryScopedFamilies:
             assert any(b.provider=='full_pytest' for b in plan.batches)
         else:
             assert plan.requested_gate is GateLevel.T1
-            assert plan.family_ids==planned_with_additions(catalog,family_ids,path)
+            assert plan.family_ids==planned_with_additions(catalog,family_ids,path, consumers=self._consumer_reference())
             assert plan.reasons==()
             assert all(b.provider=='pytest' and b.required_context.privilege is PrivilegeLevel.STANDARD for b in plan.batches)
             assert len(plan.batches)==len({catalog.declaration(r.family_id,'member',r.member_id).world for b in plan.batches for r in b.members})

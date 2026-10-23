@@ -185,7 +185,7 @@ REPOSITORY_HYGIENE = "e3_devtools.repository_hygiene"
 PYTHON_CHANGE_FAMILIES = frozenset({DIRECT_ENV_REGISTRATION, REPOSITORY_HYGIENE})
 
 
-def consumer_additions(catalog: Any, *paths: str) -> set[str]:
+def consumer_additions(catalog: Any, *paths: str, consumers=None) -> set[str]:
     """What PL R1/R3 add to a plan on top of the Families a surface declares.
 
     The consumer closure of each path (its world reach alone when the closure
@@ -198,7 +198,7 @@ def consumer_additions(catalog: Any, *paths: str) -> set[str]:
 
     from gepetto_devinfra.quality.repository_policy import product_catalog
     catalog=product_catalog(catalog)
-    consumers = committed_consumer_map(reference().root)
+    consumers = committed_consumer_map(reference().root) if consumers is None else consumers
     added: set[str] = set()
     for path in paths:
         closure = consumer_closure(catalog, consumers, path)
@@ -208,9 +208,9 @@ def consumer_additions(catalog: Any, *paths: str) -> set[str]:
     return added
 
 
-def planned_with_additions(catalog: Any, expected: Any, *paths: str) -> tuple[str, ...]:
+def planned_with_additions(catalog: Any, expected: Any, *paths: str, consumers=None) -> tuple[str, ...]:
     """`expected` Families plus `consumer_additions`, in plan order."""
     from gepetto_devinfra.quality.repository_policy import product_catalog
     eligible={f.id for f in product_catalog(catalog).families}
-    return tuple(sorted((set(expected)&eligible) | consumer_additions(catalog, *paths)))
+    return tuple(sorted((set(expected)&eligible) | consumer_additions(catalog, *paths, consumers=consumers)))
 
