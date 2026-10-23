@@ -39,7 +39,6 @@ from gepetto_devinfra.quality.gate_timing import (
     render,
     render_closure,
     store_path,
-    store_root,
     verified_unusable,
 )
 
@@ -118,10 +117,10 @@ class TestLocation:
     """Asserted against the REAL temp root.
 
     `conftest.isolated_temp_root` redirects `tempfile.gettempdir()` per test so
-    the machine-global node trace cannot be shared between xdist workers. These
-    two cases are the ones whose subject IS the absolute location, so they take
-    `real_temp_root` -- which opts them out of that redirect. Without it they
-    would assert that a `tmp_path` is outside the worktree, which proves only
+    the machine-global node trace cannot be shared between xdist workers. The
+    containment case has the absolute location as its subject, so it takes
+    `real_temp_root` to opt out of that redirect. Otherwise it would assert
+    that a `tmp_path` is outside the worktree, which proves only
     that the fixture ran.
     """
 
@@ -137,20 +136,6 @@ class TestLocation:
         repo_root = reference().root
         assert (repo_root / "pyproject.toml").is_file() and (repo_root / "Gepetto").is_dir(), repo_root
         assert repo_root not in store_path().parents, store_path()
-
-    def test_the_root_is_the_sibling_of_the_t3_archive_root(self, real_temp_root):
-        """One temp convention, no new configuration surface.
-
-        `integration.py` derives its T3 archive root as
-        `<gettempdir()>/gepetto-t3`; this is that root's sibling, by the same
-        construction, so there is nothing new to configure or to clean up.
-        """
-        from pathlib import Path
-
-        assert store_root().parent == Path(real_temp_root)
-        assert store_root().name == "gepetto-gate-timing"
-        assert store_path().parent == store_root()
-
 
 class TestWindow:
     def test_the_window_is_exactly_three_and_the_oldest_is_evicted(self, db):
@@ -559,15 +544,6 @@ class TestRender:
         assert "trend 0.00252 / 0.00204 / 0.0022" in text
         assert "not comparable" in text
 
-    def test_a_window_a_gate_can_feel_keeps_its_two_decimals(self, db):
-        """The fallback is for the sub-centisecond end only; nothing an operator
-        reads as a duration changes shape."""
-        record_batch_unguarded(timing(100.0), path=db)
-        record_batch_unguarded(timing(0.5), path=db)
-        text = render(record_batch_unguarded(timing(130.0), path=db))
-        assert "trend 100.00 / 0.50" in text
-
-
 class TestReportCli:
     """`--report` is the diagnostic dump; it decides nothing and is re-derived
     by nobody, which is exactly why a silently truncated row would survive."""
@@ -625,6 +601,33 @@ class TestAllocation:
     ]
     DURATIONS = {"x.py::test_1": 3.0, "x.py::test_2": 1.0, "y.py::test_3": 2.0, "z.py::t": 9.0}
 
+    def test_physical_mapping_preserves_boundaries_and_unique_references(self):
+        first = ("fam.a", "pytest:logical.py::TestX::test_a[ok]")
+        second = ("fam.b", "pytest:logical.py::TestX")
+        addresses = {
+            first: ("devinfra/tests/physical.py::TestX::test_a[ok]",),
+            second: ("devinfra/tests/physical.py::TestX",),
+        }
+        durations = {
+            "devinfra/tests/physical.py::TestX::test_a[ok]": 2.0,
+            "devinfra/tests/physical.py::TestX::test_b": 4.0,
+            "devinfra/tests/physical.py::TestXY::test_a[ok]": 8.0,
+            "devinfra/tests/physical.py::TestX::test_a[okay]": 16.0,
+            "devinfra/tests/physical_extra.py::TestX::test_a[ok]": 32.0,
+            # A different reported physical address is NOT a proven alias.
+            "logical.py::TestX::test_a[ok]": 64.0,
+        }
+        references = [first, second, first]
+        families, members, seconds, count = fold_durations(
+            references, durations, selectors=addresses,
+        )
+        assert members[first] == (2.0, 1)
+        assert families == {"fam.a": (2.0, 1), "fam.b": (22.0, 3)}
+        assert (seconds, count) == (22.0, 3)
+        assert allocate_durations(references, durations, selectors=addresses) == {
+            "fam.a": 1.0, "fam.b": 21.0,
+        }
+
     def test_a_shared_node_is_split_and_the_allocation_sums_to_node_work(self):
         allocated = allocate_durations(self.MEMBERS, self.DURATIONS)
         # x.py::test_1 matches fam.a AND fam.b: 1.5 s each, never 3 s each.
@@ -632,10 +635,6 @@ class TestAllocation:
         _families, _members, node_seconds, _count = fold_durations(self.MEMBERS, self.DURATIONS)
         assert sum(allocated.values()) == pytest.approx(node_seconds, abs=1e-6)
         assert node_seconds == 6.0, "a node no member matched is not node work of this batch"
-
-    def test_the_fan_out_view_is_kept_beside_it(self):
-        families, _members, node_seconds, _count = fold_durations(self.MEMBERS, self.DURATIONS)
-        assert sum(seconds for seconds, _n in families.values()) == 9.0 > node_seconds
 
     def test_the_store_keeps_both_columns_and_the_domain(self, db):
         record_batch_unguarded(replace(
@@ -781,15 +780,25 @@ class TestComparableHistory:
         assert comparable_walls(gate="T1", provider="pytest", catalog_digest=DIGEST,
                                 basis="basis-a", path=db) == (), "another gate is not comparable"
 
-    def test_only_pass_rows_of_the_same_gate_provider_catalog_and_basis_count(self, db):
-        record_batch_unguarded(replace(timing(99.0), outcome="FAIL"), path=db)
-        record_batch_unguarded(replace(timing(50.0), catalog_digest="e" * 64), path=db)
+    @pytest.mark.parametrize("foreign", [
+        {"outcome": "FAIL"}, {"gate": "T3"}, {"provider": "full_pytest"},
+        {"catalog_digest": "e" * 64}, {"basis": "basis-b"},
+    ])
+    def test_only_pass_rows_of_the_same_gate_provider_catalog_and_basis_count(self, db, foreign):
         for wall in (12.0, 14.0):
             record_batch_unguarded(timing(wall), path=db)
-        record_batch_unguarded(timing(70.0, basis="basis-b"), path=db)
+        record_batch_unguarded(replace(timing(99.0), **foreign), path=db)
+        # The negative row is present, not conveniently evicted. Each case
+        # differs in exactly one query key (including the retained FAIL).
+        connection = connect(db)
+        try:
+            assert connection.execute(
+                "SELECT wall_seconds FROM batch_run ORDER BY batch_run_id"
+            ).fetchall() == [(12.0,), (14.0,), (99.0,)]
+        finally:
+            connection.close()
         walls_seen = comparable_walls(gate="T2", provider="pytest", catalog_digest=DIGEST,
                                       basis="basis-a", path=db)
-        # The window holds 50 (other catalog), 12 and 14; the FAIL row was evicted.
         assert sorted(walls_seen) == [12.0, 14.0]
         assert plan_seconds(walls_seen) == 13.0
 

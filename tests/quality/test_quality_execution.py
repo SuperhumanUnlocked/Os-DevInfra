@@ -882,9 +882,7 @@ class TestDevelopmentBasetempIsolation:
 
 
 class TestGateTimingWiring:
-    """The capture is DIAGNOSTIC. P8 says history is never gate-relevant, so
-    every case here is ultimately about one thing: what the gate produces must
-    be the same whether the measurement happened or not."""
+    """Capture cannot rewrite receipts; PASS-wall history can bound later runs."""
 
     def test_structured_outputs_are_byte_identical_with_timing_on_and_off(
         self, catalog, tmp_path, capsys,
@@ -1563,6 +1561,161 @@ class TestReceiptPhases:
         )
         assert rebuilt.phases == ()
         assert "phases" not in rebuilt.to_dict()
+
+
+def test_world_timing_uses_real_plugin_trace_and_preserves_timeout_history(
+    request, tmp_path, record_property,
+):
+    from _pytest.runner import CallInfo
+    from gepetto_devinfra.quality.gepetto_node_trace import _NodeTracePlugin
+    from gepetto_devinfra.quality.member_coverage import load_node_trace, node_trace_path
+    from gepetto_devinfra.quality.repository_policy import RepositorySelector, DEVINFRA, PRODUCT
+    from gepetto_devinfra.quality.gate_timing import (
+        BatchTiming, close_sidecar, comparable_walls, connect, record_batch_unguarded,
+    )
+
+    physical = Path(__file__).relative_to(Path(__file__).parents[2]).as_posix()
+    first = physical + "::test_timing_first[ok]"
+    second = physical + "::test_timing_second"
+    families = (
+        family("timing.a", "bounded.py", "pytest:Gepetto/E3/quality/tests/test_quality_execution.py"),
+        family("timing.b", "bounded.py", "pytest:Gepetto/E3/quality/tests/test_quality_execution.py::test_timing_first[ok]"),
+    )
+    declarations = tuple(
+        declaration
+        for index, item in enumerate(families)
+        for declaration in (
+            RepositorySelector(item.id, "trigger", "bounded.py", PRODUCT, "bounded.py"),
+            RepositorySelector(item.id, "member", item.members[0].id, DEVINFRA,
+                               physical, (first, second) if index == 0 else (first,)),
+        )
+    )
+    catalog = EvidenceCatalog(
+        2, families, (ProviderContext(PYTEST_PROVIDER, context()),), (),
+        repository_selectors=declarations,
+    )
+    plan = plan_for(catalog)
+    batch = plan.batches[0]
+    database = tmp_path / "timing.sqlite3"
+    output = tmp_path / "receipt.json"
+    expected = {}
+
+    def runner(argv, cwd):
+        # Real pytest Function calls produce measured TestReports; the actual
+        # plugin performs collection addressing and writes its v4 trace. No
+        # hand-written trace, mocked report or nested pytest process is used.
+        plugin = _NodeTracePlugin(node_trace_path(plan, batch), None, 0)
+        plugin.repository_root = str(Path(__file__).parents[2])
+        plugin.repository_world = DEVINFRA
+        items = []
+        for name in ("test_timing_first[ok]", "test_timing_second", "test_timing_first[okay]"):
+            def probe(name=name):
+                target = tmp_path / (name + ".txt")
+                target.write_text(name, encoding="utf-8")
+                assert target.read_text(encoding="utf-8") == name
+
+            items.append(pytest.Function.from_parent(request.node.parent, name=name, callobj=probe))
+        plugin.pytest_collection_modifyitems(None, None, items)
+        plugin.pytest_collection_finish(SimpleNamespace(items=items))
+        for item in items:
+            call = CallInfo.from_call(item.runtest, when="call")
+            report = pytest.TestReport.from_item_and_call(item, call)
+            assert report.passed, report.longrepr
+            expected["devinfra/" + physical + "::" + item.name] = round(report.duration, 6)
+            plugin.pytest_runtest_logreport(report)
+        plugin.pytest_sessionfinish(None, 0)
+        return passing()
+
+    # PASS history, timeout calculation and wrapper margin are independent of
+    # the initially absent and subsequently populated Family attribution.
+    seed = BatchTiming(
+        run_id="history", gate=plan.requested_gate.value, lane_id="2", privilege="standard",
+        serialized=False, batch_id=batch.id, provider=batch.provider,
+        basis=execution_module._batch_basis(plan, batch), plan_digest=plan.plan_digest,
+        catalog_digest=plan.catalog_digest, invocation_identity="seed", receipt_digest="seed",
+        outcome="PASS", wall_seconds=2000.0,
+    )
+    assert execution_module.provider_timeout(
+        plan, batch, plan.requested_gate, path=database,
+    ).seconds == 3600.0
+    record_batch_unguarded(seed, path=database)
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_bytes(canonical_json(plan.to_dict()))
+    before = execution_module.provider_timeout(plan, batch, plan.requested_gate, path=database)
+    wrapper_before = execution_module.wrapper_child_timeout(
+        plan_path, batch.id, plan.requested_gate.value, path=database,
+    )
+    stream = io.StringIO()
+    receipt = execute(plan, catalog, runner=runner, timing_db=database,
+                      timing_output=output, timing_stream=stream)
+    assert receipt.provider_result.outcome is ProviderOutcome.PASS, receipt.provider_result.detail
+    trace = load_node_trace(node_trace_path(plan, batch))
+    assert {key: value.seconds for key, value in trace.nodes.items()} == expected
+    a = expected["devinfra/" + first]
+    b = expected["devinfra/" + second]
+    unknown = expected["devinfra/" + physical + "::test_timing_first[okay]"]
+    assert min(a, b, unknown) > 0
+    payload = json.loads(output.with_suffix(".timing.json").read_text(encoding="utf-8"))
+    by_family = {row["family_id"]: row for row in payload["families"]}
+    assert by_family["timing.a"]["seconds_us"] == round((a + b) * 1_000_000)
+    assert by_family["timing.b"]["seconds_us"] == round(a * 1_000_000)
+    assert by_family["timing.a"]["allocated_us"] == round(round(a / 2 + b, 6) * 1_000_000)
+    assert by_family["timing.b"]["allocated_us"] == round(round(a / 2, 6) * 1_000_000)
+    assert abs(sum(row["allocated_us"] for row in by_family.values())
+               - round((a + b) * 1_000_000)) <= len(by_family)
+    assert {row["member_id"] for row in payload["members"]} == {
+        item.members[0].id for item in families
+    }
+    assert payload["node_count"] == 2
+    assert payload["node_seconds_us"] == round((a + b) * 1_000_000)
+    assert f"UNKNOWN: 1 nodes, {unknown:.6f} s" in stream.getvalue()
+    assert "unknown" not in payload and "unknown_count" not in payload
+    connection = connect(database)
+    try:
+        rows = connection.execute(
+            "SELECT family_id, attributed_seconds FROM family_seconds "
+            "WHERE batch_run_id=(SELECT MAX(batch_run_id) FROM batch_run) ORDER BY family_id"
+        ).fetchall()
+    finally:
+        connection.close()
+    assert rows == [("timing.a", round(a + b, 6)), ("timing.b", a)]
+    closure = close_sidecar(output.with_suffix(".timing.json"), 2.0)
+    assert closure["totals"]["allocated_us"] == sum(
+        row["allocated_us"] for row in by_family.values()
+    )
+    assert {row["family_id"] for row in closure["families"]} == {"timing.a", "timing.b"}
+    assert output.with_suffix(".closure.json").is_file()
+    # Change only scratch attribution, keeping the entire PASS-wall sequence
+    # and all query identity keys byte-for-byte unchanged.
+    history_before = comparable_walls(
+        gate=plan.requested_gate.value, provider=batch.provider,
+        catalog_digest=plan.catalog_digest, basis=seed.basis, path=database,
+    )
+    bound_before_attribution_change = execution_module.provider_timeout(
+        plan, batch, plan.requested_gate, path=database,
+    )
+    connection = connect(database)
+    try:
+        connection.execute("UPDATE family_seconds SET attributed_seconds=0, allocated_seconds=0")
+        connection.commit()
+    finally:
+        connection.close()
+    assert comparable_walls(gate=plan.requested_gate.value, provider=batch.provider,
+                            catalog_digest=plan.catalog_digest, basis=seed.basis,
+                            path=database) == history_before
+    assert execution_module.provider_timeout(
+        plan, batch, plan.requested_gate, path=database,
+    ) == bound_before_attribution_change
+    assert bound_before_attribution_change.seconds == before.seconds
+    assert execution_module.wrapper_child_timeout(
+        plan_path, batch.id, plan.requested_gate.value, path=database,
+    ) == wrapper_before == before.seconds + 900
+    assert max(comparable_walls(gate=plan.requested_gate.value, provider=batch.provider,
+                               catalog_digest=plan.catalog_digest, basis=seed.basis,
+                               path=database)) == 2000.0
+    record_property("real_trace_expected_seconds", json.dumps(expected, sort_keys=True))
+    record_property("real_trace_actual_families", json.dumps(by_family, sort_keys=True))
+    record_property("unknown_diagnostic", stream.getvalue())
 
 
 class TestTimeoutTable:

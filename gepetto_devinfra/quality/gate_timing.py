@@ -1,4 +1,4 @@
-"""Record and report what a gate cost, without ever being able to decide one.
+"""Record gate cost; PASS-wall history also supplies provider timeout bounds.
 
 The store lives OUTSIDE any worktree. `collect_development_changeset` hashes
 untracked non-ignored files and `execute_plan_batch` probes the source identity
@@ -8,8 +8,8 @@ EXECUTION_ERROR. The root is the sibling of the T3 archive root that
 `integration.py` already derives, so there is one temp convention and no new
 configuration surface.
 
-P8 is the whole shape of this module: history is diagnostic and never
-gate-relevant. `record_batch` and `read_report` are TOTAL -- they answer, or
+Attribution and reports are diagnostic. PASS walls are operational timeout
+inputs. `record_batch` and `read_report` are TOTAL -- they answer, or
 they answer `no baseline`, and they never raise into the path that decides a
 verdict.
 """
@@ -195,15 +195,43 @@ def basis_fingerprint(
     return identity.partition(":")[2][:20]
 
 
+def _matched_nodes(
+    members: Iterable[tuple[str, str]],
+    durations: Mapping[str, float],
+    selectors: Mapping[tuple[str, str], Sequence[str]] | None,
+) -> dict[tuple[str, str], dict[str, None]]:
+    """Match unique logical references using one authoritative address mapping.
+
+    Raw-selector callers retain their original behavior. Executors supply
+    declaration-resolved selectors; a missing entry must not guess an alias.
+    The trace loader owns producer deduplication, not this address matcher.
+    """
+    matched = {}
+    for reference in sorted(set(members)):
+        if selectors is None:
+            try:
+                addresses = (member_selector(reference[1]),)
+            except ContractError:
+                continue
+        else:
+            addresses = selectors[reference]
+        matched[reference] = dict.fromkeys(
+            node for node in durations
+            if any(selector_matches_nodeid(address, node) for address in addresses)
+        )
+    return matched
+
+
 def fold_durations(
     members: Iterable[tuple[str, str]],
     durations: Mapping[str, float],
+    *,
+    selectors: Mapping[tuple[str, str], Sequence[str]] | None = None,
 ) -> tuple[dict[str, tuple[float, int]], dict[tuple[str, str], tuple[float, int]], float, int]:
     """Node durations attributed to members and families.
 
-    Uses the production mapping unchanged -- `member_selector` then
-    `selector_matches_nodeid` -- never a reimplementation, because that is the
-    rule the gate itself enforces.
+    Executors supply declaration-resolved physical selectors while result
+    keys remain logical. Raw-selector callers use the boundary-aware matcher.
 
     A node can match SEVERAL members, legitimately and across families:
     `test_lane_exec.py` feeds both `dev.gate_declaration` and
@@ -219,21 +247,10 @@ def fold_durations(
     families: dict[str, tuple[float, int]] = {}
     per_member: dict[tuple[str, str], tuple[float, int]] = {}
     seen: set[str] = set()
-    for family_id, member_id in members:
-        try:
-            selector = member_selector(member_id)
-        except ContractError:
-            # A non-pytest member (the PowerShell smoke provider) reports no
-            # nodes at all. It is carried by the batch's wall time, not here.
-            continue
-        total = 0.0
-        count = 0
-        for nodeid, seconds in durations.items():
-            if not selector_matches_nodeid(selector, nodeid):
-                continue
-            total += seconds
-            count += 1
-            seen.add(nodeid)
+    for (family_id, member_id), nodes in _matched_nodes(members, durations, selectors).items():
+        total = sum(durations[node] for node in nodes)
+        count = len(nodes)
+        seen.update(nodes)
         per_member[(family_id, member_id)] = (_round(total), count)
         family_total, family_count = families.get(family_id, (0.0, 0))
         families[family_id] = (_round(family_total + total), family_count + count)
@@ -244,6 +261,8 @@ def fold_durations(
 def allocate_durations(
     members: Iterable[tuple[str, str]],
     durations: Mapping[str, float],
+    *,
+    selectors: Mapping[tuple[str, str], Sequence[str]] | None = None,
 ) -> dict[str, float]:
     """BL-147 AP-5 (PL R1): node seconds split 1/k over the node's Families.
 
@@ -253,17 +272,12 @@ def allocate_durations(
     work" AC6 asks for -- where the fan-out view sums to more. Unrounded until
     the end, so the rounding error is bounded by one micro-second per Family.
     """
-    selectors: list[tuple[str, str]] = []
-    for family_id, member_id in members:
-        try:
-            selectors.append((family_id, member_selector(member_id)))
-        except ContractError:
-            continue
+    matches = _matched_nodes(members, durations, selectors)
     allocated: dict[str, float] = {}
     for nodeid, seconds in durations.items():
         owners = sorted({
-            family_id for family_id, selector in selectors
-            if selector_matches_nodeid(selector, nodeid)
+            family_id for (family_id, _member), nodes in matches.items()
+            if nodeid in nodes
         })
         if not owners:
             continue

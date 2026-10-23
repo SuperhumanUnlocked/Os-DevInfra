@@ -1959,6 +1959,7 @@ def family_domains(catalog: EvidenceCatalog, batch: ProviderBatch) -> dict[str, 
 def _collect_batch_timing(
     *,
     plan: EvidencePlan,
+    catalog: EvidenceCatalog,
     batch: ProviderBatch,
     actual_context: ExecutionContext,
     invocation: ProviderInvocation,
@@ -1970,10 +1971,11 @@ def _collect_batch_timing(
     started_utc: str = "",
     batch_started_utc: str = "",
     phases: tuple[tuple[str, float, float], ...] = (),
+    diagnostic_stream: Any = None,
 ) -> BatchTiming:
     """L1 for every provider; L2/L3 folded in for the pytest family.
 
-    Durations come from the v3 trace loader and are NEVER re-derived: xdist
+    Durations come from the v4 trace loader and are NEVER re-derived: xdist
     forwards every worker report to the controller, so the controller's own
     accumulation is a complete echo of every shard, and the loader's merge (max
     across sources, sum across phases) is the only place that is handled
@@ -2001,8 +2003,33 @@ def _collect_batch_timing(
             workers = trace.session.workers
             pairs = [(item.family_id, item.member_id) for item in batch.members]
             durations = {nodeid: record.seconds for nodeid, record in trace.nodes.items()}
-            families, members, node_seconds, node_count = fold_durations(pairs, durations)
-            allocated = allocate_durations(pairs, durations)
+            if catalog.digest != plan.catalog_digest:
+                raise ContractError("REPOSITORY_CATALOG_REQUIRED: timing must use the plan catalog")
+            argv = invocation.argv
+            world = (argv[argv.index('--gepetto-node-world') + 1]
+                     if '--gepetto-node-world' in argv else PRODUCT)
+            selectors = {}
+            for reference in set(pairs):
+                declaration = catalog.declaration(reference[0], 'member', reference[1])
+                if declaration.world != world:
+                    raise ContractError('TIMING_REPOSITORY_WORLD_MISMATCH')
+                if not declaration.product_selectors:
+                    raise ContractError('SELF_TEST_NOT_PRODUCT_EVIDENCE')
+                if world == DEVINFRA and '--gepetto-node-root' not in argv:
+                    raise ContractError('TIMING_REPOSITORY_ROOT_REQUIRED')
+                selectors[reference] = tuple(
+                    ('devinfra/' if world == DEVINFRA else '') + selector
+                    for selector in declaration.product_selectors
+                )
+            families, members, node_seconds, node_count = fold_durations(
+                pairs, durations, selectors=selectors,
+            )
+            allocated = allocate_durations(pairs, durations, selectors=selectors)
+            unknown_count = len(durations) - node_count
+            if unknown_count and diagnostic_stream is not None:
+                unknown_seconds = max(0.0, round(sum(durations.values()) - node_seconds, 6))
+                print(f"[*] timing UNKNOWN: {unknown_count} nodes, {unknown_seconds:.6f} s",
+                      file=diagnostic_stream)
     return BatchTiming(
         run_id=run_id,
         gate=gate.value if isinstance(gate, GateLevel) else str(gate),
@@ -2219,13 +2246,14 @@ def record_timing(
     """The timing block both executors run after the receipt exists. Total."""
     try:
         observation = _collect_batch_timing(
-            plan=plan, batch=batch, actual_context=actual_context,
+            plan=plan, catalog=catalog, batch=batch, actual_context=actual_context,
             invocation=invocation, receipt=receipt, gate=gate,
             run_id=run_id or mint_run_id(), wall_seconds=wall_seconds,
             domains=family_domains(catalog, batch),
             started_utc=started_utc or PROCESS_STARTED_UTC,
             batch_started_utc=batch_started_utc,
             phases=phases.timing_phases(),
+            diagnostic_stream=stream,
         )
         report = record_batch(observation, path=timing_db)
         print(render(report, label=f"{batch.id} {batch.provider}"), file=stream)
