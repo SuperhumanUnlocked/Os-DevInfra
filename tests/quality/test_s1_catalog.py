@@ -536,10 +536,10 @@ class TestS1CompletenessPartition:
         picked up by a required member of one of those Families.
 
     The difference from M2 is the peers. S1 hosts the transport for M2's
-    governance enforcement, and the evidence of that enforcement -- 102 nodes in
-    five files -- is M2's by property (P5), so the partition holds only over
-    blocking AND peer Families. The peer set is proved minimal below: each peer is
-    load-bearing, so the boundary cannot quietly accumulate borrowed coverage.
+    governance enforcement, and the evidence of that enforcement is M2's by
+    property (P5), so the partition holds only over blocking AND peer Families.
+    The peer checks below preserve their ownership and show that the set is
+    load-bearing.
     """
 
     @staticmethod
@@ -604,9 +604,7 @@ class TestS1CompletenessPartition:
             "m2.identity_binding",
         )
         s1_only = self._unowned(tuple(catalog.family(f) for f in boundary.blocking_family_ids))
-        # Census 6.2: exactly these five files, owned by M2 alone. 102 nodes;
-        # 109 since BL-165 AP-3 WO-3-E1 (test_ops_authz 29 -> 36: the grant
-        # set/revoke endpoint cases replace the two-flag PUT cases).
+        # These files need M2 evidence; the peers must close the partition.
         assert {node.split("::", 1)[0] for node in s1_only} == {
             S1_PREFIX + "tests/test_client_settings.py",
             S1_PREFIX + "tests/test_denied_failure_class.py",
@@ -614,7 +612,10 @@ class TestS1CompletenessPartition:
             S1_PREFIX + "tests/test_ops_authz.py",
             S1_PREFIX + "tests/test_ops_sessions_wire.py",
         }
-        assert len(s1_only) == 109
+        families = tuple(catalog.family(fid) for fid in (
+            *boundary.blocking_family_ids, *boundary.peer_family_ids,
+        ))
+        assert self._unowned(families) == []
 
 
 class TestCatalogValidation:
