@@ -75,13 +75,35 @@ class EvidenceAssociation:
 class ProofDeclaration:
     proof_id: str
     property: str
-    owner: str
+    owner: str | None
     world: str
     evidence_associations: tuple[EvidenceAssociation, ...]
+    status: str = 'active'
+    owner_open: str | None = None
+    proposed_roles: tuple[MemberRole, ...] = ()
+    provenance: tuple[tuple[str, str], ...] = ()
+    admission_blockers: tuple[str, ...] = ()
 
     def __post_init__(self):
-        if not _key(self.proof_id) or not all(_text(v) for v in (self.property, self.owner, self.world)):
+        if not _key(self.proof_id) or not all(_text(v) for v in (self.property, self.world)):
             _refuse('DECLARATION_INVALID')
+        if self.owner is None:
+            if not _text(self.owner_open):
+                _refuse('OWNER_OPEN_REASON_REQUIRED')
+        elif not _text(self.owner) or self.owner_open is not None:
+            _refuse('OWNER_INVALID')
+        if self.status not in ('active', 'disputed', 'policy'):
+            _refuse('STATUS_INVALID')
+        if not isinstance(self.admission_blockers, tuple) or not all(_text(v) for v in self.admission_blockers):
+            _refuse('ADMISSION_BLOCKERS_INVALID')
+        if (not isinstance(self.proposed_roles, tuple)
+                or not all(isinstance(r, MemberRole) for r in self.proposed_roles)
+                or len(set(self.proposed_roles)) != len(self.proposed_roles)):
+            _refuse('ROLE_INVALID')
+        if (not isinstance(self.provenance, tuple)
+                or not all(isinstance(p, tuple) and len(p) == 2
+                           and all(isinstance(v, str) for v in p) for p in self.provenance)):
+            _refuse('PROVENANCE_INVALID')
         if (not isinstance(self.evidence_associations, tuple) or not self.evidence_associations
                 or not all(isinstance(a, EvidenceAssociation) for a in self.evidence_associations)):
             _refuse('ASSOCIATIONS_EMPTY', self.proof_id)
@@ -184,6 +206,19 @@ def _check_binding(binding: CandidateBinding, files: tuple[str, ...] = ()) -> No
             _refuse('WORLD_CHANGED', expected.world)
 
 
+def _check_catalog_binding(binding: CandidateBinding, catalog) -> None:
+    for world in binding.worlds:
+        provider = next((p for p, w in WORLD_PROVIDERS.items() if w == world.world), 'pytest')
+        context = catalog.provider_context(provider)
+        python, _, version = context.interpreter_identity.partition('|')
+        cfg = (world.interpreter.parents[1] / 'pyvenv.cfg').read_text(encoding='utf-8')
+        versions = re.findall(r'(?m)^version(?:_info)?\s*=\s*(\d+\.\d+)\b', cfg)
+        if (Path(context.worktree_identity).resolve() != binding.root
+                or Path(python).resolve() != world.interpreter
+                or version not in versions):
+            _refuse('CATALOG_WORLD_MISMATCH', world.world)
+
+
 @dataclass(frozen=True, slots=True)
 class DeclarationSource:
     path: str
@@ -214,6 +249,8 @@ def read_declarations(
     sources = tuple(DeclarationSource(s, (binding.root / s).read_bytes()) for s in sorted(source_files))
     try:
         records = tuple(adapter(sources))
+    except ContractError:
+        raise
     except (ValueError, TypeError, KeyError) as error:
         raise ContractError('SEMANTIC_ADAPTER_INVALID: ' + str(error)) from error
     if not records or not all(isinstance(r, ProofDeclaration) for r in records):
@@ -298,22 +335,14 @@ def resolve_semantic_evidence(
     known_owners = {b.owner for b in catalog.owner_boundaries} | {f.owner for f in catalog.families}
     known_worlds = {ROOT_WORLD, *WORLD_ROOTS}
     captured_worlds = {w.world for w in binding.worlds}
-    for world in binding.worlds:
-        provider = next((p for p, w in WORLD_PROVIDERS.items() if w == world.world), 'pytest')
-        context = catalog.provider_context(provider)
-        python, _, version = context.interpreter_identity.partition('|')
-        cfg = (world.interpreter.parents[1] / 'pyvenv.cfg').read_text(encoding='utf-8')
-        versions = re.findall(r'(?m)^version(?:_info)?\s*=\s*(\d+\.\d+)\b', cfg)
-        if (Path(context.worktree_identity).resolve() != binding.root
-                or Path(python).resolve() != world.interpreter
-                or version not in versions):
-            _refuse('CATALOG_WORLD_MISMATCH', world.world)
+    _check_catalog_binding(binding, catalog)
     records = {r.proof_id: r for r in declarations.records}
     if len(records) != len(declarations.records):
         _refuse('DUPLICATE_ID')
     # Validate unused declarations too; unknown metadata is not a fallback.
     for record in declarations.records:
-        if record.owner not in known_owners or record.world not in known_worlds:
+        if ((record.owner is not None and record.owner not in known_owners)
+                or record.world not in known_worlds):
             _refuse('OWNER_WORLD_UNKNOWN', record.proof_id)
     pending = []
     files = set()
@@ -321,6 +350,12 @@ def resolve_semantic_evidence(
         record = records.get(obligation.proof_id)
         if record is None:
             _refuse('PROPERTY_MISSING', obligation.proof_id)
+        if record.owner is None:
+            _refuse('OWNER_OPEN', obligation.proof_id)
+        if record.status != 'active':
+            _refuse('NOT_ACTIVE', obligation.proof_id + '/' + record.status)
+        if record.admission_blockers:
+            _refuse('DECLARATION_REVIEW_REQUIRED', obligation.proof_id + '/' + '; '.join(record.admission_blockers))
         if (record.property, record.owner, record.world) != (obligation.property, obligation.owner, obligation.world):
             _refuse('PROPERTY_OWNER_WORLD_MISMATCH', obligation.proof_id)
         if record.world not in captured_worlds:
