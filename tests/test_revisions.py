@@ -567,3 +567,165 @@ def test_deep_export_keeps_private_archive_git_directory_short(candidate, tmp_pa
     committed = subprocess.run(['git', '-C', str(source), 'show', sha + ':engine.txt'], capture_output=True, check=True).stdout
     assert (export.path / 'engine.txt').read_bytes() == committed
     assert rev.verify_export(source, sha, export.path) == export
+
+
+def update_candidate(candidate):
+    source, old, product, common, payload = candidate
+    rev.activate(product, old, source_root=source, binary_source=payload, pl=True)
+    (source / 'engine.txt').write_text('next explicitly approved revision\n', encoding='utf-8')
+    git(source, 'add', '.')
+    git(source, 'commit', '-m', 'next qualified synthetic revision')
+    return source, old, git(source, 'rev-parse', 'HEAD'), product, common, payload
+
+
+def test_update_exact_revision_and_default_wrapper_context(candidate, tmp_path):
+    source, old, product, common, payload = candidate
+    rev.activate(product, old, source_root=source, binary_source=payload, pl=True)
+    tool = Path(__file__).resolve().parents[1]
+    shutil.copy2(tool / 'tools/devinfra-revision.ps1', source / 'tools/devinfra-revision.ps1')
+    shutil.copy2(tool / 'gepetto_devinfra/revisions.py', source / 'gepetto_devinfra/revisions.py')
+    shutil.copytree(payload, source / 'tools/bin', dirs_exist_ok=True)
+    git(source, 'add', '.')
+    git(source, 'commit', '-m', 'qualified synthetic update tool')
+    new = git(source, 'rev-parse', 'HEAD')
+    (source / 'engine.txt').write_text('later unapproved HEAD\n', encoding='utf-8')
+    git(source, 'add', '.')
+    git(source, 'commit', '-m', 'not the approved update target')
+    assert git(source, 'rev-parse', 'HEAD') != new
+    (product / 'Gepetto').mkdir()
+    (product / 'Gepetto/__init__.py').write_text('')
+    (product / 'pyproject.toml').write_text('[project]\nname="disposable-product"\nversion="1"\n')
+    (product / 'uv.lock').write_text('version = 1\n')
+    venv = product / '.venv'
+    (venv / 'Scripts').mkdir(parents=True)
+    shutil.copy2(sys.executable, venv / 'Scripts/python.exe')
+    shutil.copy2(Path(sys.prefix) / 'pyvenv.cfg', venv / 'pyvenv.cfg')
+    nested = product / 'Gepetto'
+    args = [shutil.which('pwsh'), '-NoProfile', '-File', str(source / 'tools/devinfra-revision.ps1'),
+            '-Action', 'Update', '-Revision', new, '-PL']
+    completed = subprocess.run(args, cwd=nested, capture_output=True, text=True, timeout=45)
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    result = json.loads(completed.stdout)
+    assert result['operation'] == 'update' and result['activated_revision'] == new
+    assert result['export_state'] == result['binary_store_state'] == 'VERIFIED'
+    assert completed.stderr.strip() == f'[PASS] DevInfra Update — {new} — Export VERIFIED — Binaries VERIFIED'
+    assert rev.status(product)['activated_revision'] == new
+    committed = subprocess.run(['git', '-C', str(source), 'show', new + ':engine.txt'],
+                               capture_output=True, check=True, timeout=10).stdout
+    assert (Path(result['export']) / 'engine.txt').read_bytes() == committed
+    (tmp_path / 'update-transition.json').write_text(json.dumps({
+        'old_revision': old, 'approved_revision': new,
+        'unapproved_head': git(source, 'rev-parse', 'HEAD'),
+        'argv': args, 'stdout': completed.stdout, 'stderr': completed.stderr,
+        'verified_status': rev.status(product),
+    }, indent=2))
+    assert rev.verify_export(source, old, common / 'gepetto-devinfra' / old)
+    assert rev.cleanup(product, old, pl=True) == {'removed_export': old}
+    assert rev.status(product)['activated_revision'] == new
+
+
+@pytest.mark.parametrize('failure', ['no-pl', 'invalid', 'uncommitted', 'active', 'recoverable',
+                                   'unknown-archive', 'legacy', 'writer', 'control'])
+def test_update_refusals_preserve_previous_activation(candidate, failure, capsys):
+    from tests.test_run_bindings import state
+    source, old, new, product, common, payload = update_candidate(candidate)
+    before = (common / 'config').read_bytes()
+    args = ['update', '--repo-root', str(product), '--source-root', str(source),
+            '--binary-source', str(payload), '--revision', new]
+    if failure != 'no-pl':
+        args += ['--pl']
+    if failure in ('invalid', 'uncommitted'):
+        args[args.index('--revision') + 1] = 'HEAD' if failure == 'invalid' else 'f' * 40
+    elif failure in ('active', 'recoverable', 'unknown-archive'):
+        record = state()
+        record['phase'] = 'INTEGRATING' if failure != 'unknown-archive' else 'ALIEN'
+        path = common / 'gepetto-run-state.json'
+        if failure != 'active':
+            (common / 'gepetto-run-archive').mkdir()
+            path = common / 'gepetto-run-archive/recovery.json'
+        record['devinfra'] = rev.selected_binding(product)['binding']
+        path.write_text(json.dumps(record))
+        control_before = path.read_bytes()
+    elif failure in ('legacy', 'writer', 'control'):
+        path = common / {'legacy': 'gepetto-integration.lock', 'writer': 'index.lock',
+                         'control': 'gepetto-devinfra/control.lock'}[failure]
+        path.write_text('another owner')
+    assert rev.main(args) == 2
+    output = capsys.readouterr()
+    assert '[BLOCK] DevInfra Update' in output.err and '[PASS]' not in output.err
+    assert (common / 'config').read_bytes() == before
+    assert rev.status(product)['activated_revision'] == old
+    if failure in ('active', 'recoverable', 'unknown-archive'):
+        assert path.read_bytes() == control_before
+    if failure == 'active':
+        assert rev.selected_binding(product, require_run=True)['binding']['revision'] == old
+
+
+@pytest.mark.parametrize('failure', ['export', 'binary'])
+def test_update_integrity_failure_has_no_success_verdict(candidate, failure, capsys):
+    source, old, new, product, common, payload = update_candidate(candidate)
+    before = (common / 'config').read_bytes()
+    if failure == 'export':
+        export = rev.build_export(source, new, common)
+        (export.path / 'engine.txt').write_bytes(b'tampered')
+    else:
+        manifest = source / 'tools/bin/manifest.toml'
+        manifest.write_text(manifest.read_text().replace(digest(b'single asset'), digest(b'new asset')))
+        git(source, 'add', '.')
+        git(source, 'commit', '-m', 'new binary asset identity')
+        new = git(source, 'rev-parse', 'HEAD')
+        (payload / 'solo.exe').write_bytes(b'tampered')
+    assert rev.main(['update', '--repo-root', str(product), '--revision', new,
+                     '--source-root', str(source), '--binary-source', str(payload), '--pl']) == 2
+    output = capsys.readouterr()
+    assert '[BLOCK] DevInfra Update' in output.err and '[PASS]' not in output.err
+    assert ('EXPORT_CONTENT_MISMATCH' if failure == 'export' else 'BINARY_SOURCE_HASH_MISMATCH') in output.err
+    assert (common / 'config').read_bytes() == before
+    assert rev.status(product)['export_state'] == rev.status(product)['binary_store_state'] == 'VERIFIED'
+    assert rev.status(product)['activated_revision'] == old
+
+
+def test_update_rechecks_run_conflict_at_commit(candidate, monkeypatch):
+    source, old, new, product, common, payload = update_candidate(candidate)
+    before = (common / 'config').read_bytes()
+    original = rev.populate_binaries
+    def run_started(*args, **kwargs):
+        result = original(*args, **kwargs)
+        (common / 'gepetto-run-state.json').write_text('new run acquired')
+        return result
+    monkeypatch.setattr(rev, 'populate_binaries', run_started)
+    with pytest.raises(rev.RevisionError, match='UPDATE_CONFLICT'):
+        rev.update(product, new, source_root=source, binary_source=payload, pl=True)
+    assert (common / 'config').read_bytes() == before
+
+
+def test_update_final_status_failure_never_prints_pass(candidate, monkeypatch, capsys):
+    source, old, new, product, common, payload = update_candidate(candidate)
+    original = rev.status
+    monkeypatch.setattr(rev, 'status', lambda root: original(root) | {'binary_store_state': 'REFUSED'})
+    assert rev.main(['update', '--repo-root', str(product), '--revision', new,
+                     '--source-root', str(source), '--binary-source', str(payload), '--pl']) == 2
+    output = capsys.readouterr()
+    assert 'UPDATE_FINAL_VERIFICATION_FAILED' in output.err and '[PASS]' not in output.err
+
+
+@pytest.mark.parametrize('failure', ['no-pl', 'missing-revision', 'non-product', 'bad-python'])
+def test_update_wrapper_preflight_is_real_block(candidate, failure):
+    source, sha, product, common, payload = candidate
+    wrapper = Path(__file__).resolve().parents[1] / 'tools/devinfra-revision.ps1'
+    args = [shutil.which('pwsh'), '-NoProfile', '-File', str(wrapper), '-Action', 'Update']
+    if failure != 'missing-revision':
+        args += ['-Revision', sha]
+    if failure != 'no-pl':
+        args += ['-PL']
+    if failure == 'bad-python':
+        (product / 'Gepetto').mkdir()
+        (product / 'Gepetto/__init__.py').write_text('')
+        (product / 'pyproject.toml').write_text('')
+        (product / 'uv.lock').write_text('')
+        args += ['-CanonicalPython', str(product / 'missing.exe')]
+    before = (common / 'config').read_bytes()
+    result = subprocess.run(args, cwd=product, capture_output=True, text=True, timeout=20)
+    assert result.returncode == 2 and '[BLOCK] DevInfra Update' in result.stderr
+    assert '[PASS]' not in result.stdout + result.stderr
+    assert (common / 'config').read_bytes() == before

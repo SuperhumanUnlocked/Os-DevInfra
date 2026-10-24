@@ -478,10 +478,51 @@ def _activate_config(product_root, common, before, source, revision):
 
 
 def activate(product_root, revision, *, source_root=None, binary_source=None, pl=False):
+    return _activate(product_root, revision, source_root=source_root,
+                     binary_source=binary_source, pl=pl)
+
+
+def update(product_root, revision, *, source_root=None, binary_source=None, pl=False):
+    """PL-only exact-revision activation followed by verified selected status."""
+    return _activate(product_root, revision, source_root=source_root,
+                     binary_source=binary_source, pl=pl, updating=True)
+
+
+def _require_update_idle(product_root, common, *, control_held=False):
+    names = ('gepetto-run-state.json', 'gepetto-integration.lock', 'config.lock')
+    if not control_held:
+        names += ('gepetto-devinfra/control.lock',)
+    for name in names:
+        path = common / name
+        if path.exists() or path.is_symlink():
+            _fail('UPDATE_CONFLICT', str(path))
+    git_dir = Path(_git(product_root, 'rev-parse', '--absolute-git-dir').decode().strip())
+    for directory in {common, git_dir}:
+        for name in ('index.lock', 'HEAD.lock', 'packed-refs.lock', 'shallow.lock'):
+            path = directory / name
+            if path.exists() or path.is_symlink():
+                _fail('UPDATE_WRITER_CONFLICT', str(path))
+    archive = common / 'gepetto-run-archive'
+    if archive.exists() or archive.is_symlink():
+        if not _directory(archive):
+            _fail('UPDATE_CONFLICT', str(archive))
+        for entry in archive.iterdir():
+            if not _regular(entry) or entry.suffix != '.json':
+                _fail('UPDATE_CONFLICT', str(entry))
+            if _read_state(entry)['phase'] not in _TERMINAL_PHASES:
+                _fail('UPDATE_RECOVERABLE_RUN', str(entry))
+
+
+def _activate(product_root, revision, *, source_root=None, binary_source=None, pl=False, updating=False):
     if not pl:
         _fail("PL_AUTHORIZATION_REQUIRED", "activation requires explicit PL authorization")
     product_root = Path(product_root).resolve()
     common = common_directory(product_root)
+    if updating:
+        actual = Path(_git(product_root, 'rev-parse', '--show-toplevel').decode().strip()).resolve()
+        if actual != product_root:
+            _fail('PRODUCT_ROOT_INVALID', 'expected exact repository root')
+        _require_update_idle(product_root, common)
     config, before = _config_snapshot(common)
     source_value = source_root if source_root is not None else _config_value(product_root, config, ROOT_KEY)
     if not source_value or not Path(source_value).is_absolute():
@@ -495,7 +536,19 @@ def activate(product_root, revision, *, source_root=None, binary_source=None, pl
     with _publication_lock(common / "gepetto-devinfra", "control"):
         verify_export(source, revision, export.path)
         resolve_binaries(export, common)
+        if updating:
+            _require_update_idle(product_root, common, control_held=True)
         _activate_config(product_root, common, before, source, revision)
+        if updating:
+            verified = status(product_root)
+            if (verified.get('activated_revision') != revision
+                    or verified.get('source_root') != str(source)
+                    or verified.get('export_identity') != export.identity
+                    or verified.get('export_state') != 'VERIFIED'
+                    or verified.get('binary_store_state') != 'VERIFIED'):
+                _fail('UPDATE_FINAL_VERIFICATION_FAILED', json.dumps(verified, sort_keys=True))
+            return verified | {'operation': 'update', 'export': str(export.path),
+                               'binary_store': str(common / 'gepetto-devinfra/bin-store')}
     return {"source_root": str(source), "activated_revision": revision, "export_identity": export.identity, "export": str(export.path), "binary_store": str(common / "gepetto-devinfra/bin-store")}
 
 
@@ -785,7 +838,7 @@ def cleanup(product_root, revision=None, *, artifact=None, pl=False):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("activate", "status", "resolve", "acquire", "cleanup"))
+    parser.add_argument("action", choices=("activate", "update", "status", "resolve", "acquire", "cleanup"))
     parser.add_argument("--repo-root", type=Path, required=True)
     parser.add_argument("--revision")
     parser.add_argument("--source-root", type=Path)
@@ -797,6 +850,15 @@ def main(argv=None):
     parser.add_argument("--state-json")
     args = parser.parse_args(argv)
     try:
+        if args.action == "update":
+            installation = Path(__file__).resolve().parents[1]
+            result = update(args.repo_root, args.revision,
+                            source_root=args.source_root if args.source_root is not None else installation,
+                            binary_source=args.binary_source if args.binary_source is not None else installation / 'tools/bin',
+                            pl=args.pl)
+            print(json.dumps(result, sort_keys=True))
+            print(f"[PASS] DevInfra Update — {args.revision} — Export VERIFIED — Binaries VERIFIED", file=sys.stderr)
+            return 0
         if args.action == "resolve":
             print(json.dumps(selected_binding(args.repo_root, require_run=args.require_run)))
             return 0
@@ -814,7 +876,7 @@ def main(argv=None):
         print(json.dumps(result, sort_keys=True))
         return 0
     except (RevisionError, OSError, ValueError) as error:
-        print(f"BLOCK: {error}", file=sys.stderr)
+        print(f"[BLOCK] DevInfra Update — {error}" if args.action == 'update' else f"BLOCK: {error}", file=sys.stderr)
         return 2
 
 
