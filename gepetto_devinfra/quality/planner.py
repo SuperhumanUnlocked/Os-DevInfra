@@ -862,7 +862,7 @@ def consumer_closure(
 # --- BL-163 AP-5 (E2): plan completeness ----------------------------------------
 #
 # The closure above SELECTS. This CHECKS what was selected, from the map and the
-# plan's batches alone, and refuses a plan that leaves out a consumer of a file it
+# plan's batches, and refuses a plan that leaves out a consumer of a file it
 # changes -- so a selection defect is a refused plan, not a quietly narrow gate.
 #
 #   CONSUMER_NOT_RUN      a product test module that uses a changed module --
@@ -875,8 +875,9 @@ def consumer_closure(
 #   WORLD_NOT_RUN         a dependency world executes the changed module and the
 #                         plan runs nothing in that world.
 #
-# A test module counts as run when a batch selector names it or a part of it; a
-# Full-pytest batch runs every root-world test it does not deselect. Declared
+# Partial selectors and Tier-B declarations require source/world-bound actual
+# collection: every eligible consumer node must be covered. Whole-file ordinary
+# coverage avoids collection. Full pytest covers eligible root-world nodes. Declared
 # unowned consumers (the live smokes) and DevInfra-world modules are no gate's.
 
 
@@ -917,13 +918,14 @@ def changed_surface_paths(changeset: ChangeSet) -> frozenset[str]:
 
 def plan_completeness_refusals(
     plan: EvidencePlan, catalog: EvidenceCatalog, consumers: ConsumerMap,
-    changed_paths: Iterable[str],
+    changed_paths: Iterable[str], *, product_root: Path | None = None,
 ) -> list[str]:
     """E2: what `plan` leaves out of the map's consumers of `changed_paths`."""
     if not consumers.available:
         return []
+    changed_paths = tuple(changed_paths)
     catalog = product_catalog(catalog)
-    selectors: list[str] = []
+    bindings = []
     full: list[ProviderBatch] = []
     worlds: set[str] = set()
     for batch in plan.batches:
@@ -933,21 +935,84 @@ def plan_completeness_refusals(
         for reference in batch.members:
             declaration = catalog.declaration(reference.family_id, "member", reference.member_id)
             if declaration.world == PRODUCT:
-                selectors.extend(declaration.product_selectors)
+                bindings.extend((selector, batch) for selector in declaration.product_selectors)
     excluded = {
         declaration.physical for declaration in catalog.repository_selectors
         if declaration.kind == "full_pytest_exclusion"
     }
 
-    def runs(test: str) -> bool:
-        if any(
-            (base := selector.partition("::")[0]) == test or test.startswith(base + "/")
-            for selector in selectors
-        ):
+    from .member_coverage import selector_matches_nodeid
+    declarations = [
+        (family.id, member, selector)
+        for family in catalog.families for member in family.members if member.required
+        for selector in catalog.declaration(family.id, 'member', member.id).product_selectors
+    ]
+    tests = {test for path in set(changed_paths) for test in _consumer_tests(consumers, path)
+             if test not in consumers.unowned and catalog.world_for_candidate_path(test) == PRODUCT}
+
+    def same_file(selector, test):
+        base = selector.partition('::')[0]
+        return base == test or test.startswith(base.rstrip('/') + '/')
+
+    def right_world(batch, test):
+        return WORLD_PROVIDERS.get(batch.provider, ROOT_WORLD) == (world_of_selector(test) or ROOT_WORLD)
+
+    def whole(test):
+        return (any('::' not in selector and same_file(selector, test) and right_world(batch, test)
+                    and not any(selector_matches_nodeid(drop, test) for drop in batch.deselected_selectors)
+                    for selector, batch in bindings)
+                or (world_of_selector(test) is None and test not in excluded and any(
+                    not any(selector_matches_nodeid(drop, test) for drop in batch.deselected_selectors)
+                    for batch in full)))
+
+    # Whole-file A coverage needs no collection. Partial selectors and every
+    # B declaration need independent node/marker truth, never a label exemption.
+    inspect = {test for test in tests if
+               any('tier_b' in m.deselected_markers and same_file(s, test) for _, m, s in declarations)
+               or (not whole(test) and any(same_file(s, test) for s, _ in bindings))
+               or any(same_file(drop, test) for batch in plan.batches for drop in batch.deselected_selectors)}
+    collected, collection_error = {}, None
+    if inspect:
+        try:
+            if product_root is None or getattr(plan, 'requested_gate', None) not in tuple(GateLevel):
+                raise ContractError('explicit product root and gate required')
+            from .consumer_nodes import collect_consumers
+            canonical = catalog.provider_context(PYTEST_PROVIDER).interpreter_identity.partition('|')[0]
+            collected = collect_consumers(product_root, canonical, inspect)
+        except ContractError as error:
+            collection_error = str(error)
+
+    def node_runs(node, test):
+        for selector, batch in bindings:
+            if not right_world(batch, test) or not selector_matches_nodeid(selector, node.nodeid):
+                continue
+            if any(selector_matches_nodeid(drop, node.nodeid) for drop in batch.deselected_selectors):
+                continue
+            if batch.provider == FULL_PYTEST_PROVIDER:
+                from .execution import full_pytest_deselected
+                if node.markers & full_pytest_deselected(plan.lifecycle):
+                    continue
             return True
-        return world_of_selector(test) is None and test not in excluded and any(
-            test not in batch.deselected_selectors for batch in full
-        )
+        if world_of_selector(test) is None and test not in excluded:
+            from .execution import full_pytest_deselected
+            return any(not node.markers & full_pytest_deselected(plan.lifecycle)
+                       and not any(selector_matches_nodeid(drop, node.nodeid) for drop in batch.deselected_selectors)
+                       for batch in full)
+        return False
+
+    def node_deferred(node):
+        # Existing E3 exclusions name tool SELF-TEST nodes inside mixed product
+        # files; require_honest_exclusions already forbids hiding product proof.
+        if any(selector_matches_nodeid(selector, node.nodeid) for selector in excluded):
+            return True
+        if plan.requested_gate in (GateLevel.T1, GateLevel.T2) and 'tier_b' in node.markers:
+            return True
+        owners = [(fid, m) for fid, m, s in declarations
+                  if selector_matches_nodeid(s, node.nodeid)]
+        return bool(owners) and bool(node.markers & set(TRIGGER_DEPENDENT_MARKERS)) and all(
+            bool(set(m.deselected_markers) & node.markers & set(TRIGGER_DEPENDENT_MARKERS))
+            and not member_is_bound(m, family_triggered=fid in plan.triggered_family_ids,
+                                    gate=plan.requested_gate) for fid, m in owners)
 
     selected = [catalog.family(family_id) for family_id in plan.family_ids
                 if any(family.id == family_id for family in catalog.families)]
@@ -963,7 +1028,21 @@ def plan_completeness_refusals(
             # code that only a self-test Family bounds.
             if test in consumers.unowned or catalog.world_for_candidate_path(test) != PRODUCT:
                 continue
-            if not runs(test):
+            if test in inspect:
+                if collection_error:
+                    refusals.append(f"CONSUMER_CLASSIFICATION_REFUSED: {test}: {collection_error}")
+                    continue
+                nodes = collected[test]
+                contradictory = any('tier_b' in m.deselected_markers
+                    and selector_matches_nodeid(s, n.nodeid) and 'tier_b' not in n.markers
+                    for _, m, s in declarations for n in nodes)
+                if contradictory:
+                    refusals.append(f"CONSUMER_CLASSIFICATION_CONTRADICTORY: {test}")
+                    continue
+                missing = [n.nodeid for n in nodes if not node_deferred(n) and not node_runs(n, test)]
+                if missing:
+                    refusals.append(f"CONSUMER_NOT_RUN: {test} uses {path} (missing {missing[0]})")
+            elif not whole(test):
                 refusals.append(f"CONSUMER_NOT_RUN: {test} uses {path}")
         owner = catalog.owner_for_path(path)
         for importer in consumers.modules.get(path, {}).get("production", ()):
@@ -983,10 +1062,10 @@ def plan_completeness_refusals(
 
 def require_plan_completeness(
     plan: EvidencePlan, catalog: EvidenceCatalog, consumers: ConsumerMap,
-    changed_paths: Iterable[str],
+    changed_paths: Iterable[str], *, product_root: Path | None = None,
 ) -> EvidencePlan:
     """Refuse the plan with every consumer it leaves out named (E2)."""
-    refusals = plan_completeness_refusals(plan, catalog, consumers, changed_paths)
+    refusals = plan_completeness_refusals(plan, catalog, consumers, changed_paths, product_root=product_root)
     if refusals:
         raise ContractError("PLAN_INCOMPLETE:\n  " + "\n  ".join(refusals))
     return plan
@@ -1784,4 +1863,4 @@ def _select_architecture(
     # E2 at plan time, not at acceptance: an incomplete plan is refused before a
     # single batch spends time, and every entry point (T1/T2 here, T3 through
     # `plan_integration`) passes this one check.
-    return require_plan_completeness(selection, catalog, consumers, changed_paths)
+    return require_plan_completeness(selection, catalog, consumers, changed_paths, product_root=product_root)

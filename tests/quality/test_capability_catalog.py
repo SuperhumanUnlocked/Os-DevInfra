@@ -416,11 +416,12 @@ class TestStructuralCompleteness:
 
     @pytest.mark.parametrize("owner", OWNERS)
     def test_no_member_carries_undeclared_marker_exemption(self, catalog, owner):
-        # None of the three suites has a live/process case. If one is added it
+        # Tier-B-only placement is independently checked by TestBOnlyCapabilityWiring.
+        # No live/process exemption may appear here. If one is added it
         # must be declared, or a substituting run drops it and still attests it.
         for family in owner_families(catalog, owner):
             for member in family.members:
-                assert member.deselected_markers == ()
+                assert set(member.deselected_markers) <= {"tier_b"}
 
 
 class TestContainment:

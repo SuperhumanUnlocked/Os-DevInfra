@@ -33,13 +33,32 @@ CROSS_DOMAIN_FAMILY_IDS: tuple[str, ...] = (
 )
 
 
+# Product-source-verified B-only selectors; mixed suites remain unmarked.
+TIER_B_SHARED_SELECTORS = frozenset({
+    'Gepetto/EC/file_service/tests/test_dtos_ui.py',
+    'Gepetto/EC/file_service/tests/test_mcp_failure_emission.py::test_denied_body_carries_class_code_and_remediation',
+    'Gepetto/EC/file_service/tests/test_mcp_failure_emission.py::test_mcp_emits_remediation_for_every_class',
+    'Gepetto/EC/file_service/tests/test_mcp_failure_emission.py::test_success_body_is_untouched',
+    'Gepetto/EC/file_service/tests/test_mcp_governance.py::TestMCPGovernanceInit',
+    'Gepetto/EC/file_service/tests/test_mcp_governance.py::TestMCPResponseDiagnostics',
+    'Gepetto/EC/router/tests/test_dto_factory.py::TestFullMapping',
+    'Gepetto/EC/router/tests/test_dtos_ui.py',
+    'Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_construction_with_all_fields_succeeds',
+    'Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_missing_required_field_raises',
+    'Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_model_dump_contains_all_keys',
+    'Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_optional_fields_accept_none',
+    'Gepetto/M2/tests/test_dtos_ui_profiles.py::TestWorkerModelDTOConstruction',
+})
+
+
 def _member(
     selector: str,
     role: MemberRole,
     derivation: MemberDerivation = MemberDerivation.INDEPENDENT,
 ) -> EvidenceMember:
     return EvidenceMember(
-        f"pytest:{selector}", PYTEST_PROVIDER, role, derivation
+        f"pytest:{selector}", PYTEST_PROVIDER, role, derivation,
+        deselected_markers=("tier_b",) if selector in TIER_B_SHARED_SELECTORS else (),
     )
 
 
@@ -292,7 +311,15 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
             EdgeQuality.INCOMPLETE,
             (
                 _member(
-                    "Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction",
+                    "Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_construction_with_all_fields_succeeds",
+                    MemberRole.ORACLE,
+                ),
+                _member(
+                    "Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_optional_fields_accept_none",
+                    MemberRole.ORACLE,
+                ),
+                _member(
+                    "Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_model_dump_contains_all_keys",
                     MemberRole.ORACLE,
                 ),
                 _member(
@@ -308,7 +335,7 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                     MemberRole.WIRING,
                 ),
                 _member(
-                    "Gepetto/M2/tests/test_dtos_ui_profiles.py::TestPublicImports",
+                    "Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_missing_required_field_raises",
                     MemberRole.NON_VACUITY,
                 ),
             ),
@@ -593,10 +620,14 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
             ),
             EdgeQuality.INCOMPLETE,
             (
-                # Declared precedence -- env over local over default -- proved by
-                # a consumer that resolves it, outside the package.
+                # Canonical loader proves env > local > base, including service
+                # key mapping; consumers below independently read that result.
                 _member(
-                    "Gepetto/EC/workerbee/tests/test_config_resolution.py::TestEnvOverride",
+                    "Gepetto/config/tests/test_loader.py::TestLoadConfig",
+                    MemberRole.ORACLE,
+                ),
+                _member(
+                    "Gepetto/config/tests/test_loader.py::TestServiceEnvOverrides",
                     MemberRole.ORACLE,
                 ),
                 # The same precedence chain read by a second service.

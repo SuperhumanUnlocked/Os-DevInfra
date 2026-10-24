@@ -59,12 +59,26 @@ M2_FAMILY_IDS: tuple[str, ...] = (
 
 
 
+# Product-source-verified B-only selectors; no whole-Family exemption.
+TIER_B_M2_SELECTORS = frozenset({
+    'Gepetto/EC/workerbee/tests/integration/test_e2e.py',
+    'Gepetto/M2/tests/test_bl064_execute_contract.py',
+    'Gepetto/M2/tests/test_dtos_ui_profiles.py',
+    'Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_construction_with_all_fields_succeeds',
+    'Gepetto/M2/tests/test_execution_router.py::TestThinRouterBoundary',
+    'Gepetto/M2/tests/test_messages_passthrough.py',
+    'Gepetto/M2/tests/test_profiles_api.py',
+    'Gepetto/M2/tests/test_worker_discovery.py',
+})
+
+
 def _pytest_member(
     selector: str,
     role: MemberRole = MemberRole.ORACLE,
     derivation: MemberDerivation = MemberDerivation.INDEPENDENT,
 ) -> EvidenceMember:
-    return EvidenceMember(f"pytest:{selector}", PYTEST_PROVIDER, role, derivation)
+    return EvidenceMember(f"pytest:{selector}", PYTEST_PROVIDER, role, derivation,
+        deselected_markers=("tier_b",) if selector in TIER_B_M2_SELECTORS else ())
 
 
 
@@ -437,11 +451,9 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 requires canonical correlation identity and preserves it across execute and result boundaries.",
             (
                 "Gepetto/M2/correlation_contract.py",
-                "Gepetto/M2/tests/test_bl103_ap1_correlation_body.py",
                 "Gepetto/M2/tests/test_bl063_ap3_correlation_contract.py",
             ),
             (
-                "Gepetto/M2/tests/test_bl103_ap1_correlation_body.py",
                 "Gepetto/M2/tests/test_bl063_ap3_correlation_contract.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
@@ -475,7 +487,7 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             # T1 over 15 nodes -- the smallest bounded plan in M2 -- and ran 1
             # of its 4 direct consumers.
             wiring=(
-                "Gepetto/M2/tests/test_bl103_ap1_correlation_body.py",
+                "Gepetto/M2/tests/test_bl063_ap3_correlation_contract.py",
                 "Gepetto/M2/tests/test_bl103_ap3_capture_hooks.py",
                 "Gepetto/M2/tests/test_bl104_nonblocking_s5.py",
             ),
@@ -705,10 +717,9 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             # means *map it* -- name it in the Family whose property it belongs
             # to, or here if it is a package surface. That is the design working,
             # not a defect in it.
-            # `__all__` on the ui sub-package, asserted against the profile and
-            # execute DTOs it re-exports: the one case that reads a package
-            # surface as a surface rather than importing through it.
-            ("Gepetto/M2/tests/test_dtos_ui_profiles.py::TestPublicImports",),
+            # Existing functional consumers construct both DTOs via public
+            # package exports. The retired __all__ metadata pin is not restored.
+            ("Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_construction_with_all_fields_succeeds",),
             EdgeQuality.INCOMPLETE,
         ),
         # BL-165 AP-3 WO-3-D1. The one M2 decision site for capability calls:

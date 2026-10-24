@@ -115,7 +115,8 @@ def owner_sweep_family_ids(catalog: Any, owner: str) -> tuple[str, ...]:
 def marker_exempt_members(catalog: Any) -> set[tuple[str, str]]:
     """Required members no substituting development Full-pytest run may absorb.
 
-    D24. These are the members that declare a marker such a run deselects. They
+    D24 concerns trigger-dependent live/process markers. Tier B is a separate
+    gate exclusion, not an exemption that forces an ordinary process batch. They
     are the exact set the planner must keep out of substitution, so every proof
     about a GLOBAL plan's shape can be stated against the catalog rather than
     against a hardcoded list that would rot the moment a marker moves.
@@ -124,7 +125,7 @@ def marker_exempt_members(catalog: Any) -> set[tuple[str, str]]:
         (family.id, member.id)
         for family in catalog.families
         for member in family.members
-        if member.required and member.deselected_markers
+        if member.required and set(member.deselected_markers) & {"live", "process"}
     }
 
 
@@ -140,7 +141,7 @@ def bound_marker_exempt_members(catalog: Any, plan: Any) -> set[tuple[str, str]]
         for family_id in plan.family_ids
         if plan.triggered(family_id)
         for member in catalog.family(family_id).members
-        if member.required and member.deselected_markers
+        if member.required and set(member.deselected_markers) & {"live", "process"}
     }
 
 
@@ -159,7 +160,7 @@ def assert_global_substitution_shape(catalog: Any, plan: Any) -> None:
     from gepetto_devinfra.quality.contracts import member_is_bound
     view=product_catalog(catalog)
     expected={(f.id,m.id): ('full_pytest' if m.provider=='pytest' and not m.deselected_markers and catalog.declaration(f.id,'member',m.id).world==PRODUCT else m.provider)
-              for f in view.families for m in f.members if member_is_bound(m,family_triggered=plan.triggered(f.id))}
+              for f in view.families for m in f.members if member_is_bound(m,family_triggered=plan.triggered(f.id),gate=plan.requested_gate)}
     observed={}
     groups=set()
     for batch in plan.batches:

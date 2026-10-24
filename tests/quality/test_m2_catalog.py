@@ -175,7 +175,7 @@ WIRING_MEMBERS = {
         "Gepetto/M2/tests/test_bl063_ap4_downstream_contract.py",
     ),
     "m2.execute_dto": (
-        "Gepetto/M2/tests/test_bl103_ap1_correlation_body.py",
+        "Gepetto/M2/tests/test_bl063_ap3_correlation_contract.py",
         "Gepetto/M2/tests/test_bl103_ap3_capture_hooks.py",
         "Gepetto/M2/tests/test_bl104_nonblocking_s5.py",
     ),
@@ -248,7 +248,7 @@ CONSUMED_MODULES = {
     ),
     "Gepetto/M2/dtos/ui/execute.py": (
         "Gepetto/M2/tests/test_bl064_execute_contract.py",
-        "Gepetto/M2/tests/test_bl103_ap1_correlation_body.py",
+        "Gepetto/M2/tests/test_bl063_ap3_correlation_contract.py",
         "Gepetto/M2/tests/test_bl103_ap3_capture_hooks.py",
         "Gepetto/M2/tests/test_bl104_nonblocking_s5.py",
     ),
@@ -483,7 +483,7 @@ class TestM2ConsumerMembers:
                 assert member.role is MemberRole.WIRING, (family_id, selector)
                 assert member.derivation is MemberDerivation.INDEPENDENT
                 assert member.required
-                assert member.deselected_markers == ()
+                assert set(member.deselected_markers) <= {"tier_b"}
                 assert (reference().root / selector.split("::", 1)[0]).exists(), selector
 
     @pytest.mark.parametrize("module", sorted(CONSUMED_MODULES))

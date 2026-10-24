@@ -358,7 +358,8 @@ GHOST = "Gepetto/nowhere/tests/test_ghost.py"
 
 def _without(plan, drop):
     """The plan's batches minus every member `drop` names: a selection defect."""
-    return SimpleNamespace(family_ids=plan.family_ids, batches=tuple(
+    return SimpleNamespace(requested_gate=plan.requested_gate, lifecycle=plan.lifecycle,
+        triggered_family_ids=plan.triggered_family_ids, family_ids=plan.family_ids, batches=tuple(
         SimpleNamespace(provider=batch.provider, deselected_selectors=batch.deselected_selectors,
                         members=tuple(member for member in batch.members if not drop(member)))
         for batch in plan.batches
@@ -390,21 +391,21 @@ class TestPlanCompleteness:
     def test_real_plans_are_complete(self, catalog, consumers, path):
         """Positive: real plans, root and Assessment world, are accepted."""
         plan = plan_of(catalog, path, consumers=consumers)
-        assert plan_completeness_refusals(plan, catalog, consumers, [path]) == []
+        assert plan_completeness_refusals(plan, catalog, consumers, [path], product_root=reference().root) == []
 
     def test_a_removed_family_is_refused(self, catalog, consumers):
         plan = plan_of(catalog, TOOL_CATALOG, consumers=consumers)
         test, member = _sole_runner(catalog, consumers, plan, TOOL_CATALOG)
         damaged = _without(plan, lambda m: m.family_id == member.family_id)
         assert f"CONSUMER_NOT_RUN: {test} uses {TOOL_CATALOG}" in plan_completeness_refusals(
-            damaged, catalog, consumers, [TOOL_CATALOG])
+            damaged, catalog, consumers, [TOOL_CATALOG], product_root=reference().root)
 
     def test_a_removed_selector_is_refused(self, catalog, consumers):
         plan = plan_of(catalog, TOOL_CATALOG, consumers=consumers)
         test, member = _sole_runner(catalog, consumers, plan, TOOL_CATALOG)
         damaged = _without(plan, lambda m: m == member)
         assert f"CONSUMER_NOT_RUN: {test} uses {TOOL_CATALOG}" in plan_completeness_refusals(
-            damaged, catalog, consumers, [TOOL_CATALOG])
+            damaged, catalog, consumers, [TOOL_CATALOG], product_root=reference().root)
 
     def test_a_family_dropped_from_the_product_view_refuses_the_plan(self, catalog, consumers):
         """Negative probe at plan level: the catalog loses the Family that runs a
@@ -436,7 +437,7 @@ class TestPlanCompleteness:
             **consumers.modules,
             WORKER_LOOP: {**row, "production": (*row["production"], "Gepetto/nowhere/ghost.py")},
         })
-        assert plan_completeness_refusals(plan, catalog, injected, [WORKER_LOOP]) == [
+        assert plan_completeness_refusals(plan, catalog, injected, [WORKER_LOOP], product_root=reference().root) == [
             f"IMPORTER_NOT_BOUNDED: Gepetto/nowhere/ghost.py imports {WORKER_LOOP}",
         ]
 
@@ -444,10 +445,11 @@ class TestPlanCompleteness:
         path = "Gepetto/M2/flow/operation_router.py"
         assert path in consumers.executed["assessment"]
         plan = plan_of(catalog, path, consumers=consumers)
-        damaged = SimpleNamespace(family_ids=plan.family_ids, batches=tuple(
+        damaged = SimpleNamespace(requested_gate=plan.requested_gate, lifecycle=plan.lifecycle,
+            triggered_family_ids=plan.triggered_family_ids, family_ids=plan.family_ids, batches=tuple(
             batch for batch in plan.batches if batch.provider != "pytest_assessment"))
         assert f"WORLD_NOT_RUN: the assessment world executes {path}" in plan_completeness_refusals(
-            damaged, catalog, consumers, [path])
+            damaged, catalog, consumers, [path], product_root=reference().root)
 
     def test_declared_unowned_consumers_are_no_gates(self, catalog, consumers):
         plan = plan_of(catalog, WORKER_LOOP, consumers=consumers)
@@ -455,4 +457,4 @@ class TestPlanCompleteness:
         injected = replace(consumers, unowned=consumers.unowned | {GHOST}, modules={
             **consumers.modules, WORKER_LOOP: {**row, "tests": (*row["tests"], GHOST)},
         })
-        assert plan_completeness_refusals(plan, catalog, injected, [WORKER_LOOP]) == []
+        assert plan_completeness_refusals(plan, catalog, injected, [WORKER_LOOP], product_root=reference().root) == []

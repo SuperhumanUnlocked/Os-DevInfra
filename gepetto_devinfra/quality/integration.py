@@ -433,6 +433,7 @@ def _select_integration(
         selection, catalog,
         committed_consumer_map(product_root) if consumers is None else consumers,
         changed_surface_paths(changeset),
+        product_root=product_root,
     )
 
 

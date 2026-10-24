@@ -670,8 +670,19 @@ def assert_relation(catalog, family_id, producer, selector):
     assert family_id in plan.family_ids
     assert any(m.role is MemberRole.WIRING and m.required and
         covers(m.id.partition(":")[2], selector) for m in family.members), (family_id, selector)
-    assert any(r.family_id == family_id and covers(r.member_id.partition(":")[2], selector)
-        for b in plan.batches for r in b.members), (producer, selector)
+    member = next(m for m in family.members if m.role is MemberRole.WIRING and covers(m.id.partition(":")[2], selector))
+    bound = any(r.family_id == family_id and covers(r.member_id.partition(":")[2], selector)
+                for b in plan.batches for r in b.members)
+    if "tier_b" in member.deselected_markers:
+        assert not bound, (producer, selector)
+        from gepetto_devinfra.quality.qualification import qualify_integration
+        from gepetto_devinfra.quality.integration import candidate_fingerprint
+        integration = qualify_integration(changeset(catalog, snapshot_entry(producer)), catalog,
+            candidate_fingerprint(reference().root), product_root=reference().root).selection
+        assert any(r.family_id == family_id and covers(r.member_id.partition(":")[2], selector)
+                   for b in integration.batches for r in b.members), (producer, selector)
+    else:
+        assert bound, (producer, selector)
 
 
 @pytest.mark.parametrize("family,producer,consumer,selector,disposition,reason", RELATIONS)

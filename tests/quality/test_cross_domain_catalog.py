@@ -292,8 +292,9 @@ class TestCrossDomainPlanning:
             member.id
             for family_id in plan.family_ids
             for member in product_catalog(catalog).family(family_id).members
-            if member.required and (
-                not member.deselected_markers or family_id in plan.triggered_family_ids
+            if member.required and "tier_b" not in member.deselected_markers and (
+                not set(member.deselected_markers) & {"live", "process"}
+                or family_id in plan.triggered_family_ids
             )
         }
 

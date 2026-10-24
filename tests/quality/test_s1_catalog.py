@@ -305,7 +305,7 @@ class TestRelocation:
         assert_global_substitution_shape(catalog, plan)
         sweep = {
             family.id for family in product_catalog(catalog).families
-            if any(m.required and m.deselected_markers for m in family.members)
+            if any(m.required and set(m.deselected_markers) & {"live", "process"} for m in family.members)
         }
         assert sweep <= set(plan.triggered_family_ids)
         # Beyond the sweep, only the `**/*.py` Families (BL-168 F168-21: the

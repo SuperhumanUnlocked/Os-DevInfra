@@ -1524,7 +1524,7 @@ class TestProcessDeselectionInvariant:
         # process Family TRIGGERED here -- the whole exemption is bound and runs.
         assert {
             (reference.family_id, reference.member_id) for reference in ordinary[0].members
-            if any(m.id==reference.member_id and m.deselected_markers for m in catalog.family(reference.family_id).members)
+            if any(m.id==reference.member_id and set(m.deselected_markers) & {"live", "process"} for m in catalog.family(reference.family_id).members)
         } == marker_exempt_members(product_catalog(catalog))
         assert ordinary[0].required_context.privilege is PrivilegeLevel.STANDARD
 
@@ -1597,7 +1597,7 @@ MACHINERY_MODULES = (
 def process_families(catalog):
     return {
         family.id for family in catalog.families
-        if any(member.required and member.deselected_markers for member in family.members)
+        if any(member.required and set(member.deselected_markers) & {"live", "process"} for member in family.members)
     }
 
 
@@ -1683,7 +1683,7 @@ class TestSelectionProvenance:
                 (family_id, member.id)
                 for family_id in plan.family_ids
                 for member in product_catalog(catalog).family(family_id).members
-                if member.required and member.deselected_markers
+                if member.required and set(member.deselected_markers) & {"live", "process"}
                 and plan.triggered(family_id)
             }
             unclaimed = marker_exempt_members(product_catalog(catalog)) - claimed
@@ -1722,7 +1722,7 @@ class TestSelectionProvenance:
         assert {
             (reference.family_id, reference.member_id)
             for reference in ordinary[0].members
-            if any(m.id==reference.member_id and m.deselected_markers for m in catalog.family(reference.family_id).members)
+            if any(m.id==reference.member_id and set(m.deselected_markers) & {"live", "process"} for m in catalog.family(reference.family_id).members)
         } == marker_exempt_members(product_catalog(catalog))
 
     @pytest.mark.parametrize("path", CATALOG_MODULES)
