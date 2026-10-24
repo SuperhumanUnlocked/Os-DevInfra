@@ -42,9 +42,8 @@ The known limits, all deliberate and all fail-closed:
     `cross.ui_endpoint_dto_discipline` had to land in the same change: without
     it a Router API edit would become bounded and silently stop running the
     cross-domain DTO oracle.
-  * The members carry no marker deselection, because none of these suites has a
-    `live` or `process` case. If one is ever added it must be declared here, or
-    a substituting run would drop it and still attest the member.
+  * Explicit B-only WIRING selectors declare `tier_b`; mixed ORACLE roots do
+    not. Any `live` or `process` exemption still needs its own declaration.
   * **A capability that is also a library needs a second Family.** WorkerBee and
     MK are consumed from outside their roots -- seven MK modules and four
     WorkerBee modules, several by production code in S1, M2, Router,
@@ -153,6 +152,18 @@ CAPABILITY_PREFIXES: dict[str, str] = {
 }
 
 
+# Independently verified product markers; only these explicit WIRING selectors
+# are wholly T3-only. A directory or mixed selector must never inherit the flag.
+TIER_B_WIRING_SELECTORS = frozenset({
+    "Gepetto/E3/assessment/tests/test_method_v2_runner.py::test_canonical_or_null_quantization_projects_unchanged",
+    "Gepetto/EC/router/tests/test_api_clients.py",
+    "Gepetto/EC/router/tests/test_api_profiles.py",
+    "Gepetto/EC/router/tests/test_dto_factory.py",
+    "Gepetto/M2/tests/test_profiles_api.py",
+    "Gepetto/M2/tests/test_worker_discovery.py",
+})
+
+
 def _capability_family(
     family_id: str, owner: str, root: str, prop: str,
     *,
@@ -216,6 +227,7 @@ def _capability_family(
                     pytest_provider_for(selector)[0],
                     MemberRole.WIRING,
                     MemberDerivation.INDEPENDENT,
+                    deselected_markers=("tier_b",) if selector in TIER_B_WIRING_SELECTORS else (),
                 )
                 for selector in wiring
             ),

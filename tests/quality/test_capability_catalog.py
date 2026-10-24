@@ -22,6 +22,7 @@ unattested" into "neither executed nor attested" for every Router API change.
 """
 
 from __future__ import annotations
+import ast
 from tests.catalog_fixture import fixture_catalog
 
 from functools import cache
@@ -762,3 +763,45 @@ class TestConsumedApiRestoresItsConsumers:
         assert set(plan.family_ids) - consumer_additions(catalog, module) <= set(
             CAPABILITY_FAMILY_IDS
         )
+
+
+class TestBOnlyCapabilityWiring:
+    def test_explicit_b_wiring_preserves_roles_worlds_and_gate_admission(self, catalog):
+        from gepetto_devinfra.quality.catalog_capabilities import capability_families
+        from gepetto_devinfra.quality.contracts import member_is_bound
+
+        expected = {
+            'Gepetto/E3/assessment/tests/test_method_v2_runner.py::test_canonical_or_null_quantization_projects_unchanged',
+            'Gepetto/EC/router/tests/test_api_clients.py',
+            'Gepetto/EC/router/tests/test_api_profiles.py',
+            'Gepetto/EC/router/tests/test_dto_factory.py',
+            'Gepetto/M2/tests/test_profiles_api.py',
+            'Gepetto/M2/tests/test_worker_discovery.py',
+        }
+        seen = set()
+        for family in capability_families():
+            for member in family.members:
+                selector = member_selector(member.id)
+                b_only = member.role is MemberRole.WIRING and selector in expected
+                assert member.deselected_markers == (('tier_b',) if b_only else ())
+                if not b_only:
+                    continue
+                seen.add(selector)
+                assert member.required and member.derivation is MemberDerivation.INDEPENDENT
+                provider, prefix = pytest_provider_for(selector)
+                assert (member.provider, member.id) == (provider, prefix + ":" + selector)
+                for gate in (GateLevel.T1, GateLevel.T2):
+                    assert not member_is_bound(member, family_triggered=True, gate=gate)
+                assert member_is_bound(member, family_triggered=True, gate=GateLevel.T3)
+                # Product marker truth, independent of the declaration table.
+                path, _, function = selector.partition('::')
+                tree = ast.parse((REPO_ROOT / path).read_text(encoding='utf-8-sig'))
+                if function:
+                    target = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                                  and n.name == function)
+                    assert any(ast.unparse(d) == 'pytest.mark.tier_b' for d in target.decorator_list)
+                else:
+                    assert any(isinstance(n, ast.Assign)
+                               and any(isinstance(t, ast.Name) and t.id == 'pytestmark' for t in n.targets)
+                               and ast.unparse(n.value) == 'pytest.mark.tier_b' for n in tree.body)
+        assert seen == expected
