@@ -169,6 +169,10 @@ def test_dirty_worktree_is_refused_before_fetch(occupied: DrillRepo) -> None:
     assert result.returncode == EXIT_BLOCKED, text
     assert "[BLOCK] WORKTREE - has uncommitted changes" in text
     assert "Nothing was fetched or checked out." in text
+    block = _result_block(result)
+    assert block["RESULT"] == "BLOCKED"
+    assert block["EXIT_CODE"] == "2"
+    assert block["RUN_ID"].startswith("run:")
     assert occupied.read_control_state() is None
     _assert_frozen(occupied, before)
 
@@ -268,6 +272,7 @@ def test_park_detaches_at_origin_master(occupied: DrillRepo) -> None:
 
     assert result.returncode == EXIT_OK, text
     assert block["RESULT"] == "PASS"
+    assert block["EXIT_CODE"] == "0"
     assert occupied.is_detached()
     assert occupied.sha("HEAD") == origin_sha
     assert occupied.sha(f"refs/heads/{LANE}") == lane_tip
@@ -278,12 +283,20 @@ def test_park_detaches_at_origin_master(occupied: DrillRepo) -> None:
     assert closed["phase"] == "PARKED"
     assert closed["operation_kind"] == "park"
     assert occupied.read_control_state() is None
+    record = _park_record(occupied)
+    assert record is not None
+    assert record["parked_sha"] == occupied.sha("HEAD")
+    assert record["return_branch"] == LANE
+    assert record["return_tip"] == lane_tip
+    assert record["return_upstream_tip"] == occupied.tracking_tip(LANE)
+    assert occupied.out(occupied.root, "status", "--porcelain") == ""
 
 
 def test_reparking_an_already_detached_worktree_is_idempotent(occupied: DrillRepo) -> None:
     assert _park(occupied, "-Apply").returncode == EXIT_OK
     origin_sha = occupied.sha("HEAD")
     before_head = origin_sha
+    before = occupied.snapshot_refs()
 
     result = _park(occupied, "-Apply")
     text = _output(result)
@@ -293,6 +306,15 @@ def test_reparking_an_already_detached_worktree_is_idempotent(occupied: DrillRep
     assert occupied.is_detached()
     assert occupied.sha("HEAD") == before_head
     assert occupied.read_control_state() is None
+    assert occupied.snapshot_refs() == before
+    assert _park_record(occupied)["return_branch"] == LANE
+
+    occupied.advance_origin(DEFAULT_BRANCH)
+    advanced = _park(occupied, "-Apply")
+    assert advanced.returncode == EXIT_OK, _output(advanced)
+    record = _park_record(occupied)
+    assert record["parked_sha"] == occupied.tracking_tip(DEFAULT_BRANCH)
+    assert record["return_branch"] == LANE, "a detached HEAD must not erase where it returns"
 
 
 def test_park_then_retire_releases_occupancy(retirable_occupied: DrillRepo) -> None:
@@ -320,32 +342,6 @@ def _park_record(repo: DrillRepo, *, worktree: Path | None = None) -> dict | Non
     if not path.is_file():
         return None
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def test_park_records_where_the_worktree_returns(occupied: DrillRepo) -> None:
-    """R3: the vacated branch is recorded where the worktree can read it back."""
-    lane_tip = occupied.sha(f"refs/heads/{LANE}")
-    assert _park(occupied, "-Apply").returncode == EXIT_OK
-
-    record = _park_record(occupied)
-    assert record is not None
-    assert record["parked_sha"] == occupied.sha("HEAD")
-    assert record["return_branch"] == LANE
-    assert record["return_tip"] == lane_tip
-    assert record["return_upstream_tip"] == occupied.tracking_tip(LANE)
-    # Outside the worktree: nothing a fingerprint or porcelain could ever see.
-    assert occupied.out(occupied.root, "status", "--porcelain") == ""
-
-
-def test_reparking_keeps_the_return_branch_of_the_first_park(occupied: DrillRepo) -> None:
-    assert _park(occupied, "-Apply").returncode == EXIT_OK
-    occupied.advance_origin(DEFAULT_BRANCH)
-
-    result = _park(occupied, "-Apply")
-    assert result.returncode == EXIT_OK, _output(result)
-    record = _park_record(occupied)
-    assert record["parked_sha"] == occupied.tracking_tip(DEFAULT_BRANCH)
-    assert record["return_branch"] == LANE, "a detached HEAD must not erase where it returns"
 
 
 def test_a_parked_primary_is_integration_eligible(occupied: DrillRepo) -> None:
@@ -583,18 +579,3 @@ def test_park_never_checks_out_a_named_branch() -> None:
         if "'switch'" in line or '"switch"' in line:
             assert "'--detach'" in line or '"--detach"' in line, (name, line)
         assert "'checkout'" not in line, (name, line)
-
-
-def test_park_result_contract_on_blocked_and_pass(occupied: DrillRepo) -> None:
-    occupied.write("scratch.txt", "uncommitted\n")
-    blocked = _result_block(_park(occupied, "-Apply"))
-    assert blocked["RESULT"] == "BLOCKED"
-    assert blocked["EXIT_CODE"] == "2"
-    assert blocked["RUN_ID"].startswith("run:")
-
-    scratch = occupied.root / "scratch.txt"
-    if scratch.is_file():
-        scratch.unlink()
-    passed = _result_block(_park(occupied, "-Apply"))
-    assert passed["RESULT"] == "PASS"
-    assert passed["EXIT_CODE"] == "0"
