@@ -426,28 +426,23 @@ class TestEvidenceCategoryIsDerivedNotLabelled:
             "declared evidence_category differs from the structural derivation "
             f"for {len(mismatches)} Families: {mismatches}"
         )
-
-    @pytest.mark.parametrize("family_id", ["dev.release_tooling", "epoptis.dependency_reporting", "epoptis.real_observation_contract"])
-    def test_product_property_is_product_despite_oracle_location(self, catalog, tracked, oracle_role, family_id):
-        family = catalog.family(family_id)
-        assert family.evidence_category is EvidenceCategory.PRODUCT
-        assert _derive(family, tracked, oracle_role) is EvidenceCategory.PRODUCT
+        # Moving an oracle does not redefine the property it must protect.
+        anchors = {
+            "dev.release_tooling": EvidenceCategory.PRODUCT,
+            "epoptis.dependency_reporting": EvidenceCategory.PRODUCT,
+            "epoptis.real_observation_contract": EvidenceCategory.PRODUCT,
+            "dev.quality_engine_core": EvidenceCategory.DEVINFRA,
+            "dev.lane_provenance": EvidenceCategory.DEVINFRA,
+        }
+        assert {fid: catalog.family(fid).evidence_category for fid in anchors} == anchors, (
+            "protected-property domain changed; matching oracle and declaration "
+            "does not authorize reclassification"
+        )
 
     def test_dev_prefix_cannot_reclassify_a_product_property(self, catalog, tracked, oracle_role):
         from dataclasses import replace
         family = replace(catalog.family("ec_ui.behavior"), id="dev.product_property")
         assert _derive(family, tracked, oracle_role) is EvidenceCategory.PRODUCT
-
-    @pytest.mark.parametrize("family_id", ["dev.quality_engine_core", "dev.lane_provenance"])
-    def test_gate_properties_remain_devinfra(self, catalog, tracked, oracle_role, family_id):
-        family = catalog.family(family_id)
-        assert family.evidence_category is EvidenceCategory.DEVINFRA
-        assert _derive(family, tracked, oracle_role) is EvidenceCategory.DEVINFRA
-
-    def test_the_derivation_classifies_every_family(self, catalog, tracked, oracle_role):
-        """No Family may be left unclassified: 6.7 has no `unknown`."""
-        for family in catalog.families:
-            assert isinstance(_derive(family, tracked, oracle_role), EvidenceCategory)
 
     def test_the_comparison_would_catch_a_relabelled_family(
         self, catalog, tracked, oracle_role
@@ -478,22 +473,6 @@ class TestEvidenceCategoryIsDerivedNotLabelled:
                 assert _derive(relabelled, tracked, oracle_role) is not (
                     relabelled.evidence_category
                 ), f"{family.id} relabelled {wrong.value} was not caught"
-
-    def test_the_declared_distribution_is_the_derived_one(
-        self, catalog, tracked, oracle_role
-    ):
-        """BL-147 AP-2 (D-1): no fixed counts.
-
-        This used to pin 63/20/13 as a tripwire for a broken entry-root harvest.
-        A pin is a second source of truth that every legitimate move has to edit;
-        the per-Family comparison above already refuses any drift, so what stays
-        here is the distribution itself, declared against derived.
-        """
-        from collections import Counter
-
-        declared = Counter(family.evidence_category for family in catalog.families)
-        derived = Counter(_derive(family, tracked, oracle_role) for family in catalog.families)
-        assert declared == derived
 
     def test_wiring_does_not_move_a_domain(self, catalog, tracked, oracle_role):
         """The red proof for D-1's oracle rule. A product Family that binds a
