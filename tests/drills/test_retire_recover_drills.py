@@ -95,6 +95,17 @@ def _recover(repo: DrillRepo, action: str, *extra: str):
     return repo.run_dev_lanes("recover", action, *extra)
 
 
+def _assert_terminal_result(result, verdict: str = "BLOCKED") -> None:
+    """Check D8 on the real guard invocation, with literal operator exit codes."""
+    code = {"PASS": 0, "BLOCKED": 2}[verdict]
+    block = _result_block(result)
+    assert block["RESULT"] == verdict, _output(result)
+    assert block["EXIT_CODE"] == str(code), _output(result)
+    assert result.returncode == code, _output(result)
+    assert block["RUN_ID"].startswith("run:")
+    assert block["RECEIPT_PATH"] == ""
+
+
 def _remote_has(repo: DrillRepo, branch: str) -> bool:
     """Read the bare origin itself, not a remote-tracking ref this repo fetched.
 
@@ -301,6 +312,7 @@ def test_retire_never_defaults_to_the_checked_out_branch(retirable: DrillRepo) -
     assert result.returncode == EXIT_ILLEGAL, text
     assert "retire requires -Branch" in text
     assert "never defaults to the checked-out branch" in text
+    _assert_terminal_result(result)
     assert _state(retirable) is None
     _assert_no_mutation(retirable, before)
 
@@ -327,6 +339,7 @@ def test_the_preview_names_every_proof_and_mutates_nothing(retirable: DrillRepo)
     assert "-Apply is the operator confirming intent" in text
     assert "PREVIEW ONLY - nothing was mutated." in text
 
+    _assert_terminal_result(result, "PASS")
     assert _state(retirable) is None
     assert _remote_has(retirable, LANE)
     _assert_no_mutation(retirable, before)
@@ -351,6 +364,7 @@ def test_a_branch_checked_out_in_a_worktree_is_refused(tmp_path: Path) -> None:
     assert f"[BLOCK] WORKTREE_OCCUPANCY - checked out in {repo.root}" in text
     assert f"'{LANE}' is checked out in {repo.root}" in text
     assert "Nothing was deleted, locally or remotely." in text
+    _assert_terminal_result(result)
     assert _state(repo) is None
     assert _remote_has(repo, LANE)
     _assert_no_mutation(repo, before)
@@ -424,8 +438,16 @@ def test_a_target_this_tool_could_not_have_created_is_not_deleted(
 
     assert result.returncode == EXIT_BLOCKED, text
     assert expected in text
+    _assert_terminal_result(result)
     assert _state(retirable) is None
     _assert_no_mutation(retirable, before)
+
+    if branch == "Lane1_Bugfix_BL1_Name":
+        preview = _retire(retirable, branch)
+        assert expected in _output(preview)
+        _assert_terminal_result(preview)
+        assert _state(retirable) is None
+        _assert_no_mutation(retirable, before)
 
 
 # --- (b) retire: the happy path -------------------------------------------
@@ -1055,68 +1077,16 @@ def test_retire_takes_no_second_action_token(lane: DrillRepo) -> None:
     assert "'retire' takes no second action token" in text
 
 
-# --- (h) the D8 result block on every new terminal path -------------------
+# --- (h) no-run recovery; other D8 checks accompany their guard proofs -----
 
-@pytest.mark.parametrize(
-    ("scenario", "result_value", "exit_code"),
-    [
-        ("retire-preview", "PASS", EXIT_OK),
-        ("retire-blocked", "BLOCKED", EXIT_BLOCKED),
-        ("retire-illegal", "BLOCKED", EXIT_ILLEGAL),
-        ("recover-illegal", "BLOCKED", EXIT_ILLEGAL),
-    ],
-)
-def test_every_new_terminal_path_emits_the_result_block(
-    retirable: DrillRepo, scenario: str, result_value: str, exit_code: int
-) -> None:
-    if scenario == "retire-preview":
-        result = _retire(retirable, LANE)
-    elif scenario == "retire-blocked":
-        result = _retire(retirable, "Lane1_Bugfix_BL1_Name", "-Apply")
-    elif scenario == "retire-illegal":
-        result = retirable.run_dev_lanes("retire", "-Apply")
-    else:
-        result = _recover(retirable, "lock", "-Apply")
-
-    block = _result_block(result)
-    assert block["RESULT"] == result_value, _output(result)
-    assert block["EXIT_CODE"] == str(exit_code)
-    assert block["RUN_ID"].startswith("run:")
-    assert block["RECEIPT_PATH"] == ""
-
-
-def test_every_refusal_exits_two_whatever_guard_produced_it(
-    retirable: DrillRepo, tmp_path: Path
-) -> None:
-    """The unified exit contract: RESULT=BLOCKED pairs with EXIT_CODE=2, always.
-
-    Four different guards refuse below -- a completed preview carrying a blocking
-    verdict, a live worktree occupancy, an invocation that never made sense, and a
-    phase gate with no run to act on -- and the operator gets one code for all
-    four. A blocking preview used to exit 1 and a malformed invocation 2, so the
-    same answer read as two different things depending on which guard caught it
-    first, and an orchestrator branching on the code branched on the guard.
-
-    Asserted as the literal 2, not as EXIT_BLOCKED: a contract a test can restate
-    by editing its own constant is not pinned to anything.
-    """
-    occupied = build_drill_repo(tmp_path, name="occupied", commits=2)
-    occupied.mirror_lane_root()
-    occupied.lane_branch(LANE)
-    occupied.merge_into_origin_master(LANE)
-
-    shapes = {
-        "blocking preview": _retire(retirable, "Lane1_Bugfix_BL1_Name"),
-        "worktree occupancy": _retire(occupied, LANE, "-Apply"),
-        "malformed invocation": retirable.run_dev_lanes("retire", "-Apply"),
-        "no run to recover": _recover(retirable, "resume", "-Apply"),
-    }
-
-    for name, result in shapes.items():
-        block = _result_block(result)
-        assert block["RESULT"] == "BLOCKED", (name, _output(result))
-        assert block["EXIT_CODE"] == "2", (name, _output(result))
-        assert result.returncode == 2, (name, _output(result))
+def test_recovery_without_an_active_run_emits_a_blocked_result(fresh: DrillRepo) -> None:
+    """Both recovery entrypoints refuse before they can acquire a run."""
+    assert _state(fresh) is None
+    for action in ("lock", "resume"):
+        result = _recover(fresh, action, "-Apply")
+        assert "no active run to recover" in _output(result)
+        _assert_terminal_result(result)
+        assert _state(fresh) is None
 
 
 # --- (i) D17 as a static property of the implementation -------------------
