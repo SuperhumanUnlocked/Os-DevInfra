@@ -83,6 +83,17 @@ def _sync_finalize(repo: DrillRepo, *extra: str):
     return repo.run_dev_lanes("sync", "finalize", *extra)
 
 
+def _assert_terminal_result(result, verdict: str = "BLOCKED") -> None:
+    """Check D8 on the real guard invocation, with literal operator exit codes."""
+    code = {"PASS": 0, "BLOCKED": 2}[verdict]
+    block = _result_block(result)
+    assert block["RESULT"] == verdict, _output(result)
+    assert block["EXIT_CODE"] == str(code), _output(result)
+    assert result.returncode == code, _output(result)
+    assert block["RUN_ID"].startswith("run:")
+    assert block["RECEIPT_PATH"] == ""
+
+
 def _conflicting_master_commit(repo: DrillRepo, text: str) -> str:
     """A commit on origin/master editing the file the lane also edits.
 
@@ -173,6 +184,7 @@ def test_a_name_outside_the_branch_grammar_is_refused(
 
     assert result.returncode == EXIT_BLOCKED, text
     assert expected in text
+    _assert_terminal_result(result)
     assert fresh.read_control_state() is None
     _assert_no_mutation(fresh, before)
 
@@ -491,6 +503,7 @@ def test_a_conflict_holds_the_run_and_leaves_the_merge_for_a_human(
 
     assert result.returncode == EXIT_CONFLICT, text
     assert _result_block(result)["RESULT"] == "BLOCKED"
+    _assert_terminal_result(result)
     assert "merge conflict - run held at SYNC_CONFLICT" in text
     assert "resolving it is a human decision" in text
     assert f"RUN_PRE_SYNC_TIP: {pre_run}" in text
@@ -679,6 +692,7 @@ def test_finalize_without_a_prepared_sync_is_an_illegal_phase(lane: DrillRepo) -
 
     assert result.returncode == EXIT_ILLEGAL, text
     assert "illegal phase" in text
+    _assert_terminal_result(result)
     assert lane.read_control_state() is None
 
 
@@ -698,6 +712,7 @@ def test_an_assign_preview_mutates_nothing_and_apply_re_proves_it_itself(
     text = _output(preview)
 
     assert preview.returncode == EXIT_OK, text
+    _assert_terminal_result(preview, "PASS")
     assert "PREVIEW OK" in text
     assert "PREVIEW ONLY - nothing was mutated." in text
     assert f"switch -c {NEW_LANE} --no-track {ORIGIN_MASTER}" in text
@@ -830,34 +845,6 @@ def test_status_renders_an_assign_run(fresh: DrillRepo) -> None:
     assert f"RUN_PHASE: {PHASE_ASSIGN_PENDING}" in text
     assert f"RUN_NEW_BRANCH: {NEW_LANE}" in text
     assert f"RUN_UPSTREAM: origin/{NEW_LANE}" in text
-
-
-@pytest.mark.parametrize(
-    ("scenario", "result_value", "exit_code"),
-    [
-        ("assign-preview", "PASS", EXIT_OK),
-        ("assign-blocked", "BLOCKED", EXIT_BLOCKED),
-        ("sync-conflict", "BLOCKED", EXIT_CONFLICT),
-        ("sync-illegal", "BLOCKED", EXIT_ILLEGAL),
-    ],
-)
-def test_every_new_terminal_path_emits_the_result_block(
-    conflicted: DrillRepo, scenario: str, result_value: str, exit_code: int
-) -> None:
-    if scenario == "assign-preview":
-        result = _assign(conflicted, NEW_LANE)
-    elif scenario == "assign-blocked":
-        result = _assign(conflicted, "not_a_lane_branch", "-Apply")
-    elif scenario == "sync-conflict":
-        result = _sync_prepare(conflicted, "-Apply")
-    else:
-        result = _sync_finalize(conflicted, "-Apply")
-
-    block = _result_block(result)
-    assert block["RESULT"] == result_value, _output(result)
-    assert block["EXIT_CODE"] == str(exit_code)
-    assert block["RUN_ID"].startswith("run:")
-    assert block["RECEIPT_PATH"] == ""
 
 
 # --- (i) D17 as a static property of the implementation -------------------
