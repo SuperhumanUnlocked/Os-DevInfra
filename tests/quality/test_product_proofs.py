@@ -1,4 +1,4 @@
-"""Committed B-1 data, actual collection, and independent admission policy."""
+"""Committed B-2 data, actual collection, and independent admission policy."""
 from dataclasses import replace
 import ast
 import json
@@ -11,6 +11,7 @@ from gepetto_devinfra.quality import ContractError, ExecutionContext, GateLevel,
 from gepetto_devinfra.quality import consumer_nodes
 from gepetto_devinfra.quality.product_proofs import (
     SOURCES, decode_product_sources, load_product_proofs, resolve_product_proofs,
+    _validate_node_file,
 )
 from gepetto_devinfra.quality.semantic_resolver import (
     DeclarationSource, ProofObligation, RequiredLeg, capture_candidate, resolve_semantic_evidence,
@@ -69,10 +70,19 @@ def alter(sources, path, old, new):
 
 def test_actual_cohort_preserves_semantic_policy_status_and_provenance(loaded, sources):
     records = loaded.declarations.records
-    assert len(records) == 67 and len({r.proof_id for r in records}) == 67
-    assert loaded.counts() == {'active': 54, 'disputed': 1, 'owner_open': 1, 'policy': 11}
-    assert sum(r.status != 'policy' for r in records) == 56
-    assert sum(r.world == 'assessment' for r in records) == 2
+    assert len(records) == 144 and len({r.proof_id for r in records}) == 144
+    assert loaded.counts() == {'active': 129, 'disputed': 3, 'owner_open': 1, 'policy': 11}
+    assert sum(r.status == 'active' for r in records) == 130
+    assert sum(r.status != 'policy' for r in records) == 133
+    assert sum(r.world == 'assessment' for r in records) == 9
+    assert sum(len(r.evidence_associations[0].selectors) for r in records) == 226
+    expected = {
+        SOURCES[1]+'::TRANSPORT_DIFFERENCES+REGISTER_COMPLETENESS': 35,
+        SOURCES[1]+'::AGREEMENTS': 18, SOURCES[2]+'::ROOT_PROOFS': 60,
+        SOURCES[3]+'::ASSESSMENT_PROOFS': 9, SOURCES[4]+'::LIVE_PROPERTIES': 11,
+        SOURCES[4]+'::PROOFS': 7, SOURCES[5]+'::PROOFS': 3, SOURCES[6]+'::PROOFS': 1,
+    }
+    assert loaded.carrier_counts() == expected
     assert all(r.provenance and dict(r.provenance)['source'] in SOURCES for r in records)
     assert all(a.proposed_role is None for r in records for a in r.evidence_associations)
     debt = next(r for r in records if r.proof_id == 'EC.contracts.R6')
@@ -84,7 +94,9 @@ def test_actual_cohort_preserves_semantic_policy_status_and_provenance(loaded, s
     table = next(n.value for n in ast.parse(source.content).body if isinstance(n, ast.Assign)
                  and isinstance(n.targets[0], ast.Name) and n.targets[0].id == 'DISPUTED')
     assert len(notes) == 1 and len(notes[0]) == len(table.elts)
-    assert all(p.nodes for p in loaded.physical)
+    assert all(p.nodes or p.node_files for p in loaded.physical)
+    suites = [f for p in loaded.physical for f in p.node_files]
+    assert len(suites) == 4 and all(f.testcase_collection is None for f in suites)
 
 
 @pytest.mark.parametrize('policy', [ROOT, ASSESSMENT], ids=['root', 'assessment'])
@@ -99,14 +111,14 @@ def test_real_unambiguous_property_resolves_under_explicit_dev_infra_policy(load
 
 @pytest.mark.parametrize('state', ['policy', 'disputed', 'owner_open'])
 def test_retained_nonactive_records_cannot_be_admitted_even_via_core(loaded, catalog, state):
-    record = next(r for r in loaded.declarations.records if
-                  ('owner_open' if r.owner is None else r.status) == state)
-    attempt = ProofObligation(record.proof_id, record.property, record.owner or 'M2', record.world,
-                              (RequiredLeg('evidence', MemberRole.ORACLE),))
-    for call in [lambda: resolve_product_proofs(loaded, (attempt,), catalog=catalog, gate=GateLevel.T3),
-                 lambda: resolve_semantic_evidence(loaded.declarations, (attempt,), catalog=catalog, gate=GateLevel.T3)]:
-        with pytest.raises(ContractError, match='NOT_ACTIVE|OWNER_OPEN'):
-            call()
+    records = [r for r in loaded.declarations.records if ('owner_open' if r.owner is None else r.status) == state]
+    for record in records:
+        attempt = ProofObligation(record.proof_id, record.property, record.owner or 'M2', record.world,
+                                  (RequiredLeg('evidence', MemberRole.ORACLE),))
+        for call in [lambda: resolve_product_proofs(loaded, (attempt,), catalog=catalog, gate=GateLevel.T3),
+                     lambda: resolve_semantic_evidence(loaded.declarations, (attempt,), catalog=catalog, gate=GateLevel.T3)]:
+            with pytest.raises(ContractError, match='NOT_ACTIVE|OWNER_OPEN'):
+                call()
 
 
 def test_active_property_does_not_hide_its_disputed_evidence_binding(loaded, catalog):
@@ -197,6 +209,65 @@ def test_data_symbols_cannot_be_shadowed_by_other_python_constructs(sources, sha
     changed = tuple(replace(s, content=s.content+b'\n'+shadow.encode()) if s.path == SOURCES[2] else s for s in sources)
     with pytest.raises(ContractError, match='SHADOWED_CONSTRUCT|REASSIGNED_DATA'):
         decode_product_sources(changed)
+
+
+NEW_CARRIERS = [(SOURCES[1], 'AGREEMENTS', 'S1.adapters.channel_behaviour'),
+                (SOURCES[5], 'PROOFS', 'config.env.direct_reads_registered'),
+                (SOURCES[4], 'PROOFS', 'Epoptis.real_observation.cache_is_real'),
+                (SOURCES[6], 'PROOFS', 'EC.ui.external_consumers')]
+
+
+@pytest.mark.parametrize('path,name,first_id', NEW_CARRIERS)
+@pytest.mark.parametrize('fault', ['empty', 'duplicate'])
+def test_new_carriers_refuse_empty_or_duplicate_data(sources, path, name, first_id, fault):
+    if fault == 'duplicate':
+        changed = alter(sources, path, first_id, 'EC.contracts.R1')
+    else:
+        source = next(s for s in sources if s.path == path)
+        text = source.content.decode('utf-8-sig')
+        node = next(n for n in ast.parse(text).body if isinstance(n, (ast.Assign, ast.AnnAssign))
+                    and (n.target.id if isinstance(n, ast.AnnAssign) else n.targets[0].id) == name)
+        value = ast.get_source_segment(text, node.value)
+        changed = alter(sources, path, value, '()')
+    with pytest.raises(ContractError, match='CARRIER_EMPTY|DUPLICATE_ID'):
+        decode_product_sources(changed)
+
+
+def test_starred_tuple_bindings_refuse_incompatible_arity(sources):
+    changed = alter(sources, SOURCES[2], 'for key, prop, sels in (', 'for key, prop in (')
+    with pytest.raises(ContractError, match='UNSUPPORTED_TARGET'):
+        decode_product_sources(changed)
+
+
+def test_unrelated_ui_executable_assignment_is_never_run(sources, tmp_path):
+    sentinel = tmp_path/'not-imported'
+    changed = alter(sources, SOURCES[6], 'ROOT = Path(__file__).resolve().parents[4]',
+        f"ROOT = __import__('pathlib').Path({str(sentinel)!r}).write_text('executed')")
+    assert len(decode_product_sources(changed)) == 144
+    assert not sentinel.exists()
+
+
+@pytest.mark.parametrize('fault', ['missing', 'no_case_token', 'case_selector', 'escape'])
+def test_node_physical_boundary_refuses_invalid_files(tmp_path, fault):
+    path = tmp_path/'test.js';path.write_text("test('real', () => {});\n")
+    selector = 'test.js'
+    if fault == 'missing':path.unlink()
+    elif fault == 'no_case_token':path.write_text('module.exports = {};\n')
+    elif fault == 'case_selector':selector += '::imaginary'
+    else:selector = '../outside.js'
+    with pytest.raises(ContractError, match='NODE_FILE_INVALID|NODE_SOURCE_HAS_NO_CASE_TOKEN'):
+        _validate_node_file(tmp_path, selector)
+
+
+def test_node_source_validation_cannot_manufacture_pytest_or_testcase_evidence(loaded, catalog):
+    record = next(r for r in loaded.declarations.records if any(s.endswith('.js')
+                  for s in r.evidence_associations[0].selectors))
+    physical = next(p for p in loaded.physical if p.proof_id == record.proof_id)
+    assert not physical.nodes and physical.node_files
+    required = ProofObligation(record.proof_id, record.property, record.owner, record.world,
+                              (RequiredLeg('evidence', MemberRole.ORACLE),))
+    with pytest.raises(ContractError, match='PROVIDER_RESOLUTION_UNMEASURED'):
+        resolve_product_proofs(loaded, (required,), catalog=catalog, gate=GateLevel.T3)
 
 
 def test_adapter_and_real_two_world_resolution_cold_warm(catalog, monkeypatch, record_property):

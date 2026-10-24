@@ -61,7 +61,7 @@ class EvidenceAssociation:
             if not isinstance(selector, str):
                 _refuse('SELECTOR_INVALID')
             path, _, tail = selector.partition('::')
-            if (not _source_path(path) or not path.endswith('.py')
+            if (not _source_path(path) or not path.endswith(('.py', '.js'))
                     or any(char in path for char in '*?[')
                     or ('::' in selector and not tail)):
                 _refuse('SELECTOR_INVALID', selector)
@@ -372,6 +372,8 @@ def resolve_semantic_evidence(
                 _refuse('OWNER_UNKNOWN', owner)
             for selector in association.selectors:
                 file = selector.partition('::')[0]
+                if not file.endswith('.py'):
+                    _refuse('PROVIDER_RESOLUTION_UNMEASURED', selector)
                 if (world_of_selector(file) or ROOT_WORLD) != record.world:
                     _refuse('EVIDENCE_WORLD_MISMATCH', selector)
                 if catalog.owner_for_path(file) != owner:

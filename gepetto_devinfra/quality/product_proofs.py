@@ -1,4 +1,4 @@
-"""Source-only adapter for the reviewed B-1 product proof carriers.
+"""Source-only adapter for the reviewed product proof carriers.
 
 No product import, eval or exec. This finite data interpreter does not execute
 function/class bodies; only Difference's two reviewed single-return getters are
@@ -11,6 +11,8 @@ from collections import Counter
 from dataclasses import dataclass, replace
 import hashlib
 import json
+from pathlib import Path
+import re
 
 from . import consumer_nodes
 from .contracts import MemberRole
@@ -29,6 +31,7 @@ SOURCES = tuple(PREFIX + path for path in (
     'EC/contracts/proof_records.py', 'EC/contracts/transport_register.py',
     'EC/contracts/proof_register_root.py', 'E3/assessment/proof_register.py',
     'Epoptis/dependency_reporting/live_tests/visibility.py',
+    'config/env_registry.py', 'EC/ui/tests/test_ui_external_consumer_ledger.py',
 ))
 ROW_KEYS = frozenset({'proof_id', 'property', 'owner', 'world', 'evidence_associations',
                       'proposed_roles', 'status', 'owner_open'})
@@ -71,7 +74,7 @@ class _Data:
                 self.definitions[name] = node.value
             elif isinstance(node, (ast.Import, ast.ImportFrom)):
                 modules = [n.name for n in node.names] if isinstance(node, ast.Import) else [node.module]
-                if any(m not in ('__future__', 'dataclasses', 'typing', 'json') for m in modules):
+                if any(m not in ('__future__', 'dataclasses', 'typing', 'json', 'enum', 'subprocess', 'pathlib') for m in modules):
                     _fail('UNSUPPORTED_IMPORT', source.path)
             elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                 pass
@@ -107,7 +110,17 @@ class _Data:
         if isinstance(node, ast.Name):
             return local[node.id] if node.id in local else self.get(node.id)
         if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
-            values = [self.value(v, local) for v in node.elts]
+            values = []
+            for item in node.elts:
+                if isinstance(item, ast.Starred):
+                    expanded = self.value(item.value, local)
+                    if not isinstance(expanded, (tuple, list, range)) or len(expanded) > 1000:
+                        _fail('UNSUPPORTED_EXPANSION')
+                    values.extend(expanded)
+                else:
+                    values.append(self.value(item, local))
+                if len(values) > 1000:
+                    _fail('DATA_LIMIT')
             return tuple(values) if isinstance(node, ast.Tuple) else set(values) if isinstance(node, ast.Set) else values
         if isinstance(node, ast.Dict):
             pairs = [(self.value(k, local), self.value(v, local)) for k, v in zip(node.keys, node.values)]
@@ -149,14 +162,24 @@ class _Data:
             if len(node.generators) != 1:
                 _fail('UNSUPPORTED_COMPREHENSION')
             comp = node.generators[0]
-            if comp.is_async or comp.ifs or not isinstance(comp.target, ast.Name):
+            if comp.is_async or comp.ifs:
                 _fail('UNSUPPORTED_COMPREHENSION')
             iterable = self.value(comp.iter, local)
             if not isinstance(iterable, (tuple, list, range)) or len(iterable) > 1000:
                 _fail('DATA_LIMIT')
             values = []
             for item in iterable:
-                scope = local | {comp.target.id: item}
+                assigned = {}
+                def bind(target, value):
+                    if isinstance(target, ast.Name) and target.id not in assigned:
+                        assigned[target.id] = value
+                    elif isinstance(target, (ast.Tuple, ast.List)) and isinstance(value, (tuple, list)) and len(target.elts) == len(value):
+                        for child, part in zip(target.elts, value):
+                            bind(child, part)
+                    else:
+                        _fail('UNSUPPORTED_TARGET')
+                bind(comp.target, item)
+                scope = local | assigned
                 values.append((self.value(node.key, scope), self.value(node.value, scope))
                               if isinstance(node, ast.DictComp) else self.value(node.elt, scope))
             if isinstance(node, ast.DictComp):
@@ -239,18 +262,23 @@ def _record(row, data, carrier, line, *, raw=None):
 
 
 def decode_product_sources(sources: tuple[DeclarationSource, ...]) -> tuple[ProofDeclaration, ...]:
-    """Decode the committed B-1 shapes from supplied bytes, without role binding."""
+    """Decode all eight logical carriers from supplied bytes, without role binding."""
     if len(sources) != len(SOURCES) or {s.path for s in sources} != set(SOURCES):
         _fail('SOURCES_MISMATCH')
     data = {s.path: _Data(s) for s in sources}
-    schema, transport, root, assessment, live = (data[p] for p in SOURCES)
+    schema, transport, root, assessment, live, config, ui = (data[p] for p in SOURCES)
     if (schema.get('WORLDS') != ('root', 'assessment')
             or schema.get('ROLES') != ('ORACLE', 'WIRING', 'NON_VACUITY')
             or schema.get('STATUSES') != ('active', 'disputed', 'policy')
             or schema.get('_ROW_KEYS') != ROW_KEYS):
         _fail('DECLARATION_CONTRACT')
     records = []
-    rows = transport.get('TRANSPORT_DIFFERENCES')
+    def rows_of(module, name):
+        rows = module.get(name)
+        if not isinstance(rows, tuple) or not rows:
+            _fail('CARRIER_EMPTY_OR_INCOMPATIBLE', module.source.path + '/' + name)
+        return rows
+    rows = rows_of(transport, 'TRANSPORT_DIFFERENCES')
     for row in rows:
         if (row['status'] not in transport.get('STATUSES') or row['dimension'] not in transport.get('DIMENSIONS')
                 or not row['test_ref'] or (row['status'] == 'DEBT') != bool(row['owner'])):
@@ -262,14 +290,16 @@ def decode_product_sources(sources: tuple[DeclarationSource, ...]) -> tuple[Proo
             transport.definitions['TRANSPORT_DIFFERENCES'].lineno, raw=row))
     records.append(_record(transport.get('REGISTER_COMPLETENESS'), transport, 'REGISTER_COMPLETENESS',
                             transport.definitions['REGISTER_COMPLETENESS'].lineno))
-    for module, name in ((root, 'ROOT_PROOFS'), (assessment, 'ASSESSMENT_PROOFS')):
-        for index, row in enumerate(module.get(name)):
+    for module, name in ((transport, 'AGREEMENTS'), (root, 'ROOT_PROOFS'),
+                         (assessment, 'ASSESSMENT_PROOFS'), (config, 'PROOFS'),
+                         (live, 'PROOFS'), (ui, 'PROOFS')):
+        for index, row in enumerate(rows_of(module, name)):
             record = _record(row, module, name, module.definitions[name].lineno)
             if module is root and index == 0:
                 record = replace(record, provenance=record.provenance + (
                     ('disputed_bindings', json.dumps(root.get('DISPUTED'), sort_keys=True)),))
             records.append(record)
-    for row in live.get('LIVE_PROPERTIES'):
+    for row in rows_of(live, 'LIVE_PROPERTIES'):
         normalized = dict(proof_id=row['proof_id'], property=row['property'], owner=row['owner'], world='root',
                           evidence_associations=(row['node'],), proposed_roles=(), status='policy')
         records.append(_record(normalized, live, 'LIVE_PROPERTIES', live.definitions['LIVE_PROPERTIES'].lineno, raw=row))
@@ -294,9 +324,29 @@ def decode_product_sources(sources: tuple[DeclarationSource, ...]) -> tuple[Proo
 
 
 @dataclass(frozen=True, slots=True)
+class PhysicalNodeFile:
+    selector: str
+    sha256: str
+    validation: str = 'file_and_source_case_token_only'
+    testcase_collection: None = None
+
+
+def _validate_node_file(root: Path, selector: str) -> PhysicalNodeFile:
+    """Same static boundary as the product validator, never a Node testcase census."""
+    path = (root / selector).resolve()
+    if '::' in selector or not selector.endswith('.js') or not path.is_relative_to(root.resolve()) or not path.is_file():
+        _fail('NODE_FILE_INVALID', selector)
+    raw = path.read_bytes()
+    if not re.search(r'\b(?:test|it|describe)\s*\(', raw.decode('utf-8-sig')):
+        _fail('NODE_SOURCE_HAS_NO_CASE_TOKEN', selector)
+    return PhysicalNodeFile(selector, hashlib.sha256(raw).hexdigest())
+
+
+@dataclass(frozen=True, slots=True)
 class PhysicalResolution:
     proof_id: str
     nodes: tuple[consumer_nodes.ConsumerNode, ...]
+    node_files: tuple[PhysicalNodeFile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -306,6 +356,16 @@ class LoadedProductProofs:
 
     def counts(self) -> dict[str, int]:
         return dict(Counter('owner_open' if r.owner is None else r.status for r in self.declarations.records))
+
+    def carrier_counts(self) -> dict[str, int]:
+        counts = Counter()
+        for record in self.declarations.records:
+            origin = dict(record.provenance)
+            name = origin['carrier']
+            if name in ('TRANSPORT_DIFFERENCES', 'REGISTER_COMPLETENESS'):
+                name = 'TRANSPORT_DIFFERENCES+REGISTER_COMPLETENESS'
+            counts[origin['source'] + '::' + name] += 1
+        return dict(counts)
 
 
 def load_product_proofs(binding: CandidateBinding, *, catalog) -> LoadedProductProofs:
@@ -329,19 +389,28 @@ def load_product_proofs(binding: CandidateBinding, *, catalog) -> LoadedProductP
             _fail('OWNER_WORLD_UNKNOWN', record.proof_id)
         for selector in record.evidence_associations[0].selectors:
             file = selector.partition('::')[0]
+            if file.endswith('.js') and '::' in selector:
+                _fail('NODE_FILE_INVALID', selector)
             if (world_of_selector(file) or ROOT_WORLD) != record.world:
                 _fail('EVIDENCE_WORLD_MISMATCH', record.proof_id + '/' + selector)
             files.add(file)
-    collected = consumer_nodes.collect_consumers(binding.root, binding.canonical_python, files)
+    _check_binding(binding, tuple(files) + SOURCES)
+    node_files = {file: _validate_node_file(binding.root, file) for file in files if file.endswith('.js')}
+    collected = consumer_nodes.collect_consumers(binding.root, binding.canonical_python,
+                                                files - node_files.keys())
     resolved = []
     for record in declarations.records:
         found = {}
+        physical_files = []
         for selector in record.evidence_associations[0].selectors:
+            if selector in node_files:
+                physical_files.append(node_files[selector])
+                continue
             matching = [n for n in collected[selector.partition('::')[0]] if selector_matches_nodeid(selector, n.nodeid)]
             if not matching:
                 _fail('EVIDENCE_EMPTY', record.proof_id + '/' + selector)
             found.update((n.nodeid, n) for n in matching)
-        resolved.append(PhysicalResolution(record.proof_id, tuple(sorted(found.values()))))
+        resolved.append(PhysicalResolution(record.proof_id, tuple(sorted(found.values())), tuple(physical_files)))
     _check_binding(binding, SOURCES + tuple(files))
     return LoadedProductProofs(declarations, tuple(resolved))
 
