@@ -352,6 +352,24 @@ def plan_integration(
     lock_deltas: DependencyDeltas | None = None,
     product_root: Path | None = None,
 ) -> EvidencePlan:
+    """Bind the shared T3 selection to the verified executing export."""
+    from .planner import _bind_selection
+    return _bind_selection(_select_integration(
+        changeset, catalog, candidate_fingerprint, policy=policy,
+        lock_deltas=lock_deltas, product_root=product_root,
+    ))
+
+
+def _select_integration(
+    changeset: ChangeSet,
+    catalog: EvidenceCatalog,
+    candidate_fingerprint: str,
+    *,
+    policy: IntegrationPolicy = IntegrationPolicy.OFF,
+    lock_deltas: DependencyDeltas | None = None,
+    product_root: Path | None = None,
+    consumers=None,
+):
     """Translate existing impact semantics into a fresh candidate-bound T3 plan.
 
     `lock_deltas` (BL-147 AP-4 WO-4-D, PL R1): the candidate's world dependency
@@ -360,10 +378,11 @@ def plan_integration(
     """
     if not isinstance(policy, IntegrationPolicy):
         raise ContractError("policy must be an IntegrationPolicy")
-    from .planner import _plan_architecture
-    architecture = _plan_architecture(
+    from .planner import _select_architecture
+    from .qualification import _Selection
+    architecture = _select_architecture(
         changeset, catalog, lock_deltas=lock_deltas, product_root=product_root,
-        lifecycle=PlanLifecycle.INTEGRATION,
+        lifecycle=PlanLifecycle.INTEGRATION, consumers=consumers,
     )
     catalog = product_catalog(catalog)
     triggered_family_ids = architecture.triggered_family_ids
@@ -397,7 +416,7 @@ def plan_integration(
                 PlanReason(ReasonCode.DEVINFRA_ONLY_OMITTED, family_id)
                 for family_id in omitted
             )
-    plan = EvidencePlan.create(
+    selection = _Selection(
         requested_gate=GateLevel.T3,
         lifecycle=PlanLifecycle.INTEGRATION,
         source_identity=integration_identity(candidate_fingerprint, catalog.digest),
@@ -411,7 +430,9 @@ def plan_integration(
     )
     # E2 again on what T3 will run: the policy rewrite above replaced batches.
     return require_plan_completeness(
-        plan, catalog, committed_consumer_map(product_root), changed_surface_paths(changeset),
+        selection, catalog,
+        committed_consumer_map(product_root) if consumers is None else consumers,
+        changed_surface_paths(changeset),
     )
 
 

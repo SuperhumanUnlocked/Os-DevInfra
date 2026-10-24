@@ -38,6 +38,7 @@ from .contracts import (
 )
 from .consumer_map import freshness_refusals
 from .identity import ContractError, digest_payload
+from .qualification import _Selection
 from .worlds import (
     DEPENDENCY_CLI_TOOLS,
     PYPROJECT_DEPENDENCY_SECTIONS,
@@ -1308,6 +1309,14 @@ def plan_development(
     )
 
 
+def _bind_selection(selection: _Selection) -> EvidencePlan:
+    # The existing factory must still measure the verified selected export.
+    # No tool identity can be supplied through the selection arguments.
+    if type(selection) is not _Selection:
+        raise ContractError("binding requires an internal selection")
+    return EvidencePlan.create(**_Selection._arguments(selection))
+
+
 def _plan_architecture(
     changeset: ChangeSet,
     catalog: EvidenceCatalog,
@@ -1318,6 +1327,22 @@ def _plan_architecture(
     consumer_delta: ConsumerMapDelta | None = None,
     lifecycle: PlanLifecycle = PlanLifecycle.DEVELOPMENT,
 ) -> EvidencePlan:
+    return _bind_selection(_select_architecture(
+        changeset, catalog, lock_deltas=lock_deltas, consumers=consumers,
+        product_root=product_root, consumer_delta=consumer_delta, lifecycle=lifecycle,
+    ))
+
+
+def _select_architecture(
+    changeset: ChangeSet,
+    catalog: EvidenceCatalog,
+    *,
+    lock_deltas: DependencyDeltas | None = None,
+    consumers: ConsumerMap | None = None,
+    product_root: Path | None = None,
+    consumer_delta: ConsumerMapDelta | None = None,
+    lifecycle: PlanLifecycle = PlanLifecycle.DEVELOPMENT,
+) -> _Selection:
     """Select architecture evidence using the destination lifecycle's policy.
 
     `lock_deltas` (BL-147 AP-4 WO-4-C): what moved in the world dependency files
@@ -1744,7 +1769,7 @@ def _plan_architecture(
         for surface in surfaces
     ):
         raise ContractError("non-documentation mapping selects zero executable members")
-    plan = EvidencePlan.create(
+    selection = _Selection(
         requested_gate=level,
         lifecycle=lifecycle,
         source_identity=changeset.development_identity,
@@ -1759,4 +1784,4 @@ def _plan_architecture(
     # E2 at plan time, not at acceptance: an incomplete plan is refused before a
     # single batch spends time, and every entry point (T1/T2 here, T3 through
     # `plan_integration`) passes this one check.
-    return require_plan_completeness(plan, catalog, consumers, changed_paths)
+    return require_plan_completeness(selection, catalog, consumers, changed_paths)
