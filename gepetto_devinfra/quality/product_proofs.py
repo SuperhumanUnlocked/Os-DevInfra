@@ -418,7 +418,7 @@ def load_product_proofs(binding: CandidateBinding, *, catalog) -> LoadedProductP
 def resolve_product_proofs(loaded: LoadedProductProofs, obligations: tuple[ProofObligation, ...], **policy):
     """Admit only explicit policy over an unambiguous whole evidence group.
 
-    Independent leg mappings are absent from B-1 records. Neither ordering,
+    Reviewed B-1/B-2 records carry no independent leg mappings. Neither ordering,
     selector spelling nor advisory roles may manufacture that distinction.
     """
     records = {r.proof_id: r for r in loaded.declarations.records}

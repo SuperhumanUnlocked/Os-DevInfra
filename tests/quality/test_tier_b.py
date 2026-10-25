@@ -163,6 +163,9 @@ def test_real_pytest_filters_and_attests_by_gate(tmp_path, kind, record_property
                PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTEST_PLUGINS="xdist.plugin",
                PYTEST_XDIST_AUTO_NUM_WORKERS="2", PYTHONDONTWRITEBYTECODE="1")
     env.pop("PYTEST_ADDOPTS", None)
+    # The nested controller must establish its own worker identities.
+    for key in ("PYTEST_XDIST_WORKER", "PYTEST_XDIST_WORKER_COUNT", "PYTEST_XDIST_TESTRUNUID"):
+        env.pop(key, None)
 
     def runner(argv, cwd):
         return subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=30)

@@ -1,10 +1,40 @@
 # Quality engine — behaviour and migration reference
 
-## Current status — BL-171 WO-4-D1
+## Reference scope
 
-Catalog v2 declares explicit repository worlds and candidate-facing projections. Pure tool suites stay Lane-9 self-proof; product-facing oracles execute from verified run-bound exports with explicit candidate inputs. Product launchers are present; no live activation or product gate occurred in this WO. Physical MOVE removal and committed-map refresh are complete. The AP-2 extraction status below is historical; current audit: REPOSITORY_WORLDS.md.
+Current repository/world operations: [REPOSITORY_WORLDS.md](REPOSITORY_WORLDS.md).
+Source owns executable behavior. BL-171 extraction and WO-specific acceptance notes
+below are historical, not current activation status, inventories or test authority.
 
-## BL-171 AP-2b extraction boundary
+## Non-authorizing BL-176 interfaces
+
+These interfaces inspect candidate data; they do not activate an export, create an
+executable EvidencePlan/receipt, register a Family or migrate a catalog selector.
+Product owns proof declarations; DevInfra owns required roles, independent legs
+and gate eligibility. Product-proposed roles cannot weaken an obligation.
+
+| Source / interface | Operational boundary |
+|---|---|
+| `gepetto_devinfra/quality/qualification.py::qualify_development` / `qualify_integration` | Use the productive planner's shared selection computation and normal verified input readers. Return `QualificationResult` with `qualification_only=true`, `execution_authority=none` and an engine-content fingerprint, not VERIFIED export/run identity. Productive planning still enforces selected-export identity. |
+| `semantic_resolver.py::capture_candidate` / `read_declarations` | Bind exact candidate source, canonical interpreter worlds, environment and supplied declaration bytes. Adapters decode these bytes; they do not import Product runtime or define a second persistent register. |
+| `semantic_resolver.py::resolve_semantic_evidence` | Explicit `ProofObligation`/`RequiredLeg` inputs resolve actual pytest nodes and inherited markers into shadow `EvidenceMember` representations. Missing proof/leg, wrong owner/world, stale source, empty evidence, false Tier-B metadata and overlapping independent legs refuse. Result `ShadowResolution` has no execution authority. Collection proves identity/markers, not semantic assertion adequacy. |
+| `product_proofs.py::decode_product_sources` / `load_product_proofs` / `resolve_product_proofs` | The reviewed `SOURCES` carriers and finite AST data decoder own supported syntax. No arbitrary eval/exec or Product-module import. Policy/disputed/owner-open records are retained but cannot silently satisfy mandatory obligations. Flat evidence groups do not supply guessed independent legs. Node associations receive physical file validation, not testcase-level Node collection or runtime PASS. |
+| `consumer_nodes.py::collect_consumers` | Bounded requested-module pytest collection per canonical world; inherited markers and source/interpreter/cache identity are checked. It executes collection hooks, not test bodies; failures, partial/empty evidence or stale inputs refuse. |
+
+Use explicit candidate root/interpreter, verified ConsumerMap/catalog contexts and
+reviewed DevInfra obligations. Preserve refusal evidence; renew changed source/world
+bindings rather than weakening checks. No implicit CLI or automatic production
+admission exists for the shadow resolver. Further semantic discovery/migration is
+BL-178 scope, not a remaining BL-176 optimization task.
+
+Focused verification entrypoints (run only under an authorized envelope):
+`tests/quality/test_pre_activation_qualification.py`, `test_semantic_resolver.py`,
+`test_product_proofs.py` and `test_e2_tier_b.py`. Local observation/reporting has its
+separate operational reference in
+`gepetto_devinfra/test_justification/FACT_SHEET.md` and methodology in
+`docs/TEST_JUSTIFICATION.md`.
+
+## BL-171 AP-2b extraction boundary (historical)
 
 Status: **engine present, not wired to product**. This is the moved quality-engine
 behaviour reference, owned by DevInfra. Package: `gepetto_devinfra.quality`.

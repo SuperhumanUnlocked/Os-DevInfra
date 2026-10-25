@@ -238,7 +238,7 @@ def read_declarations(
 ) -> BoundDeclarations:
     """Normalize bound source bytes; adapter owns decoding, not role authority.
 
-    No product register syntax is imposed. The future adapter must decode only
+    No product register syntax is imposed. The adapter must decode only
     these bytes, without importing product runtime or consulting another source.
     """
     if (not isinstance(source_files, tuple) or not source_files

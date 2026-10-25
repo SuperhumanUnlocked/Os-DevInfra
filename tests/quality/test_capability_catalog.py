@@ -120,7 +120,7 @@ def context() -> ExecutionContext:
         lane_id="1",
         worktree_identity="wt",
         privilege=PrivilegeLevel.STANDARD,
-        interpreter_identity="py",
+        interpreter_identity=str(reference().python),
         execution_owner="EX1",
         serialized=False,
     )
