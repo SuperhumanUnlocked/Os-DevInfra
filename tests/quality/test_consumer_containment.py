@@ -10,7 +10,9 @@ import pytest
 
 from gepetto_devinfra.quality import MemberRole, plan_development, representative_catalog
 from gepetto_devinfra.quality.worlds import pytest_provider_for
-from tests.quality.test_quality_planner import changeset, snapshot_entry, execution_context
+from tests.quality.test_quality_planner import (
+    changeset, snapshot_entry, execution_context, actual_tier_b_nodes, integration_selection,
+)
 
 ROOT = reference().root
 # Reviewed producer -> consumer relations; deliberately independent of catalog data.
@@ -769,7 +771,18 @@ ORACLE_RELATIONS = (('s1.workspace_root_isolation',
 def test_existing_dedicated_oracles_remain_selected(catalog, family, producer, consumer, selector, disposition, reason):
     assert disposition == "ORACLE" and reason
     plan = plan_development(changeset(catalog, snapshot_entry(producer)), catalog, product_root=reference().root)
-    assert any(m.role is MemberRole.ORACLE and covers(m.id.removeprefix("pytest:"), selector)
-        for m in catalog.family(family).members)
-    assert any(r.family_id == family and covers(r.member_id.removeprefix("pytest:"), selector)
-        for b in plan.batches for r in b.members)
+    oracles = [m for m in catalog.family(family).members
+               if m.role is MemberRole.ORACLE and covers(m.id.removeprefix("pytest:"), selector)]
+    assert oracles and all(m.required for m in oracles)
+    assert family in plan.family_ids
+    actual_tier_b_nodes(catalog, [(family, m) for m in oracles])
+    expected = {(family, m.id) for m in oracles if "tier_b" not in m.deselected_markers}
+    bound = {(r.family_id, r.member_id) for b in plan.batches for r in b.members
+             if r.family_id == family and covers(r.member_id.removeprefix("pytest:"), selector)}
+    assert bound == expected
+    t3 = integration_selection(changeset(catalog, snapshot_entry(producer)), catalog)
+    assert family in t3.family_ids
+    assert {(family, m.id) for m in oracles} == {
+        (r.family_id, r.member_id) for b in t3.batches for r in b.members
+        if r.family_id == family and covers(r.member_id.removeprefix("pytest:"), selector)
+    }

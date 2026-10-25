@@ -38,7 +38,6 @@ from gepetto_devinfra.quality.planner import ConsumerMap
 from tests.quality import (
     owner_sweep_family_ids,
     assert_global_substitution_shape,
-    marker_exempt_members,
     planned_with_additions,
 )
 
@@ -93,6 +92,75 @@ def reason_pairs(plan):
 
 def batches_for(plan, provider: str):
     return tuple(batch for batch in plan.batches if batch.provider == provider)
+
+
+def actual_tier_b_nodes(catalog, members):
+    """Validate declarations against candidate/world-bound inherited pytest markers."""
+    from gepetto_devinfra.quality.consumer_nodes import collect_consumers
+    from gepetto_devinfra.quality.member_coverage import selector_matches_nodeid
+
+    declarations = {(fid, member.id): catalog.declaration(fid, "member", member.id)
+                    for fid, member in members if "tier_b" in member.deselected_markers}
+    if not declarations:
+        return {}
+    files = {selector.partition("::")[0] for declaration in declarations.values()
+             for selector in declaration.product_selectors}
+    collected = collect_consumers(reference().root, reference().python, files)
+    result = {}
+    for key, declaration in declarations.items():
+        selected = {node.nodeid: node for selector in declaration.product_selectors
+                    for node in collected[selector.partition("::")[0]]
+                    if selector_matches_nodeid(selector, node.nodeid)}
+        assert selected, (key, "empty B association")
+        assert all("tier_b" in node.markers for node in selected.values()), (key, "mixed/false B declaration")
+        result[key] = tuple(selected.values())
+    return result
+
+
+def expected_gate_providers(catalog, plan, *, substitute=False):
+    """Independent test oracle: declared mandatory evidence, gate, D24/D26 and world.
+
+    Does not call member_is_bound or derive expected members from planner batches.
+    """
+    selected = [product_catalog(catalog).family(fid) for fid in plan.family_ids]
+    actual_tier_b_nodes(catalog, [(f.id, m) for f in selected for m in f.members if m.required])
+    omitted = {"live"} if plan.requested_gate is GateLevel.T3 else {"live", "process", "tier_b"}
+    expected = {}
+    for family in selected:
+        for member in family.members:
+            markers = set(member.deselected_markers)
+            if not member.required or ("tier_b" in markers and plan.requested_gate is not GateLevel.T3):
+                continue
+            if markers & {"live", "process"} and family.id not in plan.triggered_family_ids:
+                continue
+            provider = member.provider
+            world = catalog.declaration(family.id, "member", member.id).world
+            if substitute and provider == "pytest" and world == "product-candidate" and not markers & omitted:
+                provider = "full_pytest"
+            expected[family.id, member.id] = provider
+    return expected
+
+
+def assert_gate_bindings(catalog, plan, *, substitute=False):
+    expected = expected_gate_providers(catalog, plan, substitute=substitute)
+    observed = {}
+    for batch in plan.batches:
+        for ref in batch.members:
+            key = ref.family_id, ref.member_id
+            assert key not in observed, (key, "duplicate attestation binding")
+            observed[key] = batch.provider
+    assert observed == expected, "gate-bound member/provider mismatch"
+
+
+def integration_selection(change, catalog, *, full=False):
+    from gepetto_devinfra.quality import digest_content
+    from gepetto_devinfra.quality.integration import IntegrationPolicy
+    from gepetto_devinfra.quality.qualification import qualify_integration
+
+    # Diagnostic unit-test input, never an accepted candidate/run binding or receipt.
+    return qualify_integration(change, catalog, digest_content(b"gate-oracle-diagnostic").removeprefix("sha256:"),
+        policy=IntegrationPolicy.REQUIRE_FULL_PYTEST if full else IntegrationPolicy.OFF,
+        product_root=reference().root).selection
 
 
 def with_complete_boundary(catalog: EvidenceCatalog, owner: str) -> EvidenceCatalog:
@@ -203,13 +271,12 @@ class TestContainment:
         references = {
             (ref.family_id, ref.member_id) for batch in ordinary for ref in batch.members
         }
-        expected = {
-            (family_id, member.id)
-            for family_id in plan.family_ids
-            for member in product_catalog(complete).family(family_id).members
-            if member.required and member.provider == "pytest"
-        }
+        expected = {key for key, provider in expected_gate_providers(complete, plan).items()
+                    if provider == "pytest"}
         assert references == expected
+        assert_gate_bindings(complete, plan)
+        t3 = integration_selection(changeset(complete, snapshot_entry(path)), complete)
+        assert_gate_bindings(complete, t3)
 
     def test_unmapped_path_uses_global_fallback(self, catalog):
         path = "Gepetto/new_unknown.py"
@@ -224,15 +291,14 @@ class TestContainment:
         }
         # D24. Every required pytest member the full run really executes, and
         # only those: a member declaring a marker the run deselects is not a
-        # member the run can stand in for, so it is subtracted here and proven
-        # present on its own batch instead.
-        expected_references = {
-            (family.id, member.id)
-            for family in product_catalog(catalog).families
-            for member in family.members
-            if member.required and member.provider == "pytest" and catalog.declaration(family.id,"member",member.id).world=="product-candidate"
-        } - marker_exempt_members(product_catalog(catalog))
+        # member the run can stand in for. live/process may need an ordinary
+        # triggered batch; tier_b is omitted entirely until T3.
+        expected_references = {key for key, provider in expected_gate_providers(
+            catalog, plan, substitute=True).items() if provider == "full_pytest"}
         assert full_references == expected_references
+        assert_gate_bindings(catalog, plan, substitute=True)
+        t3 = integration_selection(changeset(catalog, snapshot_entry(path)), catalog, full=True)
+        assert_gate_bindings(catalog, t3, substitute=True)
         assert_global_substitution_shape(catalog, plan)
 
     def test_incomplete_shared_surface_is_bounded_by_its_consumers(self, catalog):
@@ -769,3 +835,93 @@ class TestEmptyEvidenceRefusal:
             entries.append(snapshot_entry("docs/quality/CATALOG_MAP.md"))
         with pytest.raises(ContractError, match="zero executable members"):
             plan_development(changeset(catalog, *entries), catalog, product_root=reference().root)
+
+
+def test_gate_omissions_and_false_full_substitution_are_refused(catalog, tmp_path):
+    """Independent fault inputs, never executable evidence or accepted receipts."""
+    from gepetto_devinfra.quality.contracts import MemberRef
+    from gepetto_devinfra.quality.consumer_nodes import collect_consumers
+    from gepetto_devinfra.quality.execution import _batch_identity, validate_development_plan
+    from gepetto_devinfra.quality.member_coverage import (
+        NodeRecord, NodeTrace, TraceSession, member_coverage_refusals,
+    )
+    from gepetto_devinfra.quality.planner import committed_consumer_map, require_plan_completeness
+    from tests.quality.test_tier_b import with_batches
+
+    path = "Gepetto/M2/flow/action_registry.py"
+    change = changeset(catalog, snapshot_entry(path))
+    ordinary = plan_development(change, catalog, product_root=reference().root)
+    assert_gate_bindings(catalog, ordinary)
+    validate_development_plan(ordinary, catalog)
+    a_key = ("m2.action_vocabulary", "pytest:Gepetto/M2/flow/tests/test_action_registry.py")
+    b_key = ("m2.execute_dto", "pytest:Gepetto/M2/tests/test_bl064_execute_contract.py")
+
+    def remove_refs(plan, keys):
+        batches = []
+        for batch in plan.batches:
+            members = tuple(r for r in batch.members if (r.family_id, r.member_id) not in keys)
+            if members:
+                changed = replace(batch, members=members)
+                batches.append(replace(changed, id=_batch_identity(changed)))
+        return with_batches(plan, tuple(batches))
+
+    assert a_key in expected_gate_providers(catalog, ordinary)
+    missing_a = remove_refs(ordinary, {a_key})
+    with pytest.raises(ContractError, match="do not exactly cover required evidence"):
+        validate_development_plan(missing_a, catalog)
+    with pytest.raises(AssertionError, match="gate-bound member/provider mismatch"):
+        assert_gate_bindings(catalog, missing_a)
+
+    # Losing the downstream Family must still expose its actual A consumer to E2.
+    consumer = "Gepetto/EC/contracts/tests/test_capability_manifest.py"
+    consumers = committed_consumer_map(reference().root)
+    assert consumer in consumers.modules[path]["tests"]
+    require_plan_completeness(ordinary, catalog, consumers, (path,), product_root=reference().root)
+    lost = {r.family_id for batch in ordinary.batches for r in batch.members
+            if any(consumer == s.partition("::")[0]
+                   or consumer.startswith(s.partition("::")[0].rstrip("/") + "/")
+                   for s in catalog.declaration(r.family_id, "member", r.member_id).product_selectors)}
+    assert lost and "m2.action_vocabulary" in lost
+    missing_downstream = remove_refs(ordinary, {(r.family_id, r.member_id)
+        for batch in ordinary.batches for r in batch.members if r.family_id in lost})
+    missing_downstream = with_batches(missing_downstream, missing_downstream.batches,
+        family_ids=tuple(fid for fid in ordinary.family_ids if fid not in lost),
+        triggered_family_ids=tuple(fid for fid in ordinary.triggered_family_ids if fid not in lost))
+    with pytest.raises(ContractError, match="CONSUMER_NOT_RUN: " + consumer):
+        require_plan_completeness(missing_downstream, catalog, consumers, (path,), product_root=reference().root)
+
+    global_plan = plan_development(changeset(catalog, snapshot_entry("Gepetto/new_unknown.py")),
+                                   catalog, product_root=reference().root)
+    assert_gate_bindings(catalog, global_plan, substitute=True)
+    full = next(batch for batch in global_plan.batches if batch.provider == "full_pytest")
+    changed = replace(full, members=full.members + (MemberRef(*b_key),))
+    changed = replace(changed, id=_batch_identity(changed))
+    false_full = with_batches(global_plan, tuple(changed if b.id == full.id else b for b in global_plan.batches))
+    with pytest.raises(ContractError, match="binds marker-exempt member"):
+        validate_development_plan(false_full, catalog)
+    with pytest.raises(AssertionError, match="gate-bound member/provider mismatch"):
+        assert_gate_bindings(catalog, false_full, substitute=True)
+
+    t3 = integration_selection(changeset(catalog, snapshot_entry("Gepetto/M2/dtos/ui/execute.py")), catalog)
+    assert_gate_bindings(catalog, t3)
+    assert b_key in expected_gate_providers(catalog, t3)
+    results = []
+    for label, plan, key in (("ordinary A", ordinary, a_key), ("mandatory T3 B", t3, b_key)):
+        batch = next(b for b in plan.batches if any((r.family_id, r.member_id) == key for r in b.members))
+        selected_ref = next(r for r in batch.members if (r.family_id, r.member_id) == key)
+        scoped = replace(batch, members=(selected_ref,))
+        scoped = replace(scoped, id=_batch_identity(scoped))
+        selector = key[1].partition(":")[2]
+        nodes = collect_consumers(reference().root, reference().python, (selector,))[selector]
+        assert nodes
+        trace = NodeTrace(TraceSession(0, 1), {n.nodeid: NodeRecord("passed", 1) for n in nodes}, (), {})
+        assert member_coverage_refusals(trace, scoped, catalog=catalog, plan=plan) == []
+        mutants = [(trace._replace(nodes={}), "no pytest node"),
+                   (trace._replace(nodes={n.nodeid: NodeRecord("skipped", 1) for n in nodes}), "only SKIPPED")]
+        if label == "mandatory T3 B":
+            mutants.append((trace._replace(nodes={}, deselected={n.nodeid: ("tier_b",) for n in nodes}), "SILENTLY_DESELECTED"))
+        for mutant, error in mutants:
+            refusals = member_coverage_refusals(mutant, scoped, catalog=catalog, plan=plan)
+            assert any(error in refusal for refusal in refusals), (label, error, refusals)
+            results.append((label, error, refusals))
+    (tmp_path / "gate-refusals.txt").write_text(repr(results), encoding="utf-8")

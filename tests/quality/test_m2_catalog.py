@@ -38,6 +38,9 @@ from gepetto_devinfra.quality import (
 )
 from gepetto_devinfra.quality.member_coverage import member_selector, selector_matches_nodeid
 from gepetto_devinfra.quality.planner import domain_family_ids
+from tests.quality.test_quality_planner import (
+    assert_gate_bindings, expected_gate_providers, integration_selection,
+)
 from tests.quality import (
     owner_sweep_family_ids,
     assert_boundary_shape,
@@ -491,13 +494,27 @@ class TestM2ConsumerMembers:
         """The finding, inverted. Measured on `fd1739a0`, before the repair:
         `routed_results.py` T1 96n ran 1 of 5, `dtos/ui/execute.py` T1 15n ran 1
         of 4, `policy/governance_bundle.py` T1 42n ran 2 of 5."""
-        plan = plan_development(changeset(catalog, entry(module)), catalog, product_root=reference().root)
+        from gepetto_devinfra.quality.consumer_nodes import collect_consumers
+
+        change = changeset(catalog, entry(module))
+        plan = plan_development(change, catalog, product_root=reference().root)
+        assert plan.requested_gate is GateLevel.T1
+        assert_gate_bindings(catalog, plan)
+        collected = collect_consumers(reference().root, reference().python, CONSUMED_MODULES[module])
         selectors = bound_selectors(catalog, plan)
-        missing = [c for c in CONSUMED_MODULES[module] if not runs(selectors, c)]
-        assert missing == [], (
-            f"{module} plans {plan.requested_gate.value} "
-            f"{sorted(plan.family_ids)} and does not run {missing}"
-        )
+        t3 = integration_selection(change, catalog)
+        assert_gate_bindings(catalog, t3)
+        t3_selectors = bound_selectors(catalog, t3)
+        for consumer in CONSUMED_MODULES[module]:
+            nodes = collected[consumer]
+            assert nodes, consumer
+            required_a = {n.nodeid for n in nodes if "tier_b" not in n.markers}
+            covered_a = {node for node in required_a
+                         if any(selector_matches_nodeid(s, node) for s in selectors)}
+            assert covered_a == required_a, (module, consumer, "missing A consumer")
+            required_t3 = {n.nodeid for n in nodes}
+            assert {node for node in required_t3
+                    if any(selector_matches_nodeid(s, node) for s in t3_selectors)} == required_t3
 
     @pytest.mark.parametrize("module", sorted(CONSUMED_MODULES))
     def test_the_repair_kept_the_plan_bounded(self, catalog, module):
@@ -651,7 +668,12 @@ class TestM2Planning:
             (reference.family_id, reference.member_id)
             for batch in plan.batches for reference in batch.members
         }
-        assert {family_id for family_id, _ in refs} == set(plan.family_ids)
+        expected = expected_gate_providers(catalog, plan)
+        assert refs == set(expected)
+        deferred = set(plan.family_ids) - {fid for fid, _ in refs}
+        for fid in deferred:
+            mandatory = [m for m in catalog.family(fid).members if m.required]
+            assert mandatory and all("tier_b" in m.deselected_markers for m in mandatory), fid
 
     def test_incomplete_relation_broadens_to_its_domain(self, catalog):
         # AP-3d: an INCOMPLETE Family under an INCOMPLETE boundary is what falls
