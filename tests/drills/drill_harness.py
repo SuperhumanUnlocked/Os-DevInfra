@@ -65,38 +65,6 @@ CONTROLLER = LANE_ROOT / "tools" / "dev-lanes.ps1"
 # What dev-lanes.ps1 actually reaches for inside the repo it is pointed at: the
 # devtools it shells out to, and the quality package those import transitively.
 # External tool import-closure manifest; no entry is copied into a product candidate.
-MIRRORED_MODULES = (
-    'gepetto_devinfra/__init__.py',
-    'gepetto_devinfra/revisions.py',
-    'gepetto_devinfra/devtools/__init__.py',
-    'gepetto_devinfra/devtools/dep_surface.py',
-    'gepetto_devinfra/devtools/env_guard.py',
-    'gepetto_devinfra/devtools/provenance.py',
-    'gepetto_devinfra/quality/__init__.py',
-    'gepetto_devinfra/quality/catalog.py',
-    'gepetto_devinfra/quality/catalog_bootstrap.py',
-    'gepetto_devinfra/quality/catalog_capabilities.py',
-    'gepetto_devinfra/quality/catalog_devinfra.py',
-    'gepetto_devinfra/quality/catalog_m2.py',
-    'gepetto_devinfra/quality/catalog_map.py',
-    'gepetto_devinfra/quality/catalog_owners.py',
-    'gepetto_devinfra/quality/catalog_s1.py',
-    'gepetto_devinfra/quality/catalog_scoped.py',
-    'gepetto_devinfra/quality/catalog_shared.py',
-    'gepetto_devinfra/quality/consumer_map.py',
-    'gepetto_devinfra/quality/contracts.py',
-    'gepetto_devinfra/quality/execution.py',
-    'gepetto_devinfra/quality/gate_timing.py',
-    'gepetto_devinfra/quality/gepetto_node_trace.py',
-    'gepetto_devinfra/quality/identity.py',
-    'gepetto_devinfra/quality/repository_policy.py',
-    'gepetto_devinfra/quality/integration.py',
-    'gepetto_devinfra/quality/member_coverage.py',
-    'gepetto_devinfra/quality/node_test.py',
-    'gepetto_devinfra/quality/planner.py',
-    'gepetto_devinfra/quality/source.py',
-    'gepetto_devinfra/quality/worlds.py',
-)
 # The T3 payload convention dev-lanes.ps1 derives receipt and bundle paths from
 # (D3). Named here because a drill has to find the same files the controller
 # writes without being told where they are -- which is the property under test.
@@ -236,7 +204,6 @@ class LaneRootFacts:
     hooks_path: Path
     canonical_python: Path
     audit_log: Path
-    mirrored: tuple[str, ...]
     tip: str
 
 
@@ -718,7 +685,6 @@ class DrillRepo:
             hooks_path=hooks_dir,
             canonical_python=python_path,
             audit_log=self.common_dir / MASTER_GUARD_AUDIT_LOG,
-            mirrored=MIRRORED_MODULES,
             tip=tip,
         )
 

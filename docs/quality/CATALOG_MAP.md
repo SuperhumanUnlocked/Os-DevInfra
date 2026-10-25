@@ -36,11 +36,11 @@ KEEP, or the reshaping ruled for the Family -- RECLASSIFY already applied, SPLIT
 and NARROW owed by AP-3. It is not a planner input.
 
 
-116 Families over 411 members and 16 owner boundaries.
+116 Families over 413 members and 16 owner boundaries.
 
-Catalog digest (map context): `sha256:948c72f8e2a23e349b49108d2b4c53683f9349d4e24b4ebe00e28e6fed6b9964`
+Catalog digest (map context): `sha256:fb80470b8acfe4e17df4ad75662ac24340f5aecc60160237ac4e47a811b37c12`
 
-Catalog schema: 2; digest-bound repository addresses: 1028.
+Catalog schema: 2; digest-bound repository addresses: 1029.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -73,7 +73,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `dev.lane_provenance` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | Development commands execute from the assigned lane and canonical package origin. | devinfra | 0 |
 | `dev.lanes_fact_sheet_consistency` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 10 exact | The operating FACT_SHEET command, result, phase, recovery, and reference contracts match the live controller. | devinfra | 0 |
 | `dev.master_guard_hooks` | devinfra | **bounded** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `.githooks/**` · `Gepetto/E3/tests/**` | Repository hooks enforce the master guard for real, report activation in self-test mode, and write audit evidence only when they are not self-testing. | devinfra, product-candidate | 0 |
-| `dev.mirror_parity` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 4 exact | The three hand-maintained mirror lists name every Gepetto/E3/quality module a disposable lane root will import, and every listed module closes its imports inside the list. | devinfra | 0 |
+| `dev.mirror_parity` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 4 exact | Disposable DevInfra tool exports include the maintained engine modules, import only from their verified export, and refuse missing required dependencies or damaged export contents. | devinfra | 0 |
 | `dev.mutation_sentinel` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 11 exact | Tracked, untracked, staged-candidate, and upstream-master mutation after evidence invalidates verification. | devinfra | 0 |
 | `dev.quality_catalog` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 19 exact | A change to the catalog modules is attested by the catalog proofs: frozen Family sets, owner partitions, consumer containment, the domain derivation and the conftest rule. | devinfra | 0 |
 | `dev.quality_engine_core` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 9 exact | A change to the evidence engine's core -- contracts, identity, planner, execution, integration, worlds, the source snapshot and the consumer-map generator -- is attested by the whole engine suite that proves catalog, planner, execution and integration behaviour. | devinfra | 0 |
@@ -178,7 +178,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `cross.failure_vocabulary` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 4 exact | M2 failure classes, issue codes, remediation, and projection policy remain total and fail closed across S1 and worker seams. | product-candidate | 5 |
 | `cross.governance_diagnostics` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | M2 governance diagnostics are retained for audit/debug seams and excluded from default model-facing payloads. | product-candidate | 4 |
 | `cross.governance_library_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 7 exact | The MK governance modules consumed across S1, M2, the Router, persistence and E3 keep the identity, binding and reconstruction contract those consumers read. | product-candidate | 3 |
-| `cross.ui_dto_discipline` | product | — | KEEP | INCOMPLETE | GLOBAL | 6 exact | M2 orchestration-facing UI DTOs preserve required fields, types, examples, and domain separation across producer peers. | product-candidate | 5 |
+| `cross.ui_dto_discipline` | product | — | KEEP | INCOMPLETE | GLOBAL | 6 exact | M2 orchestration-facing UI DTOs preserve required fields, types, examples, and domain separation across producer peers. | product-candidate | 7 |
 | `cross.ui_endpoint_dto_discipline` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:M2 | 10 exact | Every UI-stable endpoint across S1, the Router and M2 declares a response_model resolving to an allowed dtos.ui DTO. | product-candidate | 5 |
 | `governance.ops_authorization` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | Governance settings and operations authorize S1 actions and preserve denial semantics. | product-candidate | 2 |
 | `governance.session_approval_poll` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | Session requests, approvals, denials, revocation, and poll outcomes form one governed lifecycle. | product-candidate | 2 |
@@ -189,7 +189,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `m2.component_journey` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | The M2 execute component journey preserves routing, governance, response, and unavailable-state behavior. | product-candidate | 3 |
 | `m2.config_dynamic_endpoint` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 3 exact | M2 configuration and dynamic endpoint resolution obey precedence, normalization, and deterministic selection. | product-candidate | 2 |
 | `m2.confirmation_lifecycle` | product | — | KEEP | EXPLICIT | OWNER:M2 | 3 exact | M2 confirmation requests transition deterministically through pending, execution, rejection, and expiry. | product-candidate | 4 |
-| `m2.correlation` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 3 exact | M2 requires canonical correlation identity and preserves it across execute and result boundaries. | product-candidate | 3 |
+| `m2.correlation` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 2 exact | M2 requires canonical correlation identity and preserves it across execute and result boundaries. | product-candidate | 2 |
 | `m2.discovery` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 2 exact | M2 worker discovery filters runtime capability and carries governed worker metadata without legacy sources. | product-candidate | 1 |
 | `m2.displaced_s1_evidence` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | S1-located identity, authorization, and approval evidence continues to protect M2 enforcement semantics. | product-candidate | 3 |
 | `m2.execute_dto` | product | — | KEEP | EXPLICIT | OWNER:M2 | 2 exact | M2 execute DTOs expose a discriminated, fail-closed UI response and error contract. | product-candidate | 4 |
@@ -224,7 +224,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `cross.adapter_parity` | product | — | KEEP | INCOMPLETE | GLOBAL | 9 exact | S1 MCP, HTTP, and worker adapter inventories preserve declared exposure and route topology. | product-candidate | 6 |
 | `cross.contract_declaration_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 3 exact | The declaration modules consumed outside the contracts package keep the vocabulary, domain and package surface their S1, M2, WorkerBee and comms-harness consumers import. | product-candidate | 3 |
 | `cross.persistence_library_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 8 exact | The persistence modules consumed outside Gepetto/persistence keep the database registry, identity, classification, seed and baseline contracts their S1, Registry, M2 and MK consumers depend on. | product-candidate | 4 |
-| `cross.runtime_config_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | The runtime-configuration modules consumed outside Gepetto/config keep the precedence, schema and environment-key resolution their bootstrap, Router, WorkerBee, M2 and S1 consumers depend on. | product-candidate | 4 |
+| `cross.runtime_config_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | The runtime-configuration modules consumed outside Gepetto/config keep the precedence, schema and environment-key resolution their bootstrap, Router, WorkerBee, M2 and S1 consumers depend on. | product-candidate | 5 |
 | `cross.tool_catalog` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | S1 tool names and channel membership agree across canonical declarations and worker/MCP consumers. | product-candidate | 4 |
 | `cross.tool_failure_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | `Gepetto/EC/contracts/tool_failure_contract.py` | The failure-contract module consumed outside the contracts package keeps the issue code, failure class, remediation and projection vocabulary its WorkerBee, M2 and S1 consumers read. | product-candidate | 3 |
 | `cross.worker_tool_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | The WorkerBee modules consumed outside its boundary keep the tool-catalogue and result-projection contract their consumers read. | product-candidate | 3 |

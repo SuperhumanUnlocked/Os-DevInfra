@@ -434,7 +434,7 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
     return (
         _family(
             "dev.mirror_parity",
-            "The three hand-maintained mirror lists name every Gepetto/E3/quality module a disposable lane root will import, and every listed module closes its imports inside the list.",
+            "Disposable DevInfra tool exports include the maintained engine modules, import only from their verified export, and refuse missing required dependencies or damaged export contents.",
             (DEV_LANES_HARNESS, LANE_EXEC_TESTS, MIRROR_PARITY_TESTS, DRILL_HARNESS),
             EdgeQuality.DERIVABLE_COMPLETE,
             (_member(MIRROR_PARITY_TESTS),),

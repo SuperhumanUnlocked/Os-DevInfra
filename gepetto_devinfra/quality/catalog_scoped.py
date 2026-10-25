@@ -53,13 +53,11 @@ SCOPED_FAMILY_IDS: tuple[str, ...] = (
 
 # BL-138 AP-10 WO-C. The drill tree, split by what its evidence OBSERVES.
 #
-# Every module here builds disposable git universes under `tmp_path` and mirrors
-# only `drill_harness.MIRRORED_MODULES` out of the live lane -- deliberately
-# partial, "so a drift in some unrelated package cannot change a drill verdict"
-# (`drill_harness.py:657-660`). Their observation scope is therefore devinfra,
-# and `test_mirror_parity` already proves it stays that way: it asserts closure
-# of the mirror list, so a mirrored module that began importing product code
-# fails before it could widen what a drill sees.
+# These modules build disposable Git universes and run a separately verified
+# DevInfra export; synthetic product roots contain markers/oracles, not engine
+# copies. `test_mirror_parity` checks the actual fixture export's completeness,
+# isolated imports and missing-dependency/integrity refusals. The drills observe
+# their disposable orchestration state, not maintained product runtime state.
 #
 # `test_write_boundary.py` is the exception and the reason for the split. It
 # spawns the whole `Gepetto` scope in a subprocess and hashes every file under
@@ -318,9 +316,9 @@ def _drill_family(
         property=prop + _DRILL_PROPERTY_TAIL,
         owner="E3",
         evidence_category=EvidenceCategory.DEVINFRA,
-        # The drills observe only a `tmp_path` mirror of
-        # `drill_harness.MIRRORED_MODULES`; `test_mirror_parity` proves the list
-        # stays closed inside `Gepetto/E3/`.
+        # Drills observe disposable orchestration state using a separately
+        # verified tool export; test_mirror_parity checks that export's actual
+        # module completeness, isolated imports and fail-closed integrity.
         observation_scope=ObservationScope.BOUNDED,
         triggers=tuple(dict.fromkeys((module, *_DRILL_COMMON, *scripts))),
         # D26: marker-exempt evidence needs a complete edge, and the triggers are
