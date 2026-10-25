@@ -111,7 +111,9 @@ EXPECTED_INDEPENDENT_ORACLES = {
         "pytest:Gepetto/EC/file_service/tests/test_mcp_governance.py::TestMCPResponseDiagnostics",
     },
     "cross.ui_dto_discipline": {
-        "pytest:Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction",
+        "pytest:Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_construction_with_all_fields_succeeds",
+        "pytest:Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_optional_fields_accept_none",
+        "pytest:Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_model_dump_contains_all_keys",
         "pytest:Gepetto/M2/tests/test_dtos_ui_profiles.py::TestWorkerModelDTOConstruction",
     },
     "cross.ui_endpoint_dto_discipline": {
@@ -130,7 +132,8 @@ EXPECTED_INDEPENDENT_ORACLES = {
         "pytest:Gepetto/EC/workerbee/tests/test_tool_decode.py::test_decoded_from_class_parity_with_wire",
     },
     "cross.runtime_config_surface": {
-        "pytest:Gepetto/EC/workerbee/tests/test_config_resolution.py::TestEnvOverride",
+        "pytest:Gepetto/config/tests/test_loader.py::TestLoadConfig",
+        "pytest:Gepetto/config/tests/test_loader.py::TestServiceEnvOverrides",
     },
     "cross.persistence_library_surface": {
         "pytest:Gepetto/MK/governance/tests/test_persistence_integration.py::TestGovernanceMigration",
@@ -219,7 +222,8 @@ class TestCrossDomainFamilies:
         assert all(member.role is MemberRole.WIRING for member in self_derived)
         assert not any(member.role is MemberRole.ORACLE for member in self_derived)
 
-    def test_each_semantic_family_has_a_genuinely_independent_oracle(self, catalog):
+    @staticmethod
+    def _assert_independent_oracles(catalog):
         # Every one of them since the diagnostic-only `cross.target_smoke` retired.
         assert set(EXPECTED_INDEPENDENT_ORACLES) == set(CROSS_DOMAIN_FAMILY_IDS)
         for family_id, expected_ids in EXPECTED_INDEPENDENT_ORACLES.items():
@@ -228,11 +232,26 @@ class TestCrossDomainFamilies:
                 for member in catalog.family(family_id).members
                 if member.role is MemberRole.ORACLE
             }
-            assert set(oracles) == expected_ids
+            assert set(oracles) == expected_ids, family_id
             assert all(
                 member.derivation is MemberDerivation.INDEPENDENT
                 for member in oracles.values()
             )
+
+    def test_each_semantic_family_has_a_genuinely_independent_oracle(self, catalog):
+        self._assert_independent_oracles(catalog)
+
+    def test_missing_independent_ui_oracle_is_detected(self, catalog, record_property):
+        self._assert_independent_oracles(catalog)
+        family = catalog.family("cross.ui_dto_discipline")
+        for missing in sorted(EXPECTED_INDEPENDENT_ORACLES[family.id]):
+            changed = replace(family, members=tuple(m for m in family.members if m.id != missing))
+            damaged = replace(catalog, families=tuple(
+                changed if f.id == family.id else f for f in catalog.families))
+            # Other ORACLE legs keep construction valid: the exact independent oracle must refuse.
+            with pytest.raises(AssertionError, match="cross.ui_dto_discipline") as refused:
+                self._assert_independent_oracles(damaged)
+            record_property("missing_oracle_refused", missing + ": " + str(refused.value))
 
     def test_adapter_parity_declaration_comparison_is_self_derived_wiring(self, catalog):
         member = next(

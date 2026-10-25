@@ -991,6 +991,37 @@ class TestDirectoryScopedFamilies:
         return ConsumerMap.from_dict(json.loads(reference))
 
 
+    @staticmethod
+    def _current_consumer_reference():
+        """Current P6 edges, source-verified without a Product cache or map write."""
+        import hashlib
+        import json
+        from gepetto_devinfra.quality.consumer_map import Graph, importer_class
+        from gepetto_devinfra.quality.planner import ConsumerMap
+
+        root = product_inputs().root
+        path = root / "Gepetto/E3/quality/catalog_consumers.json"
+        raw = path.read_bytes()
+        value = json.loads(raw)
+        files = tuple(sorted(value["modules"]))
+        sources = {file: (root / file).read_bytes() for file in files}
+        graph = Graph(files, lambda file: sources[file].decode("utf-8-sig"))
+        derived = {file: {kind: [] for kind in ("production", "providers", "tests")} for file in files}
+        for importer, targets in graph.imports.items():
+            for target in targets:
+                derived[target][importer_class(importer)].append(importer)
+        for row in derived.values():
+            for importers in row.values():
+                importers.sort()
+        assert derived == value["modules"], "current ConsumerMap import edges are stale"
+        identity = hashlib.sha256(json.dumps({
+            file: hashlib.sha256(raw_source).hexdigest() for file, raw_source in sources.items()
+        }, sort_keys=True).encode()).hexdigest()
+        assert all((root / file).read_bytes() == data for file, data in sources.items()), "current source drift"
+        assert path.read_bytes() == raw, "current ConsumerMap drift"
+        print(f"P6 current reference: map={hashlib.sha256(raw).hexdigest()} source={identity}")
+        return ConsumerMap.from_dict(value)
+
     REPORTING_OFFLINE = "Gepetto/Epoptis/dependency_reporting/tests"
     REPORTING_LIVE = "Gepetto/Epoptis/dependency_reporting/live_tests"
 
@@ -1192,12 +1223,46 @@ class TestDirectoryScopedFamilies:
                                     consumers=self._consumer_reference(), product_root=product_inputs().root)
             self._prove_plan('P6:' + path, plan, GateLevel.T1, (), ('Gepetto/persistence/tests',), full=False)
         plan = plan_development(changeset(catalog, entry('Gepetto/persistence/__init__.py'), entry('Gepetto/persistence/runner.py')),
-                                catalog, consumers=self._consumer_reference(), product_root=product_inputs().root)
+                                catalog, consumers=self._current_consumer_reference(), product_root=product_inputs().root)
         self._prove_plan('P6:consumed', plan, GateLevel.T2, (ReasonCode.INCOMPLETE_EDGE,), full=False)
         def triggered(candidate):
             assert {'cross.persistence_library_surface', 'persistence.managed_database_lifecycle'} <= set(candidate.triggered_family_ids), 'P6: declaration trigger'
         self._prove('P6', triggered, plan, ('missing declared trigger', self._variant(plan,
                     triggered_family_ids=tuple(fid for fid in plan.triggered_family_ids if fid != 'cross.persistence_library_surface'))))
+
+    def test_current_persistence_consumer_omission_is_refused(self, catalog, record_property):
+        from gepetto_devinfra.quality.planner import require_plan_completeness
+
+        consumers = self._current_consumer_reference()
+        paths = ("Gepetto/persistence/__init__.py", "Gepetto/persistence/runner.py")
+        consumer = "Gepetto/MK/governance/tests/test_persistence_integration.py"
+        # This current source imports both the package and MigrationRunner directly.
+        assert all(consumer in consumers.modules[path]["tests"] for path in paths)
+        plan = plan_development(changeset(catalog, *(entry(path) for path in paths)), catalog,
+                                consumers=consumers, product_root=product_inputs().root)
+        assert require_plan_completeness(plan, catalog, consumers, paths,
+                                         product_root=product_inputs().root) == plan
+        batches = []
+        removed = []
+        for batch in plan.batches:
+            members = []
+            for member in batch.members:
+                selectors = catalog.declaration(member.family_id, "member", member.member_id).product_selectors
+                if any(consumer == selector.partition("::")[0]
+                       or consumer.startswith(selector.partition("::")[0].rstrip("/") + "/")
+                       for selector in selectors):
+                    removed.append(member)
+                else:
+                    members.append(member)
+            if members:
+                changed = replace(batch, members=tuple(members))
+                batches.append(replace(changed, id=execution_module._batch_identity(changed)))
+        assert removed, "consumer omission mutation was vacuous"
+        damaged = self._variant(plan, batches=tuple(batches))
+        with pytest.raises(ContractError, match="CONSUMER_NOT_RUN: " + consumer) as refused:
+            require_plan_completeness(damaged, catalog, consumers, paths,
+                                      product_root=product_inputs().root)
+        record_property("e2_consumer_omission_refused", str(refused.value))
 
     @pytest.mark.parametrize('kind', [ChangeKind.MODIFIED, ChangeKind.UNTRACKED])
     def test_hooks_and_reporting_are_bounded(self, catalog, kind):
