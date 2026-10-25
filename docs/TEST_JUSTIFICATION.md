@@ -11,7 +11,8 @@ From `D:\Gepetto_DevInfra`:
     --reports-dir D:\Temp\devinfra-justification
 ```
 
-Produces `latest.json` and `latest.md`, each atomically replaced. Default output is
+Produces `latest.json` and `latest.md`, each atomically replaced, plus create-only
+content-checked JSON observations under `snapshots/`. Default output is
 an external per-repository directory under TEMP. Output inside any repository,
 release or export is refused. No source files, activation, receipts or Git state
 are written. Git use is read-only, optional index locks and fsmonitor disabled.
@@ -36,10 +37,10 @@ configuration/import hooks, not test bodies; resulting source drift refuses outp
 Failed, partial, foreign or silently deselected collections yield UNKNOWN cases,
 never a partial count disguised as a complete total. This is not gate attestation.
 
-Source taxonomy: `tests/.../fixtures/` assets, other test-support files and conftest
-→ HARNESS; conventional test-source filenames outside fixture trees → SELF_TEST;
-DevInfra implementation/tools/hooks → ENGINE; the
-reporter and other source → OTHER_CODE. Docs/config/assets remain separate.
+Source taxonomy: fixture assets → HARNESS; reporter implementation → OTHER_CODE;
+DevInfra implementation/tools/hooks → ENGINE before generic filename matching;
+remaining conventional test-source filenames → SELF_TEST; test support/conftest
+→ HARNESS. Docs/config/assets remain separate.
 Environment/vendor/generated/build directories and generated CATALOG_MAP.md are
 excluded from maintained totals.
 Classification is not Family ownership, evidence audience or a necessity decision.
@@ -61,10 +62,60 @@ positives and missed dynamic behavior, never permission to delete a test.
 JSON facts use OBSERVED / DERIVED / DECLARED / DISPOSITION. UNKNOWN is null with a
 reason. Incomplete totals remain UNKNOWN and expose known subtotals/unknown-input
 counts. Markdown is a lossy summary; JSON retains source hashes and full pointers.
-Execution timing, archives, historical comparison and human dispositions are UNKNOWN
+Execution timing, execution archives and human dispositions remain UNKNOWN
 or deferred. CLI exit 0 means a diagnostic was written, not a test or gate PASS;
 exit 2 means observation/output refused (no new output on detected source drift).
 
 The BL-176 baseline remains **20,165 eligible SELF-TEST LOC / 2,282 nodes**.
 Reconcile source universe, module-local support, exclusions and counting rules before
 comparing reporter numbers with it. No automatic savings calculation is made.
+
+## History and AP-2 reconciliation
+
+Snapshots preserve the full diagnostic, HEAD, fingerprint, measurement definitions,
+reporter hashes and interpreter identity. A source/method/collection identity is
+written once with exclusive creation; repeating it reuses its first snapshot.
+Changed metrics for the same identity refuse. Incomplete or hash-altered snapshots
+refuse; interrupted writes need operator inspection, never automatic repair.
+`latest.*` can change, snapshots are never overwritten. These hashes detect local
+corruption; they are not signatures or gate attestation.
+
+JSON `historical.archive.previous_distinct` compares the newest stored different
+source identity; repeated observations never compare themselves. No prior distinct
+source yields UNKNOWN. Definition, reporter-code or interpreter differences make
+metric deltas UNKNOWN conservatively. Missing observations propagate UNKNOWN;
+percentages with a zero denominator are UNKNOWN. Snapshot paths are local diagnostics,
+not a database or execution archive. Each CLI run checks all stored snapshot hashes.
+
+For the declared frozen baseline and reproducible source-volume comparison:
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m gepetto_devinfra.test_justification.report `
+    --reports-dir D:\Temp\devinfra-justification-history `
+    --ap2-census D:\Temp\bl176-ap2\census.json --collect --collect-timeout 90
+```
+
+`historical.ap2` reads the census and Git objects at exact `4940b937b52a5c0ab03bb6353df9668024317429`.
+It checks the complete Python inventory, blob/SHA256 identity, recorded collection
+uniqueness, protected ownership and eligible arithmetic. It does not execute old
+source or regenerate a historical collection. Census ownership and case counts
+remain DECLARED historical evidence with the input hash, not current catalog truth.
+No original reporter fingerprint is fabricated.
+
+AP-2's rule counts token-bearing physical rows minus entire AST-docstring rows.
+On a mixed protected module, eligible LOC includes only unprotected test-function
+ranges (decorators included), excluding module/class/helper shared code. Other test
+modules include their whole code count. Thus 23,338 total test-code LOC comprises
+20,165 eligible + 689 protected-function + 2,484 reserved shared LOC. Harness 2,033
+is separate. Among 2,391 recorded cases, 109 protected cases are excluded, leaving
+2,282; unowned-but-unprotected cases were included by that historical rule.
+Physical functions and imported/parametrized collected cases are distinct.
+
+Current total test-file/harness LOC is remeasured with that exact token rule.
+The ordinary reporter partition can differ on inline docstrings and multiline
+string whitespace; JSON lists affected files. Added/removed/retained source volumes
+are separated. No rename, transfer, reclassification or deletion is called savings.
+Current eligible/protected LOC and nodes remain UNKNOWN: current authoritative
+product/shared ownership is not an input to this independent reporter. Old selectors
+cannot authorize a current boundary, and filenames do not establish gate audience.
+The whole-portfolio comparable runtime remains UNKNOWN.

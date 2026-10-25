@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-from . import lines, observe, suspicion
+from . import baseline, history, lines, observe, suspicion
 
 SCHEMA = 'devinfra-test-justification-v1'
 ROOT = Path(__file__).resolve().parents[2]
@@ -116,7 +116,8 @@ def build(source: observe.Snapshot, collection: dict) -> dict:
                     for c in sorted({r['classification']['value'] for r in rows})})
 
 
-def generate(root: Path, *, collect=False, python: Path | None = None, collect_timeout=90.0) -> dict:
+def generate(root: Path, *, collect=False, python: Path | None = None, collect_timeout=90.0,
+             ap2_census: Path | None = None) -> dict:
     start = time.perf_counter()
     reporter_before = reporter_identity()
     source = observe.snapshot(root)
@@ -129,7 +130,7 @@ def generate(root: Path, *, collect=False, python: Path | None = None, collect_t
     if source.state != after.state or reporter_before != reporter_identity():
         raise observe.ObservationError('source/reporter identity changed during observation; no output authorized')
     state = source.state
-    return dict(schema=SCHEMA, generated_at=datetime.now(timezone.utc).isoformat(timespec='seconds'),
+    result = dict(schema=SCHEMA, generated_at=datetime.now(timezone.utc).isoformat(timespec='seconds'),
         observation_only=True, execution_authority='none',
         provenance=dict(OBSERVED='read source bytes or actual collection', DERIVED='static computation, not a verdict',
                         DECLARED='external baseline/reference', DISPOSITION='human-only decision'),
@@ -153,6 +154,11 @@ def generate(root: Path, *, collect=False, python: Path | None = None, collect_t
             lines='total=code+comment_only+docstring_only+blank for parseable Python; inline comments and AST docstring spans overlap',
             compatibility='Epoptis lexical code/comment/blank rule retained separately; standalone strings may differ from AST docstrings'),
         run=dict(duration_seconds=round(time.perf_counter()-start, 6)), **body)
+    result['historical'] = dict(ap2=(baseline.reconcile(source.root, ap2_census, result) if ap2_census else
+        dict(unknown='AP-2 census not supplied; frozen denominator is DECLARED, not an observed snapshot')))
+    if source.state != observe.snapshot(source.root).state or reporter_before != reporter_identity():
+        raise observe.ObservationError('source/reporter changed during reconciliation')
+    return result
 
 
 def display(item):
@@ -203,6 +209,27 @@ def render_markdown(report):
             for child in value:
                 walk(child)
     walk(report)
+    text += ['', '## Historical comparison — diagnostic only', '']
+    historical = report.get('historical', {})
+    ap2 = historical.get('ap2', {'unknown': 'baseline reconciliation not requested'})
+    text.append('AP-2: '+cell(ap2.get('unknown', ap2.get('provenance'))))
+    if 'comparisons' in ap2:
+        text += [f"Frozen source: `{ap2['source']}`; counting rule: `{ap2['rule']}`.",
+                 'Current eligible SELF-TEST LOC/nodes remain UNKNOWN until current protected ownership is established.']
+    archive = historical.get('archive', {'unknown': 'no persisted observation yet'})
+    previous = archive.get('previous_distinct', archive)
+    if 'snapshot' in archive:
+        text.append('Immutable snapshot: `'+cell(archive['snapshot'])+'`. Repeated identity: '+str(archive['repeated_identity'])+'.')
+    if 'unknown' in previous:
+        text.append('Previous distinct source: UNKNOWN — '+cell(previous['unknown']))
+    for label, comparisons in [('AP-2', ap2.get('comparisons', {})), ('Previous distinct', previous.get('metrics', {}))]:
+        if not comparisons:
+            continue
+        text += ['', '| Comparison | Metric | Before | After | Absolute | Percent | Limitation |',
+                 '|---|---|---:|---:|---:|---:|---|']
+        for key, item in comparisons.items():
+            values = [label, key]+[item[k] if item[k] is not None else 'UNKNOWN' for k in ('before','after','absolute','percent')]
+            text.append('| '+' | '.join(map(cell, values+[item.get('unknown', item.get('percent_unknown','source-volume observation; not savings'))]))+' |')
     text += ['', '## UNKNOWN / limitations', '']
     text += [f'- {cell(reason)} ({count} facts).' for reason,count in sorted(unknowns.items())]
     return '\n'.join(text)+'\n'
@@ -235,12 +262,15 @@ def main(argv=None):
     parser.add_argument('--collect', action='store_true', help='opt in to pytest collection; never execute test bodies')
     parser.add_argument('--python', type=Path, help='collection interpreter, default repository .venv')
     parser.add_argument('--collect-timeout', type=float, default=90)
+    parser.add_argument('--ap2-census', type=Path, help='read-only AP-2 census to replay against pinned Git objects')
     parser.add_argument('--print-md', action='store_true')
     args = parser.parse_args(argv)
     output = args.reports_dir or Path(tempfile.gettempdir())/'devinfra-test-justification'/hashlib.sha256(str(args.repo_root.resolve()).encode()).hexdigest()[:12]
     try:
         check_output(args.repo_root, output)
-        report = generate(args.repo_root, collect=args.collect, python=args.python, collect_timeout=args.collect_timeout)
+        report = generate(args.repo_root, collect=args.collect, python=args.python,
+                          collect_timeout=args.collect_timeout, ap2_census=args.ap2_census)
+        report['historical']['archive'] = history.record(output, report)
         markdown = render_markdown(report)
         write_atomic(output/'latest.json', json.dumps(report, indent=2, ensure_ascii=False)+'\n')
         write_atomic(output/'latest.md', markdown)

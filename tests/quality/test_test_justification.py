@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from gepetto_devinfra.test_justification import lines, observe, report, suspicion
+from gepetto_devinfra.test_justification import baseline, history, lines, observe, report, suspicion
 
 
 def repository(tmp_path, files):
@@ -234,4 +234,130 @@ def test_reporter_imports_only_stdlib_and_its_own_package():
                 assert node.module.split('.')[0] in sys.stdlib_module_names
             elif isinstance(node, ast.ImportFrom):
                 assert node.level == 1 and node.module is None
-                assert all(n.name in {'lines','observe','suspicion'} for n in node.names)
+                assert all(n.name in {'baseline','history','lines','observe','suspicion'} for n in node.names)
+
+
+def test_history_is_create_only_reuses_identity_and_compares_previous_distinct(tmp_path):
+    import copy
+    root = repository(tmp_path, {'tests/test_a.py':'def test_a(): assert True\n'})
+    first = report.generate(root)
+    one = history.record(tmp_path/'history', first)
+    saved = Path(one['snapshot']).read_bytes()
+    repeat = copy.deepcopy(first)
+    repeat['generated_at'] = 'later'
+    two = history.record(tmp_path/'history', repeat)
+    assert two['repeated_identity'] and Path(two['snapshot']).read_bytes() == saved
+    assert 'unknown' in two['previous_distinct']
+    (root/'tests/test_a.py').write_text('def test_a():\n assert True\n assert 1 == 1\n')
+    second = report.generate(root)
+    three = history.record(tmp_path/'history', second)
+    delta = three['previous_distinct']['metrics']['SELF_TEST.code']
+    assert delta == dict(before=1, after=3, absolute=2, percent=200.0)
+    assert not three['previous_distinct']['identical_source']
+    four = history.record(tmp_path/'history', second)
+    assert four['previous_distinct'] == three['previous_distinct']
+    assert len(list((tmp_path/'history/snapshots').glob('*.json'))) == 2
+    forged = copy.deepcopy(second)
+    forged['categories']['SELF_TEST']['files']['value'] = 99
+    with pytest.raises(observe.ObservationError, match='contradictory'):
+        history.record(tmp_path/'history', forged)
+
+
+def test_history_content_tamper_is_refused(tmp_path):
+    root = repository(tmp_path, {'tests/test_a.py':'def test_a(): pass\n'})
+    result = history.record(tmp_path/'history', report.generate(root))
+    path = Path(result['snapshot'])
+    data = json.loads(path.read_text())
+    data['observation']['metrics']['SELF_TEST.code'] = 999
+    path.write_text(json.dumps(data))
+    with pytest.raises(observe.ObservationError, match='invalid immutable snapshot'):
+        history.record(tmp_path/'history', report.generate(root))
+
+
+def test_history_does_not_compare_foreign_repositories_or_missing_collection(tmp_path):
+    (tmp_path/'one').mkdir(); (tmp_path/'two').mkdir()
+    one = repository(tmp_path/'one', {'tests/test_a.py':'def test_a(): pass\n'})
+    two = repository(tmp_path/'two', {'tests/test_a.py':'def test_a(): pass\n'})
+    first = report.generate(one)
+    history.record(tmp_path/'history', first)
+    second = report.generate(two)
+    stored = history.record(tmp_path/'history', second)
+    assert 'unknown' in stored['previous_distinct']
+    assert history.observation(first)['metrics']['SELF_TEST.cases'] is None
+
+
+def test_history_rejects_non_diagnostic_or_unstable_source(tmp_path):
+    root = repository(tmp_path, {'tests/test_a.py':'def test_a(): pass\n'})
+    value = report.generate(root)
+    value['source']['worktree_unchanged'] = False
+    with pytest.raises(observe.ObservationError, match='source-identified'):
+        history.record(tmp_path/'history', value)
+
+
+def test_unknown_incompatible_and_zero_denominators_never_fabricate_percent():
+    assert history.change(None, 3)['absolute'] is None
+    assert history.change(3, 0) == dict(before=3, after=0, absolute=-3, percent=-100.0)
+    assert history.change(0, 2)['percent'] is None
+    assert history.change(3, 2, False)['absolute'] is None
+    first = dict(source={'head':'a'}, definitions={'rule':1}, metrics={'code':5,'cases':None})
+    second = dict(source={'head':'b'}, definitions={'rule':2}, metrics={'code':1,'cases':0})
+    result = history.compare(first, second)
+    assert not result['compatible_methodology']
+    assert result['metrics']['code']['absolute'] is None
+    assert result['metrics']['cases']['absolute'] is None
+
+
+def mini_census():
+    """Hand-counted mixed module: two functions and one shared assignment."""
+    import hashlib
+    raw = b'SHARED = 1\ndef test_a():\n assert SHARED == 1\ndef test_b():\n assert SHARED == 1\n'
+    path = 'tests/test_mixed.py'
+    node = path+'::test_b'
+    return dict(files=[dict(path=path,sha256=observe.digest(raw),
+        blob=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest(),
+        kind='test-module', code_lines=5, eligible_code_lines=2, nodes=2, eligible_nodes=1)],
+        nodes=[dict(node=path+'::test_a', product_owners=[], eligible=True),
+               dict(node=node, product_owners=['guard'], eligible=False)],
+        declarations=[dict(world='devinfra', family_id='guard', product_selectors=[node])],
+        collection=dict(returncode=0)), {path:raw}
+
+
+def test_declared_baseline_replays_protected_and_shared_code_without_weakening_boundary():
+    census, content = mini_census()
+    values, _ = baseline.replay(census, content)
+    assert values['test_code'] == 5 and values['eligible_code'] == 2
+    assert values['protected_function_code'] == 2 and values['reserved_shared_code'] == 1
+    assert (values['eligible_nodes'], values['protected_nodes'], values['functions']) == (1,1,2)
+
+
+@pytest.mark.parametrize('fault', ['bytes','inventory','duplicate','protected','eligible','count','kind'])
+def test_baseline_bad_source_or_eligibility_is_refused(fault):
+    census, content = mini_census()
+    if fault == 'bytes': content['tests/test_mixed.py'] += b'# altered\n'
+    elif fault == 'inventory': content['tests/other.py'] = b''
+    elif fault == 'duplicate': census['nodes'].append(census['nodes'][0])
+    elif fault == 'protected': census['declarations'][0]['product_selectors'] = []
+    elif fault == 'eligible': census['nodes'][1]['eligible'] = True
+    elif fault == 'count': census['files'][0]['eligible_code_lines'] = 4
+    elif fault == 'kind': census['files'][0]['kind'] = 'harness'
+    with pytest.raises(observe.ObservationError):
+        baseline.replay(census, content)
+
+
+def test_baseline_rule_does_not_silently_become_the_reporter_rule():
+    raw = b'def test_a(): """doc"""; assert True\n'
+    assert baseline.measure(raw, 'tests/test_a.py')['code'] == 0
+    assert lines.metrics(raw, 'tests/test_a.py')[0]['code'] == 1
+    assert baseline.matches('tests/test_a.py::test_a', 'tests/test_a.py::test_a[p]')
+    assert not baseline.matches('tests/test_a.py', 'tests/test_ab.py::test_a')
+
+
+def test_historical_markdown_distinguishes_declared_unknown_and_comparable(tmp_path):
+    root = repository(tmp_path, {'tests/test_a.py':'def test_a(): pass\n'})
+    result = report.generate(root)
+    result['historical']['ap2'] = dict(source='a'*40, provenance='DECLARED', rule='mini',
+        comparisons={'eligible_code':history.change(20165, None), 'test_code':history.change(5,3)})
+    rendered = report.render_markdown(result)
+    assert 'DECLARED' in rendered and 'UNKNOWN' in rendered
+    assert '| AP-2 | test_code | 5 | 3 | -2 | -40.0 |' in rendered
+    assert result['baseline']['frozen']['value'] == dict(eligible_self_test_loc=20165,nodes=2282)
