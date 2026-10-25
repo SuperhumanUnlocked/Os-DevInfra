@@ -1,4 +1,4 @@
-"""Actual disposable tool exports are complete, isolated and fail closed."""
+"""Bounded Quality completeness, isolated tool imports and export-integrity refusals."""
 
 from __future__ import annotations
 
@@ -53,15 +53,25 @@ print(json.dumps(origins, sort_keys=True))
 
 def test_materialized_export_is_complete_and_imports_without_checkout_fallback(verified_export, tmp_path):
     _, _, export = verified_export
-    package = process_support.TOOL_ROOT / "gepetto_devinfra"
-    modules = []
-    for source in sorted(package.rglob("*.py")):
+    quality = process_support.TOOL_ROOT / "gepetto_devinfra/quality"
+    assert quality.is_dir() and not quality.is_symlink()
+    # A flat, named surface: new direct modules join automatically. A nested
+    # layout needs a new completeness argument, never a silent omission.
+    nested = [entry.name for entry in quality.iterdir()
+              if entry.is_dir() and entry.name != "__pycache__"]
+    assert nested == [], ("Quality surface is no longer flat", nested)
+    # Real operational roots outside Quality load only from the disposable
+    # export; its verifier already checks every committed file/blob/marker.
+    modules = ["gepetto_devinfra.revisions", "gepetto_devinfra.devtools.provenance",
+               "gepetto_devinfra.devtools.env_guard", "gepetto_devinfra.test_justification.report"]
+    for source in sorted(quality.glob("*.py")):
+        assert source.is_file() and not source.is_symlink(), source
         relative = source.relative_to(process_support.TOOL_ROOT)
-        # This walks maintained source independently of the materializer/export inventory.
+        # Independent of both the fixture materializer and export inventory.
         assert (export / relative).is_file(), relative
         assert (export / relative).read_text(encoding="utf-8") == source.read_text(encoding="utf-8"), relative
-        if relative.parent.as_posix() == "gepetto_devinfra/quality":
-            modules.append("gepetto_devinfra.quality" + ("." + source.stem if source.stem != "__init__" else ""))
+        modules.append("gepetto_devinfra.quality" + ("." + source.stem if source.stem != "__init__" else ""))
+    assert "gepetto_devinfra.quality" in modules
     assert "gepetto_devinfra.quality.planner" in modules
     result = _import_from(export, modules, tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
