@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-from . import baseline, history, lines, observe, suspicion
+from . import baseline, eligibility, history, lines, observe, suspicion
 
 SCHEMA = 'devinfra-test-justification-v1'
 ROOT = Path(__file__).resolve().parents[2]
@@ -117,7 +117,7 @@ def build(source: observe.Snapshot, collection: dict) -> dict:
 
 
 def generate(root: Path, *, collect=False, python: Path | None = None, collect_timeout=90.0,
-             ap2_census: Path | None = None) -> dict:
+             ap2_census: Path | None = None, current_eligibility=False) -> dict:
     start = time.perf_counter()
     reporter_before = reporter_identity()
     source = observe.snapshot(root)
@@ -154,8 +154,15 @@ def generate(root: Path, *, collect=False, python: Path | None = None, collect_t
             lines='total=code+comment_only+docstring_only+blank for parseable Python; inline comments and AST docstring spans overlap',
             compatibility='Epoptis lexical code/comment/blank rule retained separately; standalone strings may differ from AST docstrings'),
         run=dict(duration_seconds=round(time.perf_counter()-start, 6)), **body)
+    result['eligibility'] = (eligibility.resolve(source, collection, eligibility.load(source, collection))
+        if current_eligibility and collection['nodes'] is not None else
+        dict(unknown=(collection['unknown'] if current_eligibility else 'current catalog eligibility not requested')))
     result['historical'] = dict(ap2=(baseline.reconcile(source.root, ap2_census, result) if ap2_census else
         dict(unknown='AP-2 census not supplied; frozen denominator is DECLARED, not an observed snapshot')))
+    if result['eligibility'].get('status') == 'verified' and ap2_census:
+        result['baseline']['comparable'] = fact('DERIVED', True,
+            quantities=['eligible_code','eligible_nodes'],
+            meaning='AP-2 eligibility quantities reconciled; ownership expansion is not savings; runtime remains UNKNOWN')
     if source.state != observe.snapshot(source.root).state or reporter_before != reporter_identity():
         raise observe.ObservationError('source/reporter changed during reconciliation')
     return result
@@ -173,7 +180,7 @@ def render_markdown(report):
         f"Generated UTC: {report['generated_at']}. Source unchanged: {report['source']['worktree_unchanged']}.",
         'Tracked files only. Untracked additions are listed in JSON, not silently counted.',
         'Suspicions are static pointers, never verdicts or permission to remove tests.',
-        'Frozen BL-176 baseline: 20,165 eligible SELF-TEST LOC / 2,282 nodes. Comparability UNKNOWN; no savings inferred.', '',
+        'Frozen BL-176 baseline: 20,165 eligible SELF-TEST LOC / 2,282 nodes. Eligibility comparison requires current catalog binding; no savings inferred.', '',
         '## Summary', '',
         '| Scope | Files | Test functions | Collected cases | Code | Comments | Docstrings | Blank |',
         '|---|---:|---:|---:|---:|---:|---:|---:|']
@@ -210,12 +217,21 @@ def render_markdown(report):
                 walk(child)
     walk(report)
     text += ['', '## Historical comparison — diagnostic only', '']
+    current = report.get('eligibility', {})
+    if current.get('status') == 'verified':
+        counts = current['totals']
+        text += [f"Current catalog: `{current['catalog_digest']}`.",
+                 f"Eligible code: {counts['eligible_code']}; eligible nodes: {counts['eligible_nodes']}; protected nodes: {counts['protected_nodes']}.",
+                 f"Protected function code: {counts['protected_function_code']}; reserved shared code: {counts['reserved_shared_code']}.",
+                 f"Unowned but unprotected cases included by AP-2 rule: {len(current['unowned_unprotected_nodes'])}."]
+    else:
+        text.append('Current eligibility: UNKNOWN — '+cell(current.get('unknown','not supplied')))
     historical = report.get('historical', {})
     ap2 = historical.get('ap2', {'unknown': 'baseline reconciliation not requested'})
     text.append('AP-2: '+cell(ap2.get('unknown', ap2.get('provenance'))))
     if 'comparisons' in ap2:
         text += [f"Frozen source: `{ap2['source']}`; counting rule: `{ap2['rule']}`.",
-                 'Current eligible SELF-TEST LOC/nodes remain UNKNOWN until current protected ownership is established.']
+                 'Current eligibility uses verified current declarations when supplied; historical selectors never authorize current ownership.']
     archive = historical.get('archive', {'unknown': 'no persisted observation yet'})
     previous = archive.get('previous_distinct', archive)
     if 'snapshot' in archive:
@@ -263,13 +279,15 @@ def main(argv=None):
     parser.add_argument('--python', type=Path, help='collection interpreter, default repository .venv')
     parser.add_argument('--collect-timeout', type=float, default=90)
     parser.add_argument('--ap2-census', type=Path, help='read-only AP-2 census to replay against pinned Git objects')
+    parser.add_argument('--current-eligibility', action='store_true', help='read the observed DevInfra catalog; requires complete collection in this interpreter')
     parser.add_argument('--print-md', action='store_true')
     args = parser.parse_args(argv)
     output = args.reports_dir or Path(tempfile.gettempdir())/'devinfra-test-justification'/hashlib.sha256(str(args.repo_root.resolve()).encode()).hexdigest()[:12]
     try:
         check_output(args.repo_root, output)
         report = generate(args.repo_root, collect=args.collect, python=args.python,
-                          collect_timeout=args.collect_timeout, ap2_census=args.ap2_census)
+                          collect_timeout=args.collect_timeout, ap2_census=args.ap2_census,
+                          current_eligibility=args.current_eligibility)
         report['historical']['archive'] = history.record(output, report)
         markdown = render_markdown(report)
         write_atomic(output/'latest.json', json.dumps(report, indent=2, ensure_ascii=False)+'\n')

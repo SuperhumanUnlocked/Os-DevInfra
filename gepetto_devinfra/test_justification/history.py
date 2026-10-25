@@ -47,12 +47,16 @@ def observation(report):
                           for k in ('interpreter', 'interpreter_version')})
     ap2 = report.get('historical', {}).get('ap2', {})
     definitions['baseline_binding'] = {k:ap2.get(k) for k in ('source', 'census', 'rule', 'source_bytes_fingerprint')}
+    eligibility = report.get('eligibility', {})
+    definitions['eligibility_binding'] = {k:eligibility.get(k) for k in ('rule', 'catalog_digest', 'engine_files', 'interpreter_sha256')}
     metrics = {}
     for name, group in {'repository': report['system'], **report['categories']}.items():
         metrics[name+'.files'] = group['files']['value']
         metrics[name+'.code'] = group['lines']['code']['value']
         metrics[name+'.functions'] = group['physical_test_functions']['value']
         metrics[name+'.cases'] = group['collected_cases']['value']
+    for key in ('eligible_code', 'eligible_nodes', 'protected_function_code', 'reserved_shared_code', 'protected_nodes'):
+        metrics['eligibility.'+key] = eligibility.get('totals', {}).get(key)
     return dict(source=source, definitions=definitions, metrics=metrics,
                 provenance=dict(source='OBSERVED', metrics='OBSERVED/DERIVED', authority='none'),
                 report=report)
@@ -67,6 +71,15 @@ def compare(previous, current):
         metrics={key: change(previous['metrics'].get(key), current['metrics'].get(key), compatible,
                             'reporter definitions or executable methodology differ')
                  for key in sorted(previous['metrics'].keys() | current['metrics'].keys())})
+
+
+def consistent(payload):
+    """Older immutable snapshots may lack newly introduced optional metrics."""
+    computed = observation(payload['report'])
+    return (payload['source'] == computed['source'] and payload['provenance'] == computed['provenance']
+        and {'classification','reporter','interpreter','python_version','collection_world','baseline_binding'} <= payload['definitions'].keys()
+        and all(computed['definitions'].get(k) == v for k,v in payload['definitions'].items())
+        and all(k in computed['metrics'] and computed['metrics'][k] == v for k,v in payload['metrics'].items()))
 
 
 def record(directory: Path, report: dict):
@@ -93,7 +106,7 @@ def record(directory: Path, report: dict):
                 collection=payload['report']['inputs']['collection']['nodes'] is not None))
             if (item['schema'] != 'devinfra-diagnostic-snapshot-v1' or path.stem != expected
                     or identity(payload) != item['sha256'] or item['key'] != expected
-                    or observation(payload['report']) != payload
+                    or not consistent(payload)
                     or datetime.fromisoformat(item['created_at']).tzinfo is None):
                 raise ValueError('identity/content mismatch')
             stored.append(item)

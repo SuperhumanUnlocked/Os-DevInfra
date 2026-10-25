@@ -1,7 +1,9 @@
 # DevInfra Test Justification Reporter
 
 Observation only; no gate, evidence admission, necessity verdict or removal authority.
-Independent stdlib package. Epoptis token counts and AST suspicion logic were adapted
+Independent product-free diagnostic. Default observation uses stdlib only;
+optional current eligibility reads the same checkout's existing catalog APIs.
+Epoptis token counts and AST suspicion logic were adapted
 from product revision `cb2ab0c8`; no runtime imports between the reporters.
 
 From `D:\Gepetto_DevInfra`:
@@ -115,7 +117,56 @@ Current total test-file/harness LOC is remeasured with that exact token rule.
 The ordinary reporter partition can differ on inline docstrings and multiline
 string whitespace; JSON lists affected files. Added/removed/retained source volumes
 are separated. No rename, transfer, reclassification or deletion is called savings.
-Current eligible/protected LOC and nodes remain UNKNOWN: current authoritative
-product/shared ownership is not an input to this independent reporter. Old selectors
-cannot authorize a current boundary, and filenames do not establish gate audience.
+Without the opt-in current catalog adapter, eligible/protected LOC and nodes remain
+UNKNOWN. Old selectors cannot authorize a current boundary, and filenames do not
+establish gate audience.
 The whole-portfolio comparable runtime remains UNKNOWN.
+
+## Current eligibility — read-only catalog observation
+
+Run this reporter from the observed DevInfra checkout, in a fresh process:
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m gepetto_devinfra.test_justification.report `
+    --reports-dir D:\Temp\devinfra-eligibility `
+    --collect --current-eligibility --collect-timeout 90 `
+    --ap2-census D:\Temp\bl176-ap2\census.json
+```
+
+`eligibility.load` builds `representative_catalog` with a diagnostic process context;
+`eligibility.resolve` uses `maintained_declarations`, existing declaration validation
+and `selector_matches_nodeid`. No catalog policy is copied or persisted separately.
+Only the optional adapter imports reviewed DevInfra quality interfaces. No Product
+reporter/runtime import, plan, receipt, activation or gate admission is introduced.
+
+The complete catalog and collection are bound to the observed HEAD/fingerprint,
+canonical interpreter/version/binary SHA256 and loaded implementation hashes. Foreign, untracked
+catalog code and unattested preloaded engine modules refuse. Subsequent loads can
+reuse only byte-identical attested modules. Collection must be complete and from
+that exact source/world. Missing collection stays UNKNOWN; incomplete/foreign/stale
+collection, missing declarations, contradictory projections, unresolved members and
+empty source-test modules refuse eligibility. Generic observation of another repo
+still works; its catalog is never implicitly imported.
+
+For each collected DevInfra node: record physical member matches, self owners and
+product projection owners. Any product projection protects the node even when self
+ownership overlaps. Multiple explicit owners are legitimate fan-out; count the node
+once. Unowned-but-unprotected cases remain included by AP-2, explicitly listed with
+empty owners; do not invent ownership or silently exclude them. This is a census,
+not a replacement for the gate's ownership/completeness enforcement.
+
+Per file, exact AP-2 function spans and protected function keys determine eligible,
+protected-function and reserved shared LOC. A protected parameter row reserves its
+whole source function; case eligibility stays per node. Unprotected imported cases
+add collected cases, never local physical functions. Protected imported evidence
+without a local source-function leg refuses rather than guessing an alias or LOC.
+Unsupported/mismatched physical universes also refuse.
+
+JSON `eligibility` retains catalog digest, implementation hashes, all per-node owners,
+resolved declarations and per-file arithmetic. With an AP-2 census, its totals must
+agree with the independent source replay. `historical.ap2.eligibility_bridge` splits
+raw source/node changes from historical protected/shared release and current reserved
+protection. Numeric eligibility differences are observations, not savings or removal
+verdicts. Added/removed file volumes and implementation overhead remain separate.
+The frozen denominator is never rewritten. Histories keep old snapshots readable;
+new optional metrics absent from them remain UNKNOWN.

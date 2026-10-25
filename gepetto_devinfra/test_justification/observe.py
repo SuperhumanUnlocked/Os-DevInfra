@@ -134,7 +134,9 @@ def collect(source: Snapshot, python: Path, timeout: float) -> dict:
     if not math.isfinite(timeout) or timeout <= 0:
         raise ObservationError('collection timeout must be finite and positive')
     result = dict(nodes=None, argv=None, exit_code=None, seconds=None, interpreter_version=None,
-                  interpreter=str(python.resolve()), unknown=None)
+                  interpreter=str(python.resolve()), unknown=None,
+                  source_head=source.state['head'], source_fingerprint=source.state['fingerprint'], complete=False,
+                  interpreter_sha256=None)
     def unknown(reason):
         result['unknown'] = reason
         return result
@@ -143,8 +145,10 @@ def collect(source: Snapshot, python: Path, timeout: float) -> dict:
         return unknown('a tracked test module is unavailable')
     if not python.is_file():
         return unknown('collection interpreter missing')
+    result['interpreter_sha256'] = digest(python.read_bytes())
     if not targets:
         result['nodes'] = []
+        result['complete'] = True
         return result
     base = Path(tempfile.gettempdir()).resolve()
     if base.is_relative_to(source.root):
@@ -201,8 +205,11 @@ def collect(source: Snapshot, python: Path, timeout: float) -> dict:
                 file = node.partition('::')[0]
                 if '::' not in node or file not in targets:
                     return unknown('collection returned foreign node identity')
+            if digest(python.read_bytes()) != result['interpreter_sha256']:
+                return unknown('collection interpreter bytes changed')
             result['nodes'] = sorted(nodes)
             result['interpreter_version'] = payload['python_version']
+            result['complete'] = True
             return result
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
             return unknown('collection unavailable: ' + str(error))

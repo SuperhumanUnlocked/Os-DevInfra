@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from gepetto_devinfra.test_justification import baseline, history, lines, observe, report, suspicion
+from gepetto_devinfra.test_justification import baseline, eligibility, history, lines, observe, report, suspicion
 
 
 def repository(tmp_path, files):
@@ -231,10 +231,148 @@ def test_reporter_imports_only_stdlib_and_its_own_package():
             if isinstance(node, ast.Import):
                 assert all(a.name.split('.')[0] in sys.stdlib_module_names for a in node.names)
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                if path.name == 'eligibility.py' and node.module in {
+                    'gepetto_devinfra.quality.catalog', 'gepetto_devinfra.quality.contracts',
+                    'gepetto_devinfra.quality.repository_policy', 'gepetto_devinfra.quality.member_coverage'}:
+                    continue
                 assert node.module.split('.')[0] in sys.stdlib_module_names
             elif isinstance(node, ast.ImportFrom):
                 assert node.level == 1 and node.module is None
-                assert all(n.name in {'baseline','history','lines','observe','suspicion'} for n in node.names)
+                assert all(n.name in {'baseline','eligibility','history','lines','observe','suspicion'} for n in node.names)
+
+
+def owned_fixture(tmp_path, *, protected=True, imported=False):
+    from types import SimpleNamespace
+    from gepetto_devinfra.quality.repository_policy import maintained_declarations
+    path = 'tests/test_mixed.py'
+    root = repository(tmp_path, {path:'SHARED=1\ndef test_a():\n assert SHARED == 1\ndef test_b():\n assert SHARED == 1\n',
+                                'catalog_fixture.py':'# fixture declaration source\n'})
+    source = observe.snapshot(root)
+    families = [SimpleNamespace(id='dev.quality_engine_tests', triggers=('tests',),
+        members=(SimpleNamespace(id='pytest:'+path),))]
+    if protected:
+        families.append(SimpleNamespace(id='dev.release_tooling', triggers=('tools',),
+            members=(SimpleNamespace(id='pytest:'+path+'::test_b'),)))
+    declarations = maintained_declarations(families)
+    catalog = SimpleNamespace(families=tuple(families), repository_selectors=declarations, digest='fixture')
+    binding = eligibility.Binding(catalog, source.state['head'], source.state['fingerprint'],
+        str(Path(sys.executable).resolve()), sys.version,
+        observe.digest(Path(sys.executable).read_bytes()),
+        {'catalog_fixture.py':observe.digest(source.content['catalog_fixture.py'])})
+    names = [path+'::test_a[one]',path+'::test_a[two]',path+'::test_b']
+    if imported:
+        names.append(path+'::TestImported::test_elsewhere')
+    collection = dict(nodes=names, complete=True, interpreter=binding.interpreter, interpreter_sha256=binding.interpreter_sha256,
+        interpreter_version=sys.version, source_head=binding.head, source_fingerprint=binding.fingerprint)
+    return source, collection, binding
+
+
+def test_current_eligibility_mixed_parametrized_and_independent_owners(tmp_path):
+    source, collection, binding = owned_fixture(tmp_path)
+    result = eligibility.resolve(source, collection, binding)
+    assert result['totals'] == dict(test_code=5, eligible_code=2, protected_function_code=2,
+        reserved_shared_code=1, functions=2, nodes=3, eligible_nodes=2, protected_nodes=1)
+    protected = next(n for n in result['nodes'] if n['node'].endswith('test_b'))
+    assert protected['self_owners']==['dev.quality_engine_tests']
+    assert protected['product_owners']==['dev.release_tooling'] and not protected['eligible']
+
+
+def test_current_unprotected_imported_cases_add_nodes_not_source_functions(tmp_path):
+    source, collection, binding = owned_fixture(tmp_path, protected=False, imported=True)
+    result = eligibility.resolve(source, collection, binding)
+    assert (result['totals']['eligible_code'], result['totals']['functions'], result['totals']['eligible_nodes']) == (5,2,4)
+    assert result['totals']['reserved_shared_code'] == 0
+
+
+def test_protected_parameter_reserves_function_but_not_unprotected_cases(tmp_path):
+    from types import SimpleNamespace
+    from gepetto_devinfra.quality.repository_policy import maintained_declarations
+    source, collection, binding = owned_fixture(tmp_path, protected=False)
+    binding.catalog.families += (SimpleNamespace(id='dev.release_tooling', triggers=('tools',),
+        members=(SimpleNamespace(id='pytest:tests/test_mixed.py::test_a[two]'),)),)
+    binding.catalog.repository_selectors = maintained_declarations(binding.catalog.families)
+    result = eligibility.resolve(source, collection, binding)
+    assert result['totals']['protected_nodes'] == 1
+    assert result['totals']['eligible_nodes'] == 2
+    assert result['totals']['protected_function_code'] == 2
+    assert result['totals']['eligible_code'] == 2
+
+
+def test_explicit_multiple_self_owners_never_double_count(tmp_path):
+    from types import SimpleNamespace
+    from gepetto_devinfra.quality.repository_policy import maintained_declarations
+    source, collection, binding = owned_fixture(tmp_path, protected=False)
+    binding.catalog.families += (SimpleNamespace(id='dev.quality_engine_core', triggers=('tests',),
+        members=(SimpleNamespace(id='pytest:tests/test_mixed.py'),)),)
+    binding.catalog.repository_selectors = maintained_declarations(binding.catalog.families)
+    result = eligibility.resolve(source, collection, binding)
+    assert result['totals']['eligible_nodes'] == 3 and result['totals']['eligible_code'] == 5
+    assert result['nodes'][0]['self_owners'] == ['dev.quality_engine_core','dev.quality_engine_tests']
+
+
+@pytest.mark.parametrize('fault', ['missing','projection','world','binding','collection_source',
+                                  'interpreter','version','binary','partial','empty','duplicate','incomplete','source_bytes'])
+def test_current_missing_stale_and_contradictory_ownership_refuses(tmp_path, fault):
+    from dataclasses import replace
+    source, collection, binding = owned_fixture(tmp_path)
+    if fault == 'missing': binding.catalog.repository_selectors = ()
+    elif fault in ('projection','world'):
+        declaration = next(d for d in binding.catalog.repository_selectors if d.product_selectors)
+        mutant = replace(declaration, **({'product_selectors':()} if fault=='projection' else {'world':'product-candidate'}))
+        binding.catalog.repository_selectors = tuple(mutant if d==declaration else d for d in binding.catalog.repository_selectors)
+    elif fault == 'binding': binding = replace(binding, fingerprint='stale')
+    elif fault == 'collection_source': collection['source_head'] = '0'*40
+    elif fault == 'interpreter': collection['interpreter'] = str(tmp_path/'foreign.exe')
+    elif fault == 'version': collection['interpreter_version'] = 'foreign'
+    elif fault == 'binary': collection['interpreter_sha256'] = '0'*64
+    elif fault == 'partial': collection['nodes'].pop()
+    elif fault == 'empty': collection['nodes'] = []
+    elif fault == 'duplicate': collection['nodes'].append(collection['nodes'][0])
+    elif fault == 'incomplete': collection['complete'] = False
+    elif fault == 'source_bytes': (source.root/'catalog_fixture.py').write_text('# changed\n')
+    with pytest.raises(observe.ObservationError):
+        eligibility.resolve(source, collection, binding)
+
+
+def test_current_missing_collection_is_unknown_and_frozen_baseline_unchanged(tmp_path):
+    root = repository(tmp_path, {'tests/test_a.py':'def test_a(): pass\n'})
+    value = report.generate(root, current_eligibility=True)
+    assert value['eligibility']['unknown'] == 'collection not requested'
+    assert value['baseline']['frozen']['value'] == dict(eligible_self_test_loc=20165, nodes=2282)
+    assert value['baseline']['comparable']['value'] is None
+
+
+def test_current_protected_imported_leg_refuses_guessed_physical_loc(tmp_path):
+    from types import SimpleNamespace
+    from gepetto_devinfra.quality.repository_policy import maintained_declarations
+    source, collection, binding = owned_fixture(tmp_path, protected=False, imported=True)
+    family = SimpleNamespace(id='dev.release_tooling', triggers=('tools',),
+        members=(SimpleNamespace(id='pytest:tests/test_mixed.py::TestImported'),))
+    binding.catalog.families += (family,)
+    binding.catalog.repository_selectors = maintained_declarations(binding.catalog.families)
+    with pytest.raises(observe.ObservationError, match='physical provenance'):
+        eligibility.resolve(source, collection, binding)
+
+
+def test_unowned_is_reported_not_fabricated_or_silently_excluded(tmp_path):
+    from types import SimpleNamespace
+    from gepetto_devinfra.quality.repository_policy import maintained_declarations
+    source, collection, binding = owned_fixture(tmp_path, protected=False)
+    binding.catalog.families = (SimpleNamespace(id='dev.quality_engine_tests', triggers=('tests',),
+        members=(SimpleNamespace(id='pytest:tests/test_mixed.py::test_a'),)),)
+    binding.catalog.repository_selectors = maintained_declarations(binding.catalog.families)
+    result = eligibility.resolve(source, collection, binding)
+    assert result['unowned_unprotected_nodes'] == ['tests/test_mixed.py::test_b']
+    assert result['totals']['eligible_nodes'] == 3
+
+
+def test_older_history_snapshot_without_optional_eligibility_is_still_readable(tmp_path):
+    root = repository(tmp_path, {'tests/test_a.py':'def test_a(): pass\n'})
+    value = report.generate(root)
+    legacy = history.observation(value)
+    del legacy['definitions']['eligibility_binding']
+    legacy['metrics'] = {k:v for k,v in legacy['metrics'].items() if not k.startswith('eligibility.')}
+    assert history.consistent(legacy)
 
 
 def test_history_is_create_only_reuses_identity_and_compares_previous_distinct(tmp_path):

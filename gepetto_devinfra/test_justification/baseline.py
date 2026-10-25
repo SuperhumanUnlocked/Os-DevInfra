@@ -183,6 +183,15 @@ def reconcile(root, census_path, report):
         for field in unavailable:
             current[field] = None
         current['nodes'] = len(collection['nodes']) if collection['nodes'] is not None else None
+        eligibility = report.get('eligibility', {})
+        eligible = dict(eligible_code=None, eligible_nodes=None, protected_nodes=None)
+        if eligibility.get('status') == 'verified':
+            measured_totals = eligibility['totals']
+            if (measured_totals['test_code'] != current['test_code'] or measured_totals['nodes'] != current['nodes']
+                    or eligibility['rule'] != RULE
+                    or eligibility['source_fingerprint'] != report['source']['fingerprint']):
+                raise observe.ObservationError('ownership and AP-2 measurement universes contradict')
+            eligible = {k:measured_totals[k] for k in eligible}
         # Reconcile file additions/deletions separately; they are not renamed-test savings.
         now_paths = {r['path'] for r in report['rows'] if kind(r['path']) == 'test-module' and r['path'].endswith('.py')}
         old_paths = {f['path'] for f in census['files'] if f['kind'] == 'test-module'}
@@ -194,11 +203,11 @@ def reconcile(root, census_path, report):
             census=dict(path=str(census_path.resolve()), sha256=observe.digest(raw)), rule=RULE,
             source_bytes_fingerprint=history.identity({p:observe.digest(v) for p,v in content.items()}),
             original_reporter_fingerprint=dict(value=None, unknown='AP-2 predates this reporter; original snapshot unavailable'),
-            frozen=old, current=dict(current, eligible_code=None, eligible_nodes=None, protected_nodes=None),
+            frozen=old, current=dict(current, **eligible),
             comparisons={**{k: history.change(old[k], current.get(k)) for k in
                             ('test_code', 'harness_code', 'functions', 'nodes', 'quality_implementation_code')},
-                         'eligible_code': history.change(old['eligible_code'], None, reason=unknown),
-                         'eligible_nodes': history.change(old['eligible_nodes'], None, reason=unknown)},
+                         'eligible_code': history.change(old['eligible_code'], eligible['eligible_code'], reason=unknown),
+                         'eligible_nodes': history.change(old['eligible_nodes'], eligible['eligible_nodes'], reason=unknown)},
             accounting=dict(protected_function_code=old['protected_function_code'],
                 reserved_shared_code=old['reserved_shared_code'],
                 historical_nonlocal_collected_nodes=[n for m in old_measured.values()
@@ -212,7 +221,14 @@ def reconcile(root, census_path, report):
                 historical_reporter_rule_test_code=sum(lines.metrics(content[p],p)[0]['code'] for p in old_paths),
                 rule_differences=details, added_test_files=sorted(now_paths-old_paths),
                 removed_test_files=sorted(old_paths-now_paths)),
-            limitations=[unknown, 'node counts/ownership are recorded historical evidence, not a new historical collection',
+            eligibility_bridge=(dict(source_code_delta=current['test_code']-old['test_code'],
+                historical_protected_shared_released=old['protected_function_code']+old['reserved_shared_code'],
+                current_protected_shared_reserved=-(measured_totals['protected_function_code']+measured_totals['reserved_shared_code']),
+                source_node_delta=current['nodes']-old['nodes'],
+                historical_protected_nodes_released=old['protected_nodes'],
+                current_protected_nodes_reserved=-measured_totals['protected_nodes'])
+                if eligibility.get('status') == 'verified' else dict(unknown=unknown)),
+            limitations=([unknown] if eligible['eligible_code'] is None else [])+['node counts/ownership are recorded historical evidence, not a new historical collection',
                 'all-test and harness deltas describe source volume only; additions, transfers, renames and exclusions are not savings',
                 'current physical functions replay AP-2 direct class/module test_ traversal; reporter test* AST count may differ',
                 'whole-portfolio runtime UNKNOWN; no archive ingestion'])
