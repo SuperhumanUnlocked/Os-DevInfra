@@ -42,12 +42,25 @@ S1_FAMILY_IDS: tuple[str, ...] = (
 )
 
 
+# Product-source-verified B-only selectors (BL-178 WO-1a-A, product 9b104dab:
+# 0 nodes under -m "not tier_b"); mixed suites remain unmarked. Untagged, each
+# collected nothing at T1/T2 and refused the batch after its tests had passed.
+TIER_B_S1_SELECTORS = frozenset({
+    'Gepetto/EC/file_service/tests/test_bl084_ap2_edit_result_shape.py',
+    'Gepetto/EC/file_service/tests/test_dtos_ui.py',
+    'Gepetto/EC/file_service/tests/test_dtos_ui_governance_responses.py',
+    'Gepetto/EC/file_service/tests/test_mcp_failure_emission.py',
+    'Gepetto/EC/file_service/tests/test_schema_fingerprint.py',
+})
+
+
 def _pytest_member(
     selector: str,
     role: MemberRole = MemberRole.ORACLE,
     derivation: MemberDerivation = MemberDerivation.INDEPENDENT,
 ) -> EvidenceMember:
-    return EvidenceMember(f"pytest:{selector}", PYTEST_PROVIDER, role, derivation)
+    return EvidenceMember(f"pytest:{selector}", PYTEST_PROVIDER, role, derivation,
+        deselected_markers=("tier_b",) if selector in TIER_B_S1_SELECTORS else ())
 
 
 

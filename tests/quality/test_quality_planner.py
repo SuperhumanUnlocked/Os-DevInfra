@@ -925,3 +925,82 @@ def test_gate_omissions_and_false_full_substitution_are_refused(catalog, tmp_pat
             assert any(error in refusal for refusal in refusals), (label, error, refusals)
             results.append((label, error, refusals))
     (tmp_path / "gate-refusals.txt").write_text(repr(results), encoding="utf-8")
+
+
+# BL-178 WO-1a-A. Every required member measured wholly tier_b on the product
+# candidate (0 nodes under -m "not tier_b"), with a production producer that
+# triggers its Family. Literal, so a catalog edit cannot move both sides.
+WHOLLY_B_MEMBERS = {
+    "s1.http_projection": ("Gepetto/EC/file_service/adapters/http_endpoints_fileops.py", (
+        "Gepetto/EC/file_service/tests/test_bl084_ap2_edit_result_shape.py",)),
+    "s1.mcp_projection": ("Gepetto/EC/file_service/adapters/mcp_adapter.py", (
+        "Gepetto/EC/file_service/tests/test_bl084_ap2_edit_result_shape.py",
+        "Gepetto/EC/file_service/tests/test_mcp_failure_emission.py")),
+    "s1.ui_dto_response_shape": ("Gepetto/EC/file_service/dtos/ui/governance.py", (
+        "Gepetto/EC/file_service/tests/test_dtos_ui.py",
+        "Gepetto/EC/file_service/tests/test_dtos_ui_governance_responses.py")),
+    "shared.tool_catalog_contract": ("Gepetto/EC/contracts/capability_manifest.py", (
+        "Gepetto/EC/file_service/tests/test_schema_fingerprint.py",)),
+    "ec_ui.behavior": ("Gepetto/EC/ui/js/main.js", (
+        "Gepetto/EC/router/tests/test_runtime_launch_contract.py",)),
+    "ec_ui.runtime": ("Gepetto/EC/ui/js/main.js", (
+        "Gepetto/EC/router/tests/test_runtime_launch_contract.py",)),
+}
+
+
+def development_coverage_refusals(catalog, plan, family_id):
+    """E4 over the Family's bound members, fed a trace built from real collection:
+    a tier_b node is what -m "not tier_b" deselects, every other node passes."""
+    from gepetto_devinfra.quality.consumer_nodes import collect_consumers
+    from gepetto_devinfra.quality.member_coverage import (
+        PYTEST_FAMILY_PROVIDERS,
+        NodeRecord,
+        NodeTrace,
+        TraceSession,
+        member_coverage_refusals,
+        selector_matches_nodeid,
+    )
+    refusals = []
+    for batch in plan.batches:
+        refs = tuple(r for r in batch.members if r.family_id == family_id)
+        if batch.provider not in PYTEST_FAMILY_PROVIDERS or not refs:
+            continue
+        selectors = [s for r in refs for s in catalog.declaration(family_id, "member", r.member_id).product_selectors]
+        collected = collect_consumers(reference().root, reference().python,
+                                      {s.partition("::")[0] for s in selectors})
+        nodes, deselected = {}, {}
+        for node in (n for rows in collected.values() for n in rows):
+            if any(selector_matches_nodeid(s, node.nodeid) for s in selectors):
+                if "tier_b" in node.markers:
+                    deselected[node.nodeid] = ("tier_b",)
+                else:
+                    nodes[node.nodeid] = NodeRecord("passed", 0.0)
+        trace = NodeTrace(TraceSession(0, 1), nodes, (), deselected)
+        refusals += member_coverage_refusals(trace, replace(batch, members=refs), catalog=catalog, plan=plan)
+    return refusals
+
+
+@pytest.mark.parametrize("family_id", sorted(WHOLLY_B_MEMBERS))
+def test_wholly_b_member_leaves_development_batches_and_stays_at_t3(catalog, family_id):
+    producer, selectors = WHOLLY_B_MEMBERS[family_id]
+    expected = {"pytest:" + selector for selector in selectors}
+    family = catalog.family(family_id)
+    assert {m.id for m in family.members if m.required and "tier_b" in m.deselected_markers} == expected
+    actual_tier_b_nodes(catalog, [(family_id, m) for m in family.members if m.id in expected])
+    change = changeset(catalog, snapshot_entry(producer))
+    plan = plan_development(change, catalog, product_root=reference().root)
+    bound = {r.member_id for b in plan.batches for r in b.members if r.family_id == family_id}
+    assert bound and bound.isdisjoint(expected), bound
+    assert development_coverage_refusals(catalog, plan, family_id) == []
+    t3 = integration_selection(change, catalog)
+    assert expected <= {r.member_id for b in t3.batches for r in b.members if r.family_id == family_id}
+
+    # The check stays alive: the same member untagged is bound and refused again.
+    untagged = replace(family, members=tuple(
+        replace(m, deselected_markers=()) if m.id in expected else m for m in family.members))
+    stale = replace(catalog, families=tuple(untagged if f.id == family_id else f for f in catalog.families))
+    refused = development_coverage_refusals(
+        stale, plan_development(changeset(stale, snapshot_entry(producer)), stale,
+                                product_root=reference().root), family_id)
+    assert len(refused) == 1 and "reported no pytest node" in refused[0]
+    assert all(member_id in refused[0] for member_id in expected), refused

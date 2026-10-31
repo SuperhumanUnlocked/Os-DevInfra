@@ -445,7 +445,8 @@ def _pytest_member(
     role: MemberRole = MemberRole.ORACLE,
     derivation: MemberDerivation = MemberDerivation.INDEPENDENT,
 ) -> EvidenceMember:
-    return EvidenceMember(f"pytest:{selector}", PYTEST_PROVIDER, role, derivation)
+    return EvidenceMember(f"pytest:{selector}", PYTEST_PROVIDER, role, derivation,
+        deselected_markers=("tier_b",) if selector in TIER_B_UI_SELECTORS else ())
 
 
 def _family(
@@ -515,6 +516,10 @@ UI_OWNER = "EC.UI"
 UI_PREFIX = "Gepetto/EC/ui/"
 UI_PROOF = "Gepetto/EC/ui/tests/test_ui_external_consumer_ledger.py"
 UI_CONSUMER = "Gepetto/EC/router/tests/test_runtime_launch_contract.py"
+# Product-source-verified B-only selectors (BL-178 WO-1a-A, product 9b104dab):
+# the consumer suite is wholly tier_b, so untagged it emptied every T1/T2 batch
+# of `ec_ui.runtime`/`ec_ui.behavior`. `_pytest_member` above reads it at call time.
+TIER_B_UI_SELECTORS = frozenset({UI_CONSUMER})
 UI_SUITES = {
     "completion": "js/panels/completion-contract-view.test.js",
     "pending": "js/panels/reconcile-pending.test.js",
