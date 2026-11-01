@@ -60,6 +60,52 @@ def _persist_timings(config):
     config.option.xmlpath = str(current)
 
 
+TIMING_ORDER_ENV = "GEPETTO_DEVINFRA_TIMING_ORDER"
+
+
+def _junit_key(nodeid):
+    # Mirrors _pytest.junitxml.mangle_test_address, so a node finds its own testcase.
+    path, bracket, params = nodeid.partition("[")
+    names = path.split("::")
+    names[0] = names[0].replace("/", ".").removesuffix(".py")
+    names[-1] += bracket + params
+    return ".".join(names[:-1]), names[-1]
+
+
+def _previous_durations(config):
+    # previous.xml, never current.xml: the controller has already rotated by now, and
+    # xdist workers (which never rotate) must read the same file to collect the same order.
+    from xml.etree import ElementTree
+    path = _timings_dir(config) / TIMINGS_PREVIOUS
+    try:
+        root = ElementTree.parse(path).getroot()
+    except (OSError, ElementTree.ParseError):
+        return {}
+    return {(case.get("classname"), case.get("name")): float(case.get("time") or 0)
+            for case in root.iter("testcase")}
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config, items):
+    """Longest tests first, by the last run's timings (BL-178 WO-1f-F).
+
+    With `--maxschedchunk=1` this lets xdist's `load` scheduler pack the long drills
+    at the front instead of leaving them as the tail. Unknown nodes follow the known
+    ones in collection order; no timings file means no reorder. Collect-only output
+    keeps collection order.
+    """
+    if config.option.collectonly or os.environ.get(TIMING_ORDER_ENV, "").strip().lower() == "off":
+        return
+    durations = _previous_durations(config)
+    if not durations:
+        return
+    known = {item.nodeid: durations[key] for item in items
+             if (key := _junit_key(item.nodeid)) in durations}
+    position = {item.nodeid: index for index, item in enumerate(items)}
+    items.sort(key=lambda item: (item.nodeid not in known, -known.get(item.nodeid, 0.0),
+                                 position[item.nodeid]))
+
+
 def pytest_addoption(parser):
     group = parser.getgroup("product-reference")
     group.addoption("--gepetto-product-oracle",action="store_true",default=False)

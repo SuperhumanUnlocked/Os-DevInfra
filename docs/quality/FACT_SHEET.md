@@ -827,6 +827,10 @@ Every run without its own `--junitxml` (collect-only excepted) writes all test t
 junit-xml to `<folder>\<worktree-name>-<8-hex path hash>.timings\current.xml`, after moving
 the last one to `previous.xml` (unset: `.pytest_cache\gepetto-timings`, outside the wiped
 basetemp; BL-178 WO-1f-E).
+`tests/conftest.py` runs the tests longest-first by that folder's `previous.xml` (unknown
+tests after the known ones; no file, collect-only or `GEPETTO_DEVINFRA_TIMING_ORDER=off`
+keeps collection order), and addopts' `--maxschedchunk=1` lets xdist hand them out one by
+one (BL-178 WO-1f-F).
 
 **Per-world collection recipe** — a WO verify-first step that needs product node ids or
 markers collects once per interpreter world, then filters by file in memory:

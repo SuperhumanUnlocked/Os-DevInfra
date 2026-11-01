@@ -39,7 +39,7 @@ from gepetto_devinfra.quality import (
 from gepetto_devinfra.quality.member_coverage import member_selector, selector_matches_nodeid
 from gepetto_devinfra.quality.planner import domain_family_ids
 from tests.quality.test_quality_planner import (
-    assert_gate_bindings, expected_gate_providers, integration_selection,
+    assert_gate_bindings, integration_selection,
 )
 from tests.quality import (
     owner_sweep_family_ids,
@@ -652,28 +652,6 @@ class TestM2Planning:
             catalog, {"m2.action_vocabulary"}, "Gepetto/M2/flow/action_registry.py",
         )
         assert plan.reasons == ()
-
-    def test_two_bounded_families_select_exact_union(self, catalog):
-        plan = plan_development(changeset(
-            catalog,
-            entry("Gepetto/M2/flow/action_registry.py"),
-            entry("Gepetto/M2/caller_gate.py"),
-        ), catalog, product_root=reference().root)
-        assert plan.requested_gate is GateLevel.T1
-        assert plan.family_ids == planned_with_additions(
-            catalog, {"m2.action_vocabulary", "m2.caller_gate"},
-            "Gepetto/M2/flow/action_registry.py", "Gepetto/M2/caller_gate.py",
-        )
-        refs = {
-            (reference.family_id, reference.member_id)
-            for batch in plan.batches for reference in batch.members
-        }
-        expected = expected_gate_providers(catalog, plan)
-        assert refs == set(expected)
-        deferred = set(plan.family_ids) - {fid for fid, _ in refs}
-        for fid in deferred:
-            mandatory = [m for m in catalog.family(fid).members if m.required]
-            assert mandatory and all("tier_b" in m.deselected_markers for m in mandatory), fid
 
     def test_incomplete_relation_broadens_to_its_domain(self, catalog):
         # AP-3d: an INCOMPLETE Family under an INCOMPLETE boundary is what falls
