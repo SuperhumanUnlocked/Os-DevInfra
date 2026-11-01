@@ -1,8 +1,30 @@
+import hashlib
+import os
 import pytest
 import tempfile
 from pathlib import Path
 
 from tests.product_reference import configure, reference
+
+# pyproject addopts default. Only this value is redirected: an explicit --basetemp
+# (lane-exec and the gates always pass an absolute one) stays untouched.
+DEFAULT_BASETEMP = ".pytest-tmp"
+# Host antivirus quarantines the synthetic `payloads\solo.exe` fixtures (BL-178
+# WO-1e-B, ERROR_VIRUS_INFECTED) under any basetemp outside an excluded folder.
+BASETEMP_ROOT_ENV = "GEPETTO_DEVINFRA_PYTEST_TEMP"
+
+
+def _redirect_basetemp(config):
+    root = os.environ.get(BASETEMP_ROOT_ENV, "").strip()
+    if not root or config.option.basetemp != DEFAULT_BASETEMP:
+        return
+    if not Path(root).is_absolute():
+        raise pytest.UsageError(f"{BASETEMP_ROOT_ENV} must be an absolute path, got {root!r}")
+    # pytest wipes its basetemp at session start, so the shared root itself is never
+    # the basetemp: one subdirectory per worktree keeps concurrent lanes apart.
+    worktree = config.rootpath.resolve()
+    tag = hashlib.sha256(str(worktree).lower().encode()).hexdigest()[:8]
+    config.option.basetemp = str(Path(root) / f"{worktree.name}-{tag}")
 
 
 def pytest_addoption(parser):
@@ -12,7 +34,11 @@ def pytest_addoption(parser):
     group.addoption("--product-python", default=r"D:\Gepetto_Os\.venv\Scripts\python.exe")
 
 
+# tryfirst: the tmpdir plugin freezes basetemp in its own pytest_configure, and
+# xdist hands each worker <that basetemp>/popen-gwN.
+@pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
+    _redirect_basetemp(config)
     configure(config.getoption("--product-root"), config.getoption("--product-python"))
     if config.getoption('--gepetto-product-oracle'):
         if not any(arg=='--product-root' or arg.startswith('--product-root=') for arg in config.invocation_params.args):

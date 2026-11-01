@@ -18,4 +18,4 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "--basetemp=.pytest-tmp"
+addopts = "--basetemp=.pytest-tmp --durations=25 --durations-min=0.5"

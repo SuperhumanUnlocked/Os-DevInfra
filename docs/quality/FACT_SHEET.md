@@ -810,6 +810,17 @@ An up-to-date store is opened without taking the write lock, and the history rea
 
 ## 8. Verification
 
+**Self-test temp and durations** — set `GEPETTO_DEVINFRA_PYTEST_TEMP` to an absolute,
+antivirus-excluded folder before running the DevInfra suite directly; `tests/conftest.py`
+then replaces the addopts default `--basetemp=.pytest-tmp` with
+`<folder>\<worktree-name>-<8-hex path hash>` (xdist workers use `…\popen-gwN` below it).
+Reason: Defender real-time protection quarantines the synthetic `payloads\solo.exe`
+binary-store fixtures under any scanned basetemp (`ERROR_VIRUS_INFECTED`, BL-178
+WO-1e-B), turning `test_revisions`/`test_run_bindings`/`test_oracle_binding` red.
+Unset, the repo-relative `.pytest-tmp` remains; an explicit `--basetemp` (lane-exec,
+gates) is never redirected, and `TEMP`/`TMP` are not touched. `addopts` also prints the
+25 slowest phases ≥ 0.5 s (`--durations=25 --durations-min=0.5`) to the console only.
+
 **Partition proofs** — two-directional, measured rather than declared, each failing the
 moment either half stops holding:
 
