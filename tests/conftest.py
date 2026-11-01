@@ -39,6 +39,11 @@ def pytest_addoption(parser):
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
     _redirect_basetemp(config)
+    # Children that import a verified export would write __pycache__ into it, and
+    # the export inventory then refuses (EXPORT_CONTENT_MISMATCH). Claude Code
+    # shells set this ambiently, a plain operator shell does not (BL-178 WO-1f-C2);
+    # xdist workers and every other child inherit it from here.
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     configure(config.getoption("--product-root"), config.getoption("--product-python"))
     if config.getoption('--gepetto-product-oracle'):
         if not any(arg=='--product-root' or arg.startswith('--product-root=') for arg in config.invocation_params.args):

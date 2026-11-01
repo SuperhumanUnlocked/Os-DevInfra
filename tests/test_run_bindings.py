@@ -179,9 +179,12 @@ def test_binary_consumer_checks_its_selected_manifest_slot(candidate):
 
 
 
-def test_verified_revision_module_refuses_a_foreign_loaded_engine_namespace(candidate):
+def test_verified_revision_module_refuses_a_foreign_loaded_engine_namespace(candidate, monkeypatch):
     import importlib.util
     import sys
+    # Loaded in this process, so the inherited variable does not apply: without this
+    # the loader caches bytecode inside the export and its inventory refuses.
+    monkeypatch.setattr(sys, 'dont_write_bytecode', True)
     source, sha, product, common, payload = candidate
     (source / 'gepetto_devinfra/revisions.py').write_bytes(Path(rev.__file__).read_bytes())
     git(source, 'add', '.')

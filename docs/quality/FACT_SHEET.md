@@ -820,6 +820,9 @@ WO-1e-B), turning `test_revisions`/`test_run_bindings`/`test_oracle_binding` red
 Unset, the repo-relative `.pytest-tmp` remains; an explicit `--basetemp` (lane-exec,
 gates) is never redirected, and `TEMP`/`TMP` are not touched. `addopts` also prints the
 25 slowest phases ≥ 0.5 s (`--durations=25 --durations-min=0.5`) to the console only.
+`tests/conftest.py` sets `PYTHONDONTWRITEBYTECODE=1` for every child, so a self-test run
+from a plain shell cannot write `__pycache__` into a verified export, which
+`verify_export` would refuse (`EXPORT_CONTENT_MISMATCH`, BL-178 WO-1f-C2).
 
 **Per-world collection recipe** — a WO verify-first step that needs product node ids or
 markers collects once per interpreter world, then filters by file in memory:
