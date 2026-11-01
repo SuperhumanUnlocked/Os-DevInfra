@@ -27,6 +27,39 @@ def _redirect_basetemp(config):
     config.option.basetemp = str(Path(root) / f"{worktree.name}-{tag}")
 
 
+TIMINGS_CURRENT = "current.xml"
+TIMINGS_PREVIOUS = "previous.xml"
+
+
+def _timings_dir(config):
+    worktree = config.rootpath.resolve()
+    tag = hashlib.sha256(str(worktree).lower().encode()).hexdigest()[:8]
+    root = os.environ.get(BASETEMP_ROOT_ENV, "").strip()
+    if root and Path(root).is_absolute():
+        # Beside the basetemp, never in it: pytest wipes the basetemp at session start.
+        return Path(root) / f"{worktree.name}-{tag}.timings"
+    if (worktree / ".gepetto-export.json").is_file():
+        # A verified export must stay byte-exact (EXPORT_CONTENT_MISMATCH).
+        return Path(tempfile.gettempdir()) / "gepetto-devinfra-timings" / tag
+    return worktree / ".pytest_cache" / "gepetto-timings"
+
+
+def _persist_timings(config):
+    """Default junit-xml per run, keeping this run as current and the last as previous.
+
+    Only the controller rotates and writes (xdist workers report to it); an explicit
+    --junitxml and a collect-only run leave the kept pair untouched.
+    """
+    if hasattr(config, "workerinput") or config.option.xmlpath or config.option.collectonly:
+        return
+    directory = _timings_dir(config)
+    directory.mkdir(parents=True, exist_ok=True)
+    current = directory / TIMINGS_CURRENT
+    if current.is_file():
+        os.replace(current, directory / TIMINGS_PREVIOUS)
+    config.option.xmlpath = str(current)
+
+
 def pytest_addoption(parser):
     group = parser.getgroup("product-reference")
     group.addoption("--gepetto-product-oracle",action="store_true",default=False)
@@ -39,6 +72,7 @@ def pytest_addoption(parser):
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
     _redirect_basetemp(config)
+    _persist_timings(config)
     # Children that import a verified export would write __pycache__ into it, and
     # the export inventory then refuses (EXPORT_CONTENT_MISMATCH). Claude Code
     # shells set this ambiently, a plain operator shell does not (BL-178 WO-1f-C2);

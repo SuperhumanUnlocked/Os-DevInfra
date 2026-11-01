@@ -823,6 +823,10 @@ gates) is never redirected, and `TEMP`/`TMP` are not touched. `addopts` also pri
 `tests/conftest.py` sets `PYTHONDONTWRITEBYTECODE=1` for every child, so a self-test run
 from a plain shell cannot write `__pycache__` into a verified export, which
 `verify_export` would refuse (`EXPORT_CONTENT_MISMATCH`, BL-178 WO-1f-C2).
+Every run without its own `--junitxml` (collect-only excepted) writes all test timings as
+junit-xml to `<folder>\<worktree-name>-<8-hex path hash>.timings\current.xml`, after moving
+the last one to `previous.xml` (unset: `.pytest_cache\gepetto-timings`, outside the wiped
+basetemp; BL-178 WO-1f-E).
 
 **Per-world collection recipe** — a WO verify-first step that needs product node ids or
 markers collects once per interpreter world, then filters by file in memory:
