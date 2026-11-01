@@ -353,11 +353,15 @@ P6_CROSS_FAMILIES: dict[str, str] = {
 # declared maintenance lane. The matrix proves the branch-vs-worktree verdict and
 # the authority rule; the drills prove a change master authored is not charged to
 # the lane, and that a real lane-authored one still is.
+# BL-178 WO-1f-C2: the undeclared-change refusal on a Feature lane is carried by
+# `test_maintenance_word_in_bl_name_does_not_authorize` (same edit, BLOCKED +
+# UNDECLARED_DEPENDENCY_MAINTENANCE); the named-branch-not-worktree verdict by the
+# drills below (`test_target_authored_dependency_change_is_still_detected`,
+# `test_world_contract_edit_on_a_feature_lane`: preflight/prepare of a branch from
+# a clean return worktree). Naming those nodes here again would own them twice.
 _DEPENDENCY_SURFACE_EVIDENCE: tuple[str, ...] = (
-    f"{DEV_LANES_DEPENDENCY}::TestReturnBranchFreshness::test_undeclared_dependency_change_is_blocked",
     f"{DEV_LANES_DEPENDENCY}::TestReturnBranchFreshness::test_declared_dependency_maintenance_is_allowed",
     f"{DEV_LANES_DEPENDENCY}::TestReturnBranchFreshness::test_maintenance_word_in_bl_name_does_not_authorize",
-    f"{DEV_LANES_DEPENDENCY}::TestReturnBranchFreshness::test_verdict_follows_the_named_branch_not_the_worktree",
 )
 # BL-138 AP-10 WO-E. One module, not five node ids inside a module another
 # Family binds whole. The five cases are unchanged and still the same five: they
@@ -411,8 +415,10 @@ _STATE_MACHINE_EVIDENCE: tuple[str, ...] = (
 # pytest to it, the bundle that must match the exact candidate, and the two
 # transition cases that make VERIFIED a consequence of accepted evidence rather
 # than of asking for it.
+# BL-178 WO-1f-C2: reaching VERIFIED from accepted evidence is carried by
+# `TestCandidateValidationAndProductionWorkflow::test_prepare_execute_assemble_verify_reaches_verified`
+# (full candidate-bound bundle, then `phase() == "VERIFIED"`), named via its class.
 _GATE_EVIDENCE: tuple[str, ...] = (
-    f"{DEV_LANES_GATE}::TestHappyPath::test_verify_promotes_to_verified",
     f"{DEV_LANES_GATE}::TestIllegalPhase::test_verify_without_prepare",
     f"{DEV_LANES_GATE}::TestCandidateBoundT3",
     f"{DEV_LANES_GATE}::TestCandidateValidationAndProductionWorkflow",
@@ -772,11 +778,11 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
                 ),
             ),
             non_vacuity_required=True,
-            # BL-138 AP-10 WO-A. `_git(Path.cwd(), "ls-files", "-s")` enumerates
-            # the mode of every tracked file in the live repository
-            # (`test_source_modes.py:165`), so a symlink-mode file added
-            # anywhere -- product included -- changes its verdict.
-            observation_scope=ObservationScope.REPO_WIDE,
+            # BL-178 WO-1f-C2: BOUNDED. The live-repository `ls-files -s` read
+            # (BL-138 AP-10 WO-A) left with its test in WO-1f-C; every remaining
+            # case builds its own repository (`_repository(tmp_path / ...)`), and
+            # `source.collect_development_changeset` reads only the root it is given.
+            observation_scope=ObservationScope.BOUNDED,
         ),
         # BL-161 AP-1b. `tools/` had one unclaimed corner left, and it was the one
         # that decides whether a binary this repository executes is the artifact

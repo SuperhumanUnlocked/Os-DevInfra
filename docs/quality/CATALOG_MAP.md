@@ -36,11 +36,11 @@ KEEP, or the reshaping ruled for the Family -- RECLASSIFY already applied, SPLIT
 and NARROW owed by AP-3. It is not a planner input.
 
 
-116 Families over 413 members and 16 owner boundaries.
+116 Families over 410 members and 16 owner boundaries.
 
-Catalog digest (map context): `sha256:8637acde1d22cc06064187ce28380c788a5e5ba579f5f7a7930de33597c64054`
+Catalog digest (map context): `sha256:9cb66a90abaf6474f39f41f919ea0a73fc076b3a0d232d4db83106c43424e103`
 
-Catalog schema: 2; digest-bound repository addresses: 1029.
+Catalog schema: 2; digest-bound repository addresses: 1026.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -85,7 +85,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `dev.session_write_boundary` | devinfra | **bounded** | **NARROW** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/E3/tests/**` · `Gepetto/E3/quality/execution.py` | No test session writes outside its basetemp: the executor brackets every batch of every provider with a snapshot of the declared state roots -- every Gepetto/**/data directory by logical content and the three %TEMP% quality roots by entry -- and BLOCKS a batch that changed one, or whose snapshot could not be taken. | devinfra | 0 |
 | `dev.shell_python_identity` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | The lane wrapper binds canonical Python and a resolved PowerShell 7 child without fallback, and provenance, interpreter binding, shell resolution and child execution occur in fail-closed order. | devinfra | 0 |
 | `dev.t0_parallel_policy` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | The wrapper owns PYTEST_ADDOPTS for T0: it decides parallel or serial from the command it is given, states the reason, emits exactly the tokens that decision implies, and never rewrites the caller's command. | devinfra | 0 |
-| `dev.worktree_mode_observation` | devinfra | **repo_wide** | KEEP | EXPLICIT | OWNER:E3 | 2 exact | The development snapshot translates live inode state into Git's mode vocabulary exactly as this host reports it: an untracked regular file is 100644, an untracked executable is 100755, a tracked path keeps the mode Git recorded, a deletion carries no mode at all, and an ignored path is not observed. | devinfra | 0 |
+| `dev.worktree_mode_observation` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 2 exact | The development snapshot translates live inode state into Git's mode vocabulary exactly as this host reports it: an untracked regular file is 100644, an untracked executable is 100755, a tracked path keeps the mode Git recorded, a deletion carries no mode at all, and an ignored path is not observed. | devinfra | 0 |
 | `e3.comms_harness_capture` | devinfra | **repo_wide** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3.CommsHarness | `Gepetto/E3/comms_harness/**` · 7 exact | The comms harness captures, tokenizes and diffs a real S1/M2/worker exchange without changing what it observes. | product-candidate | 0 |
 | `epoptis.dependency_reporting` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/Epoptis/dependency_reporting/**` · 3 exact | Dependency observation, declaration loading, world state, and rendering stay contract-bound and free of observation interference; a lockfile change re-proves declaration truth, lock currency, environment population and interpreter conformity in every uv world, and proves nothing about the consumer impact of the versions it moved. | product-candidate | 1 |
 | `epoptis.real_observation_contract` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | 3 exact | The reporter's readings of the live host are proved against it rather than against a transcript: argv is resolved through the real PATH before it is spawned, a process that never started is typed apart from one that exited non-zero, installed metadata is parsed from the environment's own `*.dist-info` and agrees with an independent reader, a declared interpreter is located on the real filesystem, and the cache three offline suites replay is a cache of a real observation and not a fake. | product-candidate | 8 |

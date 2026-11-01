@@ -624,8 +624,6 @@ class TestObservationScopeIsDeclaredAndPaired:
             # `test_run_battery.py`, whose campaign tests walk their output tree
             "e3_comms_harness.residual_tests",
             "e3.comms_harness_capture",
-            # enumerates every tracked file's mode in the live repository
-            "dev.worktree_mode_observation",
             # spawns the whole `Gepetto` scope and hashes every live data dir
             "dev.session_write_boundary",
             # AP-2 validated document oracle reads the live catalog and tracked docs.
