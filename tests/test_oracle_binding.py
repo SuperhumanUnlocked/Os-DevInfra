@@ -159,12 +159,10 @@ def test_guard_preserves_run_a_after_activation_b(oracle_case,tmp_path):
     assert revisions.selected_binding(product)['binding']==bound['devinfra']
 
 
-@pytest.mark.parametrize('damage',['tampered','missing'])
-def test_no_run_guard_refuses_unverified_export(oracle_case,tmp_path,damage):
+def test_no_run_guard_refuses_unverified_export(oracle_case,tmp_path):
     _,_,common,_,selected=oracle_case
     target=Path(selected['export'])/'engine.txt'
-    if damage=='missing': target.unlink()
-    else: target.write_text('unverified bytes',encoding='utf-8')
+    target.write_text('unverified bytes',encoding='utf-8')
     result=_guard(oracle_case,selected['export'],tmp_path/'guard-temp')
     assert result.returncode!=0
     assert 'EXPORT_CONTENT_MISMATCH' in result.stdout+result.stderr

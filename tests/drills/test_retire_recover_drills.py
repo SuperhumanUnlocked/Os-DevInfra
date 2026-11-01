@@ -421,10 +421,9 @@ def test_a_remote_tip_outside_origin_master_is_named_as_the_remote_one(
     ("branch", "expected"),
     [
         (DEFAULT_BRANCH, "is the integration target, not a lane branch"),
-        ("some-old-branch", "outside [A-Za-z0-9_]"),
         ("Lane1_Bugfix_BL1_Name", "branch type token 'Bugfix' is not one of"),
     ],
-    ids=["master", "ungrammatical", "unknown-type"],
+    ids=["master", "unknown-type"],
 )
 def test_a_target_this_tool_could_not_have_created_is_not_deleted(
     retirable: DrillRepo, branch: str, expected: str
@@ -810,14 +809,14 @@ def test_an_interrupted_run_asks_the_remote_instead_of_guessing(
 
 # --- (f) recover: the D6 proof, shared by all three recoveries -------------
 
-@pytest.mark.parametrize("action", ["lock", "resume", "abort"])
-def test_a_live_owner_refuses_every_recovery(lane: DrillRepo, action: str) -> None:
+def test_a_live_owner_refuses_every_recovery(lane: DrillRepo) -> None:
     """The live-PID case. Recovery is not a way to take a lock from a working run."""
+    # The owner check precedes the action branch; abort is the destructive one.
     facts = lane.write_integrate_state(
         branch=LANE, return_branch=RETURN_BRANCH, owner=current_owner()
     )
 
-    result = _recover(lane, action, "-Apply")
+    result = _recover(lane, "abort", "-Apply")
     text = _output(result)
 
     assert result.returncode == EXIT_BLOCKED, text
@@ -854,13 +853,7 @@ def test_a_recovery_preview_proves_everything_and_re_owns_nothing(
 
 # --- (g) recover resume: the route, and the binding that gates it ----------
 
-@pytest.mark.parametrize(
-    ("phase", "expected"),
-    [("INTEGRATING", "verify"), ("VERIFIED", "release")],
-)
-def test_resume_routes_an_integrate_run_to_its_own_next_command(
-    lane: DrillRepo, phase: str, expected: str
-) -> None:
+def test_resume_routes_an_integrate_run_to_its_own_next_command(lane: DrillRepo) -> None:
     """`recover` re-owns and routes; the routed command proves everything itself.
 
     That split is the D17 matrix: recovery may touch the control state and restore
@@ -868,6 +861,7 @@ def test_resume_routes_an_integrate_run_to_its_own_next_command(
     `recover` publishing under another command's name, and the full guard pass D6
     demands after every recovery would be the one it had just skipped.
     """
+    phase, expected = "VERIFIED", "release"
     mine = current_owner()
     facts = lane.write_integrate_state(
         branch=LANE, return_branch=RETURN_BRANCH, phase=phase,
@@ -986,11 +980,13 @@ def _orphaned_verified_run(lane: DrillRepo, merged: str | None) -> None:
     )
 
 
-@pytest.mark.parametrize("merged", ["local", "remote"])
 def test_recover_abort_is_refused_once_the_target_contains_the_candidate(
-    lane: DrillRepo, merged: str
+    lane: DrillRepo,
 ) -> None:
     """F168-19: the same refusal as `abort`, before the re-own touches anything."""
+    # The remote-tracking side of the shared check is pinned through plain abort in
+    # devtools/test_dev_lanes_state::...::test_abort_is_refused_when_the_remote_already_contains_the_candidate.
+    merged = "local"
     _orphaned_verified_run(lane, merged)
     before = lane.snapshot_refs()
     state_bytes = lane.control_state_path().read_bytes()

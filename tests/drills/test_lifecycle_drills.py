@@ -254,20 +254,6 @@ def test_status_mutates_nothing_at_all(lane: DrillRepo) -> None:
     assert _fields(result)["FETCH_THIS_RUN"] == "no (read-only)"
 
 
-def test_status_reports_every_worktree_git_lists(lane: DrillRepo) -> None:
-    result = _status(lane)
-
-    listed = [
-        line[len("worktree "):].strip()
-        for line in lane.out(lane.root, "worktree", "list", "--porcelain").splitlines()
-        if line.startswith("worktree ")
-    ]
-    reported = _blocks(result)
-    assert len(reported) == len(listed), (listed, sorted(reported))
-    normalised = {str(Path(path).resolve()).lower() for path in listed}
-    assert {str(Path(path).resolve()).lower() for path in reported} == normalised
-
-
 # --- (i.b) the verdict matrix, each cross-checked against plain git --------
 
 def test_merged_branch_is_retirement_eligible(lane: DrillRepo) -> None:

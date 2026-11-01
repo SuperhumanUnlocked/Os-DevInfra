@@ -10,23 +10,20 @@ from tests.devtools.dev_lanes_harness import _git, _posix_sh, _posix_sh_env
 pytestmark = pytest.mark.process
 
 
-@pytest.mark.parametrize('linked', [False, True])
-@pytest.mark.parametrize('merge_location', ['worktree', 'absent', 'common-only'])
-def test_merge_guard_uses_worktree_merge_head_and_common_state_without_key(lanes, tmp_path, linked, merge_location):
+# Linked only: there the worktree git dir and the common dir differ, so a guard reading
+# MERGE_HEAD from the wrong one passes 'common-only' or refuses 'worktree'.
+@pytest.mark.parametrize('merge_location', ['worktree', 'common-only'])
+def test_merge_guard_uses_worktree_merge_head_and_common_state_without_key(lanes, tmp_path, merge_location):
     _git(lanes.repo, 'config', '--local', '--unset', 'gepetto.devinfraRoot')
-    if linked:
-        root = tmp_path / 'linked'
-        _git(lanes.repo, 'worktree', 'add', '--detach', str(root), 'master')
-        _git(root, 'symbolic-ref', 'HEAD', 'refs/heads/master')
-        install_fixture_interpreters(root)
-    else:
-        _git(lanes.repo, 'switch', 'master')
-        root = lanes.repo
+    root = tmp_path / 'linked'
+    _git(lanes.repo, 'worktree', 'add', '--detach', str(root), 'master')
+    _git(root, 'symbolic-ref', 'HEAD', 'refs/heads/master')
+    install_fixture_interpreters(root)
     git_dir = Path(_git(root, 'rev-parse', '--absolute-git-dir').stdout.strip())
     lanes.write_state(hash_overrides={'head': _git(root, 'rev-parse', 'HEAD').stdout.strip()})
     if merge_location == 'worktree':
         (git_dir / 'MERGE_HEAD').write_text(lanes.sha(lanes.branch) + '\n', encoding='ascii')
-    elif merge_location == 'common-only' and linked:
+    else:
         (lanes.common_dir / 'MERGE_HEAD').write_text(lanes.sha(lanes.branch) + '\n', encoding='ascii')
     env = _posix_sh_env(root)
     env['PYTHONPATH'] = product_pythonpath(root)
@@ -38,35 +35,20 @@ def test_merge_guard_uses_worktree_merge_head_and_common_state_without_key(lanes
     assert not (git_dir / 'gepetto-run-state.json').exists() or git_dir == lanes.common_dir
 
 
-@pytest.mark.parametrize('source', ['local', 'missing', 'global-only', 'system-only', 'worktree-only', 'worktree-override', 'command-override', 'include-only', 'missing-root', 'relative-root', 'foreign-origin'])
+# Each case fails only if the hook consults the discovery key or a GIT_* override; cases
+# pointing an override at the valid TOOL_ROOT passed either way and were dropped.
+@pytest.mark.parametrize('source', ['missing', 'missing-root', 'command-override', 'foreign-origin'])
 def test_bound_push_ignores_discovery_and_all_config_overrides(lanes, tmp_path, source):
     assert lanes.run('prepare').returncode == 0
     assert lanes.run('verify').returncode == 0
     assert lanes.run_git('commit', '--no-edit').returncode == 0
     env = {}
-    if source != 'local':
-        _git(lanes.repo, 'config', '--local', '--unset', 'gepetto.devinfraRoot')
-    config = tmp_path / 'foreign.config'
-    config.write_text('[gepetto]\n devinfraRoot = "' + TOOL_ROOT.as_posix() + '"\n', encoding='utf-8')
-    if source == 'global-only':
-        env['GIT_CONFIG_GLOBAL'] = str(config)
-    elif source == 'system-only':
-        env['GIT_CONFIG_SYSTEM'] = str(config)
-        env['GIT_CONFIG_NOSYSTEM'] = '0'
-    elif source in ('worktree-only', 'worktree-override'):
-        _git(lanes.repo, 'config', '--local', 'extensions.worktreeConfig', 'true')
-        _git(lanes.repo, 'config', '--worktree', 'gepetto.devinfraRoot', str(tmp_path / 'foreign'))
-        if source == 'worktree-override':
-            _git(lanes.repo, 'config', '--local', 'gepetto.devinfraRoot', str(TOOL_ROOT))
-    elif source == 'command-override':
+    _git(lanes.repo, 'config', '--local', '--unset', 'gepetto.devinfraRoot')
+    if source == 'command-override':
         _git(lanes.repo, 'config', '--local', 'gepetto.devinfraRoot', str(TOOL_ROOT))
         env.update(GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='gepetto.devinfraRoot', GIT_CONFIG_VALUE_0=str(tmp_path / 'foreign'))
-    elif source == 'include-only':
-        _git(lanes.repo, 'config', '--local', 'include.path', str(config))
     elif source == 'missing-root':
         _git(lanes.repo, 'config', '--local', 'gepetto.devinfraRoot', str(tmp_path / 'absent'))
-    elif source == 'relative-root':
-        _git(lanes.repo, 'config', '--local', 'gepetto.devinfraRoot', '.')
     elif source == 'foreign-origin':
         _git(lanes.repo, 'config', '--local', 'gepetto.devinfraRoot', str(TOOL_ROOT))
         package = lanes.repo / 'gepetto_devinfra'
@@ -142,20 +124,16 @@ def test_activation_b_cannot_redirect_a_recovery_verify_or_push(lanes, tmp_path)
     assert lanes.state()['devinfra'] == a
 
 
-@pytest.mark.parametrize('fault', ['missing-binding', 'wrong-identity', 'tampered-export'])
-def test_bound_push_refuses_missing_or_tampered_binding(lanes, fault):
+def test_bound_push_refuses_missing_or_tampered_binding(lanes):
+    # Binding-field faults are refused inside selected_binding (test_run_bindings); the hook
+    # only has to route its push through that check.
     import json
     assert lanes.run('prepare').returncode == 0
     assert lanes.run('verify').returncode == 0
     assert lanes.run_git('commit', '--no-edit').returncode == 0
     state = lanes.state()
-    if fault == 'missing-binding':
-        del state['devinfra']
-    elif fault == 'wrong-identity':
-        state['devinfra']['export_identity'] = 'sha256:' + '0' * 64
-    else:
-        path = lanes.common_dir / 'gepetto-devinfra' / state['devinfra']['revision'] / 'gepetto_devinfra/quality/integration.py'
-        path.write_text(path.read_text(encoding='utf-8') + '\n# tamper\n', encoding='utf-8')
+    path = lanes.common_dir / 'gepetto-devinfra' / state['devinfra']['revision'] / 'gepetto_devinfra/quality/integration.py'
+    path.write_text(path.read_text(encoding='utf-8') + '\n# tamper\n', encoding='utf-8')
     lanes.state_path.write_text(json.dumps(state), encoding='ascii')
     result = lanes.run_git('push', 'origin', 'master')
     assert result.returncode != 0

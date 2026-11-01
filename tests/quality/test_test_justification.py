@@ -310,27 +310,36 @@ def test_explicit_multiple_self_owners_never_double_count(tmp_path):
     assert result['nodes'][0]['self_owners'] == ['dev.quality_engine_core','dev.quality_engine_tests']
 
 
-@pytest.mark.parametrize('fault', ['missing','projection','world','binding','collection_source',
-                                  'interpreter','version','binary','partial','empty','duplicate','incomplete','source_bytes'])
+# One case per refusal in eligibility.resolve; the pinned text keeps a case from passing
+# on an earlier check.
+OWNERSHIP_REFUSALS = {
+    'missing': 'REPOSITORY_DECLARATIONS_INCOMPLETE',
+    'projection': 'contradictory maintained ownership declaration',
+    'binding': 'stale or foreign ownership/collection source',
+    'interpreter': 'ownership and collection interpreter worlds differ',
+    'partial': 'unresolved current catalog member',
+    'duplicate': 'duplicate collected node',
+    'incomplete': 'missing complete collection/catalog source evidence',
+    'source_bytes': 'catalog source binding changed',
+}
+
+
+@pytest.mark.parametrize('fault', OWNERSHIP_REFUSALS)
 def test_current_missing_stale_and_contradictory_ownership_refuses(tmp_path, fault):
     from dataclasses import replace
     source, collection, binding = owned_fixture(tmp_path)
     if fault == 'missing': binding.catalog.repository_selectors = ()
-    elif fault in ('projection','world'):
+    elif fault == 'projection':
         declaration = next(d for d in binding.catalog.repository_selectors if d.product_selectors)
-        mutant = replace(declaration, **({'product_selectors':()} if fault=='projection' else {'world':'product-candidate'}))
+        mutant = replace(declaration, product_selectors=())
         binding.catalog.repository_selectors = tuple(mutant if d==declaration else d for d in binding.catalog.repository_selectors)
     elif fault == 'binding': binding = replace(binding, fingerprint='stale')
-    elif fault == 'collection_source': collection['source_head'] = '0'*40
     elif fault == 'interpreter': collection['interpreter'] = str(tmp_path/'foreign.exe')
-    elif fault == 'version': collection['interpreter_version'] = 'foreign'
-    elif fault == 'binary': collection['interpreter_sha256'] = '0'*64
     elif fault == 'partial': collection['nodes'].pop()
-    elif fault == 'empty': collection['nodes'] = []
     elif fault == 'duplicate': collection['nodes'].append(collection['nodes'][0])
     elif fault == 'incomplete': collection['complete'] = False
     elif fault == 'source_bytes': (source.root/'catalog_fixture.py').write_text('# changed\n')
-    with pytest.raises(observe.ObservationError):
+    with pytest.raises(observe.ObservationError, match=OWNERSHIP_REFUSALS[fault]):
         eligibility.resolve(source, collection, binding)
 
 

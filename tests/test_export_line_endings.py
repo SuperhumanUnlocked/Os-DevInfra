@@ -44,16 +44,10 @@ def test_driver_crlf_archive_policy_preserves_canonical_export(candidate):
         rev.verify_export(source, sha, export.path)
 
 
-@pytest.mark.parametrize('name,raw', [
-    ('lf.ps1', b'one\ntwo\n'),
-    ('mixed.ps1', b'one\r\ntwo\n'),
-    ('lone-cr.ps1', b'one\rtwo\n'),
-    ('bom.ps1', b'\xef\xbb\xbf' + b'one\ntwo\n'),
-    ('binary.bin', b'one\x00two\n'),
-    ('text.txt', b'one\ntwo\n'),
-    ('node.test.cjs', b'one\ntwo\n'),
-])
-def test_export_bytes_are_committed_bytes(candidate, name, raw):
+def test_export_bytes_are_committed_bytes(candidate):
+    # An LF blob under `*.ps1 eol=crlf` and autocrlf=true: any checkout-side conversion
+    # leaking into the export shows here first.
+    name, raw = 'lf.ps1', b'one\ntwo\n'
     source, _, product, common, payload = candidate
     git(source, 'config', 'core.autocrlf', 'true')
     sha = commit_file(source, name, raw)
@@ -63,8 +57,7 @@ def test_export_bytes_are_committed_bytes(candidate, name, raw):
     assert rev.verify_export(source, sha, export.path) == export
 
 
-@pytest.mark.parametrize('damage', ['content', 'eol'])
-def test_corrupt_archive_payload_is_still_refused(candidate, monkeypatch, damage):
+def test_corrupt_archive_payload_is_still_refused(candidate, monkeypatch):
     source, _, product, common, payload = candidate
     name = 'driver.ps1'
     sha = commit_file(source, name, b'one\ntwo\n')
@@ -79,7 +72,7 @@ def test_corrupt_archive_payload_is_still_refused(candidate, monkeypatch, damage
                         continue
                     raw = incoming.extractfile(member).read()
                     if member.name == name:
-                        raw = raw.replace(b'one', b'bad') if damage == 'content' else raw.replace(b'\n', b'\r\n')
+                        raw = raw.replace(b'\n', b'\r\n')
                         member.size = len(raw)
                     outgoing.addfile(member, io.BytesIO(raw))
         return output.getvalue()

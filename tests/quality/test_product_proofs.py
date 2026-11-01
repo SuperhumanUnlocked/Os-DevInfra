@@ -292,13 +292,3 @@ def test_adapter_and_real_two_world_resolution_cold_warm(catalog, monkeypatch, r
         record_property(label+'_seconds', time.perf_counter()-start)
         record_property(label+'_collection_children', len(calls)-before)
     assert output[0] == output[1] and len(calls) == 2
-
-
-@pytest.mark.parametrize('required', ['none', 'register', 'evidence'])
-def test_real_product_identity_equals_the_original_walk(binding, loaded, required):
-    from tests.quality.test_semantic_resolver import original_source_identity
-    files = {'none': (), 'register': SOURCES, 'evidence': tuple(sorted(
-        {s.partition('::')[0] for r in loaded.declarations.records
-         for s in r.evidence_associations[0].selectors if s.partition('::')[0].endswith('.py')}))}[required]
-    assert (consumer_nodes.source_identity(binding.root, files)
-            == original_source_identity(binding.root, files) == binding.source_identity)

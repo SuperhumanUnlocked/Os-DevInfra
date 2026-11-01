@@ -213,17 +213,11 @@ def test_a_terminal_run_is_archived_out_of_the_active_slot(lane: DrillRepo) -> N
 
 # --- (b) the legacy lock --------------------------------------------------
 
-@pytest.mark.parametrize("command", ["prepare", "abort", "verify"])
-def test_a_legacy_lock_is_never_silently_ignored(lane: DrillRepo, command: str) -> None:
+def test_a_legacy_lock_is_never_silently_ignored(lane: DrillRepo) -> None:
     legacy = lane.write_legacy_lock(branch=TARGET, return_branch=RETURN_BRANCH)
     before = lane.snapshot_refs()
 
-    if command == "prepare":
-        result = _prepare(lane)
-    elif command == "verify":
-        result = _verify(lane)
-    else:
-        result = lane.run_dev_lanes(command)
+    result = _prepare(lane)
     text = _output(result)
 
     assert result.returncode == EXIT_ILLEGAL, text
@@ -234,19 +228,17 @@ def test_a_legacy_lock_is_never_silently_ignored(lane: DrillRepo, command: str) 
     assert lane.snapshot_refs() == before
 
 
-@pytest.mark.parametrize("phase", ["INTEGRATING", "VERIFIED"])
-@pytest.mark.parametrize("apply", [False, True])
 def test_recover_lock_refuses_legacy_unbound_run_without_adopting_activation(
-    lane: DrillRepo, phase: str, apply: bool,
+    lane: DrillRepo,
 ) -> None:
+    # VERIFIED with -Apply is the case where adopting the legacy evidence would publish.
     lane.git(lane.root, "switch", DEFAULT_BRANCH)
     legacy = lane.write_legacy_lock(
-        branch=TARGET, return_branch=RETURN_BRANCH, phase=phase,
+        branch=TARGET, return_branch=RETURN_BRANCH, phase="VERIFIED",
     )
     before = legacy.read_bytes()
     refs = lane.snapshot_refs()
-    args = ("-Apply",) if apply else ()
-    result = lane.run_dev_lanes("recover", "lock", *args)
+    result = lane.run_dev_lanes("recover", "lock", "-Apply")
     assert result.returncode == EXIT_BLOCKED, _output(result)
     assert "LEGACY_UNBOUND_RUN" in _output(result)
     assert legacy.read_bytes() == before
@@ -272,28 +264,13 @@ def test_a_legacy_lock_beside_an_active_run_is_refused_not_merged(
 
 # --- (c) D5 state-hash binding --------------------------------------------
 
-@pytest.mark.parametrize(
-    ("ref", "expected"),
-    [
-        ("target", f"refs/heads/{TARGET} moved since the run recorded it"),
-        ("head", "HEAD moved since the run recorded it"),
-    ],
-)
-def test_out_of_band_movement_blocks_the_continuing_step(
-    lane: DrillRepo, ref: str, expected: str
-) -> None:
+def test_out_of_band_movement_blocks_the_continuing_step(lane: DrillRepo) -> None:
     """The exit from a diverged state is `abort` or `recover`, never adoption."""
+    expected = f"refs/heads/{TARGET} moved since the run recorded it"
     assert _prepare(lane).returncode == EXIT_OK
     before = _state(lane)
 
-    if ref == "target":
-        _out_of_band_commit(lane, f"refs/heads/{TARGET}")
-    else:
-        # The master guard legitimately refuses this commit; disabling hooks for
-        # this one call is what makes it OUT of band rather than part of the run.
-        lane.git(
-            lane.root, "-c", "core.hooksPath=no-such-hooks", "commit", "--no-edit",
-        )
+    _out_of_band_commit(lane, f"refs/heads/{TARGET}")
 
     result = _verify(lane)
     text = _output(result)

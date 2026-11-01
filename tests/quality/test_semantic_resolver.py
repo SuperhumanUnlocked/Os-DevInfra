@@ -1,6 +1,5 @@
 """Synthetic adapters and real collection; no product register format or gate."""
 from dataclasses import replace
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -388,41 +387,6 @@ def test_cold_and_warm_resolution_use_the_same_actual_nodes(product, monkeypatch
     assert results[0] == results[1] and len(calls) == 1
 
 
-def original_source_identity(root, required=()):
-    """The walk before BL-178 WO-1f-A, verbatim: value oracle for the faster one."""
-    from gepetto_devinfra.revisions import _git_environment
-    root = Path(root).resolve()
-    def git(*args):
-        result = subprocess.run(['git', '--no-replace-objects', '-C', str(root), *args],
-                                env=_git_environment(), capture_output=True, timeout=10)
-        if result.returncode:
-            raise ContractError('CONSUMER_COLLECTION_SOURCE: Git identity unavailable')
-        return result.stdout
-    if Path(git('rev-parse', '--show-toplevel').decode().strip()).resolve() != root:
-        raise ContractError('CONSUMER_COLLECTION_SOURCE: exact product root required')
-    digest = hashlib.sha256(git('rev-parse', 'HEAD') + git('ls-files', '--stage', '-z'))
-    names = sorted(set(git('ls-files', '-z', '--cached', '--others', '--exclude-standard').decode().split('\0')) - {''})
-    inputs = set(required)
-    inputs.update(name for name in ('pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini')
-                  if (root / name).exists())
-    for name in required:
-        parent = (root / name).parent
-        while parent.is_relative_to(root):
-            if (parent / 'conftest.py').exists():
-                inputs.add((parent / 'conftest.py').relative_to(root).as_posix())
-            if parent == root: break
-            parent = parent.parent
-    if not inputs <= set(names):
-        raise ContractError('CONSUMER_COLLECTION_UNBOUND_SOURCE: ' + ', '.join(sorted(inputs - set(names))))
-    for name in names:
-        path = root / name
-        if not path.resolve().is_relative_to(root) or path.is_symlink():
-            raise ContractError('CONSUMER_COLLECTION_SOURCE: unsafe source path ' + name)
-        digest.update(name.encode() + b'\0')
-        digest.update(hashlib.sha256(path.read_bytes()).digest() if path.is_file() else b'<missing>')
-    return digest.hexdigest()
-
-
 def outcome(call):
     try:
         return ('value', call())
@@ -430,27 +394,25 @@ def outcome(call):
         return (type(error).__name__, str(error))
 
 
-# Expected kind per case keeps the equality non-vacuous: refusals stay refusals.
-WALK_CASES = {'plain': 'value', 'untracked': 'value', 'symlink': 'ContractError',
-              'reparse_leaf': 'value', 'junction_inside': 'value', 'junction_escape': 'ContractError',
-              'missing': 'value', 'unreadable': 'PermissionError'}
-
-
-@pytest.mark.parametrize('case', WALK_CASES)
-def test_faster_walk_keeps_the_original_value_or_refusal(product, case, tmp_path, monkeypatch):
+@pytest.mark.parametrize('case', ['symlink', 'reparse_leaf', 'junction_escape', 'missing', 'unreadable'])
+def test_source_identity_fallbacks_keep_their_value_or_refusal(product, case, tmp_path, monkeypatch):
+    # Each case leaves the lstat fast path; a fallback that refuses, crashes or hashes
+    # differently than the exact check shows as a changed outcome.
     target, cleanup = product/ROOT_TEST, []
-    if case == 'untracked':
-        (product/'Gepetto/notes.txt').write_text('untracked\n')
-    elif case == 'symlink':
+    intact = consumer_nodes.source_identity(product, (ROOT_TEST,))
+    unsafe = None
+    if case == 'symlink':
         (tmp_path/'outside.py').write_text('')
         try:
             os.symlink(tmp_path/'outside.py', product/'Gepetto/linked.py')
+            unsafe = 'Gepetto/linked.py'
         except OSError:
-            # Hosts without symlink privilege: both walks see an emulated link entry.
+            # Hosts without symlink privilege: the walk sees an emulated link entry.
             lstat, is_symlink = os.lstat, Path.is_symlink
             monkeypatch.setattr(os, 'lstat', lambda path, *a, **k: SimpleNamespace(
                 st_mode=stat.S_IFLNK | 0o777, st_file_attributes=0) if Path(path) == target else lstat(path, *a, **k))
             monkeypatch.setattr(Path, 'is_symlink', lambda self: self == target or is_symlink(self))
+            unsafe = ROOT_TEST
     elif case == 'reparse_leaf':
         # A file reparse point needs the same privilege; it must fall back, not refuse.
         lstat = os.lstat
@@ -461,13 +423,13 @@ def test_faster_walk_keeps_the_original_value_or_refusal(product, case, tmp_path
             return SimpleNamespace(st_mode=info.st_mode,
                                    st_file_attributes=info.st_file_attributes | stat.FILE_ATTRIBUTE_REPARSE_POINT)
         monkeypatch.setattr(os, 'lstat', reparse)
-    elif case.startswith('junction'):
+    elif case == 'junction_escape':
         import _winapi
-        destination = product/'Gepetto/M2' if case == 'junction_inside' else tmp_path/'outside'
-        (destination/'tests').mkdir(parents=True, exist_ok=True)
-        (destination/'tests/escaped.py').write_text('')
-        _winapi.CreateJunction(str(destination), str(product/'Gepetto/linked'))
+        (tmp_path/'outside/tests').mkdir(parents=True)
+        (tmp_path/'outside/tests/escaped.py').write_text('')
+        _winapi.CreateJunction(str(tmp_path/'outside'), str(product/'Gepetto/linked'))
         cleanup.append(lambda: os.rmdir(product/'Gepetto/linked'))
+        unsafe = 'Gepetto/linked/tests/escaped.py'
     elif case == 'missing':
         target.unlink()
     elif case == 'unreadable':
@@ -477,12 +439,19 @@ def test_faster_walk_keeps_the_original_value_or_refusal(product, case, tmp_path
         cleanup.append(lambda: subprocess.run(['icacls', str(target), '/remove:d', '*S-1-1-0'],
                                               check=True, capture_output=True))
     try:
-        expected = outcome(lambda: original_source_identity(product, (ROOT_TEST,)))
         actual = outcome(lambda: consumer_nodes.source_identity(product, (ROOT_TEST,)))
     finally:
         for undo in cleanup:
             undo()
-    assert actual == expected and expected[0] == WALK_CASES[case]
+    if unsafe:
+        assert actual == ('ContractError', 'CONSUMER_COLLECTION_SOURCE: unsafe source path ' + unsafe)
+    elif case == 'reparse_leaf':
+        # Same bytes; only the attribute forcing the exact check differs.
+        assert actual == ('value', intact)
+    elif case == 'missing':
+        assert actual[0] == 'value' and actual[1] != intact
+    else:
+        assert actual[0] == 'PermissionError'
 
 
 SOURCE_DRIFT = {

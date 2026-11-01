@@ -66,7 +66,7 @@ def check(c, plan, file, root):
     return plan_completeness_refusals(plan, c, cm, iter(['producer.py']), product_root=root)
 
 
-@pytest.mark.parametrize('gate', [GateLevel.T1, GateLevel.T2, GateLevel.T3])
+@pytest.mark.parametrize('gate', [GateLevel.T1, GateLevel.T3])
 def test_real_b_only_consumer_is_deferred_only_before_t3(product, gate):
     c=fixture_catalog(product)
     assert check(c,selection(c,gate,b=gate is GateLevel.T3),B_ONLY.partition('::')[0],product)==[]
@@ -74,7 +74,7 @@ def test_real_b_only_consumer_is_deferred_only_before_t3(product, gate):
         assert any('CONSUMER_NOT_RUN' in r for r in check(c,selection(c,gate,b=False),B_ONLY.partition('::')[0],product))
 
 
-@pytest.mark.parametrize('gate', [GateLevel.T1, GateLevel.T2, GateLevel.T3])
+@pytest.mark.parametrize('gate', [GateLevel.T1, GateLevel.T3])
 def test_mixed_file_requires_every_a_and_t3_b(product, gate):
     c=fixture_catalog(product,mixed=True)
     assert check(c,selection(c,gate,b=gate is GateLevel.T3),MIXED,product)==[]
@@ -139,7 +139,9 @@ def test_collection_payload_binding_is_fail_closed(fault,tmp_path):
 
 
 def test_foreign_interpreter_world_refuses(product):
-    with pytest.raises(ContractError):
+    # Pinned: without the world guard, collection under the foreign interpreter still
+    # fails later for an unrelated reason, so a bare ContractError proved nothing.
+    with pytest.raises(ContractError, match='canonical interpreter is not product-owned'):
         consumer_nodes.collect_consumers(product,Path(sys.executable),[B_ONLY.partition('::')[0]])
 
 

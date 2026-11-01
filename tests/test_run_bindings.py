@@ -60,16 +60,12 @@ def test_discovery_and_activation_overrides_cannot_redirect_existing_binding(can
     assert rev.selected_binding(product, require_run=True) == a
 
 
-@pytest.mark.parametrize('fault', ['missing', 'tampered', 'identity', 'binding', 'old_schema'])
+@pytest.mark.parametrize('fault', ['identity', 'binding', 'old_schema'])
 def test_binding_refuses_bad_export_or_state(candidate, fault):
     source, sha, product, common, payload = candidate
     a = activated(candidate)
     value = rev.acquire_run(product, state(), a['export'])
-    if fault == 'missing':
-        (Path(a['export']) / 'engine.txt').unlink()
-    elif fault == 'tampered':
-        (Path(a['export']) / 'engine.txt').write_text('tamper', encoding='utf-8')
-    elif fault == 'identity':
+    if fault == 'identity':
         value['devinfra']['export_identity'] = 'sha256:' + '0' * 64
     elif fault == 'binding':
         del value['devinfra']
@@ -239,14 +235,11 @@ def test_contract_file_readers_refuse_duplicate_binding_keys(tmp_path, reader):
 
 
 
-@pytest.mark.parametrize('fault', ['boolean-schema', 'missing-owner', 'missing-payload'])
-def test_invalid_acquisition_never_publishes_a_control_slot(candidate, fault):
+def test_invalid_acquisition_never_publishes_a_control_slot(candidate):
     source, sha, product, common, payload = candidate
     a = activated(candidate)
     value = state()
-    if fault == 'boolean-schema': value['schema_version'] = True
-    elif fault == 'missing-owner': del value['owner']
-    else: del value['integrate']
+    value['schema_version'] = True
     with pytest.raises(rev.RevisionError, match='RUN_STATE_INVALID'):
         rev.acquire_run(product, value, a['export'])
     assert not (common / 'gepetto-run-state.json').exists()

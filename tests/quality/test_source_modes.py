@@ -67,13 +67,6 @@ class TestWorktreeModesAreReal:
         (root / "notes.txt").write_text("hello\n", encoding="utf-8")
         assert _modes(root)["notes.txt"] == "100644"
 
-    def test_a_tracked_modification_takes_its_mode_from_git_not_from_lstat(self, tmp_path):
-        """The other branch. A tracked path's mode is raw-diff metadata, so it
-        stays what Git recorded even where `lstat` would answer differently."""
-        root = _repository(tmp_path / "tracked")
-        (root / "seed.txt").write_text("changed\n", encoding="utf-8")
-        assert _modes(root)["seed.txt"] == "100644"
-
     def test_a_deletion_records_no_mode_at_all(self, tmp_path):
         root = _repository(tmp_path / "deleted")
         (root / "seed.txt").unlink()

@@ -257,9 +257,8 @@ def test_master_authored_dependency_change_is_not_charged_to_the_lane(
 _WORLD_EDITS = [
     # (a) the Assessment world declares maintenance_required=False
     pytest.param("Gepetto/E3/assessment/uv.lock", "CLEAN", id="a-assessment-lock-passes"),
-    # (b) the root world is unchanged
-    pytest.param("uv.lock", "UNDECLARED", id="b-root-lock-refused"),
-    # (c) the device world is unchanged
+    # (c) the device world is unchanged; the root world takes the same
+    # maintenance_required=True branch
     pytest.param("Gepetto/EC/device_agents/uv.lock", "UNDECLARED", id="c-device-lock-refused"),
 ]
 
