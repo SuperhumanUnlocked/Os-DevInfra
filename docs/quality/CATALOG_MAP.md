@@ -36,11 +36,11 @@ KEEP, or the reshaping ruled for the Family -- RECLASSIFY already applied, SPLIT
 and NARROW owed by AP-3. It is not a planner input.
 
 
-115 Families over 423 members and 16 owner boundaries.
+116 Families over 425 members and 16 owner boundaries.
 
-Catalog digest (map context): `sha256:f8e705fedb721ed67124ace5959c896153eacbe1e8ff073ad11acb829bbb0849`
+Catalog digest (map context): `sha256:9056e17f4cd4cd5d96fe719a7734716710bcc15bbcdcc2dd25b79881af179f96`
 
-Catalog schema: 2; digest-bound repository addresses: 1041.
+Catalog schema: 2; digest-bound repository addresses: 1045.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -55,6 +55,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `config.direct_env_registration` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `**/*.py` | Every direct runtime-environment read in production Python is registered with its reason in `Gepetto/config/env_registry.py`, and a dynamic read occurs only in canonical source assembly, so a new read anywhere is refused by the change that adds it. | product-candidate | 1 |
 | `cross.world_lock_parity` | cross | — | KEEP | EXPLICIT | OWNER:E3 | 5 exact | The root and Assessment dependency worlds agree: every shared package resolves to one version, the root runtime dependencies are declared verbatim in the Assessment world, and the root declares no Assessment package. | product-candidate | 1 |
 | `dev.basetemp_privilege_isolation` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | Gate basetemps are isolated by lane and privilege and cannot be caller-selected or reused dirty. | devinfra | 0 |
+| `dev.bound_export_execution` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | Hooks, recovery and candidate oracles execute only the verified export their run is bound to, or the activated one when no run exists: tool discovery, configuration overrides, a later activation and a missing or tampered binding cannot redirect them, and a catalog member is attested only by a live node of its declared world. | devinfra | 0 |
 | `dev.catalog_map_consistency` | devinfra | **repo_wide** | KEEP | EXPLICIT | GLOBAL | 3 exact | The generated catalog map matches the live catalog and preserves its validated-document declarations. | devinfra | 0 |
 | `dev.dependency_surface_preflight` | devinfra | **repo_wide** | **SPLIT** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/E3/tests/**` · 21 exact | Dependency-contract changes are detected from the intended branch and require declared maintenance authority; a dependency-contract artifact re-proves that control surface, never the consumer impact of the change it carries. | devinfra, product-candidate | 0 |
 | `dev.dev_binary_channel` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 3 exact | Every pinned development binary is the artifact its manifest digest names: a single-file entry extracts and verifies its one member, a bundle entry verifies every member's own digest before writing any of them and writes nothing at all if one fails, the entry point must resolve to a member that verified, and --check reports 0/1/2 naming the member at fault without ever repairing it. | devinfra | 0 |

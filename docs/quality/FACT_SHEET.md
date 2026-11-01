@@ -16,20 +16,18 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 | Source / interface | Operational boundary |
 |---|---|
 | `gepetto_devinfra/quality/qualification.py::qualify_development` / `qualify_integration` | Use the productive planner's shared selection computation and normal verified input readers. Return `QualificationResult` with `qualification_only=true`, `execution_authority=none` and an engine-content fingerprint, not VERIFIED export/run identity. Productive planning still enforces selected-export identity. |
-| `semantic_resolver.py::capture_candidate` / `read_declarations` | Bind exact candidate source, canonical interpreter worlds, environment and supplied declaration bytes. Adapters decode these bytes; they do not import Product runtime or define a second persistent register. |
-| `semantic_resolver.py::resolve_semantic_evidence` | Explicit `ProofObligation`/`RequiredLeg` inputs resolve actual pytest nodes and inherited markers into shadow `EvidenceMember` representations. Missing proof/leg, wrong owner/world, stale source, empty evidence, false Tier-B metadata and overlapping independent legs refuse. Result `ShadowResolution` has no execution authority. Collection proves identity/markers, not semantic assertion adequacy. |
-| `product_proofs.py::decode_product_sources` / `load_product_proofs` / `resolve_product_proofs` | The reviewed `SOURCES` carriers and finite AST data decoder own supported syntax. No arbitrary eval/exec or Product-module import. Policy/disputed/owner-open records are retained but cannot silently satisfy mandatory obligations. Flat evidence groups do not supply guessed independent legs. Node associations receive physical file validation, not testcase-level Node collection or runtime PASS. |
 | `consumer_nodes.py::collect_consumers` | Bounded requested-module pytest collection per canonical world; inherited markers and source/interpreter/cache identity are checked. It executes collection hooks, not test bodies; failures, partial/empty evidence or stale inputs refuse. |
 
 Use explicit candidate root/interpreter, verified ConsumerMap/catalog contexts and
 reviewed DevInfra obligations. Preserve refusal evidence; renew changed source/world
-bindings rather than weakening checks. No implicit CLI or automatic production
-admission exists for the shadow resolver. Further semantic discovery/migration is
-BL-178 scope, not a remaining BL-176 optimization task.
+bindings rather than weakening checks. The shadow semantic resolver and the product
+proof decoder (`semantic_resolver.py`, `product_proofs.py` and their tests) were
+deleted at BL-178 WO-1h-B after the PL deferred engine AP-2…6; the product carriers
+they read stay product-owned data.
 
 Focused verification entrypoints (run only under an authorized envelope):
-`tests/quality/test_pre_activation_qualification.py`, `test_semantic_resolver.py`,
-`test_product_proofs.py` and `test_e2_tier_b.py`. Local observation/reporting has its
+`tests/quality/test_pre_activation_qualification.py` and `test_e2_tier_b.py`. Local
+observation/reporting has its
 separate operational reference in
 `gepetto_devinfra/test_justification/FACT_SHEET.md` and methodology in
 `docs/TEST_JUSTIFICATION.md`.
@@ -223,8 +221,9 @@ The same holds for `Gepetto/setup.ps1` (`persistence.managed_database_lifecycle`
 Nine of the eleven self-test modules no Family claimed (export, binding, provenance and
 product-map self-tests) joined `dev.mirror_parity`, `dev.lane_provenance`,
 `dev.quality_engine_core`, `dev.dev_binary_channel` and `dev.dependency_surface_preflight`;
-`tests/test_oracle_binding.py` and `tests/devtools/test_external_hooks.py` stay unclaimed,
-because their collection and tree reads refute a BOUNDED owner (F178-13).
+`tests/test_oracle_binding.py` and `tests/devtools/test_external_hooks.py`, whose collection
+and tree reads refute a BOUNDED owner, own the REPO_WIDE `dev.bound_export_execution`
+(F178-13, BL-178 WO-1h-B).
 Neither boundary's prefixes change; the bootstrap and UI catalog proofs admit exactly
 these external triggers.
 

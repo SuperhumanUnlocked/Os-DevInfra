@@ -626,6 +626,8 @@ class TestObservationScopeIsDeclaredAndPaired:
             "e3.comms_harness_capture",
             # spawns the whole `Gepetto` scope and hashes every live data dir
             "dev.session_write_boundary",
+            # BL-178 WO-1h-B: a pytest collection child and an export rglob
+            "dev.bound_export_execution",
             # AP-2 validated document oracle reads the live catalog and tracked docs.
             "dev.catalog_map_consistency",
             # BL-147 AP-2: left `cross`; its wiring member collects

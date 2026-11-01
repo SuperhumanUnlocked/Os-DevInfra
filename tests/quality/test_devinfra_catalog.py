@@ -108,6 +108,7 @@ EXPECTED_IDS = (
     "dev.lanes_fact_sheet_consistency",
     "dev.catalog_map_consistency",
     "dev.mirror_parity",
+    "dev.bound_export_execution",
     "dev.t0_parallel_policy",
     "dev.quality_engine_core",
     "dev.quality_catalog",
@@ -224,7 +225,9 @@ class TestDevInfraFamilies:
         # planner's map-freshness check (E1).
         # 22 -> 21 at BL-178 WO-1h-A: `dev.quality_engine_tests` folded into
         # `dev.quality_engine_core` (same suite, F178-14).
-        assert len(DEV_INFRA_FAMILY_IDS) == len(set(DEV_INFRA_FAMILY_IDS)) == 21
+        # 21 -> 22 at BL-178 WO-1h-B: `dev.bound_export_execution` owns the last
+        # two unclaimed self-test modules.
+        assert len(DEV_INFRA_FAMILY_IDS) == len(set(DEV_INFRA_FAMILY_IDS)) == 22
         assert all(catalog.family(family_id).owner == "E3" for family_id in EXPECTED_IDS)
         assert_catalog_owners(catalog)
 
@@ -1533,10 +1536,12 @@ class TestProcessDeselectionInvariant:
         assert exempt, "the exemption must have members, or the mechanism is untested"
         # BL-147 AP-3: the drill surface is eight Families; the session guard
         # left the exemption with its replica.
+        # BL-178 WO-1h-B: the external hook module is the third process body; it
+        # drives real hooks through `lanes` exactly as the matrix does.
         assert {family_id for family_id, _ in exempt} == set(
             LANE_LIFECYCLE_FAMILY_IDS
-        ) | {"dev.master_guard_hooks", *DRILL_FAMILY_IDS}
-        bodies = set(DEV_LANES_MATRIX) | {"Gepetto/E3/tests"}
+        ) | {"dev.master_guard_hooks", "dev.bound_export_execution", *DRILL_FAMILY_IDS}
+        bodies = set(DEV_LANES_MATRIX) | {"Gepetto/E3/tests", "tests/devtools/test_external_hooks.py"}
         for _family, member_id in exempt:
             path = member_id.removeprefix("pytest:").partition("::")[0]
             assert any(
@@ -1641,6 +1646,7 @@ class TestProcessDeselectionInvariant:
 
 
 PROCESS_FAMILY_IDS = tuple(sorted((
+    "dev.bound_export_execution",
     "dev.dependency_surface_preflight",
     "dev.gate_evidence_verified",
     "dev.integration_candidate_state_machine",

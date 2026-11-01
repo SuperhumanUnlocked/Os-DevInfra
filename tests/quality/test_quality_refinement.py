@@ -69,8 +69,6 @@ DECLARED = {
     "Gepetto/E3/quality/catalog_shared.py": QUALITY_CATALOG,
     "Gepetto/E3/quality/consumer_nodes.py": QUALITY_UNKNOWN,
     "Gepetto/E3/quality/qualification.py": QUALITY_UNKNOWN,
-    "Gepetto/E3/quality/semantic_resolver.py": QUALITY_UNKNOWN,
-    "Gepetto/E3/quality/product_proofs.py": QUALITY_UNKNOWN,
     "Gepetto/E3/quality/contracts.py": QUALITY_MACHINERY,
     "Gepetto/E3/quality/execution.py": QUALITY_MACHINERY,
     # BL-147 AP-4 WO-4-C (design §1 #3): diagnostic by construction.

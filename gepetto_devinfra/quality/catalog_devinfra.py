@@ -38,6 +38,7 @@ DEV_INFRA_FAMILY_IDS: tuple[str, ...] = (
     "dev.lanes_fact_sheet_consistency",
     "dev.catalog_map_consistency",
     "dev.mirror_parity",
+    "dev.bound_export_execution",
     # BL-138 AP-3c WO-5. `dev.t0_parallel_policy` takes back the twelve cases
     # AP-6 WO-4 parked inside `TestBasetempCollisions` to avoid a catalog edit;
     # `dev.quality_engine_surface` (split into the five `dev.quality_*` Families
@@ -186,9 +187,6 @@ RELEASE_FIXTURES = "Gepetto/E3/devtools/tests/release_fixtures.py"
 MIRROR_PARITY_TESTS = "Gepetto/E3/devtools/tests/test_mirror_parity.py"
 # BL-178 WO-1h-A (F178-13). Self-tests no Family claimed (153 nodes, 1,610 s). Each
 # asserts what its owner's property names; `tests/...` is the DevInfra-world path.
-# `test_oracle_binding.py` (a pytest collection child) and `test_external_hooks.py`
-# (an export rglob) stay unclaimed: their reads refute a BOUNDED owner, and no
-# NOT_ASSESSED Family claims their property (PL question).
 EXPORT_BINDING_TESTS: tuple[str, ...] = (
     "tests/test_revisions.py",          # verify_export refuses damaged export content
     "tests/test_run_bindings.py",       # a verified revision refuses a foreign engine
@@ -200,6 +198,12 @@ PROVENANCE_SELF_TESTS: tuple[str, ...] = (
     "tests/test_foundation.py",             # the package imports from this repository
 )
 PRODUCT_MAP_INTERFACE_TESTS = "tests/test_product_map_interface.py"
+# BL-178 WO-1h-B. They prove `dev.mirror_parity`'s export binding, but a pytest
+# collection child (oracle binding) and an export rglob (external hooks) refute a
+# BOUNDED owner. A devinfra Family may declare only BOUNDED or REPO_WIDE, so they
+# own a REPO_WIDE Family of their own: never omitted on a narrower claim.
+ORACLE_BINDING_TESTS = "tests/test_oracle_binding.py"
+EXTERNAL_HOOK_TESTS = "tests/devtools/test_external_hooks.py"  # pytestmark = process
 DRILL_HARNESS = "Gepetto/E3/tests/drill_harness.py"
 DEV_LANES_CONTROLLER: tuple[str, ...] = (
     "tools/dev-lanes.ps1",
@@ -465,6 +469,14 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
                 _member(MIRROR_PARITY_TESTS),
                 *(_member(selector) for selector in EXPORT_BINDING_TESTS),
             ),
+        ),
+        _family(
+            "dev.bound_export_execution",
+            "Hooks, recovery and candidate oracles execute only the verified export their run is bound to, or the activated one when no run exists: tool discovery, configuration overrides, a later activation and a missing or tampered binding cannot redirect them, and a catalog member is attested only by a live node of its declared world.",
+            (ORACLE_BINDING_TESTS, EXTERNAL_HOOK_TESTS),
+            EdgeQuality.DERIVABLE_COMPLETE,
+            (_member(ORACLE_BINDING_TESTS), _process_member(EXTERNAL_HOOK_TESTS)),
+            observation_scope=ObservationScope.REPO_WIDE,
         ),
         _family(
             "dev.lane_provenance",
