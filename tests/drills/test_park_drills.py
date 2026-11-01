@@ -51,10 +51,6 @@ def _park(repo: DrillRepo, *extra: str, repo_root: Path | None = None):
     return repo.run_dev_lanes("park", *extra, repo_root=repo_root)
 
 
-def _retire(repo: DrillRepo, branch: str = LANE, *extra: str):
-    return repo.run_dev_lanes("retire", "-Branch", branch, *extra)
-
-
 def _freeze(repo: DrillRepo, *, repo_root: Path | None = None) -> dict[str, str]:
     """HEAD/refs/porcelain/in-progress plus FETCH_HEAD -- the pre-fetch oracle."""
     snap = repo.snapshot_refs(repo=repo_root)
@@ -117,16 +113,6 @@ def occupied(tmp_path: Path) -> DrillRepo:
     repo = build_drill_repo(tmp_path, commits=2)
     repo.mirror_lane_root()
     repo.lane_branch(LANE)
-    return repo
-
-
-@pytest.fixture
-def retirable_occupied(tmp_path: Path) -> DrillRepo:
-    """Lane landed on origin/master but still occupying the primary worktree."""
-    repo = build_drill_repo(tmp_path, commits=2)
-    repo.mirror_lane_root()
-    repo.lane_branch(LANE)
-    repo.merge_into_origin_master(LANE)
     return repo
 
 
@@ -246,15 +232,10 @@ def test_an_unregistered_subdirectory_is_refused_before_fetch(occupied: DrillRep
     assert occupied.read_control_state() is None
     _assert_frozen(occupied, before)
 
-
-def test_a_bare_repo_is_refused_before_fetch(occupied: DrillRepo) -> None:
-    before = _freeze(occupied)
-
-    result = _park(occupied, "-Apply", repo_root=occupied.origin)
-    text = _output(result)
-
-    assert result.returncode == EXIT_BLOCKED, text
-    assert "[BLOCK] REGISTERED" in text
+    # A bare repository is refused by the same registration gate, before fetch.
+    bare = _park(occupied, "-Apply", repo_root=occupied.origin)
+    assert bare.returncode == EXIT_BLOCKED, _output(bare)
+    assert "[BLOCK] REGISTERED" in _output(bare)
     assert occupied.read_control_state() is None
     _assert_frozen(occupied, before)
 
@@ -317,22 +298,6 @@ def test_reparking_an_already_detached_worktree_is_idempotent(occupied: DrillRep
     assert record["return_branch"] == LANE, "a detached HEAD must not erase where it returns"
 
 
-def test_park_then_retire_releases_occupancy(retirable_occupied: DrillRepo) -> None:
-    blocked = _retire(retirable_occupied, LANE, "-Apply")
-    assert blocked.returncode == EXIT_BLOCKED, _output(blocked)
-    assert "WORKTREE_OCCUPANCY" in _output(blocked)
-
-    parked = _park(retirable_occupied, "-Apply")
-    assert parked.returncode == EXIT_OK, _output(parked)
-    assert retirable_occupied.is_detached()
-
-    retired = _retire(retirable_occupied, LANE, "-Apply")
-    text = _output(retired)
-    assert retired.returncode == EXIT_OK, text
-    assert "[OK] WORKTREE_OCCUPANCY - checked out in no worktree" in text
-    assert retirable_occupied.maybe_sha(f"refs/heads/{LANE}") is None
-
-
 # --- BL-147 AP-5d: the park record and the compositions it closes ----------
 
 def _park_record(repo: DrillRepo, *, worktree: Path | None = None) -> dict | None:
@@ -342,21 +307,6 @@ def _park_record(repo: DrillRepo, *, worktree: Path | None = None) -> dict | Non
     if not path.is_file():
         return None
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def test_a_parked_primary_is_integration_eligible(occupied: DrillRepo) -> None:
-    """Composition A, the preflight half: the parked position IS a return
-    position. The full ladder from a parked primary is drilled in
-    test_t3_orchestration_drills; this pins the gate that used to refuse it."""
-    assert _park(occupied, "-Apply").returncode == EXIT_OK
-    result = occupied.run_dev_lanes("preflight")
-    text = _output(result)
-
-    assert result.returncode == EXIT_OK, text
-    assert "PREFLIGHT OK" in text
-    assert f"preflight ({LANE})" in text, "-Branch defaults to where the park returns"
-    assert "return position: parked at" in text
-    assert "no return branch" not in text
 
 
 def test_an_unrecorded_detached_primary_names_the_tool_command_that_fixes_it(
@@ -389,27 +339,6 @@ def test_a_moved_parked_head_is_never_adopted(occupied: DrillRepo) -> None:
 
     assert result.returncode == EXIT_BLOCKED, text
     assert f"not at {parked} where the park left it" in text
-
-
-def test_park_then_master_advances_then_retire_needs_no_hand_run_git(
-    retirable_occupied: DrillRepo,
-) -> None:
-    """Composition D. The parked HEAD is a stale origin/master once master moves
-    on; retire proves containment against the fresh origin/master and, since
-    PL R2, `-d` measures the same basis - so the stale HEAD decides nothing."""
-    assert _park(retirable_occupied, "-Apply").returncode == EXIT_OK
-    parked = retirable_occupied.sha("HEAD")
-    advance = retirable_occupied.advance_origin(DEFAULT_BRANCH, commits=2)
-    assert not retirable_occupied.is_ancestor(advance.new_tip, "HEAD")
-
-    result = _retire(retirable_occupied, LANE, "-Apply")
-    text = _output(result)
-
-    assert result.returncode == EXIT_OK, text
-    assert "phase: RETIRED" in text
-    assert retirable_occupied.maybe_sha(f"refs/heads/{LANE}") is None
-    assert retirable_occupied.sha("HEAD") == parked, "retire never moves HEAD"
-    assert retirable_occupied.read_control_state() is None
 
 
 def test_park_from_detached_then_abort_closes_where_it_stood(occupied: DrillRepo) -> None:

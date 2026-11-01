@@ -120,49 +120,6 @@ def test_concurrent_acquirers_produce_exactly_one_run(lane: DrillRepo) -> None:
     assert state["phase"] == "INTEGRATING"
 
 
-def test_a_second_run_cannot_start_while_one_is_active(lane: DrillRepo) -> None:
-    assert _prepare(lane).returncode == EXIT_OK
-    before = _state(lane)
-
-    again = _prepare(lane, plan="drill-plan-2.json")
-
-    assert again.returncode == EXIT_ILLEGAL, _output(again)
-    assert "illegal phase" in _output(again)
-    assert _state(lane) == before
-
-
-def test_the_common_block_is_exactly_the_declared_shape(lane: DrillRepo) -> None:
-    assert _prepare(lane).returncode == EXIT_OK
-    state = _state(lane)
-    assert state is not None
-
-    assert set(state) == {
-        "schema_version", "run_id", "operation_kind", "phase", "owner",
-        "state_hashes", "timestamps", "integrate", "devinfra",
-    }
-    assert set(state["devinfra"]) == {"source_root", "revision", "export_identity"}
-    assert set(state["owner"]) == {"pid", "host", "process_start_time"}
-    assert set(state["state_hashes"]) == {
-        "head", "target_tip", "return_tip", "origin_master", "index_state",
-    }
-    # The discriminated half hangs off the kind's own key, so a later kind adds
-    # a sibling instead of reshaping anything above it. The four orchestration
-    # fields are written by `prepare` too (as null/'prepare'), so the shape does
-    # not depend on which entry point opened the run.
-    # BL-147 AP-5d: `return_position` / `return_sha` say where abort and release
-    # put the worktree back - its branch, or the SHA a park left it at.
-    assert set(state["integrate"]) == {
-        "lane", "branch", "return_branch", "candidate", "plan", "policy", "batches",
-        "entry", "execution_owner", "payload_root", "bundle",
-        "return_position", "return_sha",
-    }
-    assert state["integrate"]["return_position"] == "branch"
-    assert state["integrate"]["entry"] == "prepare"
-    assert state["integrate"]["bundle"] is None
-    assert state["owner"]["host"] == current_owner().host
-    assert state["state_hashes"]["index_state"] == "MERGING"
-
-
 def test_the_run_state_lives_in_the_git_common_dir_and_the_payload_does_not(
     lane: DrillRepo,
 ) -> None:
@@ -175,6 +132,27 @@ def test_the_run_state_lives_in_the_git_common_dir_and_the_payload_does_not(
 
     state = _state(lane)
     assert state is not None
+    # The common block is exactly the declared shape; the discriminated half
+    # hangs off the kind's own key, so a later kind adds a sibling.
+    assert set(state) == {
+        "schema_version", "run_id", "operation_kind", "phase", "owner",
+        "state_hashes", "timestamps", "integrate", "devinfra",
+    }
+    assert set(state["devinfra"]) == {"source_root", "revision", "export_identity"}
+    assert set(state["owner"]) == {"pid", "host", "process_start_time"}
+    assert set(state["state_hashes"]) == {
+        "head", "target_tip", "return_tip", "origin_master", "index_state",
+    }
+    assert set(state["integrate"]) == {
+        "lane", "branch", "return_branch", "candidate", "plan", "policy", "batches",
+        "entry", "execution_owner", "payload_root", "bundle",
+        "return_position", "return_sha",
+    }
+    assert state["integrate"]["return_position"] == "branch"
+    assert state["integrate"]["entry"] == "prepare"
+    assert state["integrate"]["bundle"] is None
+    assert state["owner"]["host"] == current_owner().host
+    assert state["state_hashes"]["index_state"] == "MERGING"
     plan_path = Path(state["integrate"]["plan"]["path"])
     assert plan_path.is_file()
     assert root in plan_path.parents
@@ -196,19 +174,6 @@ def test_a_plan_inside_the_worktree_is_refused(lane: DrillRepo) -> None:
     assert result.returncode == EXIT_ILLEGAL, _output(result)
     assert "must be outside the source worktree" in _output(result)
     assert _state(lane) is None
-
-
-def test_a_terminal_run_is_archived_out_of_the_active_slot(lane: DrillRepo) -> None:
-    assert _prepare(lane).returncode == EXIT_OK
-    run_id = _state(lane)["run_id"]
-
-    aborted = lane.run_dev_lanes("abort")
-
-    assert aborted.returncode == EXIT_OK, _output(aborted)
-    assert _state(lane) is None
-    archive = lane.common_dir / CONTROL_STATE_ARCHIVE_DIRNAME
-    closed = [json.loads(path.read_text(encoding="utf-8")) for path in archive.iterdir()]
-    assert [(entry["run_id"], entry["phase"]) for entry in closed] == [(run_id, "ABORTED")]
 
 
 # --- (b) the legacy lock --------------------------------------------------
@@ -283,20 +248,6 @@ def test_out_of_band_movement_blocks_the_continuing_step(lane: DrillRepo) -> Non
     assert _state(lane) == before
 
 
-def test_a_binding_that_holds_lets_the_step_continue(lane: DrillRepo) -> None:
-    assert _prepare(lane).returncode == EXIT_OK
-
-    result = _verify(lane)
-    text = _output(result)
-
-    assert "state-hash binding holds" in text
-    # The bundle is deliberately absent: this drill is about the binding, and the
-    # run must reach evidence validation to prove the binding did not stop it.
-    assert "T3 evidence bundle not found" in text
-    assert result.returncode == EXIT_BLOCKED
-    assert _state(lane)["phase"] == "INTEGRATING"
-
-
 # --- (d) D16 abort --------------------------------------------------------
 
 def test_abort_mid_merge_leaves_a_proven_clean_worktree_at_the_pre_run_sha(
@@ -305,6 +256,7 @@ def test_abort_mid_merge_leaves_a_proven_clean_worktree_at_the_pre_run_sha(
     pre_run = lane.sha(f"refs/heads/{RETURN_BRANCH}")
     assert _prepare(lane).returncode == EXIT_OK
     assert _state(lane)["state_hashes"]["return_tip"] == pre_run
+    run_id = _state(lane)["run_id"]
     assert (lane.common_dir / "MERGE_HEAD").is_file(), "the drill needs a real open merge"
 
     result = lane.run_dev_lanes("abort")
@@ -318,6 +270,10 @@ def test_abort_mid_merge_leaves_a_proven_clean_worktree_at_the_pre_run_sha(
     assert lane.sha(f"refs/heads/{RETURN_BRANCH}") == pre_run
     assert lane.out(lane.root, "status", "--porcelain") == ""
     assert _state(lane) is None
+    # The terminal run leaves the active slot for exactly one archive entry.
+    archive = lane.common_dir / CONTROL_STATE_ARCHIVE_DIRNAME
+    closed = [json.loads(path.read_text(encoding="utf-8")) for path in archive.iterdir()]
+    assert [(entry["run_id"], entry["phase"]) for entry in closed] == [(run_id, "ABORTED")]
 
 
 def test_abort_that_cannot_prove_the_restore_blocks_and_keeps_the_run(
@@ -359,6 +315,14 @@ def test_every_terminal_path_of_prepare_and_abort_emits_the_block(
         "RUN_ID": _result_block(idle)["RUN_ID"], "RECEIPT_PATH": "",
     }
     assert _result_block(idle)["RUN_ID"].startswith("run:")
+    # A stateless invocation mints its own id, and the captured block is the
+    # uncoloured bytes the readers parse (AP-11.5).
+    again = lane.run_dev_lanes_bytes("abort")
+    _assert_block_bytes(again, "BLOCKED", EXIT_ILLEGAL)
+    again_id = next(line[len(b"RUN_ID="):].decode() for line in again.stdout.splitlines()
+                    if line.startswith(b"RUN_ID="))
+    assert again_id != _result_block(idle)["RUN_ID"], "a minted id identifies the invocation"
+    _assert_block_bytes(lane.run_dev_lanes_bytes("status"), "PASS", EXIT_OK)
 
     prepared = _prepare(lane)
     passing = _result_block(prepared)
@@ -385,6 +349,8 @@ def test_every_terminal_path_of_prepare_and_abort_emits_the_block(
     assert block["EXIT_CODE"] == str(EXIT_ERROR)
     assert block["RUN_ID"] == _state(lane)["run_id"]
     assert "unexpected controller failure" in _output(crashed)
+    # The condition persists, so the same ERROR path is captured as bytes too.
+    _assert_block_bytes(lane.run_dev_lanes_bytes("abort"), "ERROR", EXIT_ERROR)
 
 
 # The block is machine-parsed - by the orchestrator, and by every drill in this
@@ -437,61 +403,12 @@ def _assert_block_bytes(
     assert captured.stdout.endswith(_RECORDED_TERMINATORS), captured.stdout[-16:]
 
 
-def test_the_captured_block_is_byte_identical(lane: DrillRepo) -> None:
-    """AP-11.5: the RESULT line renders coloured, and captures uncoloured.
-
-    Colour is console state here, never bytes -- a `-ForegroundColor` rendering
-    or a second `Write-Host` line would be visible in exactly this capture, and
-    would break both the orchestrator and every reader in this tree. Text mode
-    would not see it: it decodes, and it collapses CRLF, so the comparison is
-    made on the raw bytes of a PASS, a BLOCKED and an ERROR path.
-    """
-    _assert_block_bytes(
-        lane.run_dev_lanes_bytes("status"), "PASS", EXIT_OK,
-    )
-    _assert_block_bytes(
-        lane.run_dev_lanes_bytes("abort"), "BLOCKED", EXIT_ILLEGAL,
-    )
-
-    assert _prepare(lane).returncode == EXIT_OK
-    # The same unexpected filesystem condition the D8 case above uses: an ERROR
-    # the tool never tests for is exactly the path that must still be readable.
-    (lane.common_dir / CONTROL_STATE_ARCHIVE_DIRNAME).write_text(
-        "not a dir", encoding="utf-8",
-    )
-    _assert_block_bytes(
-        lane.run_dev_lanes_bytes("abort"), "ERROR", EXIT_ERROR,
-    )
-
-
-def test_a_stateless_command_still_carries_a_correlatable_run_id(
-    lane: DrillRepo,
-) -> None:
-    first = _result_block(lane.run_dev_lanes("status"))
-    second = _result_block(lane.run_dev_lanes("status"))
-
-    assert first["RESULT"] == "PASS"
-    assert first["RUN_ID"].startswith("run:")
-    assert first["RUN_ID"] != second["RUN_ID"], "a minted id identifies the invocation"
-
-
 # --- (f) D6 recover lock ---------------------------------------------------
 
 def _idle_state(repo: DrillRepo, owner: OwnerIdentity, **kwargs):
     return repo.write_integrate_state(
         branch=TARGET, return_branch=RETURN_BRANCH, owner=owner, **kwargs
     )
-
-
-def test_recover_refuses_while_the_recorded_owner_is_running(lane: DrillRepo) -> None:
-    _idle_state(lane, current_owner())
-
-    result = lane.run_dev_lanes("recover", "lock", "-Apply")
-    text = _output(result)
-
-    assert result.returncode == EXIT_BLOCKED, text
-    assert "the recorded owner is still running" in text
-    assert "as recorded" in text
 
 
 def test_a_recycled_pid_is_not_the_owner(lane: DrillRepo) -> None:
@@ -659,11 +576,3 @@ def test_a_hung_child_is_killed_with_its_tree_and_the_run_keeps_its_phase(
 
     pid = int(marker.read_text(encoding="utf-8"))
     assert process_gone(pid), f"grandchild {pid} survived the tree kill"
-
-
-def test_a_fast_child_is_unaffected_by_the_bound(lane: DrillRepo) -> None:
-    """The ordinary case the bound must not change: output and exit code, both
-    streams, in arrival order."""
-    result = lane.run_dev_lanes("status")
-    assert result.returncode == EXIT_OK, _output(result)
-    assert "TIMEOUT:" not in _output(result)

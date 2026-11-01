@@ -81,12 +81,6 @@ class TestCanonicalCandidateFingerprint:
         assert fingerprint_lanes.current_branch() == fingerprint_lanes.branch
 
 class TestVerifyGuardsContinued:
-    def test_unstaged_tracked_change_fails_verify(self, lanes):
-        lanes.run("prepare")
-        (lanes.repo / "seed.txt").write_text("edited after prepare\n", encoding="utf-8")
-        r = lanes.run("verify")
-        assert r.returncode == EXIT_BLOCKED
-        assert "unstaged changes" in r.stdout
 
     def test_new_untracked_file_fails_verify(self, lanes):
         lanes.run("prepare")

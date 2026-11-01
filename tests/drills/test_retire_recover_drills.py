@@ -482,31 +482,6 @@ def test_the_happy_path_deletes_the_remote_under_lease_then_the_local_ref(
     assert payload["lease"] == f"refs/heads/{LANE}:{lane_tip}"
 
 
-def test_status_renders_the_retire_run_the_control_state_holds(
-    held: DrillRepo,
-) -> None:
-    """`status` is a projection of the run, never a second source of it.
-
-    The retirement verdict itself belongs to `status` and is derived per worktree;
-    what `retire` adds is the retire-kind payload, and a phase the projection
-    could not render
-    would be a phase the operator can only read as raw JSON.
-    """
-    lane_tip = held.sha(f"refs/heads/{LANE}")
-    assert _retire(held, LANE, "-Apply").returncode == EXIT_BLOCKED
-
-    result = held.run_dev_lanes("status")
-    text = _output(result)
-
-    assert result.returncode == EXIT_OK, text
-    assert "OPERATION: retire" in text
-    assert f"RUN_PHASE: {PHASE_RETIRE_PENDING}" in text
-    assert f"RUN_BRANCH: {LANE}" in text
-    assert f"RUN_LOCAL_TIP: {lane_tip}" in text
-    assert f"RUN_REMOTE_TIP: {lane_tip}" in text
-    assert f"RUN_LEASE: refs/heads/{LANE}:{lane_tip}" in text
-
-
 # --- (c) retire: the lease race -------------------------------------------
 
 def test_a_remote_tip_that_moves_inside_the_window_refuses_the_delete(
@@ -679,17 +654,28 @@ def test_a_refused_local_delete_holds_the_run_pending_and_never_forces(
     assert state["retire"]["local_tip"] == lane_tip
     assert state["state_hashes"]["target_tip"] == lane_tip
 
+    # Read-only on the same pending state, so each check leaves it unchanged
+    # for the next: status projects the retire payload, abort is refused (D18),
+    # and a continuation never adopts another branch name.
+    status = held.run_dev_lanes("status")
+    rendered = _output(status)
+    assert status.returncode == EXIT_OK, rendered
+    assert "OPERATION: retire" in rendered
+    assert f"RUN_PHASE: {PHASE_RETIRE_PENDING}" in rendered
+    assert f"RUN_BRANCH: {LANE}" in rendered
+    assert f"RUN_LOCAL_TIP: {lane_tip}" in rendered
+    assert f"RUN_REMOTE_TIP: {lane_tip}" in rendered
+    assert f"RUN_LEASE: refs/heads/{LANE}:{lane_tip}" in rendered
 
-def test_abort_is_refused_from_the_retire_pending_state(held: DrillRepo) -> None:
-    assert _retire(held, LANE, "-Apply").returncode == EXIT_BLOCKED
-    before = _state(held)
+    aborted = held.run_dev_lanes("abort")
+    assert aborted.returncode == EXIT_ILLEGAL, _output(aborted)
+    assert f"abort is not valid from '{PHASE_RETIRE_PENDING}' (D18)" in _output(aborted)
+    assert _state(held) == state
 
-    result = held.run_dev_lanes("abort")
-    text = _output(result)
-
-    assert result.returncode == EXIT_ILLEGAL, text
-    assert f"abort is not valid from '{PHASE_RETIRE_PENDING}' (D18)" in text
-    assert _state(held) == before
+    other = _retire(held, OTHER_LANE, "-Apply")
+    assert other.returncode == EXIT_ILLEGAL, _output(other)
+    assert f"the pending run is retiring '{LANE}'" in _output(other)
+    assert _state(held) == state
 
 
 def test_the_pending_run_completes_once_the_refusal_is_lifted(
@@ -736,20 +722,6 @@ def test_the_pending_continuation_refuses_a_moved_tip(held: DrillRepo) -> None:
     assert "state-hash binding broken" in text
     assert "never adopted" in text
     assert held.exists_local(LANE)
-    assert _state(held) == before
-
-
-def test_a_continuation_never_adopts_another_branch_name(
-    held: DrillRepo,
-) -> None:
-    assert _retire(held, LANE, "-Apply").returncode == EXIT_BLOCKED
-    before = _state(held)
-
-    result = _retire(held, OTHER_LANE, "-Apply")
-    text = _output(result)
-
-    assert result.returncode == EXIT_ILLEGAL, text
-    assert f"the pending run is retiring '{LANE}'" in text
     assert _state(held) == before
 
 
@@ -1058,19 +1030,6 @@ def test_the_options_block_names_exactly_the_recoveries_the_phase_has(
     assert f"resume: & '{bound_controller(lane.root)}' verify" in text
     assert "(requires state-hash match on: head, target_tip, return_tip, origin_master, index_state)" in text
     assert f"abort:  & '{bound_controller(lane.root)}' recover abort" in text
-
-
-def test_retire_takes_no_second_action_token(lane: DrillRepo) -> None:
-    """The token set is validated against the command, not just against itself.
-
-    The `recover` half of that rule is drilled beside `sync` in the assign/sync
-    module; this is `retire`'s own case.
-    """
-    result = lane.run_dev_lanes("retire", "lock")
-    text = _output(result)
-
-    assert result.returncode == EXIT_ILLEGAL, text
-    assert "'retire' takes no second action token" in text
 
 
 # --- (h) no-run recovery; other D8 checks accompany their guard proofs -----

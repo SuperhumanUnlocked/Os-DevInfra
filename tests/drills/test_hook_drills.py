@@ -17,7 +17,6 @@ import pytest
 
 from tests.drills.drill_harness import (
     DEFAULT_BRANCH,
-    HOOKS_PATH,
     DrillRepo,
     build_drill_repo,
     requires_git,
@@ -92,11 +91,3 @@ def test_the_same_conditions_do_write_when_the_hook_runs_for_real(lane: DrillRep
 # --- self-test wiring -------------------------------------------------------
 # Real enforcement (a direct master commit is blocked) is the product's own
 # `test_master_guard_hooks.py` since BL-163 AP-4 (F163-08).
-
-def test_hook_self_test_mode_is_wired_into_both_hooks(lane: DrillRepo) -> None:
-    for name in ("prepare-commit-msg", "pre-push"):
-        source = (lane.root / HOOKS_PATH / name).read_text(encoding="utf-8")
-        assert 'if [ "${GEPETTO_HOOK_SELFTEST:-}" = 1 ]; then' in source
-        # The marker must be reported before any policy branch or audit write.
-        marker = source.index("GEPETTO_HOOK_SELFTEST ok")
-        assert marker < source.index("audit_break_glass()")

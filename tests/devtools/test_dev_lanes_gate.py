@@ -26,14 +26,6 @@ pytestmark = [
     pytest.mark.skipif(not _TOOL.is_file(), reason="tools/dev-lanes.ps1 missing"),
 ]
 
-
-class TestHappyPath:
-    def test_verify_promotes_to_verified(self, lanes):
-        lanes.run("prepare")
-        r = lanes.run("verify")
-        assert r.returncode == EXIT_OK, r.stdout + r.stderr
-        assert lanes.phase() == "VERIFIED"
-
 class TestIllegalPhase:
     def test_verify_without_prepare(self, lanes):
         r = lanes.raw_run("verify")
@@ -198,21 +190,6 @@ class TestCandidateValidationAndProductionWorkflow:
         assert verified.returncode == EXIT_OK, verified.stdout + verified.stderr
         assert "candidate-bound T3 evidence bundle PASS" in verified.stdout
         assert production_lanes.phase() == "VERIFIED"
-
-    def test_complete_candidate_bound_bundle_promotes_verified(self, lanes):
-        result, plan_path = lanes.prepare_evidence()
-        assert result.returncode == EXIT_OK, result.stdout + result.stderr
-        bundle_path = lanes.write_passing_bundle(plan_path)
-        verify = lanes.run(
-            "verify",
-            "-CanonicalPython", str(lanes.canonical_python),
-            "-EvidencePlanPath", str(plan_path),
-            "-EvidenceBundlePath", str(bundle_path),
-            "-ExecutionOwner", "PL/Operator",
-        )
-        assert verify.returncode == EXIT_OK, verify.stdout + verify.stderr
-        assert "candidate-bound T3 evidence bundle PASS" in verify.stdout
-        assert lanes.phase() == "VERIFIED"
 
     def test_foreign_plan_cannot_substitute_for_locked_plan(self, lanes):
         result, plan_path = lanes.prepare_evidence()

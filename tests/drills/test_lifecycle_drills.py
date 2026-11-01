@@ -149,18 +149,6 @@ def test_unresolvable_target_blocks_with_its_own_cause(lane: DrillRepo) -> None:
 
 # --- (e) clean target passes ----------------------------------------------
 
-def test_clean_target_passes_the_gate_and_control_moves_on(lane: DrillRepo) -> None:
-    result = _prepare(lane)
-    text = _output(result)
-
-    assert f"[*] target integrity ({TARGET})" in text
-    assert f"[OK] target upstream: origin/{TARGET}" in text
-    assert f"[OK] target level with origin/{TARGET} (ahead 0, behind 0)" in text
-    assert f"[OK] target contains {ORIGIN_MASTER}" in text
-    assert "[BLOCK] target" not in text
-    # Proof that control left the gate: the next step is return-branch freshness.
-    assert f"[*] classify return branch against {ORIGIN_MASTER}" in text
-
 
 # --- (i) status: the lane-state projection --------------------------------
 #
@@ -256,41 +244,6 @@ def test_status_mutates_nothing_at_all(lane: DrillRepo) -> None:
 
 # --- (i.b) the verdict matrix, each cross-checked against plain git --------
 
-def test_merged_branch_is_retirement_eligible(lane: DrillRepo) -> None:
-    """A branch whose work is already in origin/master, local tip and remote tip
-    alike: master.md 2.10.6's double containment proof."""
-    merged = "Lane9_Feature_BL900_Merged"
-    lane.lane_branch(merged)
-    lane.merge_into_origin_master(merged)
-
-    fields = _lane_block(_status(lane), merged)
-
-    # Independent derivation, master.md 2.10.5: zero commits outside
-    # origin/master on BOTH tips is what retirement is allowed to rely on.
-    local_exclusive = lane.out(
-        lane.root, "rev-list", "--count", f"{ORIGIN_MASTER}..refs/heads/{merged}"
-    ).strip()
-    remote_exclusive = lane.out(
-        lane.root, "rev-list", "--count", f"{ORIGIN_MASTER}..refs/remotes/origin/{merged}"
-    ).strip()
-    assert (local_exclusive, remote_exclusive) == ("0", "0")
-    assert _verdict(fields, "EXCLUSIVE_COMMITS") == local_exclusive
-    assert _verdict(fields, "RETIREMENT_ELIGIBLE") == "yes"
-    # The retirement-pending exemption: no unmerged work means no sync.
-    assert _verdict(fields, "SYNC_REQUIRED") == "no"
-
-
-def test_unpushed_merged_branch_is_not_retirement_eligible(lane: DrillRepo) -> None:
-    """Half a containment proof is not a containment proof."""
-    local_only = "Lane9_Feature_BL901_LocalOnly"
-    lane.git(lane.root, "switch", "-c", local_only, "--no-track", ORIGIN_MASTER)
-
-    fields = _lane_block(_status(lane), local_only)
-
-    assert lane.maybe_sha(f"refs/remotes/origin/{local_only}") is None
-    assert _verdict(fields, "EXCLUSIVE_COMMITS") == "0"
-    assert _verdict(fields, "RETIREMENT_ELIGIBLE").startswith("no (no origin/")
-
 
 def test_branch_missing_latest_origin_master_is_sync_required(lane: DrillRepo) -> None:
     state = lane.scenario_stale_target("Lane9_Feature_BL902_Stale")
@@ -311,49 +264,53 @@ def test_branch_missing_latest_origin_master_is_sync_required(lane: DrillRepo) -
     assert _verdict(fields, "EXCLUSIVE_COMMITS") == exclusive
     assert _verdict(fields, "SYNC_REQUIRED") == "yes"
     assert _verdict(fields, "RETIREMENT_ELIGIBLE").startswith("no (local carries")
+    # The token, not an authorization: master.md 2.10.5 reads the <Type> segment.
+    assert fields["BRANCH_TYPE"] == "Feature"
 
+    # Further verdict rows on the same lane. Status projects checked-out
+    # worktrees only, so each branch is read while it is the one checked out.
+    maintenance = "Lane9_Maintenance_BL905_Deps"
+    lane.lane_branch(maintenance)
+    assert _lane_block(_status(lane), maintenance)["BRANCH_TYPE"] == "Maintenance"
 
-def test_wrong_upstream_is_named_against_the_expected_one(lane: DrillRepo) -> None:
-    branch = "Lane9_Feature_BL903_WrongUpstream"
-    lane.lane_branch(branch, upstream=Upstream.MASTER)
-
-    fields = _lane_block(_status(lane), branch)
-
-    actual = lane.out(
-        lane.root, "rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}"
+    # Double containment (master.md 2.10.6): zero commits outside origin/master
+    # on BOTH tips is what retirement may rely on, and needs no sync.
+    merged = "Lane9_Feature_BL900_Merged"
+    lane.lane_branch(merged)
+    lane.merge_into_origin_master(merged)
+    fields = _lane_block(_status(lane), merged)
+    local_exclusive = lane.out(
+        lane.root, "rev-list", "--count", f"{ORIGIN_MASTER}..refs/heads/{merged}"
     ).strip()
+    remote_exclusive = lane.out(
+        lane.root, "rev-list", "--count", f"{ORIGIN_MASTER}..refs/remotes/origin/{merged}"
+    ).strip()
+    assert (local_exclusive, remote_exclusive) == ("0", "0")
+    assert _verdict(fields, "EXCLUSIVE_COMMITS") == local_exclusive
+    assert _verdict(fields, "RETIREMENT_ELIGIBLE") == "yes"
+    assert _verdict(fields, "SYNC_REQUIRED") == "no"
+
+    # Half a containment proof is not a containment proof.
+    local_only = "Lane9_Feature_BL901_LocalOnly"
+    lane.git(lane.root, "switch", "-c", local_only, "--no-track", ORIGIN_MASTER)
+    fields = _lane_block(_status(lane), local_only)
+    assert lane.maybe_sha(f"refs/remotes/origin/{local_only}") is None
+    assert _verdict(fields, "EXCLUSIVE_COMMITS") == "0"
+    assert _verdict(fields, "RETIREMENT_ELIGIBLE").startswith("no (no origin/")
+
+    wrong = "Lane9_Feature_BL903_WrongUpstream"
+    lane.lane_branch(wrong, upstream=Upstream.MASTER)
+    fields = _lane_block(_status(lane), wrong)
+    actual = lane.out(lane.root, "rev-parse", "--abbrev-ref", f"{wrong}@{{upstream}}").strip()
     assert actual == ORIGIN_MASTER
     assert fields["UPSTREAM"] == ORIGIN_MASTER
-    assert fields["UPSTREAM_EXPECTED"] == f"origin/{branch} (MISMATCH)"
+    assert fields["UPSTREAM_EXPECTED"] == f"origin/{wrong} (MISMATCH)"
 
-
-def test_branch_without_an_upstream_says_so(lane: DrillRepo) -> None:
-    branch = "Lane9_Feature_BL904_NoUpstream"
-    lane.lane_branch(branch, upstream=Upstream.NONE, push=False)
-
-    fields = _lane_block(_status(lane), branch)
-
+    upstreamless = "Lane9_Feature_BL904_NoUpstream"
+    lane.lane_branch(upstreamless, upstream=Upstream.NONE, push=False)
+    fields = _lane_block(_status(lane), upstreamless)
     assert fields["UPSTREAM"] == "NONE"
     assert "UPSTREAM_STATE" not in fields
-
-
-@pytest.mark.parametrize(
-    ("branch", "expected"),
-    [
-        ("Lane9_Maintenance_BL905_Deps", "Maintenance"),
-        ("Lane9_Feature_BL906_Thing", "Feature"),
-    ],
-)
-def test_branch_type_comes_from_the_name_token(
-    lane: DrillRepo, branch: str, expected: str
-) -> None:
-    lane.lane_branch(branch)
-
-    fields = _lane_block(_status(lane), branch)
-
-    # The token, not an authorization: master.md 2.10.5 reads the <Type> segment.
-    assert branch.split("_")[1] == expected
-    assert fields["BRANCH_TYPE"] == expected
 
 
 # --- (i.e) a stale local master falsifies nothing --------------------------

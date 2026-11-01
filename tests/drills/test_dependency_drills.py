@@ -163,6 +163,11 @@ def test_dependency_moved_by_master_is_not_charged_to_the_target(lane: DrillRepo
     assert "UNDECLARED_DEPENDENCY_MAINTENANCE" not in text
     assert result.returncode == EXIT_OK, text
 
+    # The same verdict through status (concept 2.3); status projects checked-out
+    # worktrees only, so the target is checked out for the read.
+    lane.git(lane.root, "switch", TARGET)
+    assert _verdict(_lane_block(_status(lane), TARGET), "DEP_SURFACE") == "CLEAN"
+
 
 def test_target_authored_dependency_change_is_still_detected(lane: DrillRepo) -> None:
     _stale_local_master_with_dependency_move(lane)
@@ -185,66 +190,6 @@ def test_target_authored_dependency_change_is_still_detected(lane: DrillRepo) ->
 
 
 # --- the same surface, read through `status` -------------------------------
-
-def test_lane_authored_dependency_change_is_undeclared(lane: DrillRepo) -> None:
-    branch = "Lane9_Feature_BL907_Deps"
-    lane.lane_branch(branch)
-    lane.write(
-        "pyproject.toml",
-        '[project]\nname = "drill-lane-root"\nversion = "1"\n',
-    )
-    lane.git(lane.root, "add", "-A")
-    lane.commit("lane-authored dependency change")
-
-    fields = _lane_block(_status(lane), branch)
-
-    changed = lane.out(
-        lane.root, "diff", "--name-only", f"{ORIGIN_MASTER}..refs/heads/{branch}"
-    ).splitlines()
-    assert "pyproject.toml" in changed
-    assert _verdict(fields, "DEP_SURFACE") == "UNDECLARED"
-
-
-def test_a_maintenance_lane_declares_the_same_change(lane: DrillRepo) -> None:
-    """Same diff, different branch type -- the token is the whole difference."""
-    branch = "Lane9_Maintenance_BL908_Deps"
-    lane.lane_branch(branch)
-    lane.write(
-        "pyproject.toml",
-        '[project]\nname = "drill-lane-root"\nversion = "2"\n',
-    )
-    lane.git(lane.root, "add", "-A")
-    lane.commit("maintenance dependency change")
-
-    fields = _lane_block(_status(lane), branch)
-
-    assert _verdict(fields, "DEP_SURFACE") == "DECLARED_MAINTENANCE"
-
-
-def test_master_authored_dependency_change_is_not_charged_to_the_lane(
-    lane: DrillRepo,
-) -> None:
-    """The same fixture, read through status: a dependency commit that came
-    from master must not appear on the lane's surface (concept 2.3)."""
-    branch = "Lane9_Feature_BL909_Clean"
-    lane.lane_branch(branch)
-    _stale_local_master_with_dependency_move(lane)
-    # The lane syncs, so it now CARRIES master's dependency commit while having
-    # authored none -- the exact shape that made the stale base misfire.
-    lane.git(lane.root, "switch", branch)
-    lane.git(lane.root, "merge", "--no-ff", "--no-edit", f"refs/remotes/{ORIGIN_MASTER}")
-
-    fields = _lane_block(_status(lane), branch)
-
-    # The discriminator: measured against the stale local master the file is the
-    # lane's; measured against origin/master it is master's, which it is.
-    assert "pyproject.toml" in lane.out(
-        lane.root, "diff", "--name-only", f"{DEFAULT_BRANCH}..refs/heads/{branch}"
-    ).splitlines()
-    assert "pyproject.toml" not in lane.out(
-        lane.root, "diff", "--name-only", f"{ORIGIN_MASTER}..refs/heads/{branch}"
-    ).splitlines()
-    assert _verdict(fields, "DEP_SURFACE") == "CLEAN"
 
 
 # --- BL-147 AP-X WO-X-B: the Assessment world does not require Maintenance ---

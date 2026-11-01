@@ -333,24 +333,6 @@ class TestDependencyDeltas:
         assert deltas.changed_sections(ROOT_PYPROJECT) == {"project.dependencies", "tool.ruff"}
         assert set(deltas.moved(ROOT_PYPROJECT)) == {"psutil"}
 
-    def test_the_io_wrapper_diffs_head_against_the_worktree(self, tmp_path):
-        from gepetto_devinfra.quality.worlds import dependency_deltas
-
-        def git(*args):
-            subprocess.run(("git", "-C", str(tmp_path), *args), check=True, capture_output=True)
-
-        git("init", "-q")
-        (tmp_path / ROOT_LOCK).write_bytes(self.LOCK_OLD)
-        from gepetto_devinfra.quality.planner import consumer_map_path
-        candidate_map = consumer_map_path(tmp_path)
-        candidate_map.parent.mkdir(parents=True, exist_ok=True)
-        candidate_map.write_bytes(consumer_map_path(reference().root).read_bytes())
-        git("add", ROOT_LOCK, "Gepetto/E3/quality/catalog_consumers.json")
-        git("-c", "user.email=ex@example.invalid", "-c", "user.name=ex", "commit", "-q", "-m", "base")
-        assert dependency_deltas(tmp_path) == DependencyDeltas()
-        (tmp_path / ROOT_LOCK).write_bytes(self.LOCK_NEW)
-        assert set(dependency_deltas(tmp_path).moved(ROOT_LOCK)) == {"idna", "pydantic"}
-
     @pytest.mark.parametrize("entry", (
         ("setup.cfg", "x", "1", "2"),
         (ROOT_LOCK, "Not_Normal", "1", "2"),
@@ -540,10 +522,16 @@ class TestEveryProductionCallerPassesDeltas:
 
     def test_the_development_entry_point_carries_the_deltas(self, catalog, tmp_path):
         from gepetto_devinfra.quality.planner import plan_worktree
+        from gepetto_devinfra.quality.worlds import dependency_deltas
 
-        result = plan_worktree(self._repo(tmp_path), catalog)
+        root = self._repo(tmp_path)
+        result = plan_worktree(root, catalog)
         assert result.lock_deltas == ("uv.lock#pydantic=2.1->2.2",)
         assert not is_global(result)
+        # The worktree side of the same diff: back at the committed bytes, nothing moved.
+        lock = root / ROOT_LOCK
+        lock.write_bytes(lock.read_bytes().replace(b'"2.2"', b'"2.1"'))
+        assert dependency_deltas(root) == DependencyDeltas()
 
     def test_uncomputable_deltas_plan_global(self, catalog, tmp_path, monkeypatch):
         from gepetto_devinfra.quality import worlds

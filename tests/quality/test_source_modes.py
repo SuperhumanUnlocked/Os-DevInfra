@@ -62,11 +62,6 @@ def _modes(root: Path) -> dict[str, str | None]:
 class TestWorktreeModesAreReal:
     """The vocabulary, read back off a repository this test built."""
 
-    def test_an_untracked_plain_file_is_recorded_as_a_regular_file(self, tmp_path):
-        root = _repository(tmp_path / "plain")
-        (root / "notes.txt").write_text("hello\n", encoding="utf-8")
-        assert _modes(root)["notes.txt"] == "100644"
-
     def test_a_deletion_records_no_mode_at_all(self, tmp_path):
         root = _repository(tmp_path / "deleted")
         (root / "seed.txt").unlink()
@@ -116,27 +111,3 @@ class TestWorktreeModesLive:
         observed = _modes(root)
         assert observed["tool.exe"] == "100755"
         assert observed["tool.txt"] == "100644"
-
-    @WINDOWS_ONLY
-    def test_the_symlink_branch_is_unreachable_on_this_lane(self, tmp_path):
-        """`120000` is live code on a POSIX host and dead on every Windows lane.
-
-        Recorded rather than asserted: `core.symlinks` is false here and the
-        repository tracks no symlink-mode file, so a test that claimed to prove
-        the branch would be proving nothing. If either fact ever changes, this
-        fails and the branch needs real evidence -- which is the whole point of
-        writing the precondition down instead of the conclusion.
-        """
-        root = _repository(tmp_path / "symlinks")
-        setting = _git(root, "config", "--get", "core.symlinks").strip()
-        if setting != "false":
-            pytest.skip(f"this lane can create symlinks (core.symlinks={setting!r})")
-
-        tracked_modes = {
-            line.split()[0]
-            for line in _git(Path.cwd(), "ls-files", "-s").splitlines()
-            if line.strip()
-        }
-        assert "120000" not in tracked_modes, (
-            "a symlink is tracked now; the 120000 branch needs its own evidence"
-        )

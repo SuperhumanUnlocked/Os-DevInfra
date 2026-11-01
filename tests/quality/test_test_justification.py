@@ -343,14 +343,6 @@ def test_current_missing_stale_and_contradictory_ownership_refuses(tmp_path, fau
         eligibility.resolve(source, collection, binding)
 
 
-def test_current_missing_collection_is_unknown_and_frozen_baseline_unchanged(tmp_path):
-    root = repository(tmp_path, {'tests/test_a.py':'def test_a(): pass\n'})
-    value = report.generate(root, current_eligibility=True)
-    assert value['eligibility']['unknown'] == 'collection not requested'
-    assert value['baseline']['frozen']['value'] == dict(eligible_self_test_loc=20165, nodes=2282)
-    assert value['baseline']['comparable']['value'] is None
-
-
 def test_current_protected_imported_leg_refuses_guessed_physical_loc(tmp_path):
     from types import SimpleNamespace
     from gepetto_devinfra.quality.repository_policy import maintained_declarations

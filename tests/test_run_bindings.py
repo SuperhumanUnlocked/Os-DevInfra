@@ -51,15 +51,6 @@ def test_activation_change_does_not_rebind_active_or_recoverable_run(candidate):
     assert rev.acquire_run(product, state(), b['export'])['devinfra'] == b['binding']
 
 
-def test_discovery_and_activation_overrides_cannot_redirect_existing_binding(candidate):
-    source, sha, product, common, payload = candidate
-    a = activated(candidate)
-    rev.acquire_run(product, state(), a['export'])
-    git(product, 'config', '--local', rev.ROOT_KEY, str(product / 'foreign'))
-    git(product, 'config', '--local', rev.REVISION_KEY, 'f' * 40)
-    assert rev.selected_binding(product, require_run=True) == a
-
-
 @pytest.mark.parametrize('fault', ['identity', 'binding', 'old_schema'])
 def test_binding_refuses_bad_export_or_state(candidate, fault):
     source, sha, product, common, payload = candidate

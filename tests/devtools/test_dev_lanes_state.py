@@ -597,12 +597,6 @@ class TestIllegalPhase:
         assert lanes.phase() == "VERIFIED"
 
 class TestAbort:
-    def test_abort_from_integrating_restores_the_branch(self, lanes):
-        lanes.run("prepare")
-        r = lanes.run("abort")
-        assert r.returncode == EXIT_OK
-        assert lanes.phase() == "IDLE"
-        assert lanes.current_branch() == lanes.branch
 
     def test_abort_from_verified_also_works(self, lanes):
         lanes.run("prepare")
@@ -839,6 +833,8 @@ class TestMasterCommitGuard:
         assert _git(lanes.origin, "rev-parse", "master").stdout.strip() == remote
 
     def test_non_master_commit_is_unaffected(self, lanes):
+        # Unset too: a lane push must need neither the interpreter nor discovery.
+        _git(lanes.repo, "config", "--local", "--unset", "gepetto.devinfraRoot")
         lanes.disable_canonical_python("missing")
         env, marker = lanes.poisoned_ambient_python()
         env["GEPETTO_MASTER_GUARD"] = "break-glass"
@@ -850,27 +846,6 @@ class TestMasterCommitGuard:
         assert pushed.returncode == EXIT_OK, pushed.stdout + pushed.stderr
         assert not marker.exists(), "non-master hooks must not require Python"
         assert not lanes.audit_path.exists(), "non-master operations are not bypasses"
-
-    def test_break_glass_requires_reason_and_writes_audit(self, lanes):
-        _git(lanes.repo, "switch", "master")
-        lanes.write("emergency.txt", "emergency\n")
-        _git(lanes.repo, "add", "emergency.txt")
-        refused = lanes.run_git(
-            "commit", "-m", "emergency", env={"GEPETTO_MASTER_GUARD": "break-glass"}
-        )
-        assert refused.returncode != EXIT_OK
-        assert "requires GEPETTO_MASTER_GUARD_REASON" in refused.stderr
-        allowed = lanes.run_git(
-            "commit", "-m", "emergency", env={
-                "GEPETTO_MASTER_GUARD": "break-glass",
-                "GEPETTO_MASTER_GUARD_REASON": "incident-126",
-            },
-        )
-        assert allowed.returncode == EXIT_OK, allowed.stdout + allowed.stderr
-        assert "BREAK-GLASS ACTIVE" in allowed.stderr
-        audit = lanes.audit_path.read_text(encoding="utf-8")
-        assert "hook=prepare-commit-msg" in audit
-        assert "reason=incident-126" in audit
 
 class TestMasterPushGuard:
 

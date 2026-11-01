@@ -62,13 +62,6 @@ def test_bound_push_ignores_discovery_and_all_config_overrides(lanes, tmp_path, 
         assert reason in result.stderr, result.stdout + result.stderr
         assert 'foreign initializer executed' not in result.stderr
 
-
-def test_lane_push_needs_no_discovery(lanes):
-    _git(lanes.repo, 'config', '--local', '--unset', 'gepetto.devinfraRoot')
-    lanes.disable_canonical_python('missing')
-    result = lanes.run_git('push', 'origin', lanes.branch)
-    assert result.returncode == 0, result.stdout + result.stderr
-
 def test_external_controller_and_hooks_share_linked_state_and_archive(lanes, tmp_path):
     primary = lanes.repo
     root = tmp_path / 'linked-integration'

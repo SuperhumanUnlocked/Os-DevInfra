@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from tests.drills.drill_harness import (
-    CONTROL_STATE_ARCHIVE_DIRNAME,
     DEFAULT_BRANCH,
     DrillRepo,
     Upstream,
@@ -189,21 +188,6 @@ def test_a_dirty_worktree_refuses_the_assignment(fresh: DrillRepo) -> None:
     _assert_no_mutation(fresh, before)
 
 
-def test_an_existing_local_branch_is_named_as_a_local_one(fresh: DrillRepo) -> None:
-    """Local and remote collisions are different repairs and get different lines."""
-    fresh.git(fresh.root, "branch", NEW_LANE, f"refs/remotes/{ORIGIN_MASTER}")
-    before = _snapshot(fresh)
-
-    result = _assign(fresh, NEW_LANE, "-Apply")
-    text = _output(result)
-
-    assert result.returncode == EXIT_BLOCKED, text
-    assert f"[BLOCK] BRANCH_LOCAL - refs/heads/{NEW_LANE} already exists at" in text
-    assert f"[OK] BRANCH_REMOTE - origin/{NEW_LANE} absent" in text
-    assert fresh.read_control_state() is None
-    _assert_no_mutation(fresh, before)
-
-
 def test_an_existing_remote_branch_is_named_as_a_remote_one(fresh: DrillRepo) -> None:
     fresh.lane_branch(NEW_LANE, upstream=Upstream.NONE)
     fresh.git(fresh.root, "switch", DEFAULT_BRANCH)
@@ -281,19 +265,27 @@ def test_a_failed_push_holds_the_run_pending_and_keeps_the_local_branch(
     assert state["assign"]["new_branch"] == NEW_LANE
     assert state["state_hashes"]["target_tip"] == fresh.sha(NEW_LANE)
 
+    # Read-only on the same pending state, so each check leaves it unchanged
+    # for the next: status renders it, abort is refused (D18), and a
+    # continuation never adopts another branch name.
+    status = fresh.run_dev_lanes("status")
+    rendered = _output(status)
+    assert status.returncode == EXIT_OK, rendered
+    assert "OPERATION: assign" in rendered
+    assert f"RUN_PHASE: {PHASE_ASSIGN_PENDING}" in rendered
+    assert f"RUN_NEW_BRANCH: {NEW_LANE}" in rendered
+    assert f"RUN_UPSTREAM: origin/{NEW_LANE}" in rendered
 
-def test_abort_is_refused_from_the_assign_pending_state(fresh: DrillRepo) -> None:
-    _break_push(fresh)
-    assert _assign(fresh, NEW_LANE, "-Apply").returncode == EXIT_BLOCKED
-    before = fresh.read_control_state()
+    aborted = fresh.run_dev_lanes("abort")
+    assert aborted.returncode == EXIT_ILLEGAL, _output(aborted)
+    assert f"abort is not valid from '{PHASE_ASSIGN_PENDING}' (D18)" in _output(aborted)
+    assert "verified continuation" in _output(aborted)
+    assert fresh.read_control_state() == state
 
-    result = fresh.run_dev_lanes("abort")
-    text = _output(result)
-
-    assert result.returncode == EXIT_ILLEGAL, text
-    assert f"abort is not valid from '{PHASE_ASSIGN_PENDING}' (D18)" in text
-    assert "verified continuation" in text
-    assert fresh.read_control_state() == before
+    other = _assign(fresh, "Lane3_Feature_BL997_Something_Else", "-Apply")
+    assert other.returncode == EXIT_ILLEGAL, _output(other)
+    assert f"the pending run created '{NEW_LANE}'" in _output(other)
+    assert fresh.read_control_state() == state
 
 
 def test_the_pending_run_continues_once_the_remote_is_reachable(fresh: DrillRepo) -> None:
@@ -335,19 +327,6 @@ def test_a_pending_run_refuses_to_continue_after_out_of_band_movement(
     assert fresh.read_control_state() == before
 
 
-def test_a_continuation_never_adopts_another_branch_name(fresh: DrillRepo) -> None:
-    _break_push(fresh)
-    assert _assign(fresh, NEW_LANE, "-Apply").returncode == EXIT_BLOCKED
-    before = fresh.read_control_state()
-
-    result = _assign(fresh, "Lane3_Feature_BL997_Something_Else", "-Apply")
-    text = _output(result)
-
-    assert result.returncode == EXIT_ILLEGAL, text
-    assert f"the pending run created '{NEW_LANE}'" in text
-    assert fresh.read_control_state() == before
-
-
 # --- (d) sync prepare: classification --------------------------------------
 
 def test_a_behind_branch_stages_a_clean_merge_and_records_its_digest(
@@ -377,37 +356,20 @@ def test_a_behind_branch_stages_a_clean_merge_and_records_its_digest(
     # D7: the tool records what a verification is owed against, never that one
     # happened.
     assert state["sync"]["evidence"]["verification"].startswith("DECLARED")
-
-
-def test_the_recorded_digest_is_a_git_fact_not_a_shell_artifact(
-    behind: DrillRepo,
-) -> None:
-    """The digest has to mean the same thing to every process that reads it.
-
-    Computed here by git itself, with no PowerShell in the path at all: if the
-    recorded value depended on the shell that produced it, a prepare under one
-    edition could never be finalized under another.
-    """
-    assert _sync_prepare(behind, "-Apply").returncode == EXIT_OK
-    recorded = behind.read_control_state()["sync"]["index"]["tree"]
-
+    # The digest is git's own write-tree, so no shell edition can change it.
+    recorded = state["sync"]["index"]["tree"]
     assert recorded == behind.out(behind.root, "write-tree")
     assert re.fullmatch(r"[0-9a-f]{40}", recorded), recorded
 
-
-def test_an_already_contained_branch_is_a_named_no_op(lane: DrillRepo) -> None:
-    """Not a refusal and not a merge: there is nothing to stage and no run."""
-    before = _snapshot(lane)
-
-    result = _sync_prepare(lane, "-Apply")
-    text = _output(result)
-
-    assert result.returncode == EXIT_OK, text
-    assert "SYNC_CLASSIFICATION: SYNC_NOT_REQUIRED" in text
-    assert f"already contains {ORIGIN_MASTER}; no run was started" in text
-    assert lane.read_control_state() is None
-    assert not (lane.common_dir / "MERGE_HEAD").exists()
-    _assert_no_mutation(lane, before)
+    status = behind.run_dev_lanes("status")
+    rendered = _output(status)
+    assert status.returncode == EXIT_OK, rendered
+    assert "OPERATION: sync" in rendered
+    assert "RUN_PHASE: SYNC_PREPARED" in rendered
+    assert f"RUN_SYNC_TREE: {recorded}" in rendered
+    assert f"RUN_SYNC_MERGE_HEAD: {state['sync']['base']}" in rendered
+    assert "RUN_SYNC_VERIFICATION: DECLARED" in rendered
+    assert "PHASE: SYNC_PREPARED (this branch)" in rendered
 
 
 @pytest.mark.parametrize(
@@ -679,6 +641,17 @@ def test_finalize_without_a_prepared_sync_is_an_illegal_phase(lane: DrillRepo) -
     _assert_terminal_result(result)
     assert lane.read_control_state() is None
 
+    # The lane already contains origin/master: prepare is a named no-op, not a
+    # refusal and not a merge - nothing to stage and no run.
+    before = _snapshot(lane)
+    noop = _sync_prepare(lane, "-Apply")
+    assert noop.returncode == EXIT_OK, _output(noop)
+    assert "SYNC_CLASSIFICATION: SYNC_NOT_REQUIRED" in _output(noop)
+    assert f"already contains {ORIGIN_MASTER}; no run was started" in _output(noop)
+    assert lane.read_control_state() is None
+    assert not (lane.common_dir / "MERGE_HEAD").exists()
+    _assert_no_mutation(lane, before)
+
 
 # --- (g) D4: preview and apply share no verdict ---------------------------
 
@@ -705,10 +678,15 @@ def test_an_assign_preview_mutates_nothing_and_apply_re_proves_it_itself(
     assert fresh.read_control_state() is None
 
     fresh.git(fresh.root, "branch", NEW_LANE, f"refs/remotes/{ORIGIN_MASTER}")
+    collided = _snapshot(fresh)
 
     applied = _assign(fresh, NEW_LANE, "-Apply")
     assert applied.returncode == EXIT_BLOCKED, _output(applied)
     assert f"[BLOCK] BRANCH_LOCAL - refs/heads/{NEW_LANE} already exists" in _output(applied)
+    # Local and remote collisions are different repairs and get different lines.
+    assert f"[OK] BRANCH_REMOTE - origin/{NEW_LANE} absent" in _output(applied)
+    assert fresh.read_control_state() is None
+    _assert_no_mutation(fresh, collided)
 
 
 def test_a_sync_preview_mutates_nothing_and_apply_re_proves_it_itself(
@@ -761,16 +739,6 @@ def test_a_finalize_preview_mutates_nothing_and_apply_re_proves_it_itself(
     assert "the index moved after prepare" in _output(applied)
 
 
-def test_apply_is_refused_on_the_integration_commands(lane: DrillRepo) -> None:
-    """D4 scopes the split: the integration commands keep the phase model, because
-    a merge preview is the merge."""
-    result = lane.run_dev_lanes("prepare", "-Apply")
-    text = _output(result)
-
-    assert result.returncode == EXIT_ILLEGAL, text
-    assert "-Apply is valid only for: assign, sync, retire, park, recover" in text
-
-
 @pytest.mark.parametrize(
     ("argv", "expected"),
     [
@@ -799,35 +767,6 @@ def test_new_branch_is_rejected_outside_assign(lane: DrillRepo) -> None:
 
 
 # --- (h) status and the D8 block over the new surface ---------------------
-
-def test_status_renders_the_new_kinds_and_phases(behind: DrillRepo) -> None:
-    assert _sync_prepare(behind, "-Apply").returncode == EXIT_OK
-    state = behind.read_control_state()
-
-    result = behind.run_dev_lanes("status")
-    text = _output(result)
-
-    assert result.returncode == EXIT_OK, text
-    assert "OPERATION: sync" in text
-    assert "RUN_PHASE: SYNC_PREPARED" in text
-    assert f"RUN_SYNC_TREE: {state['sync']['index']['tree']}" in text
-    assert f"RUN_SYNC_MERGE_HEAD: {state['sync']['base']}" in text
-    assert "RUN_SYNC_VERIFICATION: DECLARED" in text
-    assert "PHASE: SYNC_PREPARED (this branch)" in text
-
-
-def test_status_renders_an_assign_run(fresh: DrillRepo) -> None:
-    _break_push(fresh)
-    assert _assign(fresh, NEW_LANE, "-Apply").returncode == EXIT_BLOCKED
-
-    result = fresh.run_dev_lanes("status")
-    text = _output(result)
-
-    assert result.returncode == EXIT_OK, text
-    assert "OPERATION: assign" in text
-    assert f"RUN_PHASE: {PHASE_ASSIGN_PENDING}" in text
-    assert f"RUN_NEW_BRANCH: {NEW_LANE}" in text
-    assert f"RUN_UPSTREAM: origin/{NEW_LANE}" in text
 
 
 # --- (i) D17 as a static property of the implementation -------------------
@@ -911,24 +850,6 @@ def test_the_header_states_the_d17_mutation_matrix() -> None:
     old_claim = "never commits, pushes, resets, cleans, stashes, forces, or resolves conflicts"
     assert flat.count(old_claim) == 1
     assert f'"{old_claim}" no longer holds' in flat
-
-
-def test_the_control_state_archive_holds_one_entry_per_terminal_run(
-    fresh: DrillRepo,
-) -> None:
-    """Two lifecycle runs in one lane, each archived out of the active slot."""
-    assert _assign(fresh, NEW_LANE, "-Apply").returncode == EXIT_OK
-    fresh.advance_origin(DEFAULT_BRANCH, commits=1)
-    assert _sync_prepare(fresh, "-Apply").returncode == EXIT_OK
-    assert _sync_finalize(fresh, "-Apply").returncode == EXIT_OK
-
-    archive = fresh.common_dir / CONTROL_STATE_ARCHIVE_DIRNAME
-    closed = list(fresh.archived_states().values())
-    assert archive.is_dir()
-    assert sorted((entry["operation_kind"], entry["phase"]) for entry in closed) == [
-        ("assign", "ASSIGNED"), ("sync", "SYNCED"),
-    ]
-    assert fresh.read_control_state() is None
 
 
 # --- BL-147 AP-5d: parked worktrees, and why a sync refuses (R3, R5) -------
