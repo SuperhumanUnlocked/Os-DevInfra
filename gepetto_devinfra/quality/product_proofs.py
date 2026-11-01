@@ -394,10 +394,12 @@ def load_product_proofs(binding: CandidateBinding, *, catalog) -> LoadedProductP
             if (world_of_selector(file) or ROOT_WORLD) != record.world:
                 _fail('EVIDENCE_WORLD_MISMATCH', record.proof_id + '/' + selector)
             files.add(file)
-    _check_binding(binding, tuple(files) + SOURCES)
+    # Pre-collection checkpoint: only node-file reads run until collection, which
+    # takes this state as its `before` instead of hashing again.
+    verified = _check_binding(binding, tuple(files) + SOURCES)
     node_files = {file: _validate_node_file(binding.root, file) for file in files if file.endswith('.js')}
     collected = consumer_nodes.collect_consumers(binding.root, binding.canonical_python,
-                                                files - node_files.keys())
+                                                files - node_files.keys(), verified_source=verified)
     resolved = []
     for record in declarations.records:
         found = {}
@@ -411,7 +413,8 @@ def load_product_proofs(binding: CandidateBinding, *, catalog) -> LoadedProductP
                 _fail('EVIDENCE_EMPTY', record.proof_id + '/' + selector)
             found.update((n.nodeid, n) for n in matching)
         resolved.append(PhysicalResolution(record.proof_id, tuple(sorted(found.values())), tuple(physical_files)))
-    _check_binding(binding, SOURCES + tuple(files))
+    # Collection's end check just matched the bound identity with only in-memory work since.
+    _check_binding(binding, SOURCES + tuple(files), source_checked=True)
     return LoadedProductProofs(declarations, tuple(resolved))
 
 

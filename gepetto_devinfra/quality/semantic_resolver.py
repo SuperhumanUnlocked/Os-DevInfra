@@ -192,11 +192,15 @@ def capture_candidate(product_root: Path, canonical_python: Path, *, worlds: tup
     return result
 
 
-def _check_binding(binding: CandidateBinding, files: tuple[str, ...] = ()) -> None:
+def _check_binding(binding: CandidateBinding, files: tuple[str, ...] = (), *,
+                   source_checked: bool = False) -> tuple[str, frozenset[str]] | None:
     if not isinstance(binding, CandidateBinding):
         _refuse('BINDING_REQUIRED')
-    if consumer_nodes.source_identity(binding.root, files) != binding.source_identity:
-        _refuse('SOURCE_CHANGED')
+    state = None
+    if not source_checked:
+        state = consumer_nodes._source_state(binding.root, files)
+        if state[0] != binding.source_identity:
+            _refuse('SOURCE_CHANGED')
     if _environment_identity(binding.root) != binding.environment_identity:
         _refuse('ENVIRONMENT_CHANGED')
     for expected in binding.worlds:
@@ -204,6 +208,7 @@ def _check_binding(binding: CandidateBinding, files: tuple[str, ...] = ()) -> No
         if (actual.interpreter.resolve() != expected.interpreter
                 or consumer_nodes._world_identity(actual) != expected.fingerprint):
             _refuse('WORLD_CHANGED', expected.world)
+    return state
 
 
 def _check_catalog_binding(binding: CandidateBinding, catalog) -> None:
@@ -328,7 +333,9 @@ def resolve_semantic_evidence(
         _refuse('TRIGGERS_INVALID')
     binding = declarations.binding
     sources = tuple(s for s, _ in declarations.source_digests)
-    _check_binding(binding, sources)
+    # Pre-collection checkpoint: only product reads and in-memory checks run until
+    # collection, which takes this state as its `before` instead of hashing again.
+    verified = _check_binding(binding, sources)
     if any(hashlib.sha256((binding.root / s).read_bytes()).hexdigest() != digest
            for s, digest in declarations.source_digests):
         _refuse('DECLARATION_SOURCE_CHANGED')
@@ -380,7 +387,8 @@ def resolve_semantic_evidence(
                     _refuse('EVIDENCE_OWNER_MISMATCH', selector)
                 files.add(file)
             pending.append((obligation, leg, association))
-    collected = consumer_nodes.collect_consumers(binding.root, binding.canonical_python, files)
+    collected = consumer_nodes.collect_consumers(binding.root, binding.canonical_python, files,
+                                                 verified_source=verified)
     resolved = {}
     for obligation, leg, association in pending:
         found = {}
@@ -420,7 +428,9 @@ def resolve_semantic_evidence(
             for peer in peers:
                 if current & {n.nodeid for n in resolved[obligation.proof_id, peer].nodes}:
                     _refuse('INDEPENDENCE_VIOLATION', obligation.proof_id + '/' + leg.key + '/' + peer)
-    _check_binding(binding, tuple(files) + sources)
+    # Collection's own end check just matched the bound identity (its `before`) with
+    # only in-memory work since; equal identities also mean equal file coverage.
+    _check_binding(binding, tuple(files) + sources, source_checked=True)
     return ShadowResolution(binding, gate, tuple(
         ResolvedProof(o.proof_id, tuple(resolved[o.proof_id, leg.key] for leg in o.legs))
         for o in obligations))

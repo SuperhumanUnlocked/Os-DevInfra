@@ -4,11 +4,13 @@ Diagnostic only: no EvidencePlan, receipt, activation or persistent cache.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
 from pathlib import Path
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -31,19 +33,57 @@ def _digest(raw):
 
 def source_identity(root, required=()):
     """Current HEAD, index and exact tracked/untracked nonignored file bytes."""
+    return _source_state(root, required)[0]
+
+
+def _source_state(root, required=()):
     from ..revisions import _git_environment
     from .identity import ContractError
     root = Path(root).resolve()
-    def git(*args):
+    env = _git_environment()
+    def git(args):
         result = subprocess.run(['git', '--no-replace-objects', '-C', str(root), *args],
-                                env=_git_environment(), capture_output=True, timeout=10)
+                                env=env, capture_output=True, timeout=10)
         if result.returncode:
             raise ContractError('CONSUMER_COLLECTION_SOURCE: Git identity unavailable')
         return result.stdout
-    if Path(git('rev-parse', '--show-toplevel').decode().strip()).resolve() != root:
-        raise ContractError('CONSUMER_COLLECTION_SOURCE: exact product root required')
-    digest = hashlib.sha256(git('rev-parse', 'HEAD') + git('ls-files', '--stage', '-z'))
-    names = sorted(set(git('ls-files', '-z', '--cached', '--others', '--exclude-standard').decode().split('\0')) - {''})
+    inside = {}
+    def file_digest(name):
+        path = root / name
+        try:
+            info = os.lstat(path)
+        except OSError:
+            info = None
+        # Per-file resolve() dominated the walk. A plain non-reparse file resolves to
+        # its resolved directory plus its name, so each directory is resolved once;
+        # links, reparse points, missing or unstatable entries keep the exact checks.
+        if (info is not None and stat.S_ISREG(info.st_mode)
+                and not getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            if path.parent not in inside:
+                inside[path.parent] = path.parent.resolve().is_relative_to(root)
+            if inside[path.parent]:
+                return name.encode() + b'\0' + hashlib.sha256(path.read_bytes()).digest()
+        if not path.resolve().is_relative_to(root) or path.is_symlink():
+            raise ContractError('CONSUMER_COLLECTION_SOURCE: unsafe source path ' + name)
+        return name.encode() + b'\0' + (hashlib.sha256(path.read_bytes()).digest() if path.is_file() else b'<missing>')
+    # Concurrent only for cost: outputs are consumed in the sequential order, so the
+    # first refusal raised is that of the one-by-one calls.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        outputs = pool.map(git, (
+            ('rev-parse', '--show-toplevel'), ('rev-parse', 'HEAD'), ('ls-files', '--stage', '-z'),
+            ('ls-files', '-z', '--cached', '--others', '--exclude-standard')))
+        if Path(next(outputs).decode().strip()).resolve() != root:
+            raise ContractError('CONSUMER_COLLECTION_SOURCE: exact product root required')
+        digest = hashlib.sha256(next(outputs) + next(outputs))
+        names = sorted(set(next(outputs).decode().split('\0')) - {''})
+    _require_bound(root, set(names), required)
+    for name in names:
+        digest.update(file_digest(name))
+    return digest.hexdigest(), frozenset(names)
+
+
+def _require_bound(root, names, required):
+    from .identity import ContractError
     inputs = set(required)
     inputs.update(name for name in ('pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini')
                   if (root / name).exists())
@@ -54,15 +94,8 @@ def source_identity(root, required=()):
                 inputs.add((parent / 'conftest.py').relative_to(root).as_posix())
             if parent == root: break
             parent = parent.parent
-    if not inputs <= set(names):
-        raise ContractError('CONSUMER_COLLECTION_UNBOUND_SOURCE: ' + ', '.join(sorted(inputs - set(names))))
-    for name in names:
-        path = root / name
-        if not path.resolve().is_relative_to(root) or path.is_symlink():
-            raise ContractError('CONSUMER_COLLECTION_SOURCE: unsafe source path ' + name)
-        digest.update(name.encode() + b'\0')
-        digest.update(hashlib.sha256(path.read_bytes()).digest() if path.is_file() else b'<missing>')
-    return digest.hexdigest()
+    if not inputs <= names:
+        raise ContractError('CONSUMER_COLLECTION_UNBOUND_SOURCE: ' + ', '.join(sorted(inputs - names)))
 
 
 def _environment(root):
@@ -134,18 +167,25 @@ def _validate(payload, *, root, python, world, source, nonce, files):
     return {file: tuple(sorted(items)) for file, items in result.items()}
 
 
-def collect_consumers(product_root, canonical_python, files):
+def collect_consumers(product_root, canonical_python, files, *, verified_source=None):
     """Collect only requested modules, batched per real interpreter world.
 
     Cache hits require the same current source/index/HEAD, interpreter/lock/
     environment and collector bytes. Candidate changes cannot reuse old rows.
+    `verified_source` is a `_source_state` the caller computed at this same
+    checkpoint; the after-world and end checks are always recomputed.
     """
     from .identity import ContractError
     from .worlds import ROOT_WORLD, resolve_product_world, world_of_selector
     root = Path(product_root).resolve()
     files = tuple(sorted(set(files)))
     try:
-        before = source_identity(root, files)
+        if verified_source is None:
+            before = source_identity(root, files)
+        else:
+            # The caller's state predates these files: their coverage is still checked.
+            before, names = verified_source
+            _require_bound(root, names, files)
         env = _environment(root)
         env_key = _digest(json.dumps(env, sort_keys=True).encode())
         grouped = {}

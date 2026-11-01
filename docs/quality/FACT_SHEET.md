@@ -821,6 +821,16 @@ Unset, the repo-relative `.pytest-tmp` remains; an explicit `--basetemp` (lane-e
 gates) is never redirected, and `TEMP`/`TMP` are not touched. `addopts` also prints the
 25 slowest phases ≥ 0.5 s (`--durations=25 --durations-min=0.5`) to the console only.
 
+**Per-world collection recipe** — a WO verify-first step that needs product node ids or
+markers collects once per interpreter world, then filters by file in memory:
+`consumer_nodes.collect_consumers(<product root>, <product python>, <all files>)` starts
+one `--collect-only` child per world (root, `Gepetto/E3/assessment`) and returns
+`{file: ((nodeid, markers), …)}`, and the T1 view is the nodes without `tier_b`. Never
+start one pytest per selector or per file: a product pytest start costs about 3.3 s, its
+collection about 0.31 s (BL-178 WO-1e-A). The source identity is checked before and
+after each world and at the end, so a tree edited during collection refuses
+(`CONSUMER_COLLECTION_SOURCE_CHANGED`) instead of returning mixed nodes.
+
 **Partition proofs** — two-directional, measured rather than declared, each failing the
 moment either half stops holding:
 

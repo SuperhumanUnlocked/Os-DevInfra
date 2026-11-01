@@ -1,7 +1,12 @@
 """Synthetic adapters and real collection; no product register format or gate."""
 from dataclasses import replace
+import hashlib
 import json
 import os
+from pathlib import Path
+import stat
+import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -381,3 +386,164 @@ def test_cold_and_warm_resolution_use_the_same_actual_nodes(product, monkeypatch
         record_property(label+'_seconds', time.perf_counter()-start)
         record_property(label+'_collection_children', len(calls)-before)
     assert results[0] == results[1] and len(calls) == 1
+
+
+def original_source_identity(root, required=()):
+    """The walk before BL-178 WO-1f-A, verbatim: value oracle for the faster one."""
+    from gepetto_devinfra.revisions import _git_environment
+    root = Path(root).resolve()
+    def git(*args):
+        result = subprocess.run(['git', '--no-replace-objects', '-C', str(root), *args],
+                                env=_git_environment(), capture_output=True, timeout=10)
+        if result.returncode:
+            raise ContractError('CONSUMER_COLLECTION_SOURCE: Git identity unavailable')
+        return result.stdout
+    if Path(git('rev-parse', '--show-toplevel').decode().strip()).resolve() != root:
+        raise ContractError('CONSUMER_COLLECTION_SOURCE: exact product root required')
+    digest = hashlib.sha256(git('rev-parse', 'HEAD') + git('ls-files', '--stage', '-z'))
+    names = sorted(set(git('ls-files', '-z', '--cached', '--others', '--exclude-standard').decode().split('\0')) - {''})
+    inputs = set(required)
+    inputs.update(name for name in ('pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini')
+                  if (root / name).exists())
+    for name in required:
+        parent = (root / name).parent
+        while parent.is_relative_to(root):
+            if (parent / 'conftest.py').exists():
+                inputs.add((parent / 'conftest.py').relative_to(root).as_posix())
+            if parent == root: break
+            parent = parent.parent
+    if not inputs <= set(names):
+        raise ContractError('CONSUMER_COLLECTION_UNBOUND_SOURCE: ' + ', '.join(sorted(inputs - set(names))))
+    for name in names:
+        path = root / name
+        if not path.resolve().is_relative_to(root) or path.is_symlink():
+            raise ContractError('CONSUMER_COLLECTION_SOURCE: unsafe source path ' + name)
+        digest.update(name.encode() + b'\0')
+        digest.update(hashlib.sha256(path.read_bytes()).digest() if path.is_file() else b'<missing>')
+    return digest.hexdigest()
+
+
+def outcome(call):
+    try:
+        return ('value', call())
+    except (ContractError, OSError) as error:
+        return (type(error).__name__, str(error))
+
+
+# Expected kind per case keeps the equality non-vacuous: refusals stay refusals.
+WALK_CASES = {'plain': 'value', 'untracked': 'value', 'symlink': 'ContractError',
+              'reparse_leaf': 'value', 'junction_inside': 'value', 'junction_escape': 'ContractError',
+              'missing': 'value', 'unreadable': 'PermissionError'}
+
+
+@pytest.mark.parametrize('case', WALK_CASES)
+def test_faster_walk_keeps_the_original_value_or_refusal(product, case, tmp_path, monkeypatch):
+    target, cleanup = product/ROOT_TEST, []
+    if case == 'untracked':
+        (product/'Gepetto/notes.txt').write_text('untracked\n')
+    elif case == 'symlink':
+        (tmp_path/'outside.py').write_text('')
+        try:
+            os.symlink(tmp_path/'outside.py', product/'Gepetto/linked.py')
+        except OSError:
+            # Hosts without symlink privilege: both walks see an emulated link entry.
+            lstat, is_symlink = os.lstat, Path.is_symlink
+            monkeypatch.setattr(os, 'lstat', lambda path, *a, **k: SimpleNamespace(
+                st_mode=stat.S_IFLNK | 0o777, st_file_attributes=0) if Path(path) == target else lstat(path, *a, **k))
+            monkeypatch.setattr(Path, 'is_symlink', lambda self: self == target or is_symlink(self))
+    elif case == 'reparse_leaf':
+        # A file reparse point needs the same privilege; it must fall back, not refuse.
+        lstat = os.lstat
+        def reparse(path, *a, **k):
+            info = lstat(path, *a, **k)
+            if Path(path) != target:
+                return info
+            return SimpleNamespace(st_mode=info.st_mode,
+                                   st_file_attributes=info.st_file_attributes | stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        monkeypatch.setattr(os, 'lstat', reparse)
+    elif case.startswith('junction'):
+        import _winapi
+        destination = product/'Gepetto/M2' if case == 'junction_inside' else tmp_path/'outside'
+        (destination/'tests').mkdir(parents=True, exist_ok=True)
+        (destination/'tests/escaped.py').write_text('')
+        _winapi.CreateJunction(str(destination), str(product/'Gepetto/linked'))
+        cleanup.append(lambda: os.rmdir(product/'Gepetto/linked'))
+    elif case == 'missing':
+        target.unlink()
+    elif case == 'unreadable':
+        # Read-data only: under an OWNER RIGHTS ACE a full (R) deny also takes READ_CONTROL,
+        # and the ACE could then no longer be removed.
+        subprocess.run(['icacls', str(target), '/deny', '*S-1-1-0:(RD)'], check=True, capture_output=True)
+        cleanup.append(lambda: subprocess.run(['icacls', str(target), '/remove:d', '*S-1-1-0'],
+                                              check=True, capture_output=True))
+    try:
+        expected = outcome(lambda: original_source_identity(product, (ROOT_TEST,)))
+        actual = outcome(lambda: consumer_nodes.source_identity(product, (ROOT_TEST,)))
+    finally:
+        for undo in cleanup:
+            undo()
+    assert actual == expected and expected[0] == WALK_CASES[case]
+
+
+SOURCE_DRIFT = {
+    'modified': lambda root: (root/ROOT_TEST).write_text('def test_a(): assert True\n'),
+    'untracked_added': lambda root: (root/'Gepetto/added_note.txt').write_text('new\n'),
+    'deleted': lambda root: (root/'Gepetto/EC/file_service/tests/test_shadow_consumer.py').unlink(),
+}
+
+
+@pytest.mark.parametrize('verified', [False, True], ids=['own_before', 'caller_before'])
+@pytest.mark.parametrize('drift', SOURCE_DRIFT)
+def test_source_change_during_world_collection_still_refuses(product, monkeypatch, drift, verified):
+    monkeypatch.setattr(consumer_nodes, '_CACHE', {})
+    run = consumer_nodes._run
+    def drifting(*args):
+        run(*args)
+        SOURCE_DRIFT[drift](product)
+    monkeypatch.setattr(consumer_nodes, '_run', drifting)
+    state = consumer_nodes._source_state(product, (ROOT_TEST,)) if verified else None
+    with pytest.raises(ContractError, match='CONSUMER_COLLECTION_SOURCE_CHANGED'):
+        consumer_nodes.collect_consumers(product, product/'.venv/Scripts/python.exe', (ROOT_TEST,),
+                                         verified_source=state)
+
+
+@pytest.mark.parametrize('drift', SOURCE_DRIFT)
+def test_source_change_after_the_last_world_check_refuses_at_the_end(product, monkeypatch, drift):
+    monkeypatch.setattr(consumer_nodes, '_CACHE', {})
+    python = product/'.venv/Scripts/python.exe'
+    consumer_nodes.collect_consumers(product, python, (ROOT_TEST,))
+    calls, world_identity = [], consumer_nodes._world_identity
+    def drifting(binding):
+        calls.append(binding)
+        if len(calls) == 2:
+            SOURCE_DRIFT[drift](product)
+        return world_identity(binding)
+    monkeypatch.setattr(consumer_nodes, '_world_identity', drifting)
+    with pytest.raises(ContractError, match='CONSUMER_COLLECTION_SOURCE_CHANGED'):
+        consumer_nodes.collect_consumers(product, python, (ROOT_TEST,))
+    # Cache hit: key + world check only, so no checkpoint but the end one saw the change.
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize('moment', ['before_resolve', 'during_collection', 'unbound_selector'])
+def test_resolver_source_refusals_are_unchanged(product, monkeypatch, moment):
+    monkeypatch.setattr(consumer_nodes, '_CACHE', {})
+    record, expected = declaration(), {'before_resolve': 'SEMANTIC_SOURCE_CHANGED',
+                                       'during_collection': 'CONSUMER_COLLECTION_SOURCE_CHANGED'}.get(moment)
+    if moment == 'unbound_selector':
+        ignored = 'Gepetto/M2/tests/test_ignored.py'
+        (product/'.gitignore').write_text((product/'.gitignore').read_text() + ignored + '\n')
+        (product/ignored).write_text('def test_a(): assert True\n')
+        record = declaration(association(selector=ignored+'::test_a'))
+        expected = 'CONSUMER_COLLECTION_UNBOUND_SOURCE: ' + ignored
+    bundle = load(product, record)
+    if moment == 'before_resolve':
+        SOURCE_DRIFT['modified'](product)
+    elif moment == 'during_collection':
+        run = consumer_nodes._run
+        def drifting(*args):
+            run(*args)
+            SOURCE_DRIFT['untracked_added'](product)
+        monkeypatch.setattr(consumer_nodes, '_run', drifting)
+    with pytest.raises(ContractError, match=expected):
+        resolve(product, bundle, obligation(record))
