@@ -281,15 +281,9 @@ def held(tmp_path: Path) -> DrillRepo:
 
 
 @pytest.fixture
-def lane(tmp_path: Path) -> DrillRepo:
+def lane(tmp_path: Path, lane_shape) -> DrillRepo:
     """A mirrored lane root on a return branch, with a separate target branch."""
-    repo = build_drill_repo(tmp_path, commits=2)
-    repo.mirror_lane_root()
-    repo.lane_branch(LANE)
-    repo.git(repo.root, "switch", "-c", RETURN_BRANCH, "--no-track",
-             f"refs/remotes/{ORIGIN_MASTER}")
-    repo.git(repo.root, "push", "-u", "origin", RETURN_BRANCH)
-    return repo
+    return lane_shape(tmp_path, LANE, RETURN_BRANCH)
 
 
 @pytest.fixture

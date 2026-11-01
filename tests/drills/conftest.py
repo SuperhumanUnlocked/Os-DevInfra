@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+# The lanes template, for the harness case that proves its copies (test_drill_harness).
+from tests.devtools.dev_lanes_harness import lanes_template  # noqa: F401
+from tests.drills.drill_harness import copy_drill_repo, mirrored_lane
+
 # BL-138 AP-X-3-FIX (F138-06). The temp-root redirect, imported rather than
 # restated. It was declared in `E3/quality/tests/conftest.py` alone, so the two
 # other packages that reach the same machine-global roots -- `%TEMP%`'s
@@ -17,6 +21,24 @@ from tests.quality.conftest import (  # noqa: F401
     isolated_temp_root,
     real_temp_root,
 )
+
+
+@pytest.fixture(scope="session")
+def lane_shape(tmp_path_factory):
+    """``lane_shape(tmp_path, lane, return_branch=None)``: a fresh copy of that
+    drill lane shape, built once per xdist worker (BL-178 WO-1f-D)."""
+    templates = {}
+
+    def copy(tmp_path, lane, return_branch=None):
+        key = (lane, return_branch)
+        if key not in templates:
+            templates[key] = mirrored_lane(
+                tmp_path_factory.mktemp("drill-template"), lane, return_branch=return_branch
+            )
+        return copy_drill_repo(templates[key], tmp_path)
+
+    copy.templates = templates
+    return copy
 
 
 def pytest_configure(config: pytest.Config) -> None:

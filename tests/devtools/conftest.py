@@ -10,6 +10,7 @@ import pytest
 from tests.devtools.dev_lanes_harness import (  # noqa: F401
     fingerprint_lanes,
     lanes,
+    lanes_template,
     linked_lanes,
     production_lanes,
     shell,

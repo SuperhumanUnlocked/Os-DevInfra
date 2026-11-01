@@ -13,7 +13,6 @@ from tests.drills.drill_harness import (
     DEFAULT_BRANCH,
     DrillRepo,
     OwnerIdentity,
-    build_drill_repo,
     current_owner,
     foreign_owner,
     requires_git,
@@ -59,17 +58,9 @@ ORIGIN_MASTER = f"origin/{DEFAULT_BRANCH}"
 # --- shared plumbing -------------------------------------------------------
 
 @pytest.fixture
-def lane(tmp_path: Path) -> DrillRepo:
+def lane(tmp_path: Path, lane_shape) -> DrillRepo:
     """A mirrored lane root with a clean, correctly wired target and return branch."""
-    repo = build_drill_repo(tmp_path, commits=2)
-    repo.mirror_lane_root()
-    repo.lane_branch(TARGET)
-    repo.git(
-        repo.root, "switch", "-c", RETURN_BRANCH, "--no-track",
-        f"refs/remotes/{ORIGIN_MASTER}",
-    )
-    repo.git(repo.root, "push", "-u", "origin", RETURN_BRANCH)
-    return repo
+    return lane_shape(tmp_path, TARGET, RETURN_BRANCH)
 
 
 def _prepare(repo: DrillRepo, *, branch: str = TARGET, plan: str = "drill-plan.json"):

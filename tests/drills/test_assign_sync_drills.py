@@ -128,12 +128,9 @@ def fresh(tmp_path: Path) -> DrillRepo:
 
 
 @pytest.fixture
-def lane(tmp_path: Path) -> DrillRepo:
+def lane(tmp_path: Path, lane_shape) -> DrillRepo:
     """A mirrored lane root checked out on a correctly wired, pushed lane branch."""
-    repo = build_drill_repo(tmp_path, commits=2)
-    repo.mirror_lane_root()
-    repo.lane_branch(LANE)
-    return repo
+    return lane_shape(tmp_path, LANE)
 
 
 @pytest.fixture

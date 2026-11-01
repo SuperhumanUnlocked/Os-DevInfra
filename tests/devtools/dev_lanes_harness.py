@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from tests.process_support import TOOL_ROOT, product_pythonpath, verified_product_pythonpath, seed_product, hook_source, copy_product_hook, install_fixture_interpreters
 from tests.product_reference import reference
-from tests.process_support import install_tool_export, fixture_binding, fixture_binary
+from tests.process_support import install_tool_export, fixture_binding, fixture_binary, copy_fixture_universe
 
 import ctypes
 import json
@@ -573,9 +573,18 @@ def shell():
     return _PWSH
 
 
+@pytest.fixture(scope="session")
+def lanes_template(tmp_path_factory):
+    # Once per xdist worker; tests only ever see copies of it (BL-178 WO-1f-D).
+    base = tmp_path_factory.mktemp("lanes-template")
+    Lanes(base, _PWSH).build()
+    return base
+
+
 @pytest.fixture
-def lanes(tmp_path, shell):
-    return Lanes(tmp_path, shell).build()
+def lanes(tmp_path, shell, lanes_template):
+    copy_fixture_universe(lanes_template, tmp_path, ("work",))
+    return Lanes(tmp_path, shell)
 
 
 @pytest.fixture

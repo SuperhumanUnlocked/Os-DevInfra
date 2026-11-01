@@ -122,7 +122,7 @@ def initialize_revision_fixture(base, *, binary_store=None):
     install_tool_export(_FIXTURE_DEFAULT)
 
 
-def install_tool_export(product_root=None):
+def install_tool_export(product_root=None, *, copied=False):
     import errno
     import shutil
     from gepetto_devinfra import revisions
@@ -147,9 +147,46 @@ def install_tool_export(product_root=None):
                         if exc.errno != errno.EXDEV and getattr(exc, 'winerror', None) != 17:
                             raise
                         shutil.copy2(path, target)
-        revisions.activate(root, _FIXTURE_SHA, source_root=_FIXTURE_SOURCE, pl=True)
+        # A copied universe already carries its activation; verifying it is enough.
+        if not copied:
+            revisions.activate(root, _FIXTURE_SHA, source_root=_FIXTURE_SOURCE, pl=True)
         _FIXTURE_INSTALLED[common] = revisions.selected_binding(root)
     return _FIXTURE_INSTALLED[common]
+
+
+def copy_fixture_universe(template, destination, work_roots):
+    """Byte-copy a built fixture universe into `destination` and make it its own.
+
+    A copy is only as good as a fresh build if nothing in it still names the
+    template. Measured for every copied shape (BL-178 WO-1f-D), the one file that
+    does is each clone's `.git/config` (the origin URL), so a push would land in
+    the template's origin. The binary store is re-linked from the pool instead
+    of copied (121 MB per copy); exports are copied as plain files, because
+    tests tamper with them.
+    """
+    import shutil
+    import subprocess
+    template, destination = Path(template).resolve(), Path(destination).resolve()
+    ignore = lambda folder, names: ['bin-store'] if Path(folder).name == 'gepetto-devinfra' else []
+    shutil.copytree(template, destination, dirs_exist_ok=True, ignore=ignore)
+    # Git config escapes a backslash path; raw and posix forms are rewritten too.
+    pairs = [(old.encode(), new.encode()) for old, new in (
+        (str(template).replace('\\', '\\\\'), str(destination).replace('\\', '\\\\')),
+        (str(template), str(destination)),
+        (template.as_posix(), destination.as_posix()),
+    )]
+    for root in work_roots:
+        root = destination / root
+        config = root / '.git' / 'config'
+        raw = config.read_bytes()
+        for old, new in pairs:
+            raw = raw.replace(old, new)
+        config.write_bytes(raw)
+        # Copied index stat data never matches the new files; refresh it once here
+        # so the first status a test takes is not also an index rewrite.
+        subprocess.run(['git', '-C', str(root), 'update-index', '-q', '--refresh'], capture_output=True, check=False)
+        install_tool_export(root, copied=True)
+    return destination
 
 
 def fixture_binding(product_root):

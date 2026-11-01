@@ -18,7 +18,6 @@ import pytest
 from tests.drills.drill_harness import (
     DEFAULT_BRANCH,
     DrillRepo,
-    build_drill_repo,
     requires_git,
     requires_powershell,
 )
@@ -37,14 +36,9 @@ ORIGIN_MASTER = f"origin/{DEFAULT_BRANCH}"
 
 
 @pytest.fixture
-def lane(tmp_path: Path) -> DrillRepo:
+def lane(tmp_path: Path, lane_shape) -> DrillRepo:
     """A mirrored lane root with a clean, correctly wired target and return branch."""
-    repo = build_drill_repo(tmp_path, commits=2)
-    repo.mirror_lane_root()
-    repo.lane_branch(TARGET)
-    repo.git(repo.root, "switch", "-c", RETURN_BRANCH, "--no-track", f"refs/remotes/{ORIGIN_MASTER}")
-    repo.git(repo.root, "push", "-u", "origin", RETURN_BRANCH)
-    return repo
+    return lane_shape(tmp_path, TARGET, RETURN_BRANCH)
 
 
 # --- hook self-test writes nothing ----------------------------------------

@@ -60,11 +60,8 @@ def _fields(result) -> dict[str, str]:
 
 
 @pytest.fixture
-def lane(tmp_path: Path) -> DrillRepo:
-    repo = build_drill_repo(tmp_path, commits=2)
-    repo.mirror_lane_root()
-    repo.lane_branch(LANE)
-    return repo
+def lane(tmp_path: Path, lane_shape) -> DrillRepo:
+    return lane_shape(tmp_path, LANE)
 
 
 def test_matching_production_and_oracle_is_pass(lane: DrillRepo) -> None:

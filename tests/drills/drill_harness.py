@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from tests.process_support import TOOL_ROOT, product_pythonpath, seed_product, hook_source, copy_product_hook, install_fixture_interpreters
 from tests.product_reference import reference
-from tests.process_support import install_tool_export, fixture_binding, catalog_for_fixture
+from tests.process_support import install_tool_export, fixture_binding, catalog_for_fixture, copy_fixture_universe
 
 import json
 import os
@@ -1150,6 +1150,27 @@ def build_drill_repo(tmp_path: Path, *, name: str = "work", commits: int = 3) ->
     """Build (a) and hand back the live handle; ``repo.facts()`` is the frozen snapshot."""
     repo = DrillRepo(tmp_path, name=name)
     repo.build(commits=commits)
+    return repo
+
+
+def mirrored_lane(tmp_path: Path, lane: str, *, return_branch: str | None = None) -> DrillRepo:
+    """The drill ``lane`` shape: a mirrored lane root on a pushed lane branch, and
+    then on a return branch cut from origin/master when one is named."""
+    repo = build_drill_repo(tmp_path, commits=2)
+    repo.mirror_lane_root()
+    repo.lane_branch(lane)
+    if return_branch is not None:
+        repo.git(repo.root, "switch", "-c", return_branch, "--no-track",
+                 f"refs/remotes/origin/{DEFAULT_BRANCH}")
+        repo.git(repo.root, "push", "-u", "origin", return_branch)
+    return repo
+
+
+def copy_drill_repo(template: DrillRepo, tmp_path: Path) -> DrillRepo:
+    copy_fixture_universe(template.base, tmp_path, (template.name,))
+    repo = DrillRepo(tmp_path, name=template.name)
+    # The template's clock, so the copy's next commit gets the SHA a fresh build's would.
+    repo._clock = template._clock
     return repo
 
 
