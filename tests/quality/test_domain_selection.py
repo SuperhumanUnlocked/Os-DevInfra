@@ -147,7 +147,7 @@ class TestRetainedGlobals:
         result=plan(catalog,path)
         assert is_global(result)
         assert primary(result)[path] is ReasonCode.SHARED_GLOBAL_SURFACE
-        assert 'dev.quality_engine_tests' not in result.family_ids
+        assert 'dev.quality_engine_core' not in result.family_ids
 
 
 class TestBoundedRules:

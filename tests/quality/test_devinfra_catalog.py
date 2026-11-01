@@ -113,7 +113,6 @@ EXPECTED_IDS = (
     "dev.quality_catalog",
     "dev.quality_gate_timing",
     "dev.quality_node_trace",
-    "dev.quality_engine_tests",
     "dev.worktree_mode_observation",
     "dev.dev_binary_channel",
     "dev.release_tooling",
@@ -223,7 +222,9 @@ class TestDevInfraFamilies:
         # 24 -> 23: `dev.ownership_ratchet` retired into the T3 inventory rules.
         # 23 -> 22 at BL-163 AP-5: `dev.consumer_map_parity` retired into the
         # planner's map-freshness check (E1).
-        assert len(DEV_INFRA_FAMILY_IDS) == len(set(DEV_INFRA_FAMILY_IDS)) == 22
+        # 22 -> 21 at BL-178 WO-1h-A: `dev.quality_engine_tests` folded into
+        # `dev.quality_engine_core` (same suite, F178-14).
+        assert len(DEV_INFRA_FAMILY_IDS) == len(set(DEV_INFRA_FAMILY_IDS)) == 21
         assert all(catalog.family(family_id).owner == "E3" for family_id in EXPECTED_IDS)
         assert_catalog_owners(catalog)
 
@@ -496,9 +497,11 @@ class TestDependencyContractMapping:
         """
         plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=product_inputs().root)
         if path=='.python-version':
-            assert plan.requested_gate is GateLevel.T2
+            # BL-178 WO-1h-A (F180-01): the release a root pin builds, not GLOBAL.
+            assert plan.requested_gate is GateLevel.T1
             assert 'dev.dependency_surface_preflight' not in plan.family_ids
-            assert any(b.provider=='full_pytest' for b in plan.batches)
+            assert 'dev.release_tooling' in plan.family_ids
+            assert not any(b.provider=='full_pytest' for b in plan.batches)
             return
         assert plan.requested_gate is GateLevel.T1
         # The two device-agent artifacts also sit inside the `EC.DeviceAgents`

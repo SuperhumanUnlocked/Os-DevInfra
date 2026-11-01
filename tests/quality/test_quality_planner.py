@@ -627,7 +627,7 @@ class TestPositiveDocumentation:
         assert not documentation_only(catalog,path)
         plan=plan_development(changeset(catalog,snapshot_entry(path)),catalog,product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
-        assert 'dev.quality_engine_tests' not in plan.family_ids
+        assert 'dev.quality_engine_core' not in plan.family_ids
         assert plan.batches
 
     @pytest.mark.parametrize("path", (".gitignore", ".gitattributes"))
@@ -642,6 +642,49 @@ class TestPositiveDocumentation:
         )), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert plan.batches
+
+    def test_only_a_python_edit_with_the_base_syntax_tree_is_documentation(self, tmp_path):
+        """F178-03: comments and layout are documentation; a docstring, a statement, an
+        encoding or line-ending switch, a new file and a staged code edit are not."""
+        import subprocess
+
+        from gepetto_devinfra.quality.planner import comment_only_paths
+        from gepetto_devinfra.quality.source import collect_development_changeset
+
+        def git(*args):
+            subprocess.run(["git", "-C", str(tmp_path), "-c", "core.autocrlf=false", *args],
+                           check=True, capture_output=True)
+
+        base = b'"""Module docstring."""\nVALUE = 1\n'
+        git("init", "-b", "master")
+        git("config", "user.email", "fixture@example.invalid")
+        git("config", "user.name", "Fixture")
+        git("config", "core.autocrlf", "false")
+        (tmp_path / "a.py").write_bytes(base)
+        git("add", "-A")
+        git("commit", "-m", "base")
+
+        def documentation(worktree, *, staged=None, extra=None):
+            if staged is not None:
+                (tmp_path / "a.py").write_bytes(staged)
+                git("add", "a.py")
+            (tmp_path / "a.py").write_bytes(worktree)
+            if extra is not None:
+                (tmp_path / "b.py").write_bytes(extra)
+            try:
+                found = comment_only_paths(collect_development_changeset(tmp_path, "sha256:" + "0" * 64), tmp_path)
+            finally:
+                git("reset", "--hard", "-q")
+                (tmp_path / "b.py").unlink(missing_ok=True)
+            return found
+
+        assert documentation(base + b"# a comment\n\n") == {"a.py"}
+        assert documentation(base + b"OTHER = 2\n") == frozenset()
+        assert documentation(base.replace(b"Module", b"The module")) == frozenset()
+        assert documentation(base.replace(b"\n", b"\r\n")) == frozenset()
+        assert documentation(b"# -*- coding: latin-1 -*-\n" + base) == frozenset()
+        assert documentation(base, extra=b"# only a comment\n") == frozenset()
+        assert documentation(base + b"# comment\n", staged=base + b"OTHER = 2\n") == frozenset()
 
 
 def scoped_catalog(catalog):

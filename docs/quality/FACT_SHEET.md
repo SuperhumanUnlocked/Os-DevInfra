@@ -185,9 +185,10 @@ input**. Live: KEEP 96 · RECLASSIFY 11 · NARROW 2 · SPLIT 1.
 **Split Families.** The lifecycle drills are eight `dev.drill_*` Families, one per drill
 module, each triggered by the controller scripts whose verbs it drives
 (`catalog_scoped.DRILL_FAMILIES`); `dev.integration_candidate_state_machine` names no
-drill. The quality engine is five Families: `dev.quality_engine_core` (core modules â†’
-whole suite), `dev.quality_catalog`, `dev.quality_gate_timing`, `dev.quality_node_trace`,
-`dev.quality_engine_tests` (`tests/**` â†’ whole suite). The split selects as well as
+drill. The quality engine is four Families: `dev.quality_engine_core` (core modules and
+`tests/**` â†’ whole suite; `dev.quality_engine_tests` selected the same suite and was folded
+into it, plan-neutral, BL-178 WO-1h-A), `dev.quality_catalog`, `dev.quality_gate_timing`,
+`dev.quality_node_trace`. The split selects as well as
 attributes: a test, fixture or `worlds.py` edit plans bounded to the Families naming it
 (§4 refinement). `tools/check_import_boundaries.py` is a trigger of
 `dev.ownership_ratchet`, whose member `Gepetto/E3/devtools/tests/test_import_boundaries.py`
@@ -216,6 +217,14 @@ are proved for: `ec_bootstrap.start_decision_core` (its `{$GEPETTO_*}` placehold
 `facts._CADDY_ENV`, `EC/bootstrap/tests/test_facts.py`) and `ec_ui.runtime`
 (`UI_EXTERNAL_TRIGGERS`; the runtime Node oracle reads the UI handler's revalidation
 header). A Caddyfile edit plans those Families bounded, not `UNMAPPED_CHANGED_PATH`.
+The same holds for `Gepetto/setup.ps1` (`persistence.managed_database_lifecycle`, whose
+`test_state_root.py` pins its `$DevStoreRoles` and runs it) and the root `.python-version`
+(`dev.release_tooling`, whose manifest names that pin), BL-178 WO-1h-A (F180-01/06).
+Nine of the eleven self-test modules no Family claimed (export, binding, provenance and
+product-map self-tests) joined `dev.mirror_parity`, `dev.lane_provenance`,
+`dev.quality_engine_core`, `dev.dev_binary_channel` and `dev.dependency_surface_preflight`;
+`tests/test_oracle_binding.py` and `tests/devtools/test_external_hooks.py` stay unclaimed,
+because their collection and tree reads refute a BOUNDED owner (F178-13).
 Neither boundary's prefixes change; the bootstrap and UI catalog proofs admit exactly
 these external triggers.
 
@@ -309,6 +318,10 @@ and a real trigger — would never be seen as triggered.
    from both `DOCUMENTATION_ORACLE_FAMILIES` and `machine_consumed_documents`.
    This FACT_SHEET is declared prose. A document extension or lack of an exact
    trigger alone does not exempt an undeclared document from normal planning.
+   A development plan also skips a modified `.py` whose every planned version has the
+   base's location-free AST (`planner.comment_only_paths`: comments and layout only; a
+   docstring, mode, encoding or line-ending change, an unparsable file, an add, delete or
+   rename, and every T3 candidate keep normal planning; BL-178 WO-1h-A, F178-03).
 4. **Bounded nested `conftest.py`** â†’ `_scoped_conftest` selects and triggers the
    complete affected Families when ownership has a complete boundary and all
    required pytest/elevated selectors can be interpreted safely. Descendant
@@ -824,10 +837,13 @@ gates) is never redirected, and `TEMP`/`TMP` are not touched. `addopts` also pri
 from a plain shell cannot write `__pycache__` into a verified export, which
 `verify_export` would refuse (`EXPORT_CONTENT_MISMATCH`, BL-178 WO-1f-C2).
 Every run without its own `--junitxml` (collect-only excepted) writes all test timings as
-junit-xml to `<folder>\<worktree-name>-<8-hex path hash>.timings\current.xml`, after moving
-the last one to `previous.xml` (unset: `.pytest_cache\gepetto-timings`, outside the wiped
-basetemp; BL-178 WO-1f-E).
-`tests/conftest.py` runs the tests longest-first by that folder's `previous.xml` (unknown
+junit-xml into `<folder>\<worktree-name>-<8-hex path hash>.timings\` (unset:
+`.pytest_cache\gepetto-timings`, outside the wiped basetemp; BL-178 WO-1f-E).
+Only a completed run of the whole suite (testpaths with no path, `-k`, `-m`, deselect, ignore,
+last-failed or stepwise narrowing) moves `current.xml` to `previous.xml` and becomes
+`current.xml`; every other run lands in `partial.xml` and leaves the pair untouched
+(`conftest.whole_suite_shape`, BL-178 WO-1h-A).
+`tests/conftest.py` runs the tests longest-first by that folder's `current.xml` (unknown
 tests after the known ones; no file, collect-only or `GEPETTO_DEVINFRA_TIMING_ORDER=off`
 keeps collection order), and addopts' `--maxschedchunk=1` lets xdist hand them out one by
 one (BL-178 WO-1f-F).

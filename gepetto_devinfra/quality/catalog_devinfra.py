@@ -48,7 +48,8 @@ DEV_INFRA_FAMILY_IDS: tuple[str, ...] = (
     "dev.quality_catalog",
     "dev.quality_gate_timing",
     "dev.quality_node_trace",
-    "dev.quality_engine_tests",
+    # BL-178 WO-1h-A (F178-14): `dev.quality_engine_tests` folded into
+    # `dev.quality_engine_core`; both selected the same suite, only their triggers differed.
     # BL-138 AP-7b. The engine Families claim every node under
     # `E3/quality/tests`; this one claims a property instead -- the one place the
     # changeset stops describing bytes and starts describing the operating
@@ -183,6 +184,22 @@ RELEASE_FIXTURES = "Gepetto/E3/devtools/tests/release_fixtures.py"
 # holders re-ran nothing that checks them. All three holders are triggers for
 # that reason; the guard is the only member because it IS the proof.
 MIRROR_PARITY_TESTS = "Gepetto/E3/devtools/tests/test_mirror_parity.py"
+# BL-178 WO-1h-A (F178-13). Self-tests no Family claimed (153 nodes, 1,610 s). Each
+# asserts what its owner's property names; `tests/...` is the DevInfra-world path.
+# `test_oracle_binding.py` (a pytest collection child) and `test_external_hooks.py`
+# (an export rglob) stay unclaimed: their reads refute a BOUNDED owner, and no
+# NOT_ASSESSED Family claims their property (PL question).
+EXPORT_BINDING_TESTS: tuple[str, ...] = (
+    "tests/test_revisions.py",          # verify_export refuses damaged export content
+    "tests/test_run_bindings.py",       # a verified revision refuses a foreign engine
+    "tests/test_export_line_endings.py",  # export bytes are the committed bytes
+    "tests/test_import_contract.py",    # the engine imports without the product
+)
+PROVENANCE_SELF_TESTS: tuple[str, ...] = (
+    "tests/test_controller_separation.py",  # provenance check refuses a damaged root
+    "tests/test_foundation.py",             # the package imports from this repository
+)
+PRODUCT_MAP_INTERFACE_TESTS = "tests/test_product_map_interface.py"
 DRILL_HARNESS = "Gepetto/E3/tests/drill_harness.py"
 DEV_LANES_CONTROLLER: tuple[str, ...] = (
     "tools/dev-lanes.ps1",
@@ -333,7 +350,8 @@ QUALITY_NODE_TRACE_TESTS: tuple[str, ...] = (
 DEP_SURFACE_TESTS = "Gepetto/E3/devtools/tests/test_dep_surface.py"
 _DEP_SURFACE_CLASSES: tuple[str, ...] = tuple(
     f"{DEP_SURFACE_TESTS}::{name}"
-    for name in ("TestClassify", "TestScan", "TestChangedFiles", "TestRender")
+    for name in ("TestClassify", "TestScan", "TestChangedFiles", "TestRender",
+                 "TestMaintenanceExemption")
 )
 WORLD_LOCK_PARITY = f"{DEP_SURFACE_TESTS}::TestWorldLockParity"
 #: The only `cross` Families, each with the reason its ONE oracle necessarily
@@ -443,7 +461,10 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
             "Disposable DevInfra tool exports include the maintained engine modules, import only from their verified export, and refuse missing required dependencies or damaged export contents.",
             (DEV_LANES_HARNESS, LANE_EXEC_TESTS, MIRROR_PARITY_TESTS, DRILL_HARNESS),
             EdgeQuality.DERIVABLE_COMPLETE,
-            (_member(MIRROR_PARITY_TESTS),),
+            (
+                _member(MIRROR_PARITY_TESTS),
+                *(_member(selector) for selector in EXPORT_BINDING_TESTS),
+            ),
         ),
         _family(
             "dev.lane_provenance",
@@ -453,7 +474,10 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/E3/devtools/tests/test_provenance.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
-            (_member("Gepetto/E3/devtools/tests/test_provenance.py"),),
+            (
+                _member("Gepetto/E3/devtools/tests/test_provenance.py"),
+                *(_member(selector) for selector in PROVENANCE_SELF_TESTS),
+            ),
         ),
         _family(
             "dev.shell_python_identity",
@@ -523,8 +547,11 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
         ),
         _family(
             "dev.quality_engine_core",
-            "A change to the evidence engine's core -- contracts, identity, planner, execution, integration, worlds, the source snapshot and the consumer-map generator -- is attested by the whole engine suite that proves catalog, planner, execution and integration behaviour.",
-            QUALITY_CORE_MODULES + (CONSUMER_MAP_GENERATOR,),
+            "A change to the evidence engine's core -- contracts, identity, planner, execution, integration, worlds, the source snapshot and the consumer-map generator -- or to the engine's own tests, fixtures and test helpers is attested by the whole engine suite that proves catalog, planner, execution and integration behaviour.",
+            # The tests prefix came with `dev.quality_engine_tests` (F178-14). Measured
+            # plan-neutral: a test, fixture or core edit plans the same gate, Families
+            # and batches, and the bounded-source rule still returns no reason.
+            QUALITY_CORE_MODULES + (CONSUMER_MAP_GENERATOR, f"{QUALITY_TESTS}/**"),
             # INCOMPLETE with a GLOBAL fallback, and that is the honest edge
             # rather than a weaker one. `planner._special_global_reason` broadens
             # every path under this prefix to GLOBAL before it ever looks at a
@@ -542,7 +569,8 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
             # `ownership_inventory.json` as permanently `exempt`. With it, one
             # Family is triggered and those nodes are claimed, attested and timed.
             EdgeQuality.INCOMPLETE,
-            (_member(QUALITY_TESTS),),
+            # The product-map loader and generator CLI are the consumer-map half above.
+            (_member(QUALITY_TESTS), _member(PRODUCT_MAP_INTERFACE_TESTS)),
             fallback="GLOBAL",
             # BL-138 AP-10 WO-A, F138-13. The most expensive devinfra Family is
             # not devinfra-only. Its partition proofs run `git ls-files --
@@ -581,18 +609,6 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
             tuple(_member(selector) for selector in QUALITY_NODE_TRACE_TESTS),
             # The suites glob only their own trace directories under tmp_path.
             observation_scope=ObservationScope.BOUNDED,
-        ),
-        _family(
-            "dev.quality_engine_tests",
-            "An edit confined to the engine's own tests, fixtures and test helpers re-runs the engine suite it belongs to.",
-            (f"{QUALITY_TESTS}/**",),
-            EdgeQuality.DERIVABLE_COMPLETE,
-            (_member(QUALITY_TESTS),),
-            # GLOBAL, like the core Family: `Gepetto/E3/quality/` lies under no
-            # owner boundary's prefixes, so `OWNER:E3` would name an owner the
-            # boundary map cannot produce for this subtree.
-            fallback="GLOBAL",
-            observation_scope=ObservationScope.REPO_WIDE,
         ),
         _family(
             # D8. The block is the wrapper's only machine-readable output -- the
@@ -814,6 +830,16 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
                 _member(f"{DEV_BINARY_TESTS}::TestBundleEntry"),
                 _member(f"{DEV_BINARY_TESTS}::TestVerifyExitCodes"),
                 _member(f"{DEV_BINARY_TESTS}::TestBundleWritesNothingOnAMismatch"),
+                # BL-178 WO-1h-A (F178-13): the module-level resolver and harness
+                # cases, which no class member reached.
+                *(_member(f"{DEV_BINARY_TESTS}::{name}") for name in (
+                    "test_resolver_requires_the_complete_pinned_bundle",
+                    "test_resolver_refuses_an_existing_uncovered_entry_point",
+                    "test_resolver_refuses_missing_or_ambiguous_manifest_identity",
+                    "test_normal_fetch_does_not_repair_or_execute_a_mismatched_install",
+                    "test_default_install_root_follows_tool_file_not_cwd",
+                    "test_harness_uses_only_verified_tool_root_bundle",
+                )),
                 # Every other member here asserts a refusal, and a verifier that
                 # refused everything would satisfy them all. This one pins the
                 # hinge: the same member verified, flipped by one bit, verified
@@ -830,7 +856,11 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
         _family(
             "dev.release_tooling",
             "A release root is materialized only from a tag, only into a release directory that did not exist, and only as a whole: its release.json is exactly the manifest v1 the production reader accepts, naming the tag's full commit and the materializer's own tree; it carries exactly the Caddy binary caddy.lock pins (archive and executable hashes verified, a mismatching cache discarded, one download), was built on the uv-managed interpreter its .python-version pins, and is sealed against writes yet still runs; its file list and venv listing recompute to the recorded tree and venv digests; every refusal happens before anything is created, and a step that fails is named and leaves no partial release behind. A release becomes current only through the activation journal: activate and switch-back re-point previous then current by remove and create, refuse before any change when the journal is unparsable, the target fails full verification (naming the first mismatching path), is a rehearsal on the default ProdRoot, lacks an instance configuration, finds services running or a lifecycle lock held, or fails the interpreter check; every tool start finishes an interrupted cut-over from the journal alone; and no tool starts a service.",
-            (RELEASE_TOOLING, RELEASE_TOOLING_TESTS, RELEASE_ACTIVATION_TESTS, RELEASE_FIXTURES),
+            # BL-178 WO-1h-A (F180-01): the root `.python-version` is the interpreter a
+            # release is built on; `TestHappyPath` asserts the manifest names exactly that
+            # pin. Without this trigger an edit to it planned UNMAPPED_CHANGED_PATH (GLOBAL).
+            (RELEASE_TOOLING, RELEASE_TOOLING_TESTS, RELEASE_ACTIVATION_TESTS, RELEASE_FIXTURES,
+             ".python-version"),
             EdgeQuality.DERIVABLE_COMPLETE,
             (
                 _member(f"{RELEASE_TOOLING_TESTS}::TestDigestsRecompute"),

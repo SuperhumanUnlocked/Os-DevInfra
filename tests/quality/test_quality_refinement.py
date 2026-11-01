@@ -248,7 +248,7 @@ class TestTestsAndDocumentsAreBounded:
             assert maintained_location(logical) == (DEVINFRA, physical.relative_to(TOOL_ROOT).as_posix())
             reasons, families = bounded_source(catalog, logical)
             assert not reasons, logical
-            assert 'dev.quality_engine_tests' in {family.id for family in families}
+            assert 'dev.quality_engine_core' in {family.id for family in families}
             assert any(planner._member_covers(family, logical) for family in families)
             assert len(families) < len(catalog.families)
 
@@ -260,7 +260,7 @@ class TestTestsAndDocumentsAreBounded:
     def test_a_fixture_is_bounded(self, catalog):
         reasons, families = bounded_source(catalog, 'Gepetto/E3/quality/tests/fixtures/node_minimal.test.cjs')
         assert not reasons
-        assert 'dev.quality_engine_tests' in {family.id for family in families}
+        assert 'dev.quality_engine_core' in {family.id for family in families}
 
     def test_the_fact_sheet_needs_no_gate(self, catalog):
         plan = plan_of(catalog, "docs/quality/FACT_SHEET.md")

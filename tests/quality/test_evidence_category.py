@@ -638,7 +638,6 @@ class TestObservationScopeIsDeclaredAndPaired:
             # `dev.quality_engine_surface`; these three see collect-only or
             # `git ls-files` in their evidence (gate timing and node trace do not).
             "dev.quality_engine_core", "dev.quality_catalog",
-            "dev.quality_engine_tests",
         } - {"dev.session_write_boundary"}
 
     def test_a_bounded_claim_outside_devinfra_is_refused_at_construction(self, catalog):

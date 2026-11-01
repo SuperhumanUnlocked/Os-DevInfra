@@ -57,7 +57,7 @@ def test_unknown_product_path_keeps_global_fail_closed(catalog):
 
 
 def test_fixture_regressions_are_self_test_only(catalog):
-    family = catalog.family('dev.quality_engine_tests')
+    family = catalog.family('dev.quality_engine_core')
     assert family.id in SELF_TEST_FAMILY_IDS
     row = catalog.declaration(family.id, 'member', 'pytest:Gepetto/E3/quality/tests')
     assert row.world == DEVINFRA and row.physical == 'tests/quality'
@@ -178,7 +178,7 @@ def test_no_devinfra_evidence_is_projected_into_product_plans(catalog):
     assert {selector for d in catalog.repository_selectors if d.kind=='member' and d.world==DEVINFRA
             for selector in d.product_selectors}==set()
     view=product_catalog(catalog)
-    for family in ('dev.quality_engine_core','dev.quality_engine_tests'):
+    for family in ('dev.quality_engine_core',):
         assert family not in {f.id for f in view.families}
         assert all(not catalog.declaration(family,'member',m.id).product_selectors for m in catalog.family(family).members)
 

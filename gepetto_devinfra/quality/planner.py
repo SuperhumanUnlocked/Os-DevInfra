@@ -31,6 +31,8 @@ from .contracts import (
     PlanReason,
     ProviderBatch,
     ReasonCode,
+    SnapshotArea,
+    SnapshotEntry,
     member_is_bound,
     TRIGGER_DEPENDENT_MARKERS,
     trigger_matches,
@@ -911,6 +913,66 @@ def _consumer_tests(consumers: ConsumerMap, path: str) -> set[str]:
     return found
 
 
+def _python_tree(raw: bytes) -> tuple[str, str] | None:
+    """(source encoding, location-free AST dump), or None when `raw` does not parse."""
+    import ast
+    import io
+    import tokenize
+    try:
+        encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
+        tree = ast.parse(raw.decode(encoding))
+    except (SyntaxError, UnicodeError, LookupError, ValueError):
+        return None
+    # Docstrings are Constant nodes, so a docstring edit still differs here.
+    return encoding, ast.dump(tree, include_attributes=False)
+
+
+def comment_only_paths(changeset: ChangeSet, product_root: Path | None) -> frozenset[str]:
+    """Changed `.py` paths whose every planned version has the base's syntax tree (F178-03).
+
+    Fail-closed: anything but a plain modification (add, delete, rename, untracked,
+    mode change), planned bytes that no longer match the snapshot digest or do not
+    differ from the base at all, a parse failure, a changed source encoding or a
+    changed line-ending style keeps the path.
+    """
+    if product_root is None:
+        return frozenset()
+    from .identity import digest_content
+    from .source import _git
+    root = Path(product_root)
+    entries: dict[str, list[SnapshotEntry]] = {}
+    for entry in changeset.entries:
+        entries.setdefault(entry.path, []).append(entry)
+        if entry.old_path is not None:
+            entries.setdefault(entry.old_path, []).append(entry)
+    found = set()
+    for path, versions in entries.items():
+        if not path.endswith(".py") or any(
+            entry.kind is not ChangeKind.MODIFIED or entry.old_path is not None for entry in versions
+        ):
+            continue
+        try:
+            listing = _git(root, "ls-tree", "-z", changeset.head_identity, "--", path)
+            base = _git(root, "show", f"{changeset.head_identity}:{path}")
+            planned = [
+                _git(root, "show", f":{path}") if entry.area is SnapshotArea.INDEX
+                else (root / path).read_bytes()
+                for entry in versions
+            ]
+        except (ContractError, OSError):
+            continue
+        base_mode = listing.split(b" ", 1)[0].decode("ascii", errors="replace")
+        base_tree = _python_tree(base)
+        if base_tree is None or any(
+            entry.file_mode != base_mode or digest_content(raw) != entry.content_digest
+            or raw == base or (b"\r\n" in raw) != (b"\r\n" in base) or _python_tree(raw) != base_tree
+            for entry, raw in zip(versions, planned)
+        ):
+            continue
+        found.add(path)
+    return frozenset(found)
+
+
 def changed_surface_paths(changeset: ChangeSet) -> frozenset[str]:
     """Every path a changeset touches, a rename's old path included."""
     return frozenset(surface.path for surface in _surfaces(changeset))
@@ -1459,6 +1521,11 @@ def _select_architecture(
     incomplete_resolved = False
 
     surfaces = _surfaces(changeset)
+    # F178-03 (PL: documentation changes trigger no test runs). Development only:
+    # a T3 candidate keeps every changed path, so acceptance never narrows on it.
+    if lifecycle is PlanLifecycle.DEVELOPMENT:
+        commentary = comment_only_paths(changeset, product_root)
+        surfaces = tuple(surface for surface in surfaces if surface.path not in commentary)
     # Provenance is measured against the raw changed paths, deliberately outside
     # the selection loop below: that loop short-circuits on globally-broadening
     # surfaces before it ever looks at a trigger, and a path that broadens the

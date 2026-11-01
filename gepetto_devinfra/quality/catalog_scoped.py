@@ -547,6 +547,10 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/MK/governance/tests/test_baseline_export.py",
                 "Gepetto/MK/governance/tests/test_persistence_integration.py",
             ),
+            # BL-178 WO-1h-A (F180-06): `setup.ps1` creates the dev store layout, and
+            # `test_state_root.py` pins its `$DevStoreRoles` to `STORE_ROLES` and runs it
+            # (`-ConfigOnly`). Without this trigger an edit to it planned UNMAPPED (GLOBAL).
+            extra_triggers=("Gepetto/setup.ps1",),
             # BL-138 AP-10 WO-A. `Gepetto/persistence/` lies wholly inside the shipped-runtime import
             # closure -- the bootstrap spawns `-m Gepetto.persistence`.
             evidence_category=EvidenceCategory.PRODUCT,

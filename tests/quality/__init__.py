@@ -70,8 +70,9 @@ OWNER_BOUNDARY_SHAPE: dict[str, tuple[int, bool]] = {
     # BL-163 AP-4: the `s1`, `reporting` and `persistence` guards retired into
     # the E4 receipt rule (declaration honesty); `complete` untouched. 43 -> 40
     # at BL-163 AP-5: map parity and the two scoped catalog guards retired into
-    # the planner's E1/E2 checks; `complete` untouched.
-    "E3": (40, False),
+    # the planner's E1/E2 checks; `complete` untouched. 40 -> 39 at BL-178
+    # WO-1h-A: `dev.quality_engine_tests` folded into `dev.quality_engine_core`.
+    "E3": (39, False),
 }
 
 

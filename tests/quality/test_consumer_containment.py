@@ -440,7 +440,11 @@ EXTRA_RELATIONS = (('dev.dependency_surface_preflight',
   'The profile reconciler must refuse remote mutation when the production-root guard reports a non-production root.'))
 RELATIONS += EXTRA_RELATIONS
 # BL-160 AP-3 (F160-02): the one exact external trigger a producer root carries.
-EXTERNAL_TRIGGERS = {"ec_bootstrap.start_decision_core": ("Gepetto/EC/caddy/Caddyfile",)}
+EXTERNAL_TRIGGERS = {
+    "ec_bootstrap.start_decision_core": ("Gepetto/EC/caddy/Caddyfile",),
+    # BL-178 WO-1h-A (F180-06): its test pins the dev store roles `setup.ps1` creates.
+    "persistence.managed_database_lifecycle": ("Gepetto/setup.ps1",),
+}
 TRIGGER_PINS = {'dev.dependency_surface_preflight': ('.python-version',
                                       'Gepetto/E3/assessment/.python-version',
                                       'Gepetto/E3/assessment/pyproject.toml',

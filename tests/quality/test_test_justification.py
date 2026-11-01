@@ -248,7 +248,7 @@ def owned_fixture(tmp_path, *, protected=True, imported=False):
     root = repository(tmp_path, {path:'SHARED=1\ndef test_a():\n assert SHARED == 1\ndef test_b():\n assert SHARED == 1\n',
                                 'catalog_fixture.py':'# fixture declaration source\n'})
     source = observe.snapshot(root)
-    families = [SimpleNamespace(id='dev.quality_engine_tests', triggers=('tests',),
+    families = [SimpleNamespace(id='dev.quality_catalog', triggers=('tests',),
         members=(SimpleNamespace(id='pytest:'+path),))]
     if protected:
         families.append(SimpleNamespace(id='dev.release_tooling', triggers=('tools',),
@@ -273,7 +273,7 @@ def test_current_eligibility_mixed_parametrized_and_independent_owners(tmp_path)
     assert result['totals'] == dict(test_code=5, eligible_code=2, protected_function_code=2,
         reserved_shared_code=1, functions=2, nodes=3, eligible_nodes=2, protected_nodes=1)
     protected = next(n for n in result['nodes'] if n['node'].endswith('test_b'))
-    assert protected['self_owners']==['dev.quality_engine_tests']
+    assert protected['self_owners']==['dev.quality_catalog']
     assert protected['product_owners']==['dev.release_tooling'] and not protected['eligible']
 
 
@@ -307,7 +307,7 @@ def test_explicit_multiple_self_owners_never_double_count(tmp_path):
     binding.catalog.repository_selectors = maintained_declarations(binding.catalog.families)
     result = eligibility.resolve(source, collection, binding)
     assert result['totals']['eligible_nodes'] == 3 and result['totals']['eligible_code'] == 5
-    assert result['nodes'][0]['self_owners'] == ['dev.quality_engine_core','dev.quality_engine_tests']
+    assert result['nodes'][0]['self_owners'] == ['dev.quality_catalog','dev.quality_engine_core']
 
 
 # One case per refusal in eligibility.resolve; the pinned text keeps a case from passing
@@ -359,7 +359,7 @@ def test_unowned_is_reported_not_fabricated_or_silently_excluded(tmp_path):
     from types import SimpleNamespace
     from gepetto_devinfra.quality.repository_policy import maintained_declarations
     source, collection, binding = owned_fixture(tmp_path, protected=False)
-    binding.catalog.families = (SimpleNamespace(id='dev.quality_engine_tests', triggers=('tests',),
+    binding.catalog.families = (SimpleNamespace(id='dev.quality_catalog', triggers=('tests',),
         members=(SimpleNamespace(id='pytest:tests/test_mixed.py::test_a'),)),)
     binding.catalog.repository_selectors = maintained_declarations(binding.catalog.families)
     result = eligibility.resolve(source, collection, binding)

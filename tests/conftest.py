@@ -29,6 +29,9 @@ def _redirect_basetemp(config):
 
 TIMINGS_CURRENT = "current.xml"
 TIMINGS_PREVIOUS = "previous.xml"
+TIMINGS_PARTIAL = "partial.xml"
+_TIMINGS_STAGE = pytest.StashKey[Path]()
+_EXIT_STATUS = pytest.StashKey[int]()
 
 
 def _timings_dir(config):
@@ -44,20 +47,56 @@ def _timings_dir(config):
     return worktree / ".pytest_cache" / "gepetto-timings"
 
 
-def _persist_timings(config):
-    """Default junit-xml per run, keeping this run as current and the last as previous.
+def whole_suite_shape(config):
+    """The invocation selects the whole suite: testpaths, and no path, -k, -m,
+    deselect, ignore, last-failed or stepwise narrowing, and not collect-only."""
+    option = config.option
+    return (
+        config.args_source is pytest.Config.ArgsSource.TESTPATHS
+        and not option.keyword and not option.markexpr
+        and not option.deselect and not option.ignore and not option.ignore_glob
+        and not getattr(option, "lf", False) and not getattr(option, "stepwise", False)
+        and not option.collectonly
+    )
 
-    Only the controller rotates and writes (xdist workers report to it); an explicit
-    --junitxml and a collect-only run leave the kept pair untouched.
+
+def _persist_timings(config):
+    """Default junit-xml per run, into a per-process staging file.
+
+    Only the controller writes (xdist workers report to it); an explicit --junitxml
+    and a collect-only run write nothing here. Where the file ends up is decided at
+    unconfigure, once the run's outcome is known (BL-178 WO-1h-A).
     """
     if hasattr(config, "workerinput") or config.option.xmlpath or config.option.collectonly:
         return
     directory = _timings_dir(config)
     directory.mkdir(parents=True, exist_ok=True)
-    current = directory / TIMINGS_CURRENT
-    if current.is_file():
-        os.replace(current, directory / TIMINGS_PREVIOUS)
-    config.option.xmlpath = str(current)
+    stage = directory / f"running-{os.getpid()}.xml"
+    config.stash[_TIMINGS_STAGE] = stage
+    config.option.xmlpath = str(stage)
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_sessionfinish(session, exitstatus):
+    session.config.stash[_EXIT_STATUS] = int(exitstatus)
+
+
+def pytest_unconfigure(config):
+    # junitxml has written the staging file in its sessionfinish by now.
+    stage = config.stash.get(_TIMINGS_STAGE, None)
+    if stage is None or not stage.is_file():
+        return
+    directory = stage.parent
+    completed = config.stash.get(_EXIT_STATUS, None) in (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED)
+    # Only a complete whole-suite run may replace the basis the next run is ordered
+    # by; a partial or interrupted one would leave most nodes without a timing.
+    if completed and whole_suite_shape(config):
+        current = directory / TIMINGS_CURRENT
+        if current.is_file():
+            os.replace(current, directory / TIMINGS_PREVIOUS)
+        os.replace(stage, current)
+    else:
+        os.replace(stage, directory / TIMINGS_PARTIAL)
 
 
 TIMING_ORDER_ENV = "GEPETTO_DEVINFRA_TIMING_ORDER"
@@ -72,11 +111,11 @@ def _junit_key(nodeid):
     return ".".join(names[:-1]), names[-1]
 
 
-def _previous_durations(config):
-    # previous.xml, never current.xml: the controller has already rotated by now, and
-    # xdist workers (which never rotate) must read the same file to collect the same order.
+def _last_durations(config):
+    # current.xml is replaced only after a complete whole-suite run ends, so the
+    # controller and every xdist worker read the same file for the same order.
     from xml.etree import ElementTree
-    path = _timings_dir(config) / TIMINGS_PREVIOUS
+    path = _timings_dir(config) / TIMINGS_CURRENT
     try:
         root = ElementTree.parse(path).getroot()
     except (OSError, ElementTree.ParseError):
@@ -87,7 +126,7 @@ def _previous_durations(config):
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
-    """Longest tests first, by the last run's timings (BL-178 WO-1f-F).
+    """Longest tests first, by the last complete whole-suite run (BL-178 WO-1f-F).
 
     With `--maxschedchunk=1` this lets xdist's `load` scheduler pack the long drills
     at the front instead of leaving them as the tail. Unknown nodes follow the known
@@ -96,7 +135,7 @@ def pytest_collection_modifyitems(config, items):
     """
     if config.option.collectonly or os.environ.get(TIMING_ORDER_ENV, "").strip().lower() == "off":
         return
-    durations = _previous_durations(config)
+    durations = _last_durations(config)
     if not durations:
         return
     known = {item.nodeid: durations[key] for item in items
