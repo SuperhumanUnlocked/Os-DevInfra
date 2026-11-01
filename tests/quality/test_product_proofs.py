@@ -103,7 +103,10 @@ def test_real_unambiguous_property_resolves_under_explicit_dev_infra_policy(load
     result = resolve_product_proofs(loaded, (policy,), catalog=catalog, gate=GateLevel.T1,
                                    triggered_proofs=frozenset({policy.proof_id}))
     nodes = result.proofs[0].legs[0].nodes
-    assert len(nodes) == (55 if policy is ROOT else 2)
+    # Non-vacuity for the all() below, deliberately not a count: a pinned real-product
+    # node count only tracks product test edits (8327e3b1 moved 55 -> 54); resolver
+    # node loss is pinned on controlled fixtures in test_semantic_resolver.py.
+    assert nodes
     assert all(n.world == policy.world and n.member.role is MemberRole.WIRING for n in nodes)
     assert result.to_dict()['execution_authority'] == 'none'
 
