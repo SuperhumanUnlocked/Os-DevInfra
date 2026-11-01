@@ -6,8 +6,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import time
-import threading
 
 import pytest
 
@@ -359,55 +357,35 @@ def test_ps_command_requires_pl_and_uses_explicit_roots(candidate):
     assert allowed.returncode == 0, allowed.stdout + allowed.stderr
     assert json.loads(allowed.stdout)['activated_revision'] == sha
 
-def test_config_readers_never_observe_a_mixed_activation_pair(candidate, tmp_path):
+def test_activation_commits_config_only_by_replacing_its_lock(candidate, tmp_path, monkeypatch):
+    # A concurrent-reader race cannot prove atomicity deterministically and loses
+    # os.replace to its own reader under load (BL-178 WO-1f-D). What makes a reader
+    # unable to see a mixed pair is that the new bytes reach `config` only through
+    # one OS rename of the fully written lock file, so that is what is pinned.
     source, sha, product, common, payload = candidate
     rev.activate(product, sha, source_root=source, binary_source=payload, pl=True)
-    before = (common / 'config').read_bytes()
+    config, lock = common / 'config', common / 'config.lock'
+    before = config.read_bytes()
     second = tmp_path / 'second-source'
     shutil.copytree(source, second)
     (second / 'engine.txt').write_text('next tested revision', encoding='utf-8')
     git(second, 'add', '.')
     git(second, 'commit', '-m', 'second tested tool')
     next_sha = git(second, 'rev-parse', 'HEAD')
-    observed = {before}
-    stop = threading.Event()
-    errors = []
-    import ctypes
-    get_doserrno = ctypes.CDLL("ucrtbase")._get_doserrno
-    get_doserrno.argtypes = [ctypes.POINTER(ctypes.c_ulong)]
-    get_doserrno.restype = ctypes.c_int
-    def reader():
-        sharing_deadline = None
-        while not stop.is_set():
-            try:
-                observed.add((common / 'config').read_bytes())
-                sharing_deadline = None
-            except OSError as error:
-                native = ctypes.c_ulong()
-                get_doserrno(ctypes.byref(native))
-                # The CRT direct-open probe can race an atomic Windows replace.
-                # Only the measured sharing violation is transient; denial is not.
-                now = time.monotonic()
-                if native.value == 32:
-                    if sharing_deadline is None:
-                        sharing_deadline = now + 0.25
-                    if now < sharing_deadline:
-                        time.sleep(0.001)
-                        continue
-                errors.append((repr(error), error.errno, getattr(error, "winerror", None), native.value))
-                break
-            time.sleep(0.001)
-    thread = threading.Thread(target=reader)
-    thread.start()
-    try:
-        rev.activate(product, next_sha, source_root=second, pl=True)
-    finally:
-        stop.set()
-        thread.join(timeout=10)
-    after = (common / 'config').read_bytes()
-    observed.add(after)
-    assert before != after and not errors, errors
-    assert observed == {before, after}
+    commits = []
+    real_replace = os.replace
+    def replace(src, dst, *args, **kwargs):
+        if Path(dst) == config:
+            commits.append((Path(src), config.read_bytes(), Path(src).read_bytes(), os.stat(src).st_ino))
+        return real_replace(src, dst, *args, **kwargs)
+    monkeypatch.setattr(rev.os, 'replace', replace)
+    rev.activate(product, next_sha, source_root=second, pl=True)
+    after = config.read_bytes()
+    # Untouched until the commit point, then exactly the lock file renamed in place.
+    assert [(src, seen) for src, seen, _, _ in commits] == [(lock, before)]
+    assert commits[0][2] == after != before
+    assert os.stat(config).st_ino == commits[0][3]
+    assert not lock.exists() and not list(common.glob('.gepetto-config-*'))
     assert rev.status(product)['activated_revision'] == next_sha
 
 
