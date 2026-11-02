@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Separate development infrastructure from the Gepetto product repository. |
 | Ownership | Lane 9; current PL/PM/EX authority follows D:/Gepetto_PM/master.md §2.8 and the issued WO. |
-| Status | Reporter delivered; BL-176 optimization stopped. BL-178 owns outstanding candidate-bound evidence architecture. |
+| Status | Active DevInfra operating reference. |
 | Repository | D:\Gepetto_DevInfra |
 | Package | gepetto_devinfra; never Gepetto.* |
 | Python | >=3.14,<3.15; .python-version selects 3.14 (minor pin, not an exact patch pin). |
@@ -16,9 +16,7 @@
 | Acceptance | Direct self-tests and static checks in this environment; never this repository's own gate controller. |
 | Current executable surface | Engine/map/controller/helpers plus verified Git exports, hash-addressed binary store and explicit PL activation; controller continuations select the bound export; product launchers select the same verified export. |
 
-Current operating contracts live in component references and source. Historical
-WO-specific qualification blocks below do not define current inventories, provider
-status or permission to execute a test campaign.
+Current authority is the selected source, component contracts and approved WO; historical acceptance results are not activation prerequisites.
 
 ## Layout
 
@@ -64,33 +62,7 @@ uv run python -B tools/fetch_dev_binaries.py --check
 if ($LASTEXITCODE -ne 0) { throw 'Pinned developer binary verification failed' }
 ~~~
 
-WO-3-B focused entry check (265 nodes; no full suite; full suite requires its separately authorized WO):
-
-~~~powershell
-$env:PYTHONDONTWRITEBYTECODE = '1'
-$env:TEMP = 'D:\Gepetto_DevInfra\.wo3b-scratch\temp'
-$env:TMP = $env:TEMP
-$env:TMPDIR = $env:TEMP
-New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
-$modules = @(
-    'tests/quality/test_quality_execution.py',
-    'tests/quality/test_dependency_worlds.py',
-    'tests/quality/test_member_coverage.py',
-    'tests/quality/test_quality_integration.py',
-    'tests/devtools/test_provenance.py',
-    'tests/quality/test_product_provider_roots.py',
-    'tests/test_import_contract.py'
-)
-uv sync --locked
-if ($LASTEXITCODE -ne 0) { throw 'Locked setup failed' }
-uv run pytest -q @modules
-if ($LASTEXITCODE -ne 0) { throw 'Focused provider self-tests failed' }
-# Exactly one product pytest node; no planner, plan, receipt or product gate.
-$env:PYTHONPATH = 'D:\Gepetto_Os;D:\Gepetto_DevInfra'
-& D:\Gepetto_Os\.venv\Scripts\python.exe -B -m tests.provider_smoke --product-root D:\Gepetto_Os --canonical-python D:\Gepetto_Os\.venv\Scripts\python.exe --scratch D:\Gepetto_DevInfra\.wo3b-scratch\smoke
-if ($LASTEXITCODE -ne 0) { throw 'Read-only product provider smoke failed' }
-~~~
-
+Direct DevInfra self-tests run under this repository's locked venv. WO-specific test lists and former one-off provider smoke results are not standing entry checks. Choose authorized scope by `D:\Gepetto_PM\master.md` §2.8 and the changed contract.
 Reproducibility contract: after removing only this repository's .venv, repeat the setup block.
 uv must recreate .venv from uv.lock without changing its SHA-256.
 The entry command is the WO's approved direct check; it is not plan-bound gate evidence.
@@ -116,140 +88,23 @@ Discovery locates the source repository, activation selects a tested commit, and
 
 ## Product-map and test boundary
 
-Product references are supplied centrally through --product-root and --product-python (defaults D:\Gepetto_Os and D:\Gepetto_Os\.venv\Scripts\python.exe). The product_reference fixture and reference() accessor share that configuration; no product location is inferred from this tool's file paths.
+The committed consumer map is product-owned; DevInfra's generator verifies candidate bytes from an explicit product root/interpreter and refuses stale (`CONSUMER_MAP_STALE`) or incomplete (`PLAN_INCOMPLETE`) plans. Only explicit `--write` allows a map write. Canonical per-world provider binding is verified against the selected DevInfra export. Details: `docs/quality/FACT_SHEET.md` §§2–5.
 
-The committed catalog_consumers.json stays product-owned. `consumer_map_path(product_root)` resolves its product-relative path; `committed_consumer_map(product_root)` fails closed when the root/map is missing or unreadable, and refuses a map that is not what the tree generates (E1, `CONSUMER_MAP_STALE`); every plan is checked against it (E2, `PLAN_INCOMPLETE`; see `docs/quality/FACT_SHEET.md`). `plan_development(..., product_root=...)`, `plan_worktree(root, ...)` and `plan_integration(..., product_root=...)` use this runtime interface. The existing integration CLI forwards its candidate root; no controller is wired. Tests pass their configured root explicitly; there is no fixture monkeypatch of a module-local JSON path. Synthetic `consumers=` inputs remain supported. The generator requires explicit root/interpreter and reads candidate tracked files, ownership inventory and canonical product-world metadata. Default/check mode compares bytes; only --write authorizes output. Real-provider dispatch and operational trace loading remain AP-3b. Catalog execution selectors still describe the product baseline until that integration; document paths now identify DevInfra docs.
+## Generated map commands
 
-Read-only product collection probes are reused for identical arguments within one test process over the immutable product reference. Synthetic candidates and child-test files live under pytest tmp paths inside Lane 9; product collection disables cacheprovider and bytecode writes. The single grimp isolation oracle temporarily supplies the explicit product search path for static graph construction and restores it afterward.
+The candidate's consumer map remains product-owned; `--check` is read-only and only explicit `--write` publishes bytes. DevInfra's generated `docs/quality/CATALOG_MAP.md` is checked and regenerated by `gepetto_devinfra.quality.catalog_map`. Commands and refusal contracts: `docs/quality/FACT_SHEET.md` §§2, 4 and 10.
 
-Canonical product-interpreter proof (PowerShell 7, after the temporary-path environment settings above):
+## Controller and wrapper boundary
 
-~~~powershell
-$env:PYTHONPATH = 'D:\Gepetto_DevInfra'
-Set-Location -LiteralPath D:\Gepetto_Os
-& D:\Gepetto_Os\.venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider --basetemp=D:\Gepetto_DevInfra\.product-contract-tmp D:\Gepetto_DevInfra\tests\test_import_contract.py::test_product_interpreter_contract
-if ($LASTEXITCODE -ne 0) { throw 'Side-by-side import proof failed' }
-Remove-Item Env:\PYTHONPATH
-Set-Location -LiteralPath D:\Gepetto_DevInfra
-~~~
+Product launchers `tools/dev-lanes.ps1` and `tools/lane-exec.ps1` verify and delegate to the selected immutable DevInfra export, never the mutable tool checkout. Product-root-first/export-root-second imports, explicit candidate/interpreter binding, gate execution and recovery are described in `tools/dev-lanes.FACT_SHEET.md`. The controller never gates its own Lane-9 development.
 
-The Lane-9 venv runs self-tests. Product provider dispatch continues to use the canonical product/world interpreter; copying modules does not wire or qualify those production interfaces.
+## Pinned development binaries
 
-## AP-2b commands and coverage
+`tools/bin/manifest.toml` is the tracked source of required binary names and hashes; `tools/fetch_dev_binaries.py` provisions/verifies them. Missing or mismatched binary/bundle members refuse without an ambient PATH fallback; `--check` never repairs. Verified run-bound exports resolve binaries exclusively through their manifest and hash-addressed common-dir store. Implementation: `gepetto_devinfra/revisions.py` and `tools/dev-lanes.FACT_SHEET.md`.
 
-PowerShell 7, after setup and temporary-path environment settings above:
+## Candidate-bound provider world
 
-~~~powershell
-uv run python -B -m gepetto_devinfra.quality.consumer_map --product-root D:\Gepetto_Os --product-python D:\Gepetto_Os\.venv\Scripts\python.exe --check
-if ($LASTEXITCODE -ne 0) { throw 'Product consumer-map equivalence failed' }
-uv run python -B -m gepetto_devinfra.quality.catalog_map --product-root D:\Gepetto_Os --product-python D:\Gepetto_Os\.venv\Scripts\python.exe --write
-if ($LASTEXITCODE -ne 0) { throw 'DevInfra catalog-map rendering failed' }
-~~~
-
-The JSON generator defaults to --check; --output overrides its destination without granting write authority. Its default target is `<product-root>/Gepetto/E3/quality/catalog_consumers.json`. Explicit --write is required for any output write and is outside this WO for product data. The catalog renderer defaults to checking `docs/quality/CATALOG_MAP.md`; --write regenerates this DevInfra document. Both CLIs accept --canonical-python as an alias for --product-python.
-
-AP-2b resolves both deferred modules (31 + 24 nodes) and the refinement digest node (1): 1,521 + 56 = 1,577. Fifteen new explicit-interface proofs make 1,592 expected nodes. Quality coverage is 1,572 of AP-0's 1,573; only `test_node_test.py::test_development_wrapper_dispatch_real_node` stays deferred exclusively to AP-2c by PL/PM ruling. Existing foundation/import tests contribute five nodes. Durable ownership follows concept §3.6 and physical declarations in code.
-
-Registry comparison normalizes only the two relocated documentation paths; all 111 families, 412 members, 14 boundaries and six provider contexts otherwise match the source. The fixed map-context digest changes from product `sha256:20c63cf311e701cf2fc2b85566912cb94be5158bba036e9f49cd262bf1ae711d` to DevInfra `sha256:a18f8ced77c00f58f71a6f9d91ede7d55a356d4846fa27766b075f38f7183923` solely because CATALOG_MAP's trigger and machine-consumed-document identity moved (trigger sorting also changes). Selection logic is retained; the documentation declaration for FACT_SHEET moves outside the hashed payload.
-
-Scratch pytest children explicitly establish their own root (or pytest.ini), so relocating temporary trees under this repository cannot prepend the outer worktree path to trace nodeids. The trace implementation is unchanged.
-
-## AP-2c controller boundary
-
-Status: **controller present; product launchers delegate through verified exports**. Use the explicit invocation
-shown below only for an authorized candidate; WO-2-C acceptance uses synthetic
-products under pytest tmp roots and never runs this controller on D:\Gepetto_Os.
-
-~~~powershell
-& D:\Gepetto_DevInfra\tools\dev-lanes.ps1 status -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe
-~~~
-
-PL/PM's minimal adapter ruling supersedes the earlier single-tool-root PYTHONPATH
-shape: controller/wrapper Python children receive product root first, DevInfra
-root second. Product provenance checks remain intact; an additional check proves
-the gepetto_devinfra origin under the tool root. No real provider/world context
-redesign is included. Printed continuations carry the absolute controller path
-and explicit product root/canonical Python; route/state/receipt semantics stay
-unchanged. See tools/dev-lanes.FACT_SHEET.md for the exact scope.
-
-Harnesses do not copy the engine into synthetic products. Their old mirror lists
-now declare the external tool import closure and retain parity/import-closure
-tripwires. Product markers, real provenance oracle fixtures and generated oracle
-stubs stay under pytest tmp roots. Nested candidates get their own pytest.ini so
-trace node IDs remain candidate-relative. A separate disposable tool fixture is
-used only where a test deliberately mutates a catalog. Wrapper -BasetempRoot
-keeps all self-test writes inside DevInfra while the operational default D:\Temp
-and lane/gate/privilege naming remain unchanged.
-
-Temporary hooks are byte-identical copies of the current product hooks; no substitution or occurrence tripwire remains. Disposable repositories activate tested Git snapshots in common local config. Protected pre-push resolves only the active run's source_root/revision/export_identity through one function, verifies exported bytes against Git before import, proves exact package/module origins, then fingerprints with canonical product Python and product-first/export-second PYTHONPATH. Config changes cannot redirect a run. prepare-commit-msg has no DevInfra dependency: common-dir state, worktree-dir MERGE_HEAD. State schema 1 adds a mandatory binding; plans are v3 and receipts v2, older versions refused. Product wrapper now delegates through verified-export selection.
-All acceptance remains direct own-venv tests; no DevInfra controller gates itself.
-
-The previously deferred wrapper-dispatch node is now restored under AP-2c.
-Historical AP-2a/AP-2b node arithmetic above records their delivered states;
-Durable ownership follows concept §3.6 and the repository layout in code.
-Mandatory WO-2-C cleanup removes prior ignored scratch/diagnostic evidence files;
-only maintained source/docs/lock and the lane mailbox remain as deliverables.
-
-
-## AP-2d binary boundary
-
-Status: **engine, map, controller and binaries present; product launchers delegate through verified exports; MOVE deletion pending**.
-The installer self-resolves tools/bin from its own file, independent of cwd or product
-root. All manifest TOML data is identical to the product migration source (LF normalization only): five entries,
-unchanged names, versions, SHA-256 pins and thirteen installed member paths. Payloads
-are ignored; the manifest remains tracked. Setup above may download; --check never does.
-A mismatched local install exits 2 without repair. Missing files require setup; failures
-never authorize an ambient executable. resolve_binary(name) verifies the named manifest
-entry and its whole bundle before returning its pinned entry point.
-
-The harness shell lookup now uses only DevInfra tools/bin; its AP-2c product-reference
-link and ambient PATH/git-adjacent fallbacks are removed. Missing/corrupt entry points,
-runtimes or utilities fail closed. The verified bundle's usr/bin leads the hook PATH.
-The controller and lane wrapper have no direct developer-binary lookup; their Git and
-canonical-Python bindings are unchanged. The product consumer scan found only DevInfra
-catalog/test references, no product runtime/release/Assessment/Epoptis/setup/hook reader.
-Catalog paths still describe product candidate facts; no catalog identity changed here.
-
-The nineteen copied offline nodes plus thirteen resolver/root/fail-closed proofs bring
-collection from 2,125 to 2,157. The module-scoped acceptance above covers all seven
-controller-matrix modules sharing the changed harness, including the two modules that
-invoke its shell helpers, and the import-contract module. No full suite runs in this WO.
-
-
-## AP-3b real-provider boundary
-
-Existing provider routing/catalog identities are unchanged. PL/PM ruled that device
-selectors stay on root pytest; no device provider or device-specific resolver was added.
-PM owns the separate F171-05 observation. Root pytest (including cross/elevated/Full) and
-Assessment are the Python provider worlds; Node and PowerShell retain their existing
-runtime/context contracts and do not acquire Python-module provenance semantics.
-
-The engine entrypoint still requires canonical Python equality. Runtime world resolution
-uses explicit product root plus canonical Python, never the tool venv or a guessed primary.
-Candidate project/lock paths come from the product root. A supplied central canonical
-interpreter is supported without guessing: its product anchor is verified and its world
-lock bytes must equal the candidate's. Catalog world identity projection stays unchanged;
-real execution validates this binding before launch. Missing, malformed, escaped or unequal
-world inputs fail closed with named root/world reasons. No world is provisioned here.
-
-Real pytest launch runs a bounded absolute-tool-file provenance preflight under the selected
-product-world interpreter before plugin import. It checks exact product/tool package origins,
-all loaded namespace modules, executable, venv prefix, Python 3.14 and the unchanged candidate
-lock hash. Foreign tool package __init__ is not executed by lookup. Preflight consumes the
-existing provider timeout; only the remaining budget reaches pytest. No schema changes.
-
-Children receive product-root-first/tool-root-second PYTHONPATH, explicit
--p gepetto_devinfra.quality.gepetto_node_trace and explicit candidate --rootdir. The plugin
-rechecks provenance at startup/session finish with its immutable startup binding. Nested
-plain provider environments discard inherited provider bindings. Trace schema/content and
-candidate-relative node semantics remain intact; invocation identity naturally includes
-the explicit argv. Product engine originals and wrapper wiring remain AP-4 work; hooks now use the external interface.
-
-Smoke node: Gepetto/E3/devtools/tests/test_dep_surface.py::TestWorldLockParity::test_a_divergent_version_is_caught.
-It reads product/Assessment locks and mutates only parsed in-memory data. Its one-node trace,
-basetemp, caches and all smoke outputs stay under DevInfra scratch and are removed before
-reporting. No release metadata oracle is needed by this smoke. The 26 new boundary proofs
-bring collection from 2,157 to 2,183; no old nodes are removed.
+Product/Assessment execution uses the explicitly bound product candidate and its canonical per-world interpreters, never the DevInfra self-test venv. Root pytest and Assessment are distinct Python worlds; Node and PowerShell retain their separate providers. Provider preflight verifies package origin, interpreter and lock identity before launch; invalid or inconsistent worlds refuse. Exact contracts, timeouts and tool node-trace behavior: `docs/quality/FACT_SHEET.md` §§3–7 and `docs/quality/REPOSITORY_WORLDS.md`.
 
 ## External hooks and common state
 
@@ -263,101 +118,11 @@ bring collection from 2,157 to 2,183; no old nodes are removed.
 | State | One common gepetto-run-state.json and gepetto-run-archive; atomic rewrite/archive ordering and already-bound recover/abort restrictions unchanged. Legacy unbound conversion refuses LEGACY_UNBOUND_RUN. |
 | Drills | Real product hook bytes copied verbatim into synthetic candidates; discovery configured only in those repositories. |
 
-Focused hook/state entry check (208 nodes; no full suite):
+Current hook/state contract is represented by the tests in `tests/devtools/` and `tests/drills/`; no WO-specific test list is a standing acceptance gate.
 
-~~~powershell
-Set-Location -LiteralPath D:\Gepetto_DevInfra
-$env:UV_CACHE_DIR = 'D:\Gepetto_DevInfra\.uv-cache'
-$env:UV_PYTHON_INSTALL_DIR = 'D:\Gepetto_DevInfra\.uv-python'
-$env:PYTHONDONTWRITEBYTECODE = '1'
-$env:TEMP = 'D:\Gepetto_DevInfra\.wo3c-scratch\temp'
-$env:TMP = $env:TEMP
-$env:TMPDIR = $env:TEMP
-New-Item -ItemType Directory -Force $env:TEMP | Out-Null
-$modules = @(
- 'tests/devtools/test_dev_lanes_state.py',
- 'tests/devtools/test_external_hooks.py',
- 'tests/drills/test_hook_drills.py',
- 'tests/drills/test_control_state_drills.py',
- 'tests/drills/test_retire_recover_drills.py',
- 'tests/drills/test_drill_harness.py',
- 'tests/test_controller_separation.py',
- 'tests/test_import_contract.py'
-)
-uv sync --locked
-if ($LASTEXITCODE -ne 0) { throw 'Locked setup failed' }
-uv run pytest -q -n 4 @modules
-if ($LASTEXITCODE -ne 0) { throw 'Focused hook/state T0 failed' }
-~~~
+## Evidence categories and omission
 
-Each process case uses an independent synthetic repository; worker concurrency does not share Git state. Collection-only total is 2,201 (=2,183 -3 substitution/tripwire nodes +2 byte-copy nodes +19 new hook nodes).
-
-## Evidence-domain relocation work
-
-Document guards resolve docs/quality/{CATALOG_MAP,FACT_SHEET}.md and tools/dev-lanes.FACT_SHEET.md from this tool repository, and import their actual tool-side test consumers. Logical catalog selector identities and owner/reach pins remain unchanged. Durable ownership follows concept §3.6; document and owner pins are declarations in code. PM approved the three product-property corrections with mandatory scope normalization and existing category-driven omission policy effects; no planner/contract/schema edit.
-
-## Evidence domain and omission contract
-
-| Family | Evidence category | Observation scope | Protected property |
-|---|---|---|---|
-| dev.release_tooling | PRODUCT | NOT_ASSESSED | Product release materialization, integrity and activation safety. The dev. ID and neighboring gate tests do not make it DevInfra evidence. |
-| epoptis.dependency_reporting | PRODUCT | NOT_ASSESSED | Product dependency observation/declaration/world truth. Gate invocation does not change the protected domain. |
-| epoptis.real_observation_contract | PRODUCT | NOT_ASSESSED | Product reporter real-host readings and observation fidelity. |
-
-Only these three categories and their mandatory scope normalizations change. Contracts retain the existing PRODUCT/NOT_ASSESSED pairing. IDs, property text, triggers, members, providers, owner/reach boundaries and all routing fields are unchanged. Full registry map-context digest changes from `sha256:a18f8ced77c00f58f71a6f9d91ede7d55a356d4846fa27766b075f38f7183923` to `sha256:6ee888b20e9e89ec5eea30912d88f47af042831dfc6e83492a28372119df1c42`.
-
-Observation scope is not read by trigger matching or member routing. Its one planner read is in the existing omission predicate, after a DEVINFRA category check; all three corrected PRODUCT families fail that check regardless of scope. Other reads validate/serialize declarations or render evidence documentation.
-
-The planner algorithm is unchanged. Let C={dev.release_tooling, epoptis.dependency_reporting, epoptis.real_observation_contract} and R be reached families. The exact changed omission cases are R intersect C nonempty and every family in R outside C already PRODUCT. Before, the incorrect DEVINFRA reach blocked omission; now the PRODUCT-only reach permits the same 23 eligible DevInfra supplements to be omitted. This includes each singleton, every nonempty subset of C, and those subsets with any other PRODUCT families. If R also reaches any remaining DEVINFRA, ASSESSMENT or CROSS family, omission remains blocked. Empty reach and reaches disjoint from C are unchanged. None of the corrected families was itself eligible for omission before; the eligible set is identical. This is the existing proportionality policy effect, not a trigger/member-routing change.
-
-Plans bind the new catalog digest and therefore have new identities; old catalog-bound evidence cannot be silently reused. When a batch contains any corrected family, execution.family_domains labels it product rather than devinfra in evidence/timing metadata. The regenerated map displays product and no assessed scope for those rows. No plan/receipt/run-state schema changes, acceptance plans or live planner runs are introduced.
-
-Category-domain containment uses the same unchanged planner lookup: domain_family_ids(PRODUCT) gains exactly the three corrected families, DEVINFRA loses exactly those three, and CROSS/ASSESSMENT sets are unchanged. Existing domain-GLOBAL containment therefore follows the corrected evidence labels. Trigger/member/provider and owner/reach declarations remain identical.
-
-## Evidence-domain acceptance and consumer-map handoff
-
-All 111 declared properties were reviewed; no further family's declared property contradicts its category. Final distribution: 74 PRODUCT, 34 DEVINFRA, 2 ASSESSMENT, 1 CROSS. The full registry diff contains exactly six fields: the three approved categories and their three mandatory scope normalizations; every other registry field is identical.
-
-Focused T0: locked sync PASS; 333 nodes PASS in 73.64s across test_quality_contracts (65), test_evidence_category (38), test_devinfra_catalog (145), test_quality_refinement (43), test_catalog_map (24), test_cross_domain_catalog (18). Collection only: 2,208 = 2,201 +7 new product-property/prefix/true-DevInfra regression nodes. No full suite. The catalog collection proof measures the four AP-3a split classes at the tool location, preserving logical catalog identities and marker declarations; its root collection uses the real root provider's existing WORLD_ROOTS exclusions.
-
-PM authorized an equivalent consumer-map proof instead of byte identity against the stale committed product JSON. The final AP-4 tree owns refresh after MOVE/scaffolding deletion. The product JSON remains untouched (531,707 bytes; SHA256 420843c0bacbe8677d660b0de2345abc92a1a2e51dae3c8839ae5185cf3b2fe6). Current generated bytes: 532,368; SHA256 b94e03466563a585325c3715561119330dcc66f0eb79850f561bcae27e3dbc4c.
-
-| Replacement proof | Result |
-|---|---|
-| consumer_map.py source since a1f66a9b9943409967ca9e4be6cd1aa1e980b887 | Byte-identical; SHA256 554b5461b427918cea01a77218d4a685f771008416a1f3cab5fdb36e081ba9da. |
-| catalog_map.py source since same revision | Byte-identical; SHA256 497867649e2c4b689e056f4cc1dee51634cf996ef3a15988f4b8f7400903d9fd. |
-| Complete JSON delta | Exact asserted transformation: three AP-3a module additions (product_fixtures.py, retained_independence.py, test_dep_surface_devinfra.py); eight existing importer rows reflecting their fixture/split closure; root pytest attribution replaces the old dep_surface test importer and adds product_fixtures/new split test. Every other JSON value is identical. |
-| Category independence | Rebuilt identical generated bytes with both public/catalog representative_catalog factories disabled and proved neither was consulted. Generator inputs remain product tree, ownership inventory and world metadata, not evidence categories. |
-
-Product Epoptis declarations/pins require no current edit: the one executable MOVE-related anchor still resolves to the retained wrapper; Final ownership follows concept §3.6 and repository declarations in code. Product tests/EOL T0 are therefore not applicable to this WO. No product gate, live planner, acceptance plan or schema change.
-
-Current evidence-domain entry check (PowerShell 7):
-
-~~~powershell
-Set-Location -LiteralPath D:\Gepetto_DevInfra
-$env:UV_CACHE_DIR = 'D:\Gepetto_DevInfra\.uv-cache'
-$env:UV_PYTHON_INSTALL_DIR = 'D:\Gepetto_DevInfra\.uv-python'
-$env:PYTHONDONTWRITEBYTECODE = '1'
-$env:TEMP = 'D:\Gepetto_DevInfra\.wo3d-scratch\temp'
-$env:TMP = $env:TEMP
-$env:TMPDIR = $env:TEMP
-New-Item -ItemType Directory -Force $env:TEMP | Out-Null
-$modules = @(
- 'tests/quality/test_quality_contracts.py',
- 'tests/quality/test_evidence_category.py',
- 'tests/quality/test_devinfra_catalog.py',
- 'tests/quality/test_quality_refinement.py',
- 'tests/quality/test_catalog_map.py',
- 'tests/quality/test_cross_domain_catalog.py'
-)
-uv sync --locked
-if ($LASTEXITCODE -ne 0) { throw 'Locked setup failed' }
-uv run pytest -q @modules
-if ($LASTEXITCODE -ne 0) { throw 'Focused category/catalog T0 failed' }
-~~~
-
-The original consumer-map --check reports the documented AP-3a drift until AP-4 refresh. WO-3-D uses the explicitly approved equivalent proof above; never repair product JSON implicitly.
-
+The active catalog, `docs/quality/REPOSITORY_WORLDS.md` and `docs/quality/FACT_SHEET.md` §§2, 4–5 own evidence categories, observation scope, repository worlds and technical omission. PM Stage-5 governance: `D:\Gepetto_PM\master.md` §6.7.
 ## Verified revision exports and PL activation
 
 | Surface | Contract |
@@ -371,9 +136,9 @@ The original consumer-map --check reports the documented AP-3a drift until AP-4 
 | Binary provisioning | Only an explicit -BinarySource directory supplies existing audited payloads. All members of a slot verify before any slot publication. The existing fetcher can provision those source payloads beforehand; activation does not fetch implicitly. Existing corrupt slots refuse without repair. |
 | Binary resolution | resolve_binaries(export, common) reads the verified export's manifest and only its hash-addressed store slots. No fallback to the source tools/bin or PATH. Bundle siblings, runtimes and etc/fstab retain layout. |
 | Activation | -PL is explicit acknowledgement of PL authorization to select a tested commit. Verify commit/export and every binary before touching config; recheck before commit. Git's config.lock plus byte-snapshot compare-and-swap protects unrelated local edits. Both keys are staged and atomically replaced as one config file. Failed checks leave config bytes unchanged. |
-| Status | Reporter delivered; BL-176 optimization stopped. BL-178 owns outstanding candidate-bound evidence architecture. |
+| Status | Verified revision/export activation contract (technical behavior only). |
 | Interpreter | PowerShell entry requires explicit canonical product Python and executes the absolute stdlib-only module file with -B. Exports need no environment installation. Self-tests use the Lane-9 venv only. |
-| Later work | Product launcher cutover is implemented; MOVE deletion remains WO-4-D. No live activation is implied by implementation or tests. |
+| Product cutover | Thin product launchers select the verified activated/run-bound export; no mutable implementation remains in product launchers. Implementation/tests never imply live activation. |
 
 PL procedure (PowerShell 7; use an authorized product candidate and an already-tested commit; not an executor instruction to activate the live product):
 
@@ -416,41 +181,15 @@ No already-bound recovery route, refuse-after-merge restriction, archive commit 
 
 Legacy flat-lock conversion is retired by explicit PL ruling: LEGACY_UNBOUND_RUN, file untouched, no current activation adoption, including VERIFIED. Manual PL resolution is documented in tools/dev-lanes.FACT_SHEET.md; already-bound route matrix and refuse-after-merge remain unchanged. Cleanup retains exports while a legacy lock exists. Common-state JSON escapes non-ASCII so the unchanged merge hook can read schema 1 with Unicode source-root bindings.
 
-## Run-binding focused entry check
+## Run-binding verification
 
-Collection: 2,304 (+58 against 2,246): 39 run-binding/cleanup proofs, 5 execution proofs, 7 hook/bootstrap proofs, 4 bootstrap/refusal proofs, and +3 from replacing one legacy-conversion node with four refusal cases. No node is deferred. Binary-consumer fixtures commit manifest/source only; installed payloads remain provisioning inputs outside the exported Git inventory.
-
-PowerShell 7; focused modules only (828 nodes / 29 modules):
-
-~~~powershell
-Set-Location -LiteralPath D:\Gepetto_DevInfra
-$env:UV_CACHE_DIR = 'D:\Gepetto_DevInfra\.uv-cache'
-$env:PYTHONDONTWRITEBYTECODE = '1'
-$env:TEMP = 'D:\Gepetto_DevInfra\.wo4b-scratch\temp'
-New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
-$env:TMP = $env:TEMP
-$env:TMPDIR = $env:TEMP
-uv sync --locked
-if ($LASTEXITCODE -ne 0) { throw 'Locked environment sync failed' }
-$modules = @('tests/test_revisions.py', 'tests/test_run_bindings.py', 'tests/test_import_contract.py', 'tests/test_controller_separation.py', 'tests/quality/test_quality_contracts.py', 'tests/quality/test_quality_execution.py', 'tests/quality/test_quality_integration.py', 'tests/devtools/test_external_hooks.py', 'tests/devtools/test_lane_exec.py', 'tests/devtools/test_fetch_dev_binaries.py', 'tests/devtools/test_mirror_parity.py')
-$modules += @(Get-ChildItem tests/devtools/test_dev_lanes*.py | ForEach-Object { 'tests/devtools/' + $_.Name })
-$modules += @(Get-ChildItem tests/drills/test_*.py | ForEach-Object { 'tests/drills/' + $_.Name })
-uv run pytest -q -n 16 --maxschedchunk=1 -p no:cacheprovider --basetemp=D:\Gepetto_DevInfra\.wo4b-scratch\final-t0 @modules
-~~~
-
-Real synthetic provider subprocesses select the verified export explicitly and carry declared root/Assessment metadata. Failure injections are committed disposable tool revisions under the real canonical interpreter, not interpreter shims. Both entrypoints refuse malformed verifier success output with BINDING_PROBE_INVALID.
-
-Missing canonical Python refuses CANONICAL_PYTHON_REQUIRED before any controller sibling is loaded; poisoned-sibling tests cover both omitted argument and absent file. The refusal verdict remains BLOCKED/2.
-
-Registered-worktree/bare-root refusals precede activation lookup, preserving the before-fetch REGISTERED guard. Recovery/handoff assertions bind the exported controller path without changing routes or arguments. Real T3 synthetic candidates declare root/Assessment locks; fake write-bracket unit tests declare their synthetic identity locally. No production identity check is bypassed.
+Current export/run-binding coverage resides in `tests/test_revisions.py`, `tests/test_run_bindings.py`, `tests/test_oracle_binding.py`, `tests/devtools/` and `tests/drills/`. The applicable focused subset is selected from the changed contract under the approved WO, not historical node counts or temporary test scripts.
 
 ## Product launcher cutover
 
-Status: product entrypoints delegate to verified exports; MOVE originals remain until the final deletion cut. Product tools/dev-lanes.ps1 and tools/lane-exec.ps1 execute the PowerShell host floor, select/reverify, refuse invalid bindings, and delegate parameters. No gate/planner/controller implementation lives in these launchers. Active/recoverable common-dir state wins over PL activation; absent state selects the activated revision. Discovery supplies only the source Git identity, never executable checkout code. The bootstrap is byte-identical to the existing verified-dispatch functions: isolated canonical Python verifies the exported verifier against committed Git bytes before executing it, then verifies the complete export.
+Product `tools/dev-lanes.ps1` / `tools/lane-exec.ps1` are thin PowerShell-7 verification/delegation launchers. They select the active run's verified export or the PL-activated export and refuse unverified or mutable-checkout fallback. Full controller semantics: `tools/dev-lanes.FACT_SHEET.md`.
 
-CanonicalPython: explicitly bound value is passed unchanged and wins; omission supplies `<RepoRoot>/.venv/Scripts/python.exe` (LaneRoot for lane-exec). Explicit empty/invalid values refuse. dev-lanes retains default RepoRoot `.` resolved through the current PowerShell location; lane-exec keeps mandatory LaneRoot and accepts RepoRoot alias. All other values, switches, command text, exit codes and RESULT/EXIT_CODE/RUN_ID/RECEIPT_PATH are delegated unchanged. Named launcher refusals return BLOCKED/2 and a fresh invocation RUN_ID, without loading product siblings or mutable tool code.
-
-The Epoptis powershell-7 declaration now anchors the executed `$PSVersionTable.PSVersion.Major -lt 7` host check in product tools/lane-exec.ps1. The selected executor retains its separate child-shell probe and all gate behavior. No state/plan/receipt, hook, binary pin/layout or recovery-route changes.
+A supplied `-CanonicalPython` wins; otherwise the product launcher defaults to `<RepoRoot>/.venv/Scripts/python.exe` (lane-exec: `<LaneRoot>`). Missing/invalid binding refuses. Parameter/identity/result behavior is delegated to the verified export; command syntax is defined by its help.
 
 PowerShell 7 operator syntax remains:
 
@@ -466,111 +205,14 @@ Activation remains a separate explicit PL action; source HEAD does not activate 
 
 Probe-child environment boundary: every Invoke-BindingProbe removes all inherited GIT_* variables in its ProcessStartInfo environment before spawning Git or the isolated verifier. GIT_DIR, GIT_COMMON_DIR and GIT_CONFIG* cannot redirect common-dir/config/verifier discovery away from the explicit product root. The caller environment and delegated parameters remain untouched.
 
-## BL-171 WO-4-D1 — candidate evidence worlds
+## Repository-world candidate binding
 
-Catalog schema v2 requires digest-bound repository world and physical selector for every trigger/member; unknown or missing worlds refuse, with no catalog-v1 compatibility. Plan v3, receipt v2 and run-state v1 are unchanged. Product planning excludes pure tool self-test families; explicit candidate-facing projections retain ownership, consumer-map parity, candidate catalog guards, real candidate hooks. Engine aggregate families remain Lane-9 self-proof; their candidate guard constituents are mapped node-by-node in docs/quality/REPOSITORY_WORLDS.md. Product and tool tools/dev-lanes.FACT_SHEET.md are distinct entities.
+The current catalog, `docs/quality/REPOSITORY_WORLDS.md` and `docs/quality/FACT_SHEET.md` own exact repository-world routes, required DevInfra candidate-facing oracles and independent Product/Tool evidence. Old WO inventories, counts and digests are not authority.
 
-Tool-owned candidate guards run from the verified run-bound export, under the product-world interpreter, with explicit --product-root/--product-python and --gepetto-product-oracle. Child pytest loads the tool trace plugin explicitly; tool node IDs are qualified devinfra/<physical selector>, candidate IDs stay candidate-relative. Full candidate pytest never substitutes tool-world guards and excludes legacy MOVE self-tests by declared path or class, retaining M2 product comms nodes. Lane-9 direct pytest still collects all projected-out engine tests. No product hooks/launchers or consumer-map JSON are edited by WO-4-D1.
+## Direct self-proof isolation
 
-WO-4-D1 scoped-routing ruling: 16 explicit dev.quality_catalog.<domain> guard families bind exactly one candidate domain each; dev.quality_catalog keeps only the whole-tree Python graph projection. All original family/member/trigger/edge declarations remain intact. Catalog-v2 complete_guard_trigger is digest-bound and supplemental; it cannot satisfy ownership mapping. Plan v3 / receipt v2 / run-state v1 remain unchanged. Exact IDs, properties, domains and node census: docs/quality/REPOSITORY_WORLDS.md.
-
-### WO-4-D1 final contract
-
-Catalog v2; strict explicit product-candidate/devinfra addresses and projected node selectors; plan v3 / receipt v2 / run-state v1 unchanged. Product view: 97 of 127 families, including 20 DEVINFRA candidate-facing declarations; 30 pure tool families remain self-proof only. Original 34 DEVINFRA family fields unchanged; 16 approved additions = dev.quality_catalog.<domain> guards. Exact classification, protected domains, source anchors, overlap recommendations and node mapping: docs/quality/REPOSITORY_WORLDS.md. No cost/duplication recommendation is a routing rule.
-
-Full integration evidence keeps tool-owned candidate guards in a separate verified-export pytest batch; it never replaces them with product Full. Every explicit projected selector needs non-skipped execution evidence. Candidate inputs are explicit, and tool node IDs carry devinfra/ identity. Product files, committed consumer map and live activation remain untouched; final physical MOVE deletion/map refresh are WO-4-D2.
-
-Renderer-context catalog digest: `sha256:af7754421df69c56ac1edc53c0485bb1e1f146a6506272519a016206f536155e`.
-
-### WO-4-D1 focused acceptance
-
-Locked sync PASS. Final declared 26-module T0: 1,471 PASS in 244.81s; first declared T0: 1,468 PASS / 3 FAIL in 243.27s, followed only by the three failing nodes (3 PASS in 8.97s) and this one final rerun. The failures were legacy marker-exemption/product-Full narrowing expectations; raw marker-exemption coverage and forged-narrowing rejection remain tested. No full suite ran. Whole-tree collect-only: 2,390 = 2,350 + 40 new repository-world regression nodes; existing node cardinalities unchanged.
-
-Whole-tree graph guard: 11.76s total (9.68s setup, 1.92s call). Inventory projection: 29 nodes, 585.713s accumulated per-node worker time in final parallel T0 (includes setup; not a serial or real provider batch wall-time estimate). This cost is a standing-check optimization recommendation, never a removal rule.
-
-| Focused module | Nodes |
-|---|---:|
-| tests/devtools/test_lane_exec.py | 76 |
-| tests/devtools/test_mirror_parity.py | 8 |
-| tests/devtools/test_ownership_ratchet.py | 4 |
-| tests/drills/test_write_boundary.py | 3 |
-| tests/quality/test_bootstrap_catalog.py | 34 |
-| tests/quality/test_capability_catalog.py | 231 |
-| tests/quality/test_catalog_map.py | 24 |
-| tests/quality/test_conftest_containment.py | 16 |
-| tests/quality/test_consumer_containment.py | 159 |
-| tests/quality/test_cross_domain_catalog.py | 18 |
-| tests/quality/test_dependency_worlds.py | 24 |
-| tests/quality/test_devinfra_catalog.py | 145 |
-| tests/quality/test_domain_selection.py | 69 |
-| tests/quality/test_evidence_category.py | 38 |
-| tests/quality/test_evidence_proportionality.py | 26 |
-| tests/quality/test_m2_catalog.py | 49 |
-| tests/quality/test_member_coverage.py | 41 |
-| tests/quality/test_node_test.py | 56 |
-| tests/quality/test_quality_execution.py | 93 |
-| tests/quality/test_quality_integration.py | 66 |
-| tests/quality/test_quality_planner.py | 100 |
-| tests/quality/test_reason_precedence.py | 59 |
-| tests/quality/test_repository_worlds.py | 40 |
-| tests/quality/test_s1_catalog.py | 42 |
-| tests/quality/test_ui_catalog.py | 48 |
-| tests/test_import_contract.py | 2 |
-
-## Current product shape — WO-4-D2
-
-Product MOVE originals are removed (ownership: concept §3.6 + code); the product
-keeps its committed consumer map, ownership inventory, three worlds/locks, release and
-retained tests, comms harness, hooks and thin launchers. Product launcher documentation is
-a short reference to this tool's controller truth. No live activation is performed.
-Physical catalog members and documentation consumers resolve from their declared world;
-logical member IDs are stable. Catalog digest (map context):
-sha256:06546d3a8270ffcf31ac6d0a52798d17d2508081d2ec5373832bb5a059585adf.
-Only one generator-address declaration changed; schemas/routing/family declarations did not.
-Direct product T0 uses its canonical interpreter, not an unactivated launcher.
-
-## Qualification status — WO-4-D2
-
-DELIVERED: 221 retained product tests pass with the removed-module import tripwire.
-Final focused DevInfra T0: 910 passed; locked sync passed. Collection only:
-root product 9,284; Assessment 2,078 (disjoint, union 11,362); DevInfra 2,396
-(+6 versus 2,390: three address proofs, one inventory case, two boundary proofs).
-The observation guard follows relocated Tool evidence, test helpers and conftests.
-Only initialize_revision_fixture and install_tool_export in tests/process_support.py
-are excluded at function level: they construct disposable export fixtures. All other
-functions remain visible; injected candidate-wide reads are still refuted.
-The consumer map checks byte-identically (SHA256
-f5dd16460522cca1397e308372aeceefaf0274eabc5aa21c7299e69d66cbc448).
-No full suite, product gate or live activation was run. Changes await PL review/commit.
-
-## Self-proof repair contract
-
-Orchestration self-tests alone install a committed disposable tool revision whose
-catalog factory imports tests/orchestration_catalog.py. This is a final-v2 catalog
-validated by the productive EvidenceCatalog constructor, with candidate-owned child
-pytest oracles. Real controller, provider, member-coverage, receipt, identity and
-recovery behaviour remain active. There is no productive arbitrary-catalog flag,
-environment variable or factory override; tracked engine/controller code is unchanged.
-Real candidate-facing guards retain their own tests and later product acceptance.
-
-Historical recovery equivalence now uses tests/fixtures/recovery_routes_19172a15.json:
-285 complete original state combinations, verified original blob identities and frozen
-hashes; derivation is in tests/fixtures/RECOVERY_ROUTES.md. The obsolete registry
-migration-equivalence node is removed: present contracts are protected by catalog-map
-render parity, catalog-v2 strict schema/world/digest roundtrips and D-14 routing guards
-in tests/quality/test_catalog_map.py and test_repository_worlds.py. Product catalog digest,
-family declarations, selection, plan/receipt/run-state schemas are unchanged.
-
-The concurrent-config self-test's direct CRT read can report native Windows sharing
-violation 32 during atomic replacement. Only this test probe retries that proven error,
-for at most 250 ms; other errors and budget exhaustion fail, and the never-mixed before/
-after byte-set assertion is unchanged. Productive config readers/writers are unchanged.
-The snapshot/UI oracles resolve actual Tool/product physical addresses; the state-drift
-fake uses receipt v2 and valid tool identity while preserving both drift refusals.
-
-Qualification of this repaired source state is recorded in the current Lane-9 mailbox;
-PL commit selection and activation remain separate from that self-proof.
-
+Disposable tool revisions and product candidates in `tests/process_support.py` and `tests/orchestration_catalog.py` must remain test-owned. There is no productive arbitrary-catalog override; exported controller, provider, receipt, identity and recovery guards remain active. Qualification and PL activation are separate.
+Frozen recovery-route equivalence is maintained in `tests/fixtures/RECOVERY_ROUTES.md`; current routing guards and catalog-v2 world/schema constraints are proved by the live catalog and DevInfra tests, not a historical migration report.
 ## Canonical export transport
 
 Exports contain exact committed Git blob bytes, independent of Windows checkout EOL
@@ -581,14 +223,6 @@ ambient Git configuration/attribute routing. Committed export-ignore/substitutio
 still cannot bypass the complete inventory and exact blob-hash checks; unsupported
 transformations fail closed. There is no post-extraction normalization or relaxed check.
 Existing export re-verification and schema/content-identity fields are unchanged.
-
-At baseline 45d2b520, ordinary Windows archive conversion changed 13 LF blobs: the frozen
-driver, ten Tool PowerShell scripts, a .txt fixture and a .cjs fixture. Exact blob/archive
-comparison refused the first path. The driver worktree also had a single final CRLF,
-while its committed blob was entirely LF; it now has an explicit LF attribute exception
-because its bytes are pinned. Its canonical bytes equal the previous committed driver
-blob. Only source.driver_sha256 metadata and the JSON/hash pin change; all 285 frozen
-routes, their state domain and original source identities are unchanged.
 
 ## Development oracle binding source
 
