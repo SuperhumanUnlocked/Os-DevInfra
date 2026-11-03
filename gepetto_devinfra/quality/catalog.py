@@ -539,6 +539,7 @@ UI_PATHS = {
     "css/governance.css": ("product source", ("pending", "behavior"), "Governance pending-list presentation."),
     "css/runtime-launch.css": ("product source", ("runtime", "behavior"), "Runtime status and operator-control presentation."),
     "index.html": ("product source", ("completion", "pending", "runtime", "behavior"), "Loads all four behavior surfaces and their ordered dependencies."),
+    "js/app/navigation.js": ("product source", ("behavior",), "Pure view lifecycle; a switch neither cancels nor replays in-flight work."),
     "js/main.js": ("product source", ("completion", "pending", "runtime", "behavior"), "Registers panels, hydrates the shared store and starts polling."),
     "js/service-hub.js": ("product source", ("completion", "pending", "runtime", "behavior"), "Owns panel activation and shared store lifecycle."),
     "js/panels/chat-panel.js": ("product source", ("completion", "behavior"), "Owns ChatView state, storage and pending execution lifecycle."),
