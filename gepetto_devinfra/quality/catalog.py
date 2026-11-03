@@ -560,6 +560,8 @@ UI_PATHS = {
     "js/services/runtime-client.js": ("product source", ("runtime", "behavior"), "Profiles, slot and runtime launch transport."),
     "js/services/runtime-status-store.js": ("product source", ("runtime", "behavior"), "Backend-fed slot/runtime snapshot and preference state."),
     "js/services/service-registry.js": ("product source", ("pending", "runtime", "behavior"), "Service URL and health facade used by composed UI."),
+    "js/shared/pending-contract.js": ("product source", ("pending", "behavior"), "Pure pending-write list completeness and authoritative-source rules."),
+    "js/views/governance/action-outcomes.js": ("product source", ("pending", "behavior"), "Pure governance action outcomes; HTTP success is not action success."),
     **{path: ("test", (key,), "Maintained executable Node property oracle.") for key, path in UI_SUITES.items()},
     "tests/test_ui_external_consumer_ledger.py": (
         "test", ("completion", "pending", "runtime", "behavior"),
