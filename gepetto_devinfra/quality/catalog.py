@@ -539,6 +539,7 @@ UI_PATHS = {
     "css/governance.css": ("product source", ("pending", "behavior"), "Governance pending-list presentation."),
     "css/runtime-launch.css": ("product source", ("runtime", "behavior"), "Runtime status and operator-control presentation."),
     "index.html": ("product source", ("completion", "pending", "runtime", "behavior"), "Loads all four behavior surfaces and their ordered dependencies."),
+    "js/app/bootstrap.js": ("product source", ("behavior",), "Pure composition root; one service set and one RuntimeStatusStore, each factory called once."),
     "js/app/navigation.js": ("product source", ("behavior",), "Pure view lifecycle; a switch neither cancels nor replays in-flight work."),
     "js/main.js": ("product source", ("completion", "pending", "runtime", "behavior"), "Registers panels, hydrates the shared store and starts polling."),
     "js/service-hub.js": ("product source", ("completion", "pending", "runtime", "behavior"), "Owns panel activation and shared store lifecycle."),
@@ -562,6 +563,8 @@ UI_PATHS = {
     "js/services/runtime-status-store.js": ("product source", ("runtime", "behavior"), "Backend-fed slot/runtime snapshot and preference state."),
     "js/services/service-registry.js": ("product source", ("pending", "runtime", "behavior"), "Service URL and health facade used by composed UI."),
     "js/shared/pending-contract.js": ("product source", ("pending", "behavior"), "Pure pending-write list completeness and authoritative-source rules."),
+    "js/views/chat/chat-result.js": ("product source", ("completion", "behavior"), "Pure result-to-message rule for chat, worker and error; budget notice stays CompletionContractView."),
+    "js/views/chat/chat-session.js": ("product source", ("completion", "behavior"), "Pure Chat command owner; a correlation id executes at most once and is never cancelled."),
     "js/views/governance/action-outcomes.js": ("product source", ("pending", "behavior"), "Pure governance action outcomes; HTTP success is not action success."),
     **{path: ("test", (key,), "Maintained executable Node property oracle.") for key, path in UI_SUITES.items()},
     "tests/test_ui_external_consumer_ledger.py": (
