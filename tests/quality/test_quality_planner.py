@@ -984,9 +984,9 @@ WHOLLY_B_MEMBERS = {
         "Gepetto/EC/file_service/tests/test_dtos_ui_governance_responses.py")),
     "shared.tool_catalog_contract": ("Gepetto/EC/contracts/capability_manifest.py", (
         "Gepetto/EC/file_service/tests/test_schema_fingerprint.py",)),
-    "ec_ui.behavior": ("Gepetto/EC/ui/js/main.js", (
+    "ec_ui.behavior": ("Gepetto/EC/ui/js/app/factories.js", (
         "Gepetto/EC/router/tests/test_runtime_launch_contract.py",)),
-    "ec_ui.runtime": ("Gepetto/EC/ui/js/main.js", (
+    "ec_ui.runtime": ("Gepetto/EC/ui/js/views/runtime/runtime-view.js", (
         "Gepetto/EC/router/tests/test_runtime_launch_contract.py",)),
 }
 
