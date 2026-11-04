@@ -38,9 +38,9 @@ and NARROW owed by AP-3. It is not a planner input.
 
 116 Families over 425 members and 16 owner boundaries.
 
-Catalog digest (map context): `sha256:6c848d5fbc4aaf5fd7f175c43c782f1368502dfb824fe2b46793bfa3708c4df8`
+Catalog digest (map context): `sha256:6d5bd14f91f869df5adb24e13952f372080b2b1796e93dd95ceae78f3e2610e9`
 
-Catalog schema: 2; digest-bound repository addresses: 1059.
+Catalog schema: 2; digest-bound repository addresses: 1061.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -152,11 +152,11 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `ec_ui.behavior` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 37 exact | Pending chat/runtime work remains visible; health progress, Stop permission and governance/control-state projection remain truthful. | product-candidate | 3 |
+| `ec_ui.behavior` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 38 exact | Pending chat/runtime work remains visible; health progress, Stop permission and governance/control-state projection remain truthful. | product-candidate | 3 |
 | `ec_ui.completion` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 17 exact | Completion outcomes preserve partial output, budget-cut meaning and escaped presentation. | product-candidate | 2 |
 | `ec_ui.pending` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 15 exact | Pending reconciliation respects authoritative absence, terminal state and failed-source retention. | product-candidate | 2 |
 | `ec_ui.residual_tests` | product | — | KEEP | EXPLICIT | OWNER:EC.UI | `Gepetto/EC/ui/__init__.py` | Every test under Gepetto/EC/ui/ is owned by its complete owner EC.UI and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | 1 |
-| `ec_ui.runtime` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 19 exact | Runtime preferences and status preserve canonical overrides, profiles and recovery identity. | product-candidate | 3 |
+| `ec_ui.runtime` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 20 exact | Runtime preferences and status preserve canonical overrides, profiles and recovery identity. | product-candidate | 3 |
 
 ### EC.WorkerBee — boundary complete
 

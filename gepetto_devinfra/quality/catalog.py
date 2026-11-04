@@ -568,6 +568,7 @@ UI_PATHS = {
     "js/views/chat/chat-view.js": ("product source", ("completion", "behavior"), "Chat view projection of session arrivals, including the worker budget notice and partial output."),
     "js/views/governance/action-outcomes.js": ("product source", ("pending", "behavior"), "Pure governance action outcomes; HTTP success is not action success."),
     "js/views/governance/governance-view.js": ("product source", ("pending", "behavior"), "Governance pending completeness and typed outcomes; a card leaves only on authoritative absence."),
+    "js/views/runtime/runtime-view.js": ("product source", ("runtime", "behavior"), "Runtime store projection and typed command outcomes; a stale preview answer is dropped."),
     **{path: ("test", (key,), "Maintained executable Node property oracle.") for key, path in UI_SUITES.items()},
     "tests/test_ui_external_consumer_ledger.py": (
         "test", ("completion", "pending", "runtime", "behavior"),
