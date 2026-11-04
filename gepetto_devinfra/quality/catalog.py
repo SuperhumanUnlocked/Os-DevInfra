@@ -565,7 +565,9 @@ UI_PATHS = {
     "js/shared/pending-contract.js": ("product source", ("pending", "behavior"), "Pure pending-write list completeness and authoritative-source rules."),
     "js/views/chat/chat-result.js": ("product source", ("completion", "behavior"), "Pure result-to-message rule for chat, worker and error; budget notice stays CompletionContractView."),
     "js/views/chat/chat-session.js": ("product source", ("completion", "behavior"), "Pure Chat command owner; a correlation id executes at most once and is never cancelled."),
+    "js/views/chat/chat-view.js": ("product source", ("completion", "behavior"), "Chat view projection of session arrivals, including the worker budget notice and partial output."),
     "js/views/governance/action-outcomes.js": ("product source", ("pending", "behavior"), "Pure governance action outcomes; HTTP success is not action success."),
+    "js/views/governance/governance-view.js": ("product source", ("pending", "behavior"), "Governance pending completeness and typed outcomes; a card leaves only on authoritative absence."),
     **{path: ("test", (key,), "Maintained executable Node property oracle.") for key, path in UI_SUITES.items()},
     "tests/test_ui_external_consumer_ledger.py": (
         "test", ("completion", "pending", "runtime", "behavior"),
