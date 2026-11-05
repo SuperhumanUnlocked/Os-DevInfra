@@ -543,6 +543,7 @@ UI_PATHS = {
     "js/app/entry.js": ("product source", ("behavior",), "Served module entry; the only host read, owning the shell and the build-marker check."),
     "js/app/factories.js": ("product source", ("behavior",), "Pure composition factories; one client set and one RuntimeStatusStore over the same config."),
     "js/app/navigation.js": ("product source", ("behavior",), "Pure view lifecycle; a switch neither cancels nor replays in-flight work."),
+    "js/app/status-summary.js": ("product source", ("pending", "behavior"), "Header status summary; the pending badge is a count, N+, or ?, never a fabricated 0."),
     "js/panels/chat-panel.js": ("product source", ("completion", "behavior"), "Owns ChatView state, storage and pending execution lifecycle."),
     "js/panels/chat-view-renderer.js": ("product source", ("completion", "behavior"), "Projects chat messages, pending spinner and runtime status."),
     "js/panels/chat-view-worker.js": ("product source", ("completion", "behavior"), "Consumes completion model and drives worker request/rehydration."),
