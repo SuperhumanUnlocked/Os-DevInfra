@@ -560,6 +560,7 @@ UI_PATHS = {
     "js/services/runtime-client.js": ("product source", ("runtime", "behavior"), "Profiles, slot and runtime launch transport."),
     "js/services/runtime-status-store.js": ("product source", ("runtime", "behavior"), "Backend-fed slot/runtime snapshot and preference state."),
     "js/services/service-registry.js": ("product source", ("pending", "runtime", "behavior"), "Service URL and health facade used by composed UI."),
+    "js/shared/outcome-wording.js": ("product source", ("pending", "behavior"), "The one wording table for typed approve/reject outcomes; HTTP success is never success by itself."),
     "js/shared/pending-contract.js": ("product source", ("pending", "behavior"), "Pure pending-write list completeness and authoritative-source rules."),
     "js/views/chat/chat-result.js": ("product source", ("completion", "behavior"), "Pure result-to-message rule for chat, worker and error; budget notice stays CompletionContractView."),
     "js/views/chat/chat-session.js": ("product source", ("completion", "behavior"), "Pure Chat command owner; a correlation id executes at most once and is never cancelled."),
