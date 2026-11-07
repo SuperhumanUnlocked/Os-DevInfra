@@ -38,9 +38,9 @@ and NARROW owed by AP-3. It is not a planner input.
 
 116 Families over 425 members and 16 owner boundaries.
 
-Catalog digest (map context): `sha256:f88789bda9d01d3b27c10493b605ae6689b85b191bafb81156c1856e4fbe8158`
+Catalog digest (map context): `sha256:25446c4d758b1e8360fc184fbd13551716681c0273ddbc0960889ab2a59e9b0e`
 
-Catalog schema: 2; digest-bound repository addresses: 1049.
+Catalog schema: 2; digest-bound repository addresses: 1051.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -152,8 +152,8 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `ec_ui.behavior` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 37 exact | Pending chat/runtime work remains visible; health progress, Stop permission and governance/control-state projection remain truthful. | product-candidate | 3 |
-| `ec_ui.completion` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 11 exact | Completion outcomes preserve partial output, budget-cut meaning and escaped presentation. | product-candidate | 2 |
+| `ec_ui.behavior` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 38 exact | Pending chat/runtime work remains visible; health progress, Stop permission and governance/control-state projection remain truthful. | product-candidate | 3 |
+| `ec_ui.completion` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 12 exact | Completion outcomes preserve partial output, budget-cut meaning and escaped presentation. | product-candidate | 2 |
 | `ec_ui.pending` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 15 exact | Pending reconciliation respects authoritative absence, terminal state and failed-source retention. | product-candidate | 2 |
 | `ec_ui.residual_tests` | product | — | KEEP | EXPLICIT | OWNER:EC.UI | `Gepetto/EC/ui/__init__.py` | Every test under Gepetto/EC/ui/ is owned by its complete owner EC.UI and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | 1 |
 | `ec_ui.runtime` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 15 exact | Runtime preferences and status preserve canonical overrides, profiles and recovery identity. | product-candidate | 3 |
