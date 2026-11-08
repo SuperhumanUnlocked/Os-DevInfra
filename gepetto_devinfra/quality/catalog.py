@@ -544,6 +544,7 @@ UI_PATHS = {
     "css/chat.css": ("product source", ("completion", "behavior"), "Chat output, pending spinner and status presentation."),
     "css/components.css": ("product source", ("behavior",), "Shared Os card, button, badge, and popover rules built only from the design tokens."),
     "css/governance.css": ("product source", ("pending", "behavior"), "Governance pending-list presentation."),
+    "css/home.css": ("product source", ("behavior",), "Home wordmark, wave, status line, and tile layout built only from the design tokens."),
     "css/runtime-launch.css": ("product source", ("runtime", "behavior"), "Runtime status and operator-control presentation."),
     "css/shell.css": ("product source", ("behavior",), "Header, rail, workspace, and System/Actions popover layout from the design tokens."),
     "css/tokens.css": ("product source", ("behavior",), "Os colour, type, spacing, radii, and motion tokens."),
@@ -574,6 +575,7 @@ UI_PATHS = {
     "js/views/chat/chat-view.js": ("product source", ("completion", "behavior"), "Chat view projection of session arrivals, including the worker budget notice and partial output."),
     "js/views/governance/action-outcomes.js": ("product source", ("pending", "behavior"), "Pure governance action outcomes; HTTP success is not action success."),
     "js/views/governance/governance-view.js": ("product source", ("pending", "behavior"), "Governance pending completeness and typed outcomes; a card leaves only on authoritative absence."),
+    "js/views/home/home-view.js": ("product source", ("behavior",), "Home view: native wordmark, CSS waves, one StatusSummary line, and three tiles that only navigate."),
     "js/views/runtime/runtime-view.js": ("product source", ("runtime", "behavior"), "Runtime store projection and typed command outcomes; a stale preview answer is dropped."),
     **{path: ("test", (key,), "Maintained executable Node property oracle.") for key, path in UI_SUITES.items()},
     "tests/test_ui_external_consumer_ledger.py": (
