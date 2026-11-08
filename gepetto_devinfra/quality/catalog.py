@@ -532,6 +532,12 @@ UI_SUITES = {
 UI_PATHS = {
     "FACT_SHEET.md": ("documentation", (), "Declared prose in catalog_devinfra; not runtime input."),
     "Gepetto.ico": ("static asset", (), "index.html favicon; decorative bytes, no behavioral contract."),
+    "assets/os-symbol@1x.png": ("product source", ("behavior",), "Served Os symbol PNG for the chat avatar srcset; ui-behavior reads its pixel size."),
+    "assets/os-symbol@2x.png": ("product source", ("behavior",), "Served Os symbol PNG for the chat avatar srcset; ui-behavior reads its pixel size."),
+    "assets/os-symbol@3x.png": ("product source", ("behavior",), "Served Os symbol PNG for the chat avatar srcset; ui-behavior reads its pixel size."),
+    "assets/os-wordmark@1x.png": ("product source", ("behavior",), "Served Os wordmark PNG for the header srcset; ui-behavior reads its pixel height."),
+    "assets/os-wordmark@2x.png": ("product source", ("behavior",), "Served Os wordmark PNG for the header srcset; ui-behavior reads its pixel height."),
+    "assets/os-wordmark@3x.png": ("product source", ("behavior",), "Served Os wordmark PNG for the header srcset; ui-behavior reads its pixel height."),
     "config.js": ("product source", ("completion", "pending", "runtime", "behavior"), "Shared client endpoint configuration."),
     "config/runtime_specs.v0.json": ("product source", ("runtime", "behavior"), "Runtime panel labels/layout and KV selector metadata; no launch defaults."),
     "css/base.css": ("product source", ("behavior",), "Shared status classes and control presentation."),
