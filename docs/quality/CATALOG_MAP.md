@@ -38,7 +38,7 @@ and NARROW owed by AP-3. It is not a planner input.
 
 116 Families over 425 members and 16 owner boundaries.
 
-Catalog digest (map context): `sha256:fdf8e1db36abfbd2b15a78d3d348906ab6ba4e21a204504fa94380a270162a30`
+Catalog digest (map context): `sha256:d6f368db0567d78e265075edd9147e564396b481fc761af5b645fdef538c183d`
 
 Catalog schema: 2; digest-bound repository addresses: 1059.
 

@@ -238,7 +238,7 @@ and a real trigger — would never be seen as triggered.
    pytest ORACLE member naming the declared consumer. Conflicting prose/irrelevant
    declarations or an invalid oracle contract raise instead of silently skipping.
 2. **Irrelevant surface** â†’ skipped entirely. The live catalog declares
-   `Gepetto/EC/ui/Gepetto.ico` and `Gepetto/Gepetto.ico`: decorative icons with no
+   `Gepetto/EC/ui/assets/os.ico` and `Gepetto/Gepetto.ico`: decorative icons with no
    behavioral contract (`catalog.py::representative_catalog`).
 3. **Positively declared prose** â†’ skipped before broad infrastructure rules.
    `documentation_only` requires membership in `DECLARED_DOCUMENTATION` and absence

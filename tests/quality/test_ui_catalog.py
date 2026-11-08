@@ -67,7 +67,7 @@ def prove_partition(cat, paths):
         if keys:
             assert {f.id for f in families.values() if path in f.triggers} == {"ec_ui." + key for key in keys}, path
         else:
-            assert relative in {"FACT_SHEET.md", "Gepetto.ico"}, path
+            assert relative in {"FACT_SHEET.md", "assets/os.ico"}, path
     for key, filename in REQUIRED.items():
         family = families["ec_ui." + key]
         external = UI_EXTERNAL_TRIGGERS.get(key, ())

@@ -531,13 +531,13 @@ UI_SUITES = {
 # they do not assert that the suites perform HTTP or browser integration.
 UI_PATHS = {
     "FACT_SHEET.md": ("documentation", (), "Declared prose in catalog_devinfra; not runtime input."),
-    "Gepetto.ico": ("static asset", (), "index.html favicon; decorative bytes, no behavioral contract."),
     "assets/os-symbol@1x.png": ("product source", ("behavior",), "Served Os symbol PNG for the chat avatar srcset; ui-behavior reads its pixel size."),
     "assets/os-symbol@2x.png": ("product source", ("behavior",), "Served Os symbol PNG for the chat avatar srcset; ui-behavior reads its pixel size."),
     "assets/os-symbol@3x.png": ("product source", ("behavior",), "Served Os symbol PNG for the chat avatar srcset; ui-behavior reads its pixel size."),
     "assets/os-wordmark@1x.png": ("product source", ("behavior",), "Served Os wordmark PNG for the header srcset; ui-behavior reads its pixel height."),
     "assets/os-wordmark@2x.png": ("product source", ("behavior",), "Served Os wordmark PNG for the header srcset; ui-behavior reads its pixel height."),
     "assets/os-wordmark@3x.png": ("product source", ("behavior",), "Served Os wordmark PNG for the header srcset; ui-behavior reads its pixel height."),
+    "assets/os.ico": ("static asset", (), "index.html favicon; decorative bytes, no behavioral contract."),
     "config.js": ("product source", ("completion", "pending", "runtime", "behavior"), "Shared client endpoint configuration."),
     "config/runtime_specs.v0.json": ("product source", ("runtime", "behavior"), "Runtime panel labels/layout and KV selector metadata; no launch defaults."),
     "css/base.css": ("product source", ("behavior",), "Shared status classes and control presentation."),
@@ -848,7 +848,9 @@ def representative_catalog(required_context: ExecutionContext) -> EvidenceCatalo
         # The favicon is decorative; prose exemptions use documentation_only.
         # BL-147 AP-4 WO-4-C (design §1 #8): the package-root icon is the same
         # bytes' kind -- a shortcut icon no code reads -- on the UI precedent.
-        irrelevant_surfaces=(UI_PREFIX + "Gepetto.ico", "Gepetto/Gepetto.ico"),
+        # BL-185 X-3c moved the UI favicon to assets/os.ico. Gepetto/Gepetto.ico
+        # is still tracked and stays irrelevant.
+        irrelevant_surfaces=(UI_PREFIX + "assets/os.ico", "Gepetto/Gepetto.ico"),
         machine_consumed_documents=tuple(
             document for document, _consumer in DOCUMENTATION_CONSUMERS
         ),
