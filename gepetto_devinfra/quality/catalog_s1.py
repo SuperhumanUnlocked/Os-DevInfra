@@ -268,6 +268,16 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/tests/test_mcp_failure_emission.py",
                 "Gepetto/EC/file_service/tests/test_bl084_ap2_edit_result_shape.py",
                 "Gepetto/EC/file_service/tests/test_bl084_ap3_move_channels.py",
+                # HTTP transport of the same MCP tools: auth, config, entry,
+                # the candidate provisioner, and the suites that prove them.
+                "Gepetto/EC/file_service/adapters/mcp_http_auth.py",
+                "Gepetto/EC/file_service/adapters/mcp_http_config.py",
+                "Gepetto/EC/file_service/adapters/mcp_http_entry.py",
+                "tools/provision_mcp_http_candidate.py",
+                "Gepetto/EC/file_service/tests/test_mcp_http_auth.py",
+                "Gepetto/EC/file_service/tests/test_mcp_http_config.py",
+                "Gepetto/EC/file_service/tests/test_mcp_http_entry.py",
+                "Gepetto/EC/file_service/tests/test_mcp_http_isolation.py",
             ),
             EdgeQuality.INCOMPLETE,
             (
@@ -294,6 +304,10 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 _pytest_member(
                     "Gepetto/EC/file_service/tests/test_bl084_ap3_move_channels.py"
                 ),
+                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_http_auth.py"),
+                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_http_config.py"),
+                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_http_entry.py"),
+                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_http_isolation.py"),
             ),
             fallback="OWNER:S1",
         ),

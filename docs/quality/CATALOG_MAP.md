@@ -36,11 +36,11 @@ KEEP, or the reshaping ruled for the Family -- RECLASSIFY already applied, SPLIT
 and NARROW owed by AP-3. It is not a planner input.
 
 
-116 Families over 425 members and 16 owner boundaries.
+116 Families over 429 members and 16 owner boundaries.
 
-Catalog digest (map context): `sha256:d6f368db0567d78e265075edd9147e564396b481fc761af5b645fdef538c183d`
+Catalog digest (map context): `sha256:8d1cdacc9322147edccf3ae72e904a08aea81bd879110ec285bc76c6872dd592`
 
-Catalog schema: 2; digest-bound repository addresses: 1059.
+Catalog schema: 2; digest-bound repository addresses: 1071.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -231,7 +231,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `s1.file_action_executor` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 2 exact | The file_access executor prepares containment facts with the access gate's tokens and order, and executes every served action through FileOperations / WriteExecutor. | product-candidate | 1 |
 | `s1.file_io_search_resource_bounds` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 6 exact | S1 file operations and search enforce content, result, path, and resource bounds. | product-candidate | 4 |
 | `s1.http_projection` | product | — | KEEP | EXPLICIT | OWNER:S1 | 6 exact | S1 HTTP routes preserve file-operation request, response, and failure semantics. | product-candidate | 3 |
-| `s1.mcp_projection` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 9 exact | S1 MCP tools preserve file-operation inputs, outputs, errors, and write dispatch. | product-candidate | 8 |
+| `s1.mcp_projection` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 17 exact | S1 MCP tools preserve file-operation inputs, outputs, errors, and write dispatch. | product-candidate | 12 |
 | `s1.package_surface` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 9 exact | The S1 surfaces that carry no behaviour of their own - the package markers and UI DTO re-exports its callers import, the access-service fact sheet and the MCP client config template - stay claimed by S1 evidence instead of falling through the boundary unnamed. | product-candidate | 1 |
 | `s1.pending_write_integrity` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:S1 | 11 exact | Pending and automatic writes preserve pre-hash, staged content, and final-file integrity. | product-candidate | 10 |
 | `s1.persistence_bootstrap` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:S1 | 9 exact | S1 persistence bootstrap and startup maintenance produce a usable current schema. | product-candidate | 2 |
