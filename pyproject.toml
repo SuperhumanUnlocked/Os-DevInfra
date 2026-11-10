@@ -5,11 +5,23 @@ requires-python = ">=3.14,<3.15"
 dependencies = []
 
 [dependency-groups]
+# The Product root dev group, verbatim (FACT_SHEET.md "Dev-tool parity");
+# tests/test_dev_tool_parity.py refuses any drift. `psutil` is DevInfra's own:
+# its self-test harnesses import it, and Product carries it as a runtime dependency.
 dev = [
-    "pytest",
-    "grimp",
-    "psutil",
+    "basedpyright==1.40.2",
+    "complexipy==8.0.1",
+    "deptry==0.25.1",
+    "grimp==3.17",
+    "import-linter==2.15",
+    "pytest>=9.0",
+    "pytest-asyncio>=1.0",
+    "pytest-cov==7.1.0",
+    "pytest-timeout==2.4.0",
     "pytest-xdist>=3.8.0",
+    "ruff>=0.16.1",
+    "ty==0.0.95",
+    "psutil>=6",
 ]
 
 [tool.uv]
@@ -19,3 +31,13 @@ package = false
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "--basetemp=.pytest-tmp --durations=25 --durations-min=0.5 --maxschedchunk=1"
+# The Product root's value; pytest-asyncio (a parity dev tool) warns on every start without it.
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py314"
+preview = false
+
+[tool.ruff.lint]
+select = ["F", "E4", "E7", "E9", "I"]
+ignore = ["E501"]
