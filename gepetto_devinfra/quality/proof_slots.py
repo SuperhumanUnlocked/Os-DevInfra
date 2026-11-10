@@ -1,0 +1,359 @@
+"""BL-182 AP-2: export-owned proof-slot policy and the slot resolver.
+
+A Product test declares only that it belongs to a slot: the pytest mark
+`gepetto_proof("<slot>")` or the Node header `// @gepetto-proof <slot>`. Everything
+else -- the slot's Families, its role, provider, world, the roots it may be
+tagged in and the gates that require it -- is policy owned by this export, so a
+candidate can move a tagged test but never re-decide what the test proves.
+
+`resolve_cohorts(inventory, dynamic)` turns one `consumer_nodes.CandidateInventory`
+into per-Family resolved members for every cohort in `dynamic`: the slot members,
+the owner residual (every untagged pytest node and untagged `*.test.js` under the
+owner root), the triggers, and an explicit list of slots that bind at T3 only.
+Not wired into any catalog factory yet (WO-2-C): this module reads nothing but
+its arguments.
+
+Output is sorted at every level, so the same inventory always yields the same
+resolution, and therefore the same digest once a factory projects it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from typing import NamedTuple
+
+from .catalog_bootstrap import CADDYFILE
+from .consumer_nodes import (
+    NODE_TEST_ROOTS,
+    NODE_TEST_SUFFIX,
+    SLOT_ID,
+    SLOT_ID_MAX,
+    CandidateInventory,
+)
+from .contracts import GateLevel, MemberRole
+from .identity import ContractError
+from .node_test import NODE_TEST_PROVIDER
+from .repository_policy import PRODUCT, RepositorySelector
+from .worlds import ROOT_WORLD, WORLD_MEMBER_PREFIXES, WORLD_PROVIDERS
+
+PYTEST_PROVIDER = "pytest"
+#: The world name a Node slot declares; Node test files are not a pytest world.
+NODE_WORLD = "node"
+ALL_GATES: tuple[GateLevel, ...] = (GateLevel.T1, GateLevel.T2, GateLevel.T3)
+T3_ONLY: tuple[GateLevel, ...] = (GateLevel.T3,)
+
+#: Why a slot is not required at T1/T2. POLICY: the slot's declared gates are T3
+#: only. ALL_TIER_B: every node the candidate tagged is tier_b (R2, Product
+#: autonomy); the Family then has no T1/T2 evidence for that slot.
+DEFER_POLICY = "POLICY_T3_ONLY"
+DEFER_ALL_TIER_B = "ALL_TIER_B"
+
+
+class ProofSlot(NamedTuple):
+    id: str
+    cohort: str
+    families: tuple[str, ...]
+    role: MemberRole
+    provider: str
+    world: str
+    allowed_roots: tuple[str, ...]
+    gates: tuple[GateLevel, ...]
+
+
+class CohortPolicy(NamedTuple):
+    id: str
+    owner: str
+    owner_root: str
+    residual_family: str
+    #: Family id -> triggers. The residual is one of them.
+    triggers: tuple[tuple[str, tuple[str, ...]], ...]
+
+
+# --- C1 (EC.UI), PL/PM rulings R1-R5 of WO-2-B --------------------------------
+
+UI_ROOT = "Gepetto/EC/ui"
+UI_TRIGGER = UI_ROOT + "/**"
+UI_FAMILIES = ("ec_ui.behavior", "ec_ui.completion", "ec_ui.pending", "ec_ui.runtime")
+UI_RESIDUAL = "ec_ui.residual_tests"
+#: Today's carriers (`catalog.UI_PROOF`, `catalog.UI_CONSUMER`) live in these roots.
+UI_LEDGER_ROOT = UI_ROOT + "/tests"
+ROUTER_LAUNCH_ROOT = "Gepetto/EC/router/tests"
+
+C1 = CohortPolicy(
+    id="C1",
+    owner="EC.UI",
+    owner_root=UI_ROOT,
+    residual_family=UI_RESIDUAL,
+    # R4: any change under the UI prefix selects all four Families, the Caddyfile
+    # stays the one extra trigger of `ec_ui.runtime`, no per-file source list.
+    # R3: the residual trigger is the UI prefix, never a file pin.
+    triggers=(
+        ("ec_ui.behavior", (UI_TRIGGER,)),
+        ("ec_ui.completion", (UI_TRIGGER,)),
+        ("ec_ui.pending", (UI_TRIGGER,)),
+        ("ec_ui.runtime", (CADDYFILE, UI_TRIGGER)),
+        (UI_RESIDUAL, (UI_TRIGGER,)),
+    ),
+)
+
+C1_SLOTS: tuple[ProofSlot, ...] = (
+    *(ProofSlot(f"ec_ui.{key}.oracle", "C1", (f"ec_ui.{key}",), MemberRole.ORACLE,
+                NODE_TEST_PROVIDER, NODE_WORLD, (UI_ROOT,), ALL_GATES)
+      for key in ("behavior", "completion", "pending", "runtime")),
+    ProofSlot("ec_ui.ledger.wiring", "C1", UI_FAMILIES, MemberRole.WIRING,
+              PYTEST_PROVIDER, ROOT_WORLD, (UI_LEDGER_ROOT,), ALL_GATES),
+    ProofSlot("ec_ui.router_launch.wiring", "C1", ("ec_ui.behavior", "ec_ui.runtime"),
+              MemberRole.WIRING, PYTEST_PROVIDER, ROOT_WORLD, (ROUTER_LAUNCH_ROOT,), T3_ONLY),
+)
+
+#: Every cohort the export defines slots for. A cohort's slots are known whether
+#: or not the cohort is DYNAMIC; the resolver refuses a tag of a non-DYNAMIC one.
+COHORTS: tuple[CohortPolicy, ...] = (C1,)
+SLOTS: tuple[ProofSlot, ...] = C1_SLOTS
+
+
+# --- resolved shape ------------------------------------------------------------
+
+class ResolvedMember(NamedTuple):
+    family_id: str
+    #: The slot this member comes from; None for the owner residual.
+    slot: str | None
+    member_id: str
+    provider: str
+    role: MemberRole
+    #: Product path every selector lies inside (RepositorySelector.physical).
+    physical: str
+    #: Node ids, or a whole file when every collected node of it is selected.
+    product_selectors: tuple[str, ...]
+    deselected_markers: tuple[str, ...]
+    gates: tuple[GateLevel, ...]
+    nodes: int
+    tier_b_nodes: int
+
+    def repository_selector(self) -> RepositorySelector:
+        return RepositorySelector(self.family_id, "member", self.member_id, PRODUCT,
+                                  self.physical, self.product_selectors)
+
+
+class DeferredSlot(NamedTuple):
+    slot: str
+    families: tuple[str, ...]
+    reason: str
+
+
+class ResolvedFamily(NamedTuple):
+    family_id: str
+    triggers: tuple[str, ...]
+    members: tuple[ResolvedMember, ...]
+
+    def members_at(self, gate: GateLevel) -> tuple[ResolvedMember, ...]:
+        return tuple(m for m in self.members if gate in m.gates)
+
+    def trigger_selectors(self) -> tuple[RepositorySelector, ...]:
+        return tuple(RepositorySelector(self.family_id, "trigger", t, PRODUCT, t) for t in self.triggers)
+
+
+class CohortResolution(NamedTuple):
+    cohort: str
+    source: str
+    families: tuple[ResolvedFamily, ...]
+    residual_family: str
+    #: Slots not required at T1/T2, with the reason; required at T3.
+    not_required_t1_t2: tuple[DeferredSlot, ...]
+
+    def family(self, family_id: str) -> ResolvedFamily:
+        for family in self.families:
+            if family.family_id == family_id:
+                return family
+        raise ContractError("SLOT_FAMILY_UNKNOWN: " + family_id)
+
+
+# --- policy validation -----------------------------------------------------------
+
+def _under(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+def validate_policy(cohorts: Iterable[CohortPolicy], slots: Iterable[ProofSlot]) -> None:
+    """The policy itself is export source; a malformed entry refuses before use."""
+    cohorts, slots = tuple(cohorts), tuple(slots)
+    by_cohort = {c.id: c for c in cohorts}
+    if len(by_cohort) != len(cohorts):
+        raise ContractError("SLOT_POLICY_INVALID: duplicate cohort")
+    ids = [s.id for s in slots]
+    if len(set(ids)) != len(ids):
+        raise ContractError("SLOT_POLICY_INVALID: duplicate slot")
+    for cohort in cohorts:
+        families = [f for f, _t in cohort.triggers]
+        if len(set(families)) != len(families) or cohort.residual_family not in families:
+            raise ContractError("SLOT_POLICY_INVALID: cohort families " + cohort.id)
+        if any(not triggers for _f, triggers in cohort.triggers):
+            raise ContractError("SLOT_POLICY_INVALID: empty triggers " + cohort.id)
+    for slot in slots:
+        cohort = by_cohort.get(slot.cohort)
+        valid = (
+            len(slot.id) <= SLOT_ID_MAX and SLOT_ID.fullmatch(slot.id) is not None
+            and cohort is not None and slot.families and len(set(slot.families)) == len(slot.families)
+            and all(f in dict(cohort.triggers) and f != cohort.residual_family for f in slot.families)
+            and isinstance(slot.role, MemberRole) and slot.allowed_roots
+            and slot.gates and set(slot.gates) <= set(ALL_GATES)
+            and ((slot.provider == NODE_TEST_PROVIDER and slot.world == NODE_WORLD
+                  and all((r.rstrip("/") + "/").startswith(NODE_TEST_ROOTS) for r in slot.allowed_roots))
+                 or (slot.world in {ROOT_WORLD, *WORLD_PROVIDERS.values()}
+                     and slot.provider == _world_provider(slot.world)))
+        )
+        if not valid:
+            raise ContractError("SLOT_POLICY_INVALID: " + slot.id)
+
+
+def _world_provider(world: str) -> str:
+    """The pytest provider of a Python world; the root world uses plain `pytest`."""
+    return next((p for p, w in WORLD_PROVIDERS.items() if w == world), PYTEST_PROVIDER)
+
+
+def _member_prefix(provider: str) -> str:
+    return WORLD_MEMBER_PREFIXES.get(provider, provider)
+
+
+def _common_parent(paths: Iterable[str]) -> str:
+    split = [p.split("/") for p in paths]
+    common = []
+    for parts in zip(*split, strict=False):
+        if len(set(parts)) != 1:
+            break
+        common.append(parts[0])
+    return "/".join(common)
+
+
+def _physical(files: Iterable[str]) -> str:
+    files = sorted(set(files))
+    return files[0] if len(files) == 1 else _common_parent(files)
+
+
+def _compact(selected: Iterable[str], collected_by_file: Mapping[str, frozenset[str]]) -> tuple[str, ...]:
+    """Node ids -> selectors: a whole file when every collected node of it is selected."""
+    by_file: dict[str, set[str]] = {}
+    for nodeid in selected:
+        by_file.setdefault(nodeid.partition("::")[0], set()).add(nodeid)
+    out = []
+    for file, nodeids in sorted(by_file.items()):
+        out.extend([file] if nodeids == collected_by_file[file] else sorted(nodeids))
+    return tuple(out)
+
+
+# --- resolver -------------------------------------------------------------------------
+
+def resolve_cohorts(
+    inventory: CandidateInventory,
+    dynamic: Iterable[str],
+    *,
+    cohorts: Iterable[CohortPolicy] = COHORTS,
+    slots: Iterable[ProofSlot] = SLOTS,
+) -> tuple[CohortResolution, ...]:
+    """Inventory + policy -> one resolution per DYNAMIC cohort, fail-closed.
+
+    Refusals (all `ContractError`, checked before anything is resolved):
+    SLOT_UNKNOWN (a tag the policy does not define), SLOT_COHORT_NOT_DYNAMIC (a tag
+    of a known cohort outside `dynamic`), SLOT_PROVIDER_MISMATCH (a pytest tag on a
+    Node slot or a Node header on a pytest slot), SLOT_OUTSIDE_WORLD (a pytest tag
+    collected in another Python world than the slot's), SLOT_OUTSIDE_ROOT (a tag
+    outside every allowed root of the slot), SLOT_EMPTY (a slot of a DYNAMIC cohort
+    with no collected node at all). Tier never refuses (R2).
+    """
+    cohorts, slots = tuple(cohorts), tuple(slots)
+    validate_policy(cohorts, slots)
+    dynamic = frozenset(dynamic)
+    by_cohort = {c.id: c for c in cohorts}
+    unknown_cohorts = sorted(dynamic - set(by_cohort))
+    if unknown_cohorts:
+        raise ContractError("SLOT_COHORT_UNKNOWN: " + ", ".join(unknown_cohorts))
+    by_slot = {s.id: s for s in slots}
+
+    # Every tag, Python and Node, as (slot, kind, world, file, nodeid, tier_b).
+    tags = [(slot, PYTEST_PROVIDER, n.world, n.nodeid.partition("::")[0], n.nodeid, n.tier_b)
+            for n in inventory.python for slot in n.slots]
+    tags += [(slot, NODE_TEST_PROVIDER, NODE_WORLD, f.path, f.path, False)
+             for f in inventory.node for slot in f.slots]
+    for slot_id, kind, world, file, where, _tier in sorted(tags):
+        slot = by_slot.get(slot_id)
+        if slot is None:
+            raise ContractError(f"SLOT_UNKNOWN: {where} {slot_id!r}")
+        if slot.cohort not in dynamic:
+            raise ContractError(f"SLOT_COHORT_NOT_DYNAMIC: {where} {slot_id!r} cohort {slot.cohort}")
+        if (kind == NODE_TEST_PROVIDER) != (slot.provider == NODE_TEST_PROVIDER):
+            raise ContractError(f"SLOT_PROVIDER_MISMATCH: {where} {slot_id!r} is a {slot.provider} slot")
+        if world != slot.world:
+            raise ContractError(f"SLOT_OUTSIDE_WORLD: {where} {slot_id!r} is collected in {world}, slot world {slot.world}")
+        if not any(_under(file, root) for root in slot.allowed_roots):
+            raise ContractError(f"SLOT_OUTSIDE_ROOT: {where} {slot_id!r} allowed {list(slot.allowed_roots)}")
+
+    collected_by_file: dict[str, set[str]] = {}
+    for node in inventory.python:
+        collected_by_file.setdefault(node.nodeid.partition("::")[0], set()).add(node.nodeid)
+    frozen = {file: frozenset(ids) for file, ids in collected_by_file.items()}
+
+    result = []
+    for cohort_id in sorted(dynamic):
+        cohort = by_cohort[cohort_id]
+        cohort_slots = sorted((s for s in slots if s.cohort == cohort_id), key=lambda s: s.id)
+        empty = sorted(s.id for s in cohort_slots if not any(t[0] == s.id for t in tags))
+        if empty:
+            raise ContractError("SLOT_EMPTY: " + ", ".join(empty))
+        members: dict[str, list[ResolvedMember]] = {f: [] for f, _t in cohort.triggers}
+        deferred = []
+        for slot in cohort_slots:
+            hits = sorted({(t[4], t[5]) for t in tags if t[0] == slot.id})
+            tier_b = sum(1 for _n, b in hits if b)
+            all_tier_b = slot.provider != NODE_TEST_PROVIDER and tier_b == len(hits)
+            gates = T3_ONLY if all_tier_b else slot.gates
+            if GateLevel.T1 not in slot.gates or GateLevel.T2 not in slot.gates:
+                deferred.append(DeferredSlot(slot.id, slot.families, DEFER_POLICY))
+            elif all_tier_b:
+                deferred.append(DeferredSlot(slot.id, slot.families, DEFER_ALL_TIER_B))
+            ids = [n for n, _b in hits]
+            selectors = tuple(ids) if slot.provider == NODE_TEST_PROVIDER else _compact(ids, frozen)
+            physical = _physical(s.partition("::")[0] for s in selectors)
+            for family in slot.families:
+                members[family].append(ResolvedMember(
+                    family, slot.id, f"{_member_prefix(slot.provider)}:{physical}", slot.provider,
+                    slot.role, physical, selectors, ("tier_b",) if all_tier_b else (),
+                    gates, len(hits), tier_b))
+        # R3: every untagged node under the owner root belongs to the residual.
+        root = cohort.owner_root
+        untagged_py = [n for n in inventory.python if not n.slots and _under(n.nodeid.partition("::")[0], root)]
+        untagged_js = [f.path for f in inventory.node
+                       if not f.slots and _under(f.path, root) and f.path.endswith(NODE_TEST_SUFFIX)]
+        by_world: dict[str, list] = {}
+        for node in untagged_py:
+            by_world.setdefault(node.world, []).append(node)
+        for world, nodes in sorted(by_world.items()):
+            provider = _world_provider(world)
+            selectors = _compact((n.nodeid for n in nodes), frozen)
+            members[cohort.residual_family].append(ResolvedMember(
+                cohort.residual_family, None, f"{_member_prefix(provider)}:{root}", provider,
+                MemberRole.ORACLE, root, selectors, (), ALL_GATES, len(nodes),
+                sum(1 for n in nodes if n.tier_b)))
+        if untagged_js:
+            members[cohort.residual_family].append(ResolvedMember(
+                cohort.residual_family, None, f"{NODE_TEST_PROVIDER}:{root}", NODE_TEST_PROVIDER,
+                MemberRole.ORACLE, root, tuple(sorted(untagged_js)), (), ALL_GATES, len(untagged_js), 0))
+        families = []
+        for family_id, triggers in sorted(cohort.triggers):
+            ordered = tuple(sorted(members[family_id], key=lambda m: (m.member_id, m.slot or "")))
+            ids = [m.member_id for m in ordered]
+            if len(set(ids)) != len(ids):
+                raise ContractError("SLOT_MEMBER_COLLISION: " + family_id + " " + str(sorted(ids)))
+            families.append(ResolvedFamily(family_id, tuple(sorted(triggers)), ordered))
+        result.append(CohortResolution(cohort_id, inventory.source, tuple(families),
+                                       cohort.residual_family,
+                                       tuple(sorted(deferred))))
+    return tuple(result)
+
+
+def resolution_rows(resolution: CohortResolution) -> tuple[tuple[str, ...], ...]:
+    """Flat, sorted table: family, slot, member, role, gates, deselected, selectors."""
+    return tuple(
+        (m.family_id, m.slot or "(residual)", m.member_id, m.role.value,
+         "+".join(g.value for g in m.gates), ",".join(m.deselected_markers) or "-",
+         f"{m.nodes}/{m.tier_b_nodes}b", " ".join(m.product_selectors))
+        for f in resolution.families for m in f.members)

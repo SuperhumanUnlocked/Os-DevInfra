@@ -79,6 +79,9 @@ DECLARED = {
     "Gepetto/E3/quality/member_coverage.py": QUALITY_UNKNOWN,
     "Gepetto/E3/quality/node_test.py": QUALITY_UNKNOWN,
     "Gepetto/E3/quality/planner.py": QUALITY_MACHINERY,
+    # BL-182 AP-2 WO-2-B: slot policy + resolver, unwired; fails closed until a
+    # factory consumes it (WO-2-C decides its class).
+    "Gepetto/E3/quality/proof_slots.py": QUALITY_UNKNOWN,
     "Gepetto/E3/quality/source.py": QUALITY_UNKNOWN,
     WORLDS: QUALITY_DIGEST_BOUND,
     "Gepetto/E3/quality/tests/consumer_map.py": QUALITY_BOUNDED,
