@@ -200,7 +200,8 @@ class TestOwnershipInventoryRules:
 
     def test_the_live_product_inventory_satisfies_every_rule(self):
         live = json.loads((reference().root / OWNERSHIP_INVENTORY).read_text(encoding="utf-8"))
-        assert validate_ownership_inventory(live)
+        # Validity is "no ContractError"; the returned node set is legitimately empty once all debt is paid.
+        validate_ownership_inventory(live)
 
     def test_an_exempt_reason_outside_the_fixed_set_is_refused(self):
         bad = inventory(exempt={"Gepetto/Epoptis/": [self.LOOSE]})
