@@ -145,7 +145,14 @@ def maintained_location(selector):
 # so no DevInfra catalog self-check is projected into product plans for them.
 
 
-def maintained_declarations(families):
+def maintained_declarations(families,resolved=None):
+    """Repository projection of `families`.
+
+    `resolved` (BL-182 WO-2-C) maps `(family_id, member_id)` of a DYNAMIC cohort's
+    members to the `RepositorySelector` its resolver produced; those members are
+    projected exactly as resolved. Without it the output is the pinned projection.
+    """
+    resolved=dict(resolved or {})
     out=[]
     for family in families:
         if family.id not in set(PRODUCT_FAMILY_IDS)|set(SELF_TEST_FAMILY_IDS):
@@ -154,6 +161,12 @@ def maintained_declarations(families):
             world,physical=maintained_location(trigger)
             out.append(RepositorySelector(family.id,'trigger',trigger,world,physical))
         for member in family.members:
+            dynamic=resolved.pop((family.id,member.id),None)
+            if dynamic is not None:
+                if family.id not in PRODUCT_FAMILY_IDS or dynamic.key!=(family.id,'member',member.id) or dynamic.world!=PRODUCT:
+                    raise ContractError('DYNAMIC_PROJECTION_INVALID: '+family.id+' '+member.id)
+                out.append(dynamic)
+                continue
             selector=member.id.partition(':')[2]
             world,physical=maintained_location(selector)
             projection=(physical,) if family.id in PRODUCT_FAMILY_IDS else ()
@@ -165,6 +178,8 @@ def maintained_declarations(families):
             for name in classes:
                 selector='Gepetto/E3/comms_harness/tests/'+module+'::'+name
                 out.append(RepositorySelector('e3.comms_harness_capture','full_pytest_exclusion',selector,PRODUCT,selector))
+    if resolved:
+        raise ContractError('DYNAMIC_PROJECTION_UNUSED: '+str(sorted(resolved)))
     return tuple(sorted(out,key=lambda d:d.key))
 
 

@@ -27,6 +27,7 @@ from .catalog_owners import (
     DEVTOOLS_OWNER,
     DEVTOOLS_PREFIX,
     owner_families,
+    residual_family,
 )
 from .catalog_s1 import s1_families as _s1_families
 from .catalog_scoped import scoped_families
@@ -50,6 +51,8 @@ from .contracts import (
     require_reachable_marker_exempt_evidence,
 )
 from .identity import ContractError, require_schema, require_text, strict_object
+from .catalog_cohorts import CohortRecord, dynamic_member, require_cohort_records, resolve_dynamic
+from .proof_slots import CohortMode, CohortResolution, DynamicCohorts
 from .repository_policy import (
     PRODUCT,
     RESIDUAL_FAMILY_SUFFIX,
@@ -173,6 +176,8 @@ class EvidenceCatalog:
     machine_consumed_documents: tuple[str, ...] = ()
 
     repository_selectors: tuple[RepositorySelector, ...] = ()
+    # BL-182 WO-2-C (R6: an extension of v2). Empty for an all-LEGACY catalog.
+    cohorts: tuple[CohortRecord, ...] = ()
 
     def __post_init__(self) -> None:
         require_catalog_schema(self.schema_version)
@@ -269,6 +274,7 @@ class EvidenceCatalog:
         )
 
         validate_declarations(self.families,self.repository_selectors)
+        require_cohort_records(self)
 
     def declaration(self,family_id,kind,logical):
         for item in self.repository_selectors:
@@ -308,6 +314,7 @@ class EvidenceCatalog:
             "owner_boundaries": [item.to_dict() for item in self.owner_boundaries],
             "provider_contexts": [item.to_dict() for item in self.provider_contexts],
             "schema_version": self.schema_version,
+            **({"cohorts": [item.to_dict() for item in self.cohorts]} if self.cohorts else {}),
         }
 
     @property
@@ -322,9 +329,13 @@ class EvidenceCatalog:
                 "repository_selectors", "schema_version", "families", "provider_contexts",
                 "owner_boundaries", "irrelevant_surfaces",
                 "machine_consumed_documents",
+                # Present only when a cohort was built DYNAMIC; never empty then.
+                *(("cohorts",) if isinstance(value, dict) and "cohorts" in value else ()),
             ),
             contract="EvidenceCatalog",
         )
+        if "cohorts" in item and (not isinstance(item["cohorts"], list) or not item["cohorts"]):
+            raise ContractError("catalog.cohorts must be a non-empty array when present")
         for field in (
             "repository_selectors", "families", "provider_contexts", "owner_boundaries", "irrelevant_surfaces",
             "machine_consumed_documents",
@@ -339,6 +350,7 @@ class EvidenceCatalog:
             tuple(item["irrelevant_surfaces"]),
             tuple(item["machine_consumed_documents"]),
             tuple(RepositorySelector.from_dict(value) for value in item["repository_selectors"]),
+            tuple(CohortRecord.from_dict(value) for value in item.get("cohorts", ())),
         )
 
 
@@ -375,8 +387,13 @@ def require_structural_ownership(catalog: Any) -> None:
         if declaration.world == PRODUCT
         for selector in declaration.product_selectors
     ]
+    # BL-182 WO-2-C. A DYNAMIC owner is owned whole by its candidate's inventory:
+    # the factory's census (`_require_cohort_census`) places every node under the
+    # root in a slot member or the residual before the catalog exists, and a new
+    # test is a new candidate, hence a new inventory.
+    dynamic_owners = {record.owner for record in getattr(catalog, "cohorts", ())}
     for boundary in catalog.owner_boundaries:
-        if not boundary.complete:
+        if not boundary.complete or boundary.owner in dynamic_owners:
             continue
         sweep = {
             *boundary.blocking_family_ids, *boundary.peer_family_ids,
@@ -595,13 +612,17 @@ UI_DISPOSITIONS = {
 }
 
 
+UI_PROPERTIES = {
+    "completion": "Completion outcomes preserve partial output, budget-cut meaning and escaped presentation.",
+    "pending": "Pending reconciliation respects authoritative absence, terminal state and failed-source retention.",
+    "runtime": "Runtime preferences and status preserve canonical overrides, profiles and recovery identity.",
+    "behavior": "Pending chat/runtime work remains visible; health progress, Stop permission and governance/control-state projection remain truthful.",
+}
+
+
 def _ui_families() -> tuple[EvidenceFamily, ...]:
-    properties = {
-        "completion": "Completion outcomes preserve partial output, budget-cut meaning and escaped presentation.",
-        "pending": "Pending reconciliation respects authoritative absence, terminal state and failed-source retention.",
-        "runtime": "Runtime preferences and status preserve canonical overrides, profiles and recovery identity.",
-        "behavior": "Pending chat/runtime work remains visible; health progress, Stop permission and governance/control-state projection remain truthful.",
-    }
+    """C1 LEGACY: the pinned UI Families (`UI_PATHS`, `UI_SUITES`, `UI_PROOF`, `UI_CONSUMER`)."""
+    properties = UI_PROPERTIES
     return tuple(
         _family(
             "ec_ui." + key, prop, UI_OWNER,
@@ -625,6 +646,36 @@ def _ui_families() -> tuple[EvidenceFamily, ...]:
         )
         for key, prop in properties.items()
     )
+
+
+# BL-182 WO-2-C. C1 DYNAMIC: the same four Families and the owner residual,
+# built from a candidate inventory through `proof_slots.resolve_cohorts` instead
+# of the pins above (R2: no fallback to them). Triggers are the policy's (R4);
+# members carry their resolved gates, and `_require_gate_binding` proves the
+# catalog binds each exactly there (R3).
+def _dynamic_ui_families(resolution: CohortResolution) -> tuple[EvidenceFamily, ...]:
+    """C1 DYNAMIC: the four UI Families and `ec_ui.residual_tests`, from one resolution."""
+    families = tuple(
+        _family(
+            "ec_ui." + key, prop, UI_OWNER, resolution.family("ec_ui." + key).triggers,
+            EdgeQuality.EXPLICIT,
+            tuple(dynamic_member(m) for m in resolution.family("ec_ui." + key).members),
+            fallback="OWNER:" + UI_OWNER, evidence_category=EvidenceCategory.PRODUCT,
+        )
+        for key, prop in UI_PROPERTIES.items()
+    )
+    if resolution.residual_empty_proven:
+        # R5: proven empty -> omitted (see CohortRecord); the record keeps the fact.
+        return families
+    residual = resolution.family(resolution.residual_family)
+    return (*families, replace(
+        residual_family(UI_OWNER), triggers=residual.triggers,
+        members=tuple(dynamic_member(m) for m in residual.members),
+    ))
+
+
+#: Cohort -> DYNAMIC builder. A DYNAMIC cohort without one refuses.
+_DYNAMIC_BUILDERS = {"C1": _dynamic_ui_families}
 
 
 # BL-147 AP-2 (WO-2-A census, PL rulings 2026-09-23). The one declaration of every
@@ -682,8 +733,18 @@ def _with_dispositions(families: tuple[EvidenceFamily, ...]) -> tuple[EvidenceFa
     )
 
 
-def representative_catalog(required_context: ExecutionContext) -> EvidenceCatalog:
-    """Bind the maintained evidence catalog to the required execution context."""
+def representative_catalog(
+    required_context: ExecutionContext, *, dynamic: DynamicCohorts | None = None,
+) -> EvidenceCatalog:
+    """Bind the maintained evidence catalog to the required execution context.
+
+    Each cohort is built in its export-owned mode (`proof_slots.COHORT_MODES`).
+    `dynamic` is the trusted test/proof override that builds the named cohorts
+    DYNAMIC from its inventory; production entry points never pass it, and with
+    every cohort LEGACY the catalog is the pinned one, byte for byte.
+    """
+    resolutions = resolve_dynamic(dynamic, _DYNAMIC_BUILDERS)
+    ui_families = _DYNAMIC_BUILDERS["C1"](resolutions["C1"]) if "C1" in resolutions else _ui_families()
     families = _s1_families()
     m2_families = _m2_families()
     dev_families = devinfra_families()
@@ -695,9 +756,15 @@ def representative_catalog(required_context: ExecutionContext) -> EvidenceCatalo
     all_families = _with_dispositions(
         families + m2_families + dev_families + assessment_families
         + directory_scoped + shared_families + ec_bootstrap_families
-        + ec_capability_families + _ui_families()
+        + ec_capability_families
+        + tuple(f for f in ui_families if not f.id.endswith(RESIDUAL_FAMILY_SUFFIX))
     )
-    all_families=(*all_families,*owner_families())
+    # A DYNAMIC cohort owns its residual: rebuilt from the resolution, or omitted
+    # when proven empty. Every other residual stays the pinned one.
+    dynamic_owned = {f.id: f for f in ui_families if f.id.endswith(RESIDUAL_FAMILY_SUFFIX)}
+    dynamic_residuals = {r.residual_family for r in resolutions.values()}
+    all_families=(*all_families,*(dynamic_owned.get(f.id, f) for f in owner_families()
+                                  if f.id not in dynamic_residuals or f.id in dynamic_owned))
     # Residual Families are swept by owner, never blocked on (catalog_owners).
     blocking_families = tuple(
         family for family in all_families
@@ -722,7 +789,9 @@ def representative_catalog(required_context: ExecutionContext) -> EvidenceCatalo
     )
     catalog = EvidenceCatalog(
         schema_version=2,
-        repository_selectors=maintained_declarations(all_families),
+        repository_selectors=maintained_declarations(all_families, {
+            (m.family_id, m.member_id): m.repository_selector()
+            for r in resolutions.values() for f in r.families for m in f.members}),
         families=all_families,
         provider_contexts=(
             ProviderContext(PYTEST_PROVIDER, required_context),
@@ -853,6 +922,12 @@ def representative_catalog(required_context: ExecutionContext) -> EvidenceCatalo
         irrelevant_surfaces=(UI_PREFIX + "assets/os.ico", "Gepetto/Gepetto.ico"),
         machine_consumed_documents=tuple(
             document for document, _consumer in DOCUMENTATION_CONSUMERS
+        ),
+        cohorts=tuple(
+            CohortRecord(r.cohort, CohortMode.DYNAMIC.value, r.owner, r.residual_family, r.source,
+                         r.residual_empty_proven,
+                         tuple(sorted({m.slot for f in r.families for m in f.members if m.slot})))
+            for _name, r in sorted(resolutions.items())
         ),
     )
     require_structural_ownership(catalog)

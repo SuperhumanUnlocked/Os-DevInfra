@@ -10,8 +10,13 @@ candidate can move a tagged test but never re-decide what the test proves.
 into per-Family resolved members for every cohort in `dynamic`: the slot members,
 the owner residual (every untagged pytest node and untagged `*.test.js` under the
 owner root), the triggers, and an explicit list of slots that bind at T3 only.
-Not wired into any catalog factory yet (WO-2-C): this module reads nothing but
-its arguments.
+It reads nothing but its arguments.
+
+Each cohort has one export-owned mode (`COHORT_MODES`, BL-182 WO-2-C R1): LEGACY
+builds the cohort from its catalog pins, DYNAMIC from an inventory through this
+resolver (`catalog.representative_catalog(..., dynamic=DynamicCohorts(...))`).
+A candidate cannot change a mode: the mapping is read-only export source, and the
+only candidate input, the inventory, carries tags, never a mode.
 
 Output is sorted at every level, so the same inventory always yields the same
 resolution, and therefore the same digest once a factory projects it.
@@ -20,6 +25,9 @@ resolution, and therefore the same digest once a factory projects it.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from enum import Enum
+from types import MappingProxyType
 from typing import NamedTuple
 
 from .catalog_bootstrap import CADDYFILE
@@ -42,11 +50,53 @@ NODE_WORLD = "node"
 ALL_GATES: tuple[GateLevel, ...] = (GateLevel.T1, GateLevel.T2, GateLevel.T3)
 T3_ONLY: tuple[GateLevel, ...] = (GateLevel.T3,)
 
-#: Why a slot is not required at T1/T2. POLICY: the slot's declared gates are T3
-#: only. ALL_TIER_B: every node the candidate tagged is tier_b (R2, Product
-#: autonomy); the Family then has no T1/T2 evidence for that slot.
-DEFER_POLICY = "POLICY_T3_ONLY"
+#: Why a slot is not required at T1/T2. There is no policy-level gate (WO-2-C R3):
+#: a slot is required at every gate where it has runnable nodes, so the one reason
+#: is ALL_TIER_B -- every node the candidate tagged is tier_b (Product autonomy),
+#: and the Family then has no T1/T2 evidence for that slot.
 DEFER_ALL_TIER_B = "ALL_TIER_B"
+
+
+class CohortMode(str, Enum):
+    LEGACY = "LEGACY"
+    DYNAMIC = "DYNAMIC"
+
+
+#: R1: one export-owned mode per cohort. Read-only; a candidate never reaches it.
+COHORT_MODES: Mapping[str, CohortMode] = MappingProxyType({"C1": CohortMode.LEGACY})
+
+
+@dataclass(frozen=True)
+class DynamicCohorts:
+    """Trusted test/proof input: resolve `cohorts` DYNAMIC from `inventory`.
+
+    Only DevInfra code constructs it (tests and proofs; no production entry point
+    passes one). It overrides `COHORT_MODES` for the named cohorts and nothing else.
+    """
+    cohorts: frozenset[str]
+    inventory: CandidateInventory
+
+    def __post_init__(self) -> None:
+        if (not isinstance(self.cohorts, frozenset) or not self.cohorts
+                or not all(isinstance(c, str) for c in self.cohorts)):
+            raise ContractError("COHORT_MODE_INVALID: cohorts must be a non-empty frozenset")
+        unknown = sorted(self.cohorts - set(COHORT_MODES))
+        if unknown:
+            raise ContractError("COHORT_MODE_INVALID: unknown cohorts " + ", ".join(unknown))
+        if not isinstance(self.inventory, CandidateInventory):
+            raise ContractError("COHORT_MODE_INVALID: inventory must be a CandidateInventory")
+
+
+def effective_modes(dynamic: DynamicCohorts | None) -> dict[str, CohortMode]:
+    """The export modes, with the trusted DYNAMIC override applied."""
+    if dynamic is not None and not isinstance(dynamic, DynamicCohorts):
+        raise ContractError("COHORT_MODE_UNTRUSTED: " + type(dynamic).__name__)
+    modes = dict(COHORT_MODES)
+    for cohort in (dynamic.cohorts if dynamic else ()):
+        modes[cohort] = CohortMode.DYNAMIC
+    if dynamic is None and any(m is CohortMode.DYNAMIC for m in modes.values()):
+        raise ContractError("COHORT_INVENTORY_REQUIRED: a DYNAMIC cohort needs an inventory")
+    return modes
 
 
 class ProofSlot(NamedTuple):
@@ -57,7 +107,6 @@ class ProofSlot(NamedTuple):
     provider: str
     world: str
     allowed_roots: tuple[str, ...]
-    gates: tuple[GateLevel, ...]
 
 
 class CohortPolicy(NamedTuple):
@@ -98,12 +147,12 @@ C1 = CohortPolicy(
 
 C1_SLOTS: tuple[ProofSlot, ...] = (
     *(ProofSlot(f"ec_ui.{key}.oracle", "C1", (f"ec_ui.{key}",), MemberRole.ORACLE,
-                NODE_TEST_PROVIDER, NODE_WORLD, (UI_ROOT,), ALL_GATES)
+                NODE_TEST_PROVIDER, NODE_WORLD, (UI_ROOT,))
       for key in ("behavior", "completion", "pending", "runtime")),
     ProofSlot("ec_ui.ledger.wiring", "C1", UI_FAMILIES, MemberRole.WIRING,
-              PYTEST_PROVIDER, ROOT_WORLD, (UI_LEDGER_ROOT,), ALL_GATES),
+              PYTEST_PROVIDER, ROOT_WORLD, (UI_LEDGER_ROOT,)),
     ProofSlot("ec_ui.router_launch.wiring", "C1", ("ec_ui.behavior", "ec_ui.runtime"),
-              MemberRole.WIRING, PYTEST_PROVIDER, ROOT_WORLD, (ROUTER_LAUNCH_ROOT,), T3_ONLY),
+              MemberRole.WIRING, PYTEST_PROVIDER, ROOT_WORLD, (ROUTER_LAUNCH_ROOT,)),
 )
 
 #: Every cohort the export defines slots for. A cohort's slots are known whether
@@ -160,6 +209,11 @@ class CohortResolution(NamedTuple):
     residual_family: str
     #: Slots not required at T1/T2, with the reason; required at T3.
     not_required_t1_t2: tuple[DeferredSlot, ...]
+    owner: str
+    owner_root: str
+    #: R5: the inventory shows every node under the owner root in a slot, so the
+    #: residual has no member. The one case a member-less residual is allowed.
+    residual_empty_proven: bool
 
     def family(self, family_id: str) -> ResolvedFamily:
         for family in self.families:
@@ -196,7 +250,6 @@ def validate_policy(cohorts: Iterable[CohortPolicy], slots: Iterable[ProofSlot])
             and cohort is not None and slot.families and len(set(slot.families)) == len(slot.families)
             and all(f in dict(cohort.triggers) and f != cohort.residual_family for f in slot.families)
             and isinstance(slot.role, MemberRole) and slot.allowed_roots
-            and slot.gates and set(slot.gates) <= set(ALL_GATES)
             and ((slot.provider == NODE_TEST_PROVIDER and slot.world == NODE_WORLD
                   and all((r.rstrip("/") + "/").startswith(NODE_TEST_ROOTS) for r in slot.allowed_roots))
                  or (slot.world in {ROOT_WORLD, *WORLD_PROVIDERS.values()}
@@ -305,10 +358,9 @@ def resolve_cohorts(
             hits = sorted({(t[4], t[5]) for t in tags if t[0] == slot.id})
             tier_b = sum(1 for _n, b in hits if b)
             all_tier_b = slot.provider != NODE_TEST_PROVIDER and tier_b == len(hits)
-            gates = T3_ONLY if all_tier_b else slot.gates
-            if GateLevel.T1 not in slot.gates or GateLevel.T2 not in slot.gates:
-                deferred.append(DeferredSlot(slot.id, slot.families, DEFER_POLICY))
-            elif all_tier_b:
+            # R3: required wherever it has runnable nodes; wholly tier_b -> T3 only.
+            gates = T3_ONLY if all_tier_b else ALL_GATES
+            if all_tier_b:
                 deferred.append(DeferredSlot(slot.id, slot.families, DEFER_ALL_TIER_B))
             ids = [n for n, _b in hits]
             selectors = tuple(ids) if slot.provider == NODE_TEST_PROVIDER else _compact(ids, frozen)
@@ -346,7 +398,8 @@ def resolve_cohorts(
             families.append(ResolvedFamily(family_id, tuple(sorted(triggers)), ordered))
         result.append(CohortResolution(cohort_id, inventory.source, tuple(families),
                                        cohort.residual_family,
-                                       tuple(sorted(deferred))))
+                                       tuple(sorted(deferred)), cohort.owner, root,
+                                       not untagged_py and not untagged_js))
     return tuple(result)
 
 

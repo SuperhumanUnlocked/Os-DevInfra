@@ -16,7 +16,7 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 | `gepetto_devinfra/quality/qualification.py::qualify_development` / `qualify_integration` | Use the productive planner's shared selection computation and normal verified input readers. Return `QualificationResult` with `qualification_only=true`, `execution_authority=none` and an engine-content fingerprint, not VERIFIED export/run identity. Productive planning still enforces selected-export identity. |
 | `consumer_nodes.py::collect_consumers` | Bounded requested-module pytest collection per canonical world; inherited markers and source/interpreter/cache identity are checked. It executes collection hooks, not test bodies; failures, partial/empty evidence or stale inputs refuse. |
 | `consumer_nodes.py::collect_inventory` | Candidate-node inventory: every collected node of every Python world plus the Node test files, with literal proof slots and effective `tier_b`. Same subprocess boundary and identity checks; uncached. Nothing in planner, catalog or execution consumes it yet. |
-| `proof_slots.py::resolve_cohorts` | Export-owned slot policy (C1) and the resolver from an inventory to per-Family members, residual and T3-only slots. Pure function of its arguments; unwired. |
+| `proof_slots.py::resolve_cohorts` | Export-owned slot policy and cohort modes (C1 = LEGACY), and the resolver from an inventory to per-Family members, residual and T3-only slots. Consumed only by the DYNAMIC catalog path (`representative_catalog(..., dynamic=...)`), which no production entry point uses. |
 
 **Candidate-node inventory contract** (`collect_inventory(product_root, canonical_python, slots)`):
 - **Python worlds.** Each world is collected whole in its own interpreter, with `--collect-only -n 0`, no addopts and no cache provider.
@@ -53,54 +53,77 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 - Every call collects; wall time is bounded by `INVENTORY_TIMEOUT`, not amortized.
 - Proof: `tests/quality/test_candidate_inventory.py`.
 
-**Proof-slot policy and resolver** (`proof_slots.py`, BL-182 AP-2).
-Nothing in the catalog factories, planner, execution or receipts reads this module yet.
+**Proof-slot policy, cohort modes and the DYNAMIC catalog path** (`proof_slots.py`, `catalog.py`, BL-182 AP-2).
+- **Cohort mode (R1).** `proof_slots.COHORT_MODES` holds one export-owned mode per cohort, `LEGACY` or `DYNAMIC`.
+  - It is read-only (`MappingProxyType`). Today C1 = `LEGACY`.
+  - With every cohort `LEGACY`, `representative_catalog(context)` is the pinned catalog, and its digest is pinned in `tests/quality/test_cohort_mode.py`.
+  - A candidate cannot change a mode: its only input, the inventory, carries tags. A mode-like tag is an unknown slot.
+- **DYNAMIC path (tests and proofs only).** `representative_catalog(context, dynamic=DynamicCohorts(cohorts, inventory))` builds the named cohorts from `inventory` through `resolve_cohorts`.
+  - `effective_modes` accepts only that export type, so a mapping or string refuses.
+  - No production entry point passes it; a test checks every call site in the package.
+  - If an export mode is ever `DYNAMIC` with no inventory supplied, the build refuses.
+  - Rewiring the entry points is AP-3.
 - **Policy.** Export-owned source; a tag declares membership only.
-  - `COHORTS` and `SLOTS` hold, per slot: Families, role, provider, world, allowed roots and required gates.
+  - `COHORTS` and `SLOTS` hold, per slot: Families, role, provider, world and allowed roots.
+  - There are no policy gates (R3).
   - `validate_policy` refuses a malformed entry (`SLOT_POLICY_INVALID`) before any use.
-  - Today only C1 (EC.UI) is defined.
 
-| C1 slot | Provider / world | Families | Role | Allowed root | Gates |
-|---|---|---|---|---|---|
-| `ec_ui.{behavior,completion,pending,runtime}.oracle` | `node_test` / node | its one `ec_ui.<key>` | oracle | `Gepetto/EC/ui` | T1, T2, T3 |
-| `ec_ui.ledger.wiring` | `pytest` / root | all four | wiring | `Gepetto/EC/ui/tests` | T1, T2, T3 |
-| `ec_ui.router_launch.wiring` | `pytest` / root | `ec_ui.behavior`, `ec_ui.runtime` | wiring | `Gepetto/EC/router/tests` | T3 |
+| C1 slot | Provider / world | Families | Role | Allowed root |
+|---|---|---|---|---|
+| `ec_ui.{behavior,completion,pending,runtime}.oracle` | `node_test` / node | its one `ec_ui.<key>` | oracle | `Gepetto/EC/ui` |
+| `ec_ui.ledger.wiring` | `pytest` / root | all four | wiring | `Gepetto/EC/ui/tests` |
+| `ec_ui.router_launch.wiring` | `pytest` / root | `ec_ui.behavior`, `ec_ui.runtime` | wiring | `Gepetto/EC/router/tests` |
 
-- **C1 triggers.** All four Families and `ec_ui.residual_tests` trigger on `Gepetto/EC/ui/**`.
-  - `ec_ui.runtime` also triggers on the Caddyfile.
-  - There is no per-file source list and no file pin for the residual.
-- **Resolver contract.** `resolve_cohorts(inventory, dynamic)` returns one `CohortResolution` per cohort in `dynamic`:
+- **Gates (R3).** A slot is required at every gate where it has runnable nodes.
+  - When every tagged node is `tier_b`, the slot binds at T3 only (`ALL_TIER_B` in `not_required_t1_t2`), with `deselected_markers=("tier_b",)`. It is not refused.
+  - Mixed tier binds at T1–T3; execution's tier deselection runs its T1/T2 part.
+  - The factory proves that each member's catalog binding (`member_is_bound`) equals its resolved gates (`COHORT_GATE_BINDING_MISMATCH`).
+- **DYNAMIC C1 triggers (R4).** All four Families trigger on `Gepetto/EC/ui/**`, and `ec_ui.runtime` also on the Caddyfile.
+  - A non-empty residual triggers on the prefix.
+  - There is no per-file source list.
+- **Resolver contract.** `resolve_cohorts(inventory, dynamic)` returns one `CohortResolution` per DYNAMIC cohort:
   - per Family, its triggers and its `ResolvedMember`s;
-  - the residual members;
-  - `not_required_t1_t2`, the slots bound at T3 only, with a reason: `POLICY_T3_ONLY`, or `ALL_TIER_B` (every tagged node is `tier_b`; R2, no refusal).
+  - the residual members and `not_required_t1_t2`;
+  - `owner`, `owner_root` and `residual_empty_proven`.
 - **Member shape.**
   - Each member carries its slot and gates.
-  - `member_id` is `<provider prefix>:<physical>`, where physical is the one file or the common parent of all selectors.
+  - `member_id` is `<provider prefix>:<physical>`, where physical is the one file or the common parent of all selectors, so the path-parsing sites keep working.
   - Selectors are node ids, or the whole file when every collected node of that file carries the slot.
-  - `repository_selector()` yields the `RepositorySelector` projection; `members_at(gate)` gives the gate view.
-- **Tier.** `deselected_markers=("tier_b",)` only when every node of the slot is `tier_b`.
-  - A mixed-tier slot keeps every gate its policy gives it; execution's tier deselection runs its T1/T2 part.
-  - A T3-only policy slot with a non-`tier_b` node keeps no marker, so a consumer must bind by `gates`, not `member_is_bound` alone.
-- **Residual (R3).** Every untagged pytest node under the owner root is a residual member, one per world (`pytest:<root>`).
-  - Every untagged `*.test.js` under the owner root is the residual's Node part (`node_test:<root>`).
-  - Untagged nodes outside the root are not touched.
-  - The residual has no member when everything under the root is tagged. This holds for today's Product carriers, and a factory must decide what that means (semantic proof needs an oracle).
-- **Determinism.** Families, members, selectors and deferred slots are sorted, so the same inventory gives an equal resolution whatever the input order.
+  - `repository_selector()` is the projection that `maintained_declarations(families, resolved)` uses verbatim (`DYNAMIC_PROJECTION_INVALID` / `_UNUSED`).
+- **Residual (R3, R5).**
+  - Untagged pytest nodes under the owner root become residual members, one per world (`pytest:<root>`).
+  - Untagged `*.test.js` under the owner root become the Node part (`node_test:<root>`).
+  - **Census.** `_require_cohort_census` recounts from the inventory, independently of the resolver: every node under the root is in a slot member or the residual, the residual is exactly the untagged nodes, and `residual_empty_proven` holds iff nothing there is untagged.
+  - **Proven empty.** The catalog then omits the residual Family, because the planner refuses a triggered Family with no executable member.
+  - **Ownership.** `require_structural_ownership` skips a DYNAMIC owner, since the census proved it whole at this candidate.
+- **Catalog record (R6, an extension of v2).** `EvidenceCatalog.cohorts` holds one `CohortRecord` per DYNAMIC cohort: cohort, mode, owner, residual Family, inventory source, `residual_empty_proven`, slots.
+  - The record is in `to_dict` and the digest. The key is omitted when there are no records, so LEGACY bytes are unchanged.
+  - `_require_cohort_records` checks it on every build and load:
+    - proven empty ⇒ the residual Family is absent;
+    - not proven ⇒ the residual is present with members and an oracle;
+    - any residual Family present without members refuses;
+    - a catalog may hold any subset of Families, so a dropped record is caught by the digest every plan is bound to, not on load.
+- **Determinism.** Everything is sorted; the same inventory gives an equal resolution and catalog digest.
 
 | Refusal | Cause |
 |---|---|
-| `SLOT_POLICY_INVALID` | duplicate cohort/slot, bad id, slot Family outside its cohort or on the residual, no gates, provider/world/root combination not allowed |
+| `SLOT_POLICY_INVALID` | duplicate cohort/slot, bad id, slot Family outside its cohort or on the residual, provider/world/root combination not allowed |
 | `SLOT_COHORT_UNKNOWN` | `dynamic` names a cohort the policy does not define |
-| `SLOT_UNKNOWN` | a Python or Node tag the policy does not define |
+| `SLOT_UNKNOWN` | a Python or Node tag the policy does not define (including a candidate-declared mode) |
 | `SLOT_COHORT_NOT_DYNAMIC` | a tag of a defined cohort outside `dynamic` |
 | `SLOT_PROVIDER_MISMATCH` | a pytest tag on a Node slot, or a Node header on a pytest slot |
 | `SLOT_OUTSIDE_WORLD` | a pytest tag collected in another Python world than the slot's |
 | `SLOT_OUTSIDE_ROOT` | a tag outside every allowed root of its slot |
-| `SLOT_EMPTY` | a slot of a DYNAMIC cohort with no tagged node or file |
+| `SLOT_EMPTY` | a slot of a DYNAMIC cohort with no tagged node or file (carrier removed or untagged) |
 | `SLOT_MEMBER_COLLISION` | two slots resolve to the same member id in one Family |
+| `COHORT_MODE_UNTRUSTED` / `COHORT_MODE_INVALID` / `COHORT_INVENTORY_REQUIRED` | override not a `DynamicCohorts`; empty or unknown cohorts, or a non-inventory; a DYNAMIC export mode with no inventory |
+| `COHORT_CENSUS_INCOMPLETE` / `COHORT_RESIDUAL_CLAIM_FALSE` | a node under the owner root unowned, or a residual that is not exactly the untagged nodes; an empty claim the inventory or the catalog contradicts |
+| `COHORT_GATE_BINDING_MISMATCH` | a member's catalog binding differs from its resolved gates |
+| `COHORT_RECORD_INVALID` | malformed or non-DYNAMIC record, or a residual Family that is not the owner's |
 
-- **Order.** Every tag is checked first, in sorted order; nothing resolves until all of them pass.
-- Proof: `tests/quality/test_proof_slots.py`.
+- **Order.** Every tag is checked first, in sorted order; nothing resolves until all of them pass. Every resolver refusal refuses the catalog build (R2: no fallback to pins).
+- **Kept until cutover (R6).** `UI_PATHS`, `UI_SUITES`, `UI_PROOF`, `UI_CONSUMER`, `_ui_families` and `test_ui_catalog.prove_partition` still define and prove the LEGACY C1.
+- Proof: `tests/quality/test_proof_slots.py`, `tests/quality/test_cohort_mode.py`.
 
 Use explicit candidate root/interpreter, verified ConsumerMap/catalog contexts and
 reviewed DevInfra obligations. Preserve refusal evidence; renew changed source/world

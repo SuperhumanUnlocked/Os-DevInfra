@@ -22,7 +22,6 @@ from gepetto_devinfra.quality.contracts import GateLevel, MemberRole, trigger_ma
 from gepetto_devinfra.quality.proof_slots import (
     C1,
     DEFER_ALL_TIER_B,
-    DEFER_POLICY,
     CohortPolicy,
     DeferredSlot,
     ProofSlot,
@@ -94,16 +93,22 @@ MIRROR_TABLE = (
 
 class TestPolicy:
     def test_c1_policy_is_the_ruled_slot_set(self):
-        table = {s.id: (s.families, s.role, s.provider, s.world, s.allowed_roots, s.gates) for s in proof_slots.C1_SLOTS}
-        all_gates = (GateLevel.T1, GateLevel.T2, GateLevel.T3)
+        # WO-2-C R3: no slot carries a gate; gates follow the tagged nodes' tier.
+        assert proof_slots.ProofSlot._fields == ("id", "cohort", "families", "role", "provider", "world", "allowed_roots")
+        table = {s.id: s[2:] for s in proof_slots.C1_SLOTS}
         assert table == {
-            **{f"ec_ui.{k}.oracle": ((f"ec_ui.{k}",), MemberRole.ORACLE, "node_test", "node", (UI_ROOT,), all_gates)
+            **{f"ec_ui.{k}.oracle": ((f"ec_ui.{k}",), MemberRole.ORACLE, "node_test", "node", (UI_ROOT,))
                for k in ("behavior", "completion", "pending", "runtime")},
             LEDGER_SLOT: (("ec_ui.behavior", "ec_ui.completion", "ec_ui.pending", "ec_ui.runtime"),
-                          MemberRole.WIRING, "pytest", "root", ("Gepetto/EC/ui/tests",), all_gates),
+                          MemberRole.WIRING, "pytest", "root", ("Gepetto/EC/ui/tests",)),
             ROUTER_SLOT: (("ec_ui.behavior", "ec_ui.runtime"), MemberRole.WIRING, "pytest", "root",
-                          ("Gepetto/EC/router/tests",), (GateLevel.T3,)),
+                          ("Gepetto/EC/router/tests",)),
         }
+
+    def test_modes_are_export_owned_and_c1_is_legacy(self):
+        assert dict(proof_slots.COHORT_MODES) == {"C1": proof_slots.CohortMode.LEGACY}
+        with pytest.raises(TypeError):
+            proof_slots.COHORT_MODES["C1"] = proof_slots.CohortMode.DYNAMIC  # type: ignore[index]
 
     def test_policy_names_live_families_and_the_owner_residual(self):
         assert (C1.owner, C1.owner_root, C1.residual_family) == (UI_OWNER, UI_ROOT, RESIDUAL_ROOTS[UI_OWNER][0])
@@ -128,11 +133,10 @@ class TestPolicy:
         (lambda s: [s[0]._replace(allowed_roots=("Gepetto/EC/router",)), *s[1:]], S0),
         (lambda s: [s[0]._replace(families=("ec_ui.residual_tests",)), *s[1:]], S0),
         (lambda s: [s[0]._replace(families=("m2.routing",)), *s[1:]], S0),
-        (lambda s: [s[0]._replace(gates=()), *s[1:]], S0),
         (lambda s: [s[0]._replace(cohort="C9"), *s[1:]], S0),
         (lambda s: [s[0]._replace(id="Bad Slot"), *s[1:]], "Bad Slot"),
     ), ids=("duplicate", "node-slot-root-world", "node-slot-pytest", "node-slot-outside-node-roots",
-            "slot-on-residual", "family-outside-cohort", "no-gates", "unknown-cohort", "malformed-id"))
+            "slot-on-residual", "family-outside-cohort", "unknown-cohort", "malformed-id"))
     def test_a_malformed_policy_refuses_before_use(self, change, detail):
         with pytest.raises(ContractError, match="SLOT_POLICY_INVALID: " + detail):
             resolve(mirror(), slots=change(list(proof_slots.SLOTS)))
@@ -142,8 +146,9 @@ class TestResolution:
     def test_mirror_resolves_to_the_c1_table(self):
         resolution = resolve(mirror())
         assert resolution_rows(resolution) == MIRROR_TABLE
-        assert resolution.not_required_t1_t2 == (DeferredSlot(ROUTER_SLOT, ("ec_ui.behavior", "ec_ui.runtime"), DEFER_POLICY),)
+        assert resolution.not_required_t1_t2 == (DeferredSlot(ROUTER_SLOT, ("ec_ui.behavior", "ec_ui.runtime"), DEFER_ALL_TIER_B),)
         assert resolution.family("ec_ui.residual_tests").members == ()
+        assert resolution.residual_empty_proven and (resolution.owner, resolution.owner_root) == (UI_OWNER, UI_ROOT)
         assert resolution.source == "f" * 64
 
     def test_every_member_and_trigger_projects_to_a_repository_selector(self):
@@ -228,20 +233,29 @@ class TestTheCandidateDecides:
             (GateLevel.T1, GateLevel.T2, GateLevel.T3), (), 2, 1)
         assert LEDGER_SLOT not in {d.slot for d in resolution.not_required_t1_t2}
 
-    def test_a_mixed_tier_policy_t3_slot_stays_t3_only(self):
+    def test_the_router_slot_gains_t1_t2_once_it_has_a_runnable_node(self):
+        # R3: no policy gate. One non-tier_b router node makes it required everywhere.
         tier_a = ROUTER + "::TestLaunch::test_ui_bytes_served"
         resolution = resolve(mirror(python=[py(tier_a, ROUTER_SLOT)], drop={tier_a}))
         router = next(m for m in resolution.family("ec_ui.runtime").members if m.slot == ROUTER_SLOT)
-        assert (router.gates, router.deselected_markers, router.tier_b_nodes) == ((GateLevel.T3,), (), 1)
-        assert resolution.not_required_t1_t2 == (DeferredSlot(ROUTER_SLOT, ("ec_ui.behavior", "ec_ui.runtime"), DEFER_POLICY),)
+        assert (router.gates, router.deselected_markers, router.tier_b_nodes) == (
+            (GateLevel.T1, GateLevel.T2, GateLevel.T3), (), 1)
+        assert resolution.not_required_t1_t2 == ()
+
+    def test_any_untagged_node_under_the_root_withdraws_the_empty_proof(self):
+        assert resolve(mirror()).residual_empty_proven
+        assert not resolve(mirror(python=[py("Gepetto/EC/ui/tests/test_x.py::test_x")])).residual_empty_proven
+        assert not resolve(mirror(node=[NodeTestFile(PANELS + "x.test.js", ())])).residual_empty_proven
+        # Outside the owner root an untagged node proves nothing either way.
+        assert resolve(mirror(python=[py("Gepetto/EC/router/tests/test_x.py::test_x")])).residual_empty_proven
 
 
 C2 = CohortPolicy("C2", "M2", "Gepetto/M2", "m2.residual_tests",
                   (("m2.routing", ("Gepetto/M2/**",)), ("m2.residual_tests", ("Gepetto/M2/**",))))
 C2_SLOT = ProofSlot("m2.routing.oracle", "C2", ("m2.routing",), MemberRole.ORACLE, "pytest", "root",
-                    ("Gepetto/M2",), (GateLevel.T1, GateLevel.T2, GateLevel.T3))
+                    ("Gepetto/M2",))
 TWIN = ProofSlot("ec_ui.ledger_twin.wiring", "C1", ("ec_ui.pending",), MemberRole.WIRING, "pytest", "root",
-                 ("Gepetto/EC/ui/tests",), (GateLevel.T1, GateLevel.T2, GateLevel.T3))
+                 ("Gepetto/EC/ui/tests",))
 FIRST = LEDGER + "::test_every_reader_is_declared"
 
 

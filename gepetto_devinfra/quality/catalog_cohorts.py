@@ -1,0 +1,189 @@
+"""BL-182 AP-2 WO-2-C: the catalog's cohort record and the DYNAMIC build checks.
+
+`catalog.representative_catalog` builds a cohort DYNAMIC only through
+`resolve_dynamic`, which resolves the inventory (`proof_slots.resolve_cohorts`)
+and proves, independently of the resolver, that every node under the owner root
+is owned once (`require_cohort_census`) and that every member binds exactly at
+its resolved gates (`require_gate_binding`). `CohortRecord` binds the result into
+the catalog digest; `require_cohort_records` re-checks it on every build and load.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Any, Self
+
+from .catalog_owners import RESIDUAL_ROOTS
+from .consumer_nodes import CandidateInventory
+from .contracts import EvidenceMember, GateLevel, MemberDerivation, member_is_bound
+from .identity import ContractError, require_text, strict_object
+from .node_test import NODE_TEST_PROVIDER
+from .proof_slots import (
+    CohortMode,
+    CohortResolution,
+    DynamicCohorts,
+    ResolvedMember,
+    effective_modes,
+    resolve_cohorts,
+)
+from .repository_policy import RESIDUAL_FAMILY_SUFFIX
+
+
+@dataclass(frozen=True, slots=True)
+class CohortRecord:
+    """BL-182 WO-2-C. A cohort this catalog built DYNAMIC, bound into the digest.
+
+    Only DYNAMIC cohorts are recorded, so a catalog whose cohorts are all LEGACY
+    serializes exactly as before (`EvidenceCatalog.to_dict` omits the key).
+    `residual_empty_proven` is R5's fact: the inventory placed every node under
+    the owner root in a slot, so the owner's residual has no member -- and the
+    catalog then omits that Family: the planner refuses a triggered Family with
+    no executable member (`planner._select_architecture`, "selects zero
+    executable members"), and an omitted residual is never triggered.
+    """
+    cohort: str
+    mode: str
+    owner: str
+    residual_family: str
+    source: str
+    residual_empty_proven: bool
+    slots: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        for field in ("cohort", "owner", "residual_family", "source"):
+            require_text(getattr(self, field), field=f"cohort.{field}")
+        if self.mode != "DYNAMIC":
+            raise ContractError(f"COHORT_RECORD_INVALID: {self.cohort} mode {self.mode!r}; only DYNAMIC is recorded")
+        if type(self.residual_empty_proven) is not bool:
+            raise ContractError("COHORT_RECORD_INVALID: residual_empty_proven must be a boolean")
+        if (not isinstance(self.slots, tuple) or not self.slots or list(self.slots) != sorted(set(self.slots))
+                or not all(isinstance(slot, str) and slot for slot in self.slots)):
+            raise ContractError("COHORT_RECORD_INVALID: slots must be sorted, unique and non-empty")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"cohort": self.cohort, "mode": self.mode, "owner": self.owner,
+                "residual_empty_proven": self.residual_empty_proven,
+                "residual_family": self.residual_family, "slots": list(self.slots),
+                "source": self.source}
+
+    @classmethod
+    def from_dict(cls, value: Any) -> Self:
+        item = strict_object(value, required=("cohort", "mode", "owner", "residual_empty_proven",
+                                              "residual_family", "slots", "source"), contract="CohortRecord")
+        if not isinstance(item["slots"], list):
+            raise ContractError("cohort.slots must be an array")
+        return cls(item["cohort"], item["mode"], item["owner"], item["residual_family"],
+                   item["source"], item["residual_empty_proven"], tuple(item["slots"]))
+
+
+def require_cohort_records(catalog: Any) -> None:
+    """R5 at the catalog: a residual may be empty only where a record proves it.
+
+    Each DYNAMIC record names its owner's residual Family. Proven empty means the
+    catalog omits that Family; not proven means it is present and keeps the
+    independent-oracle rule every Family has. A residual present despite a proof,
+    a recorded residual missing without one, or any residual Family without
+    members -- a non-empty residual treated as empty -- refuses.
+    """
+    if not isinstance(catalog.cohorts, tuple) or not all(isinstance(r, CohortRecord) for r in catalog.cohorts):
+        raise ContractError("catalog.cohorts must be a tuple of CohortRecord")
+    names = [r.cohort for r in catalog.cohorts]
+    if len(names) != len(set(names)) or names != sorted(names):
+        raise ContractError("COHORT_RECORD_INVALID: cohorts must be unique and sorted")
+    families = {family.id: family for family in catalog.families}
+    for record in catalog.cohorts:
+        if RESIDUAL_ROOTS.get(record.owner, (None,))[0] != record.residual_family:
+            raise ContractError(f"COHORT_RECORD_INVALID: {record.cohort} residual {record.residual_family!r}")
+        residual = families.get(record.residual_family)
+        if record.residual_empty_proven:
+            if residual is not None:
+                raise ContractError(f"COHORT_RESIDUAL_CLAIM_FALSE: {record.residual_family} is present but recorded empty")
+        elif residual is None or residual.owner != record.owner or not residual.semantic_proof_required or not residual.members:
+            raise ContractError(f"COHORT_RESIDUAL_CLAIM_FALSE: {record.residual_family} is empty or missing without proof")
+    # A catalog may hold any subset of Families (fixtures, projections), so an
+    # absent residual is not itself a claim; a present one is never member-less.
+    # Dropping a record changes the digest, which every plan is bound to.
+    empty = sorted(f.id for f in catalog.families if not f.members and f.id.endswith(RESIDUAL_FAMILY_SUFFIX))
+    if empty:
+        raise ContractError(f"COHORT_RESIDUAL_CLAIM_FALSE: residual Families without members {empty}")
+
+
+def dynamic_member(member: ResolvedMember) -> EvidenceMember:
+    return EvidenceMember(member.member_id, member.provider, member.role,
+                          MemberDerivation.INDEPENDENT, deselected_markers=member.deselected_markers)
+
+
+def require_gate_binding(resolution: CohortResolution) -> None:
+    """R3: a member is bound at exactly the gates it has runnable nodes for."""
+    for family in resolution.families:
+        for member in family.members:
+            bound = tuple(gate for gate in GateLevel
+                          if member_is_bound(dynamic_member(member), family_triggered=True, gate=gate))
+            if bound != member.gates:
+                raise ContractError(
+                    f"COHORT_GATE_BINDING_MISMATCH: {family.family_id} {member.member_id} binds "
+                    f"{[g.value for g in bound]}, resolved {[g.value for g in member.gates]}")
+
+
+def require_cohort_census(resolution: CohortResolution, inventory: CandidateInventory) -> None:
+    """Independent of the resolver: every node under the owner root is owned once.
+
+    Tagged nodes are owned by slot members, untagged ones by the residual -- and
+    the residual holds exactly the untagged ones, so `residual_empty_proven` is
+    true iff nothing under the root is untagged (R5).
+    """
+    if resolution.source != inventory.source:
+        raise ContractError("COHORT_CENSUS_INCOMPLETE: resolution and inventory name different sources")
+    root = resolution.owner_root
+
+    def under(path: str) -> bool:
+        return path == root or path.startswith(root + "/")
+
+    by_file: dict[str, set[str]] = {}
+    for node in inventory.python:
+        by_file.setdefault(node.nodeid.partition("::")[0], set()).add(node.nodeid)
+
+    def expand(member: ResolvedMember) -> set[str]:
+        if member.provider == NODE_TEST_PROVIDER:
+            return set(member.product_selectors)
+        return {n for selector in member.product_selectors
+                for n in (by_file.get(selector, set()) if "::" not in selector else {selector})}
+
+    tagged: set[str] = set()
+    residual: set[str] = set()
+    for family in resolution.families:
+        for member in family.members:
+            (residual if member.slot is None else tagged).update(expand(member))
+    tests = [f for f in inventory.node if under(f.path) and f.path.endswith(".test.js")]
+    untagged = ({n.nodeid for n in inventory.python if not n.slots and under(n.nodeid.partition("::")[0])}
+                | {f.path for f in tests if not f.slots})
+    universe = ({n.nodeid for n in inventory.python if under(n.nodeid.partition("::")[0])}
+                | {f.path for f in tests})
+    unowned = sorted(universe - tagged - residual)
+    if unowned or residual != untagged:
+        raise ContractError(
+            f"COHORT_CENSUS_INCOMPLETE: {resolution.cohort} unowned {unowned[:5]} "
+            f"residual-not-untagged {sorted(residual ^ untagged)[:5]}")
+    if resolution.residual_empty_proven != (not untagged):
+        raise ContractError(
+            f"COHORT_RESIDUAL_CLAIM_FALSE: {resolution.cohort} claims empty="
+            f"{resolution.residual_empty_proven}, inventory has {len(untagged)} untagged")
+
+
+def resolve_dynamic(dynamic: DynamicCohorts | None, builders: Iterable[str]) -> dict[str, CohortResolution]:
+    """Resolutions of every DYNAMIC cohort, each census- and gate-checked; {} if none."""
+    modes = effective_modes(dynamic)
+    names = sorted(c for c, mode in modes.items() if mode is CohortMode.DYNAMIC)
+    if not names:
+        return {}
+    missing = sorted(set(names) - set(builders))
+    if missing:
+        raise ContractError("COHORT_MODE_INVALID: no DYNAMIC builder for " + ", ".join(missing))
+    if dynamic is None:  # effective_modes already refuses this; kept for the type checker
+        raise ContractError("COHORT_INVENTORY_REQUIRED")
+    resolutions = {r.cohort: r for r in resolve_cohorts(dynamic.inventory, names)}
+    for resolution in resolutions.values():
+        require_cohort_census(resolution, dynamic.inventory)
+        require_gate_binding(resolution)
+    return resolutions
