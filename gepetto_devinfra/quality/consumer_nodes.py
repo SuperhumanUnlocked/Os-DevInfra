@@ -1,21 +1,25 @@
 """Bounded, source/world-bound consumer collection for gate-aware E2 checks.
 
 Diagnostic only: no EvidencePlan, receipt, activation or persistent cache.
+`collect_inventory` is the full-world candidate-node inventory on the same
+subprocess boundary and identity checks (BL-182 AP-1); nothing consumes it yet.
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
-from pathlib import Path
+import re
 import signal
 import stat
 import subprocess
 import sys
 import tempfile
-from typing import NamedTuple
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import NamedTuple
 
 
 class ConsumerNode(NamedTuple):
@@ -25,6 +29,39 @@ class ConsumerNode(NamedTuple):
 
 _CACHE: dict[tuple, tuple[ConsumerNode, ...]] = {}
 COLLECTION_TIMEOUT = 30
+#: Whole-inventory budget in seconds, shared by every world collection; the PL
+#: ceiling for discovery is 120 s per plan, so the identity checks keep headroom.
+INVENTORY_TIMEOUT = 110
+#: A proof slot id: dotted lowercase segments, e.g. `ec_ui.behavior.oracle`.
+SLOT_ID = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+")
+SLOT_ID_MAX = 96
+PROOF_MARKER = "gepetto_proof"
+#: Node test files: `*.test.js` under these trusted roots, tagged only by a
+#: leading comment header of at most NODE_HEADER_LINES lines; never evaluated.
+NODE_TEST_ROOTS = ("Gepetto/EC/ui/",)
+NODE_TEST_SUFFIX = ".test.js"
+NODE_HEADER_LINES = 16
+_NODE_TAG = "@gepetto-proof"
+_NODE_HEADER = re.compile(r"// @gepetto-proof (\S+)")
+
+
+class InventoryNode(NamedTuple):
+    world: str
+    nodeid: str
+    slots: tuple[str, ...]
+    tier_b: bool
+
+
+class NodeTestFile(NamedTuple):
+    path: str
+    slots: tuple[str, ...]
+
+
+class CandidateInventory(NamedTuple):
+    source: str
+    worlds: tuple[tuple[str, str], ...]
+    python: tuple[InventoryNode, ...]
+    node: tuple[NodeTestFile, ...]
 
 
 def _digest(raw):
@@ -92,7 +129,8 @@ def _require_bound(root, names, required):
         while parent.is_relative_to(root):
             if (parent / 'conftest.py').exists():
                 inputs.add((parent / 'conftest.py').relative_to(root).as_posix())
-            if parent == root: break
+            if parent == root:
+                break
             parent = parent.parent
     if not inputs <= names:
         raise ContractError('CONSUMER_COLLECTION_UNBOUND_SOURCE: ' + ', '.join(sorted(inputs - names)))
@@ -120,14 +158,14 @@ def _world_identity(binding):
     return digest.hexdigest()
 
 
-def _run(argv, root, env):
+def _run(argv, root, env, timeout=None):
     """Kill the whole owned collection process tree on timeout."""
     from .identity import ContractError
     options = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {'start_new_session': True}
     child = subprocess.Popen(argv, cwd=root, env=env, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, text=True, **options)
     try:
-        stdout, stderr = child.communicate(timeout=COLLECTION_TIMEOUT)
+        stdout, stderr = child.communicate(timeout=COLLECTION_TIMEOUT if timeout is None else timeout)
     except subprocess.TimeoutExpired:
         try:
             if os.name == 'nt':
@@ -136,7 +174,8 @@ def _run(argv, root, env):
             else:
                 os.killpg(child.pid, signal.SIGKILL)
         finally:
-            if child.poll() is None: child.kill()
+            if child.poll() is None:
+                child.kill()
             child.communicate(timeout=5)
         raise ContractError('CONSUMER_COLLECTION_TIMEOUT')
     if child.returncode:
@@ -210,7 +249,8 @@ def collect_consumers(product_root, canonical_python, files, *, verified_source=
                     def unique(pairs):
                         obj = {}
                         for k,v in pairs:
-                            if k in obj: raise ContractError('CONSUMER_COLLECTION_DUPLICATE')
+                            if k in obj:
+                                raise ContractError('CONSUMER_COLLECTION_DUPLICATE')
                             obj[k] = v
                         return obj
                     parsed = _validate(json.loads(output.read_text(encoding='utf-8'), object_pairs_hook=unique),
@@ -232,11 +272,217 @@ def collect_consumers(product_root, canonical_python, files, *, verified_source=
         raise ContractError('CONSUMER_COLLECTION_UNAVAILABLE: ' + str(error)) from error
 
 
+def _slot_ids(slots):
+    from .identity import ContractError
+    slots = frozenset(slots)
+    bad = sorted(repr(s) for s in slots
+                 if not isinstance(s, str) or len(s) > SLOT_ID_MAX or not SLOT_ID.fullmatch(s))
+    if bad:
+        raise ContractError('CONSUMER_INVENTORY_POLICY_INVALID: ' + ', '.join(bad))
+    return slots
+
+
+def _world_scope(world):
+    from .worlds import ROOT_WORLD, WORLD_ROOTS
+    if world == ROOT_WORLD:
+        # Exactly Full pytest's root-world scope: every world root is ignored there.
+        return ('Gepetto', *(f'--ignore={path}' for _world, path in sorted(WORLD_ROOTS.items())))
+    return (WORLD_ROOTS[world],)
+
+
+def _inside_world(world, file):
+    from .worlds import ROOT_WORLD, WORLD_ROOTS
+    if world == ROOT_WORLD:
+        return file.startswith('Gepetto/') and not any(
+            file.startswith(path + '/') for path in WORLD_ROOTS.values())
+    return file.startswith(WORLD_ROOTS[world] + '/')
+
+
+def _validate_inventory(payload, *, root, python, world, source, nonce, scope, slots):
+    """One world's collector payload -> InventoryNodes; any doubt refuses."""
+    from .identity import ContractError
+    expected = {'root': str(root), 'python': str(python.resolve()), 'world': world,
+                'source': source, 'nonce': nonce, 'requested': list(scope), 'mode': 'inventory'}
+    if not isinstance(payload, dict) or any(payload.get(k) != v for k, v in expected.items()):
+        raise ContractError('CONSUMER_INVENTORY_BINDING_MISMATCH')
+    if (set(payload) != set(expected) | {'nodes', 'initial', 'errors', 'deselected'}
+            or not isinstance(payload['nodes'], dict)):
+        raise ContractError('CONSUMER_INVENTORY_INVALID')
+    nodes = payload['nodes']
+    if (not isinstance(payload['errors'], list) or not isinstance(payload['deselected'], list)
+            or payload['errors'] or payload['deselected'] or payload.get('initial') != sorted(nodes)):
+        raise ContractError('CONSUMER_INVENTORY_PARTIAL')
+    if not nodes:
+        raise ContractError('CONSUMER_INVENTORY_EMPTY: ' + world)
+    result = []
+    for nodeid, entry in sorted(nodes.items()):
+        if (not isinstance(entry, dict) or set(entry) != {'markers', 'proofs', 'tier_b'}
+                or not isinstance(entry['markers'], list)
+                or not all(isinstance(m, str) and m for m in entry['markers'])
+                or type(entry['tier_b']) is not bool or entry['tier_b'] != ('tier_b' in entry['markers'])
+                or not isinstance(entry['proofs'], list)
+                or bool(entry['proofs']) != (PROOF_MARKER in entry['markers'])):
+            raise ContractError('CONSUMER_INVENTORY_INVALID: ' + nodeid)
+        if not _inside_world(world, nodeid.partition('::')[0]):
+            raise ContractError(f'CONSUMER_INVENTORY_OUTSIDE_ROOT: {world} {nodeid}')
+        found = set()
+        for proof in entry['proofs']:
+            if not isinstance(proof, dict) or set(proof) != {'args', 'kwargs'}:
+                raise ContractError('CONSUMER_INVENTORY_INVALID: ' + nodeid)
+            args = proof['args']
+            if (proof['kwargs'] or not isinstance(args, list) or len(args) != 1
+                    or not isinstance(args[0], dict) or args[0].get('type') != 'str'
+                    or not isinstance(args[0].get('value'), str)):
+                raise ContractError(f'CONSUMER_INVENTORY_SLOT_MALFORMED: {nodeid} {proof!r}')
+            slot = args[0]['value']
+            if len(slot) > SLOT_ID_MAX or not SLOT_ID.fullmatch(slot):
+                raise ContractError(f'CONSUMER_INVENTORY_SLOT_MALFORMED: {nodeid} {slot!r}')
+            if slot not in slots:
+                raise ContractError(f'CONSUMER_INVENTORY_SLOT_UNKNOWN: {nodeid} {slot!r}')
+            found.add(slot)
+        result.append(InventoryNode(world, nodeid, tuple(sorted(found)), entry['tier_b']))
+    return result
+
+
+def _require_literal_slots(root, nodes):
+    """Each slot must be written literally in the node's own module.
+
+    Collection reports the evaluated mark, so a variable, expression, imported
+    base-class mark or hook-added mark yielding a valid id looks the same there.
+    The textual witness `gepetto_proof("<slot>")` in the node's module file is the
+    bounded literal check: a byte search, not AST inference of membership.
+    """
+    from .identity import ContractError
+    texts = {}
+    for node in nodes:
+        if not node.slots:
+            continue
+        file = node.nodeid.partition('::')[0]
+        if file not in texts:
+            try:
+                texts[file] = (root / file).read_text(encoding='utf-8')
+            except (OSError, UnicodeDecodeError) as error:
+                raise ContractError(f'CONSUMER_INVENTORY_SLOT_NOT_LITERAL: unreadable {file}') from error
+        for slot in node.slots:
+            witness = PROOF_MARKER + r"\(\s*(['\"])" + re.escape(slot) + r"\1\s*\)"
+            if not re.search(witness, texts[file]):
+                raise ContractError(f'CONSUMER_INVENTORY_SLOT_NOT_LITERAL: {node.nodeid} {slot!r}')
+
+
+def _node_inventory(root, names, slots):
+    """Node test files under the trusted roots and their header slots, from bytes."""
+    from .identity import ContractError
+    result = []
+    for name in sorted(names):
+        if not name.endswith('.js'):
+            continue
+        trusted = name.startswith(NODE_TEST_ROOTS) and name.endswith(NODE_TEST_SUFFIX)
+        try:
+            text = (root / name).read_text(encoding='utf-8')
+        except (OSError, UnicodeDecodeError) as error:
+            if not trusted:
+                continue
+            raise ContractError('CONSUMER_INVENTORY_NODE_UNREADABLE: ' + name) from error
+        if _NODE_TAG not in text:
+            if trusted:
+                result.append(NodeTestFile(name, ()))
+            continue
+        if not trusted:
+            raise ContractError('CONSUMER_INVENTORY_OUTSIDE_ROOT: node ' + name)
+        lines = text.splitlines()
+        header = 0
+        while (header < min(len(lines), NODE_HEADER_LINES)
+               and (not lines[header].strip() or lines[header].startswith('//'))):
+            header += 1
+        found = []
+        for number, line in enumerate(lines):
+            if _NODE_TAG not in line:
+                continue
+            match = _NODE_HEADER.fullmatch(line)
+            if (number >= header or match is None or len(match.group(1)) > SLOT_ID_MAX
+                    or not SLOT_ID.fullmatch(match.group(1))):
+                raise ContractError(f'CONSUMER_INVENTORY_NODE_HEADER_MALFORMED: {name}:{number + 1}')
+            slot = match.group(1)
+            if slot in found:
+                raise ContractError(f'CONSUMER_INVENTORY_NODE_HEADER_DUPLICATE: {name} {slot!r}')
+            if slot not in slots:
+                raise ContractError(f'CONSUMER_INVENTORY_SLOT_UNKNOWN: {name} {slot!r}')
+            found.append(slot)
+        result.append(NodeTestFile(name, tuple(sorted(found))))
+    return tuple(result)
+
+
+def collect_inventory(product_root, canonical_python, slots):
+    """Every collected node of every Python world, plus the Node test files.
+
+    Each world is collected whole (the root world with Full pytest's scope) in
+    its own interpreter through the `collect_consumers` subprocess boundary,
+    under one INVENTORY_TIMEOUT budget. Literal `gepetto_proof` slots (module,
+    class, function, inherited) and effective `tier_b` come from the real
+    collection; `slots` is the supplied policy, and an unknown slot refuses.
+    Source and world identity are rechecked after each world and at the end.
+    Untagged nodes are inventoried too. Uncached: every call collects.
+    """
+    from .identity import ContractError
+    from .worlds import ROOT_WORLD, WORLD_ROOTS, resolve_product_world
+    root = Path(product_root).resolve()
+    slots = _slot_ids(slots)
+    deadline = time.monotonic() + INVENTORY_TIMEOUT
+    try:
+        before, names = _source_state(root)
+        env = _environment(root)
+        python_nodes, worlds = [], []
+        for world in (ROOT_WORLD, *sorted(WORLD_ROOTS)):
+            binding = resolve_product_world(root, Path(canonical_python), world)
+            world_key = _world_identity(binding)
+            scope = _world_scope(world)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ContractError('CONSUMER_COLLECTION_TIMEOUT')
+            nonce = uuid.uuid4().hex
+            with tempfile.TemporaryDirectory(prefix='e2-inventory-') as temporary:
+                output = Path(temporary) / 'inventory.json'
+                argv = [str(binding.interpreter), '-B', str(Path(__file__).resolve()), '--inventory',
+                        str(output), str(root), world, before, nonce, *scope]
+                _run(argv, root, env, timeout=remaining)
+                def unique(pairs):
+                    obj = {}
+                    for k, v in pairs:
+                        if k in obj:
+                            raise ContractError('CONSUMER_INVENTORY_DUPLICATE')
+                        obj[k] = v
+                    return obj
+                payload = json.loads(output.read_text(encoding='utf-8'), object_pairs_hook=unique)
+            python_nodes += _validate_inventory(
+                payload, root=root, python=binding.interpreter, world=world,
+                source=before, nonce=nonce, scope=scope, slots=slots)
+            if _source_state(root)[0] != before:
+                raise ContractError('CONSUMER_COLLECTION_SOURCE_CHANGED')
+            if _world_identity(binding) != world_key:
+                raise ContractError('CONSUMER_COLLECTION_WORLD_CHANGED')
+            worlds.append((world, world_key))
+        _require_literal_slots(root, python_nodes)
+        node_files = _node_inventory(root, names, slots)
+        if _source_state(root)[0] != before:
+            raise ContractError('CONSUMER_COLLECTION_SOURCE_CHANGED')
+        return CandidateInventory(before, tuple(worlds), tuple(python_nodes), node_files)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise ContractError('CONSUMER_COLLECTION_UNAVAILABLE: ' + str(error)) from error
+
+
+def _proof_args(mark):
+    """JSON-safe, type-exact image of one gepetto_proof mark for the parent's checks."""
+    return {'args': [{'type': type(arg).__name__, 'value': arg if type(arg) is str else repr(arg)}
+                     for arg in mark.args],
+            'kwargs': sorted(mark.kwargs)}
+
+
 def _main():
     # Absolute entry script, loaded in the declared product interpreter world.
     # This collector never executes a test body or writes into the product tree.
     import pytest
-    output, root, world, source, nonce, *files = sys.argv[1:]
+    inventory = sys.argv[1] == '--inventory'
+    output, root, world, source, nonce, *files = sys.argv[2:] if inventory else sys.argv[1:]
     initial, deselected, errors = [], [], []
     class Collection:
         def pytest_itemcollected(self, item):
@@ -244,15 +490,26 @@ def _main():
         def pytest_deselected(self, items):
             deselected.extend(item.nodeid for item in items)
         def pytest_collectreport(self, report):
-            if report.failed: errors.append(report.nodeid)
+            if report.failed:
+                errors.append(report.nodeid)
         def pytest_sessionfinish(self, session, exitstatus):
-            nodes = {item.nodeid: sorted({mark.name for mark in item.iter_markers()}) for item in session.items}
+            if inventory:
+                nodes = {item.nodeid: {
+                    'markers': sorted({mark.name for mark in item.iter_markers()}),
+                    'proofs': [_proof_args(mark) for mark in item.iter_markers(name=PROOF_MARKER)],
+                    'tier_b': any(True for _mark in item.iter_markers(name='tier_b')),
+                } for item in session.items}
+            else:
+                nodes = {item.nodeid: sorted({mark.name for mark in item.iter_markers()}) for item in session.items}
             if len(initial) != len(set(initial)) or len(nodes) != len(session.items):
                 errors.append('duplicate node identity')
-            Path(output).write_text(json.dumps({'root': str(Path.cwd().resolve()),
+            payload = {'root': str(Path.cwd().resolve()),
                 'python': str(Path(sys.executable).resolve()), 'world': world, 'source': source,
                 'nonce': nonce, 'requested': files, 'initial': sorted(initial), 'nodes': nodes,
-                'deselected': deselected, 'errors': errors}), encoding='utf-8')
+                'deselected': deselected, 'errors': errors}
+            if inventory:
+                payload['mode'] = 'inventory'
+            Path(output).write_text(json.dumps(payload), encoding='utf-8')
     return pytest.main(['--collect-only', '-q', '-n', '0', '-o', 'addopts=',
                         '-p', 'no:cacheprovider', '--rootdir', root, '--confcutdir', root,
                         *files], plugins=[Collection()])

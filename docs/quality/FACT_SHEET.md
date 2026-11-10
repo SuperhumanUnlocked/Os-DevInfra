@@ -15,6 +15,42 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 |---|---|
 | `gepetto_devinfra/quality/qualification.py::qualify_development` / `qualify_integration` | Use the productive planner's shared selection computation and normal verified input readers. Return `QualificationResult` with `qualification_only=true`, `execution_authority=none` and an engine-content fingerprint, not VERIFIED export/run identity. Productive planning still enforces selected-export identity. |
 | `consumer_nodes.py::collect_consumers` | Bounded requested-module pytest collection per canonical world; inherited markers and source/interpreter/cache identity are checked. It executes collection hooks, not test bodies; failures, partial/empty evidence or stale inputs refuse. |
+| `consumer_nodes.py::collect_inventory` | Candidate-node inventory: every collected node of every Python world plus the Node test files, with literal proof slots and effective `tier_b`. Same subprocess boundary and identity checks; uncached. Nothing in planner, catalog or execution consumes it yet. |
+
+**Candidate-node inventory contract** (`collect_inventory(product_root, canonical_python, slots)`):
+- **Python worlds.** Each world is collected whole in its own interpreter, with `--collect-only -n 0`, no addopts and no cache provider.
+  - The root world uses Full pytest's scope: `Gepetto`, with every `WORLD_ROOTS` entry `--ignore`d.
+  - Each declared world collects its own root.
+  - Both load the product root's pytest configuration.
+- **What each node records.** World, node id, sorted unique `gepetto_proof` slots, and effective `tier_b`.
+  - Slots come from `item.iter_markers`: module `pytestmark`, class, function and inherited marks alike.
+  - Untagged nodes are part of the inventory.
+- **Slots.** A slot is exactly one positional `str` matching `SLOT_ID` (dotted lowercase, at most `SLOT_ID_MAX` characters), with no keywords.
+  - It must name a slot of the supplied policy, which is itself grammar-checked.
+  - The literal `gepetto_proof("<slot>")` must appear in the node's own module file. This is a byte search, not AST membership inference.
+- **Node.** `*.test.js` files under `NODE_TEST_ROOTS` are inventoried from bytes only; JS is never evaluated.
+  - Tags are `// @gepetto-proof <slot-id>` lines, one slot each, several per file. They must sit in the leading comment/blank header of at most `NODE_HEADER_LINES` lines.
+- **Budget.** One `INVENTORY_TIMEOUT` (110 s) covers all world collections; the owned process tree is killed when it runs out.
+  - Source identity (`_source_state`) is taken first and rechecked after each world and at the end; each world's identity (`_world_identity`) is rechecked after its collection.
+  - Requested-module `collect_consumers` keeps its payload, cache and `COLLECTION_TIMEOUT`.
+
+| Refusal | Cause |
+|---|---|
+| `CONSUMER_INVENTORY_POLICY_INVALID` | a supplied policy slot is not a valid slot id |
+| `CONSUMER_INVENTORY_SLOT_MALFORMED` | non-`str` argument, wrong arity, keyword argument, or grammar/length violation |
+| `CONSUMER_INVENTORY_SLOT_NOT_LITERAL` | the slot is not written literally in the node's module (variable, expression, imported or hook-added mark) |
+| `CONSUMER_INVENTORY_SLOT_UNKNOWN` | a Python or Node slot is absent from the supplied policy |
+| `CONSUMER_INVENTORY_NODE_HEADER_MALFORMED` / `_DUPLICATE` | malformed tag line or tag outside the header / the same slot twice in one file |
+| `CONSUMER_INVENTORY_NODE_UNREADABLE` | a trusted Node test file is not UTF-8 readable |
+| `CONSUMER_INVENTORY_OUTSIDE_ROOT` | a Python node outside its world's roots, or a tagged `.test.js` outside `NODE_TEST_ROOTS` |
+| `CONSUMER_INVENTORY_BINDING_MISMATCH` / `_INVALID` / `_PARTIAL` / `_EMPTY` / `_DUPLICATE` | collector output for another root, interpreter, world, source, nonce, scope or mode; malformed fields or a `tier_b`/proof flag that disagrees with the markers; errors, deselection or initial ≠ final items; no node; a duplicate JSON key |
+| `CONSUMER_COLLECTION_FAILED` / `_TIMEOUT` / `_SOURCE_CHANGED` / `_WORLD_CHANGED` / `_UNAVAILABLE` | the shared boundary: non-zero collection exit (including errors and strict-marker refusals), budget exhausted, source or world identity moved, OS/parse failure |
+
+**Inventory limits.**
+- An untagged `.test.js` outside `NODE_TEST_ROOTS` is not inventoried.
+- Literalness is judged per module file. A slot inherited from a base class in another module refuses rather than being traced.
+- Every call collects; wall time is bounded by `INVENTORY_TIMEOUT`, not amortized.
+- Proof: `tests/quality/test_candidate_inventory.py`.
 
 Use explicit candidate root/interpreter, verified ConsumerMap/catalog contexts and
 reviewed DevInfra obligations. Preserve refusal evidence; renew changed source/world
@@ -881,5 +917,5 @@ prose cost one.
 
 ## Repository-world and tool-oracle binding
 
-Catalog v2 requires a declared repository world and physical selector for each trigger/member. Candidate-facing DevInfra oracles run from the verified selected export against the explicit product root/interpreter, using `devinfra/`-qualified node IDs. Product Full pytest cannot replace required Tool-world oracle evidence; an absent or skipped-only required selector refuses acceptance. Direct DevInfra self-tests are separate from candidate-bound product proof. The authoritative mapping, counts and obligations live in `REPOSITORY_WORLDS.md`, the generated `CATALOG_MAP.md`, the catalog and receipt validators, not prior WO measurements.
+Catalog v2 requires a declared repository world and physical selector for each trigger/member. Candidate-facing DevInfra oracles run from the verified selected export against the explicit product root/interpreter, using `devinfra/`-qualified node IDs. Product Full pytest cannot replace required Tool-world oracle evidence; an absent or skipped-only required selector refuses acceptance. Direct DevInfra self-tests are separate from candidate-bound product proof. Tool-world oracle batches pass `--rootdir <product root>`, so pytest loads the product root `pytest.ini` (including its `strict_markers`) and not the DevInfra `pyproject.toml`. Every marker a DevInfra test uses must therefore be registered there or by a DevInfra conftest (`process`: `tests/devtools/conftest.py`, `tests/drills/conftest.py`). The authoritative mapping, counts and obligations live in `REPOSITORY_WORLDS.md`, the generated `CATALOG_MAP.md`, the catalog and receipt validators, not prior WO measurements.
 
