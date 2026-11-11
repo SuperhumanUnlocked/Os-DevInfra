@@ -143,6 +143,25 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 - **Order.** Every tag is checked first, in sorted order; tags of LEGACY cohorts are skipped (inert); nothing resolves until all others pass. Every resolver refusal refuses the catalog build (R2: no fallback to pins).
 - Proof: `tests/quality/test_proof_slots.py`, `tests/quality/test_cohort_mode.py` (including a real collection of a disposable tagged and untagged candidate), `tests/quality/test_ui_catalog.py` (UI planning and real Node execution).
 
+**Slot delta report** (`slot_delta.py`, BL-182 AP-10). Diagnostic only.
+- **Purpose.** Tests inside a slot are Product-owned and freely reorganizable (PL ruling), so a membership loss inside a slot is not refused. This report makes it visible for Product review. It authorizes nothing, blocks nothing, writes nothing into the Product, and no planner, execution or integration path calls it (`tests/quality/test_slot_delta.py` pins that nothing else imports it). The only blocking rule stays `SLOT_EMPTY` for a DYNAMIC cohort.
+- **Invocation** (from `D:/Gepetto_DevInfra`):
+  `.venv/Scripts/python.exe -m gepetto_devinfra.quality.slot_delta --product-root <root> --python <root>/.venv/Scripts/python.exe --base <commit> --json <out.json> [--base-python <python>] [--scratch <dir>]`
+  - Prints the human summary on stdout and writes the JSON (`gepetto.slot_delta/1`, sorted keys and lists, byte-identical on a rerun) atomically to `--json`.
+  - Exit 0 for every completed report, whatever it contains. Exit 2, with `slot_delta: no report: <reason>` on stderr and no JSON written, when either inventory or the base checkout cannot be produced.
+- **What it compares.** The candidate is the Product root as it stands: HEAD, index and worktree, collected by `consumer_nodes.collect_inventory`. The base is the `--base` commit. Both are full inventories, collected with `admit_undefined=True` so that an undefined but well-formed slot id is reported rather than refused. Every one of the defined slots (`proof_slots.SLOTS`: 6 C1 + 197 AP-4 = 203) is covered, whatever its cohort mode. A tag slot's members are the nodes tagged with it. A root slot's members are every collected node of its world under its root, as `proof_slots` resolves them. Node test files are members by their header (`node:<path>`). Python nodes are `<world>:<node id>`.
+- **Per slot** (a slot is listed only if something changed): nodes removed, nodes added, and the state on each side (`empty`, `tier_b_only` or `runnable`), with these flags:
+  - `became_empty` / `became_non_empty`;
+  - `tier_changed`: wholly `tier_b` on one side and has runnable nodes on the other.
+- **Also reported:** nodes present on both sides that lost all their tags or gained their first one, and undefined slot ids with their nodes, per side.
+- **The base without mutation.** The base is checked out into a new repository under `--scratch` (default: the system temp root), which borrows the Product's object store read-only through `.git/objects/info/alternates`. It copies the Product's `core.autocrlf`, `core.eol` and `core.symlinks`, so the bytes match a Product checkout. The scratch directory is deleted afterwards. The Product repository is only read (`rev-parse`, `config --get`, and the inventory's own reads): there is no checkout, stash or `worktree add` in it.
+- **Interpreters.** Both sides collect in the candidate's interpreter worlds, so every world lock of the base must equal the candidate's. Otherwise the report fails with `... canonical world lock differs ...`; pass `--base-python` with an interpreter of a Product tree that carries the base locks.
+- **What it cannot tell.**
+  - A rename or move is one removal plus one addition. There are no rename heuristics, and a renamed node is not "the same node", so no tag loss or gain is claimed for it.
+  - It does not judge whether a change keeps the obligation proven.
+  - A tracked Node test file deleted in the worktree but still in the index makes the candidate inventory refuse (`CONSUMER_INVENTORY_NODE_UNREADABLE`): stage or commit the deletion.
+- **Cost.** Two full inventories plus the base checkout, about 60–70 s measured on a full Product clone (BL-182 WO-10-A). Each inventory has its own `INVENTORY_TIMEOUT` budget.
+
 Use explicit candidate root/interpreter, verified ConsumerMap/catalog contexts and
 reviewed DevInfra obligations. Preserve refusal evidence; renew changed source/world
 bindings rather than weakening checks. Product declarations remain product-owned; inspection does not grant execution or change gate ownership.

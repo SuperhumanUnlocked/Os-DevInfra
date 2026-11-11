@@ -87,6 +87,9 @@ DECLARED = {
     # BL-182 AP-2 WO-2-B: slot policy + resolver, unwired; fails closed until a
     # factory consumes it (WO-2-C decides its class).
     "Gepetto/E3/quality/proof_slots.py": QUALITY_UNKNOWN,
+    # BL-182 AP-10 WO-10-A: the slot delta diagnostic. Nothing imports it, but the
+    # planner has no bounded class for it, so an edit fails closed like any module.
+    "Gepetto/E3/quality/slot_delta.py": QUALITY_UNKNOWN,
     "Gepetto/E3/quality/source.py": QUALITY_UNKNOWN,
     WORLDS: QUALITY_DIGEST_BOUND,
     "Gepetto/E3/quality/tests/consumer_map.py": QUALITY_BOUNDED,

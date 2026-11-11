@@ -412,7 +412,14 @@ def _node_inventory(root, names, slots):
     return tuple(result)
 
 
-def collect_inventory(product_root, canonical_python, slots):
+class _EverySlot:
+    """A policy every well-formed slot id is in (`admit_undefined`)."""
+
+    def __contains__(self, slot):
+        return True
+
+
+def collect_inventory(product_root, canonical_python, slots, *, admit_undefined=False):
     """Every collected node of every Python world, plus the Node test files.
 
     Each world is collected whole (the root world with Full pytest's scope) in
@@ -420,6 +427,8 @@ def collect_inventory(product_root, canonical_python, slots):
     under one INVENTORY_TIMEOUT budget. Literal `gepetto_proof` slots (module,
     class, function, inherited) and effective `tier_b` come from the real
     collection; `slots` is the supplied policy, and an unknown slot refuses.
+    `admit_undefined=True` (the slot delta diagnostic only) keeps a well-formed
+    id outside `slots` on its node instead; malformed ids still refuse.
     Source and world identity are rechecked after each world and at the end.
     Untagged nodes are inventoried too. Uncached: every call collects.
     """
@@ -427,6 +436,8 @@ def collect_inventory(product_root, canonical_python, slots):
     from .worlds import ROOT_WORLD, WORLD_ROOTS, resolve_product_world
     root = Path(product_root).resolve()
     slots = _slot_ids(slots)
+    if admit_undefined:
+        slots = _EverySlot()
     deadline = time.monotonic() + INVENTORY_TIMEOUT
     try:
         before, names = _source_state(root)
