@@ -8,6 +8,8 @@ root and another world that the resolver must leave alone.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from gepetto_devinfra.quality import ContractError, consumer_nodes, proof_slots
@@ -18,7 +20,12 @@ from gepetto_devinfra.quality.consumer_nodes import (
     InventoryNode,
     NodeTestFile,
 )
-from gepetto_devinfra.quality.contracts import GateLevel, MemberRole, trigger_matches
+from gepetto_devinfra.quality.contracts import (
+    GateLevel,
+    MemberDerivation,
+    MemberRole,
+    trigger_matches,
+)
 from gepetto_devinfra.quality.proof_slots import (
     C1,
     DEFER_ALL_TIER_B,
@@ -94,8 +101,11 @@ MIRROR_TABLE = (
 class TestPolicy:
     def test_c1_policy_is_the_ruled_slot_set(self):
         # WO-2-C R3: no slot carries a gate; gates follow the tagged nodes' tier.
-        assert proof_slots.ProofSlot._fields == ("id", "cohort", "families", "role", "provider", "world", "allowed_roots")
-        table = {s.id: s[2:] for s in proof_slots.C1_SLOTS}
+        assert proof_slots.ProofSlot._fields == ("id", "cohort", "families", "role", "provider", "world",
+                                                 "allowed_roots", "kind", "derivation", "replaces", "ruling")
+        assert all((s.kind, s.derivation, s.replaces, s.ruling) == ("tag", MemberDerivation.INDEPENDENT, (), False)
+                   for s in proof_slots.C1_SLOTS)
+        table = {s.id: s[2:7] for s in proof_slots.C1_SLOTS}
         assert table == {
             **{f"ec_ui.{k}.oracle": ((f"ec_ui.{k}",), MemberRole.ORACLE, "node_test", "node", (UI_ROOT,))
                for k in ("behavior", "completion", "pending", "runtime")},
@@ -106,7 +116,10 @@ class TestPolicy:
         }
 
     def test_modes_are_export_owned_and_c1_is_dynamic(self):
-        assert dict(proof_slots.COHORT_MODES) == {"C1": proof_slots.CohortMode.DYNAMIC}
+        # BL-182 AP-4: every table cohort exists and is LEGACY until its wave flips it.
+        from gepetto_devinfra.quality.catalog_slots import COHORT_WAVES
+        assert dict(proof_slots.COHORT_MODES) == {"C1": proof_slots.CohortMode.DYNAMIC,
+                                                  **{c: proof_slots.CohortMode.LEGACY for c in COHORT_WAVES}}
         with pytest.raises(TypeError):
             proof_slots.COHORT_MODES["C1"] = proof_slots.CohortMode.LEGACY  # type: ignore[index]
 
@@ -250,13 +263,10 @@ class TestTheCandidateDecides:
         assert resolve(mirror(python=[py("Gepetto/EC/router/tests/test_x.py::test_x")])).residual_empty_proven
 
 
-C2 = CohortPolicy("C2", "M2", "Gepetto/M2", "m2.residual_tests",
-                  (("m2.routing", ("Gepetto/M2/**",)), ("m2.residual_tests", ("Gepetto/M2/**",))))
-C2_SLOT = ProofSlot("m2.routing.oracle", "C2", ("m2.routing",), MemberRole.ORACLE, "pytest", "root",
-                    ("Gepetto/M2",))
 TWIN = ProofSlot("ec_ui.ledger_twin.wiring", "C1", ("ec_ui.pending",), MemberRole.WIRING, "pytest", "root",
                  ("Gepetto/EC/ui/tests",))
 FIRST = LEDGER + "::test_every_reader_is_declared"
+LEDGER_BOTH = (FIRST, LEDGER + "::test_ledger_names_existing_files")
 
 
 #: (id, inventory, resolve kwargs, refusal). One failure mechanism per row.
@@ -265,9 +275,6 @@ REFUSALS = (
      "SLOT_UNKNOWN: Gepetto/EC/ui/tests/test_x.py::test_x 'ec_ui.unknown.oracle'"),
     ("unknown-node-slot", mirror(node=[NodeTestFile(PANELS + "x.test.js", ("ec_ui.unknown.oracle",))]), {},
      "SLOT_UNKNOWN: " + PANELS + "x.test.js"),
-    ("cohort-not-dynamic", mirror(python=[py(OUTSIDE.replace("test_route", "test_tagged"), "m2.routing.oracle")]),
-     {"cohorts": (C1, C2), "slots": (*proof_slots.SLOTS, C2_SLOT)}, "SLOT_COHORT_NOT_DYNAMIC: .*'m2.routing.oracle' cohort C2"),
-    ("dynamic-scope-empty", mirror(), {"dynamic": ()}, "SLOT_COHORT_NOT_DYNAMIC: .* cohort C1"),
     ("dynamic-cohort-unknown", mirror(), {"dynamic": ("C1", "C9")}, "SLOT_COHORT_UNKNOWN: C9"),
     ("pytest-tag-on-node-slot", mirror(python=[py("Gepetto/EC/ui/tests/test_x.py::test_x", "ec_ui.behavior.oracle")]), {},
      "SLOT_PROVIDER_MISMATCH: .*'ec_ui.behavior.oracle' is a node_test slot"),
@@ -284,7 +291,7 @@ REFUSALS = (
     ("slot-without-node", mirror(drop={ROUTER + "::TestLaunch::test_ui_bytes_served", ROUTER + "::TestLaunch::test_cache_revalidates"}),
      {}, "SLOT_EMPTY: ec_ui.router_launch.wiring -- .*must contain the Product commit that tags them"),
     ("node-slot-without-file", mirror(drop={SUITES["pending"]}), {}, "SLOT_EMPTY: ec_ui.pending.oracle -- "),
-    ("two-slots-one-member", mirror(python=[py(FIRST, LEDGER_SLOT, TWIN.id)], drop={FIRST}),
+    ("two-slots-one-member", mirror(python=[py(i, LEDGER_SLOT, TWIN.id) for i in LEDGER_BOTH], drop=set(LEDGER_BOTH)),
      {"slots": (*proof_slots.SLOTS, TWIN)}, "SLOT_MEMBER_COLLISION: ec_ui.pending"),
 )
 
@@ -301,3 +308,125 @@ def test_the_tag_check_runs_before_any_resolution():
     inventory = mirror(python=[py("Gepetto/EC/ui/tests/test_x.py::test_x", "ec_ui.unknown.oracle")], drop={SUITES["pending"]})
     with pytest.raises(ContractError, match="SLOT_UNKNOWN"):
         resolve(inventory)
+
+
+# --- BL-182 AP-4: the generic mechanism ------------------------------------------
+
+def test_a_tag_of_a_legacy_cohorts_slot_is_inert():
+    # R4: legal while its cohort is LEGACY, and no effect; the resolution is unchanged.
+    legacy_slot = next(s for s in proof_slots.SLOTS if s.cohort != "C1" and s.kind == "tag")
+    tagged = mirror(python=[py("Gepetto/EC/file_service/tests/test_x.py::test_x", legacy_slot.id)])
+    assert resolve(tagged)._replace(source="") == resolve(mirror())._replace(source="")
+    with pytest.raises(ContractError, match="SLOT_UNKNOWN"):
+        resolve(mirror(python=[py("Gepetto/EC/file_service/tests/test_x.py::test_x", "s1.nowhere.oracle")]))
+
+
+GENERIC = CohortPolicy("G1", "", "", "", ())
+TAGGED = ProofSlot("g.family.oracle", "G1", ("g.family",), MemberRole.ORACLE, "pytest", "root", ("Gepetto/G",),
+                   replaces=("pytest:Gepetto/G/tests/test_old.py",))
+ROOTED = ProofSlot("g.family.wiring", "G1", ("g.family",), MemberRole.WIRING, "pytest", "root", ("Gepetto/G/tests",),
+                   kind="root", replaces=("pytest:Gepetto/G/tests",))
+G_NODES = [py("Gepetto/G/tests/test_a.py::test_a", TAGGED.id), py("Gepetto/G/tests/test_a.py::test_b"),
+           py("Gepetto/G/tests/test_c.py::TestC::test_c", tier_b=True)]
+
+
+def resolve_generic(inventory, **kwargs):
+    kwargs.setdefault("cohorts", (*proof_slots.COHORTS, GENERIC))
+    kwargs.setdefault("slots", (*proof_slots.SLOTS, TAGGED, ROOTED))
+    return {r.cohort: r for r in resolve_cohorts(inventory, ("C1", "G1"), **kwargs)}["G1"]
+
+
+def test_a_generic_cohort_resolves_tag_and_root_slots_from_policy_alone():
+    resolution = resolve_generic(mirror(python=G_NODES))
+    (family,) = resolution.families
+    members = {m.slot: (m.member_id, m.product_selectors, m.gates) for m in family.members}
+    assert members[TAGGED.id] == ("pytest:Gepetto/G/tests/test_a.py::test_a", ("Gepetto/G/tests/test_a.py::test_a",),
+                                  (GateLevel.T1, GateLevel.T2, GateLevel.T3))
+    # A root slot reads every node under its root, untagged, as one directory selector.
+    assert members[ROOTED.id] == ("pytest:Gepetto/G/tests", ("Gepetto/G/tests",), (GateLevel.T1, GateLevel.T2, GateLevel.T3))
+    assert resolution.replaced == (("g.family", "pytest:Gepetto/G/tests"), ("g.family", "pytest:Gepetto/G/tests/test_old.py"))
+    assert (resolution.owner_root, resolution.residual_family, resolution.residual_empty_proven) == ("", "", False)
+    assert resolution.slot_roots == ("Gepetto/G/tests",)
+
+
+def test_one_slot_over_several_carriers_keeps_each_carriers_gate():
+    # A slot is one obligation; a wholly tier_b carrier of it stays T3-only
+    # beside its runnable carriers, and members under one prefix stay apart.
+    second = ProofSlot("g.family.non_vacuity", "G1", ("g.family",), MemberRole.NON_VACUITY, "pytest", "root",
+                       ("Gepetto/G",), replaces=("pytest:Gepetto/G/tests/test_e.py",))
+    nodes = [py("Gepetto/G/tests/test_a.py::test_a", TAGGED.id), py("Gepetto/G/tests/test_b.py::test_b", TAGGED.id),
+             py("Gepetto/G/tests/test_c.py::TestC::test_c", TAGGED.id, tier_b=True),
+             py("Gepetto/G/tests/test_d.py::test_d", second.id), py("Gepetto/G/tests/test_e.py::test_e", second.id)]
+    (family,) = resolve_generic(mirror(python=nodes), slots=(*proof_slots.SLOTS, TAGGED, second)).families
+    members = {m.member_id: (m.slot, m.product_selectors, m.gates, m.deselected_markers) for m in family.members}
+    assert members == {
+        "pytest:Gepetto/G/tests#g.family.oracle": (TAGGED.id, ("Gepetto/G/tests/test_a.py", "Gepetto/G/tests/test_b.py"),
+                                                   (GateLevel.T1, GateLevel.T2, GateLevel.T3), ()),
+        "pytest:Gepetto/G/tests/test_c.py": (TAGGED.id, ("Gepetto/G/tests/test_c.py",), (GateLevel.T3,), ("tier_b",)),
+        "pytest:Gepetto/G/tests#g.family.non_vacuity": (
+            second.id, ("Gepetto/G/tests/test_d.py", "Gepetto/G/tests/test_e.py"), (GateLevel.T1, GateLevel.T2, GateLevel.T3), ())}
+
+
+@pytest.mark.parametrize(("inventory", "kwargs", "refusal"), (
+    (mirror(python=[*G_NODES, py("Gepetto/G/tests/test_d.py::test_d", ROOTED.id)]), {}, "SLOT_NOT_TAGGABLE: .*'g.family.wiring'"),
+    (mirror(python=G_NODES), {"slots": (*proof_slots.SLOTS, TAGGED._replace(ruling=True), ROOTED)}, "SLOT_RULING_OPEN: g.family.oracle"),
+    (mirror(python=[n for n in G_NODES if not n.nodeid.startswith("Gepetto/G/")]), {}, "SLOT_EMPTY: g.family.oracle, g.family.wiring"),
+), ids=("root-slot-tagged", "ruling-open", "slot-and-root-empty"))
+def test_generic_refusals(inventory, kwargs, refusal):
+    with pytest.raises(ContractError, match=refusal):
+        resolve_generic(inventory, **kwargs)
+
+
+def test_compaction_names_whole_classes_and_parametrized_functions():
+    collected = {"f.py": frozenset({"f.py::TestA::test_x", "f.py::TestA::test_y", "f.py::test_p[1]", "f.py::test_p[2]",
+                                    "f.py::test_q"})}
+    assert proof_slots._compact(["f.py::TestA::test_x", "f.py::TestA::test_y"], collected) == ("f.py::TestA",)
+    assert proof_slots._compact(["f.py::test_p[1]", "f.py::test_p[2]"], collected) == ("f.py::test_p",)
+    assert proof_slots._compact(["f.py::test_p[1]"], collected) == ("f.py::test_p[1]",)
+    assert proof_slots._physical(("f.py::test_p",)) == "f.py::test_p"
+    assert proof_slots._physical(("f.py::TestA::test_x", "f.py::TestA::test_y")) == "f.py::TestA"
+
+
+def test_the_ap4_slot_table_replaces_every_pinned_product_member_once():
+    """Policy-only (R7): the table against the pinned LEGACY catalog, no candidate."""
+    from gepetto_devinfra.quality.catalog_slots import COHORT_WAVES, SLOT_ROWS
+    from tests.catalog_support import offline_catalog
+    from tests.quality.test_quality_planner import execution_context
+    catalog = offline_catalog(execution_context())
+    assert len(COHORT_WAVES) == 18 and len(SLOT_ROWS) == len({row[0] for row in SLOT_ROWS})
+    assert sorted(ap for ap, _wave in COHORT_WAVES.values()) == [f"4.{n:02d}" for n in range(1, 19)]
+    table = [s for s in proof_slots.SLOTS if s.cohort != "C1"]
+    replaced = [(s.families[0], m) for s in table for m in s.replaces]
+    assert len(replaced) == len(set(replaced))
+    # A sub-slot for another owner or world is named after that owner's root or world.
+    owner_names = {p.rstrip("/").rsplit("/", 1)[-1].lower() for b in catalog.owner_boundaries
+                   for p in b.path_prefixes} | {"assessment"}
+    for slot in table:
+        (family_id,) = slot.families
+        # Granularity: one obligation per Family and role, optionally named;
+        # the name is never a file, class or function, never a digest.
+        head, _, name = slot.id.removeprefix(f"{family_id}.{slot.role.value}").partition(".")
+        assert head == "" and re.fullmatch(r"([a-z][a-z0-9_]*)?", name), slot.id
+        assert not name.startswith("test") and not re.search(r"_[0-9a-f]{6}$", name), slot.id
+        assert slot.cohort in COHORT_WAVES and slot.replaces
+        for member_id in slot.replaces:
+            member = next(m for m in catalog.family(family_id).members if m.id == member_id)
+            assert (member.role, member.derivation, member.provider) == (slot.role, slot.derivation, slot.provider)
+            selectors = catalog.declaration(family_id, "member", member_id).product_selectors
+            assert all(any(s == r or s.startswith(r + "/") for r in slot.allowed_roots) for s in selectors)
+            for selector in selectors:
+                file, _, node = selector.partition("::")
+                stem = file.rsplit("/", 1)[-1].removesuffix(".py")
+                carriers = {stem, stem.removeprefix("test_"), *(
+                    re.sub(r"(?<!^)(?=[A-Z])", "_", part).lower().removeprefix("test_") for part in node.split("::") if part)}
+                assert name in owner_names or name not in carriers, slot.id
+        if slot.kind == "root":
+            (member_id,) = slot.replaces
+            assert catalog.declaration(family_id, "member", member_id).product_selectors == slot.allowed_roots
+    c1 = {f for s in proof_slots.C1_SLOTS for f in s.families} | {proof_slots.UI_RESIDUAL}
+    pinned = {(f.id, m.id) for f in catalog.families if f.id not in c1 for m in f.members
+              if catalog.declaration(f.id, "member", m.id).world == "product-candidate"
+              and catalog.declaration(f.id, "member", m.id).product_selectors}
+    assert set(replaced) == pinned
+    assert {s.id for s in table if s.ruling} == {
+        "m2.component_journey.wiring.comms_harness", "m2.worker_policy_actions.wiring.comms_harness"}

@@ -64,6 +64,8 @@ DECLARED = {
     "Gepetto/E3/quality/catalog_capabilities.py": QUALITY_CATALOG,
     # BL-182 AP-2 WO-2-C: the cohort record and DYNAMIC build checks (catalog data).
     "Gepetto/E3/quality/catalog_cohorts.py": QUALITY_CATALOG,
+    # BL-182 AP-4 WO-4-A: the generated slot policy of every non-C1 binding.
+    "Gepetto/E3/quality/catalog_slots.py": QUALITY_CATALOG,
     "Gepetto/E3/quality/catalog_devinfra.py": QUALITY_CATALOG,
     "Gepetto/E3/quality/catalog_m2.py": QUALITY_CATALOG,
     "Gepetto/E3/quality/catalog_owners.py": QUALITY_CATALOG,

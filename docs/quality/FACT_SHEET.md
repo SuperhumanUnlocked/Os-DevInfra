@@ -55,7 +55,7 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 
 **Proof-slot policy, cohort modes and the candidate catalog** (`proof_slots.py`, `catalog.py`, `catalog_cohorts.py`, BL-182).
 - **Cohort mode.** `proof_slots.COHORT_MODES` holds one export-owned mode per cohort; it is read-only (`MappingProxyType`).
-  - Today C1 (EC.UI) = `DYNAMIC`. No cohort is `LEGACY`; the C1 pins (`UI_PATHS`, `UI_SUITES`, `UI_PROOF`, `UI_CONSUMER`, `UI_DISPOSITIONS`, `_ui_families`) and `prove_partition` are retired (BL-182 AP-3, PL ruling).
+  - Today C1 (EC.UI) = `DYNAMIC`; its pins (`UI_PATHS`, `UI_SUITES`, `UI_PROOF`, `UI_CONSUMER`, `UI_DISPOSITIONS`) and `prove_partition` are retired (BL-182 AP-3, PL ruling). The 18 AP-4 cohorts (`catalog_slots.COHORT_WAVES`, one per census tranche, AP-4.01 to 4.18, waves W1 to W5) are `LEGACY`: their members are the factories' pins.
   - A candidate cannot change a mode: its only input, the inventory, carries tags. A mode-like tag is an unknown slot.
 - **Candidate catalog (every production build).** `catalog.candidate_catalog(context, product_root, canonical_python)` collects `consumer_nodes.collect_inventory` once for the call and builds every DYNAMIC cohort from it (`candidate_cohorts(inventory)`). Any collection or resolver refusal refuses the catalog; there is no fallback.
   - Entry points: `execution._cli` (each T1/T2 batch command) and `integration._catalog` (T3). A development plan is built the same way by its caller (no plan CLI exists): `candidate_catalog(...)` then `planner.plan_worktree`.
@@ -68,9 +68,22 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 - **A Product ref without the C1 tags cannot plan** under this export. Every C1 slot is then empty, and the build refuses `SLOT_EMPTY: <slots> -- ... The candidate must contain the Product commit that tags them (pytest gepetto_proof("<slot>"), Node // @gepetto-proof <slot>); a Product ref without those tags cannot plan under this export.` The remedy is a candidate that contains the tag commit (Product `c4849bb6`, BL-182); Product `master` at `0b2f2ef8` does not.
 - **Cost.** One inventory collection per catalog build: about 25–53 s measured on the Product (WO-1-D, WO-2-C), inside `INVENTORY_TIMEOUT` (110 s). A plan pays it once; each batch command pays it once more, because the executor rebuilds the plan's catalog.
 - **Policy.** Export-owned source; a tag declares membership only.
-  - `COHORTS` and `SLOTS` hold, per slot: Families, role, provider, world and allowed roots.
+  - `COHORTS` and `SLOTS` hold, per slot: Families, role, provider, world, allowed roots, `kind`, `derivation`, `replaces` (the LEGACY member ids it stands for) and `ruling` (an open PL ruling).
+  - C1's six slots are in `proof_slots.C1_SLOTS`. The 197 AP-4 slots are maintained policy data in `catalog_slots.SLOT_ROWS`: together they replace the 319 pinned non-C1 LEGACY members; `e3.comms_harness_capture` stays a retained pin. `D:/Gepetto_PM/BL-182_Slot_Table.csv` lists their carriers (one row per carrier; several carriers may share a slot).
   - There are no policy gates (R3).
   - `validate_policy` refuses a malformed entry (`SLOT_POLICY_INVALID`) before any use.
+- **Generic mechanism (BL-182 AP-4 R1).** A cohort becomes DYNAMIC through policy data alone: its slots plus a `COHORT_MODES` entry. There is no per-cohort builder.
+  - Family metadata (property, owner, triggers, evidence category, edge, fallback, disposition) stays in the factories. C1's Families come from `catalog._ui_families`, metadata only; C1's policy owns its triggers.
+  - `catalog_cohorts.apply_cohorts` replaces, in each Family, exactly the LEGACY members the DYNAMIC cohort's slots name (`replaces`), or all of them for `CohortPolicy.whole_families`, and adds the resolved members. Members of LEGACY cohorts stay, so **one Family can hold DYNAMIC and LEGACY members at once** (a Family whose members span two waves).
+  - A cohort with an owner root (C1) also has a residual: every node under the root without a slot of that cohort. AP-4 cohorts have none; their whole-directory bindings are root slots.
+  - A cohort holding a slot with an open ruling cannot be built DYNAMIC (`SLOT_RULING_OPEN`).
+- **Slot kinds (R3).** A `tag` slot resolves the candidate's `gepetto_proof` tags inside its allowed root. A file, class or function binding becomes a module, class or function tag at that exact granularity. A `root` slot resolves every collected node of its world under its one root, without tags, as the directory selector (a whole-directory binding); tagging it refuses (`SLOT_NOT_TAGGABLE`). Assessment-world slots (`pytest_assessment`) resolve from the Assessment world's collection.
+- **Granularity (PL ruling, BL-182 WO-4-A).** A slot is one independently necessary evidence obligation, not a test implementation. The default is one slot per Family and role; roles (ORACLE, WIRING, NON_VACUITY) stay apart. A separate slot exists only where (a) its obligation has another owner or another world than the Family's other members of that role, (b) the catalog source names the member as its own obligation, or (c) it is a refusal proof beside a positive one. One slot may replace several LEGACY members. A root slot (one whole directory) cannot share a slot with tag carriers.
+- **Naming.** C1 ids stay. Elsewhere `<family_id>.<role>`, plus `.<obligation>` for a separate slot: the owner's root name or the world for (a), the obligation the catalog names for (b), `refusal` for (c). Never a file, class or function name; no digest suffixes. A test serving several slots carries one tag per slot.
+- **Carriers.** Tag at the coarsest correct carrier: a module tag only when every node of the file belongs to that one slot, else a class or function tag.
+- **Inert tags (R4).** A tag of a policy-defined slot whose cohort is LEGACY is legal and has no effect. It is not validated, does not change the catalog, and lets the Product tag ahead of a flip. An undefined slot id still refuses (`SLOT_UNKNOWN`).
+- **Member ids.** A resolved member's id is its provider prefix plus the one path, file or node prefix its selectors share. Selectors compact to a whole file, a whole class or a whole parametrized function when every collected node of it is selected. Where members of one Family select different nodes under one shared prefix, `#<slot id>` (and `#tier_b` for a slot's T3-only part) follows it; two slots selecting the same nodes still refuse (`SLOT_MEMBER_COLLISION`).
+- **Gates per carrier (R5).** A slot wholly `tier_b` is T3 only. A slot over several carriers keeps each wholly `tier_b` carrier (file, class or function) as a T3-only member beside the member of its other carriers, so merging carriers into one obligation never moves a T3-only test into T1 or T2.
 
 | C1 slot | Provider / world | Families | Role | Allowed root |
 |---|---|---|---|---|
@@ -116,7 +129,7 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 | `SLOT_POLICY_INVALID` | duplicate cohort/slot, bad id, slot Family outside its cohort or on the residual, provider/world/root combination not allowed |
 | `SLOT_COHORT_UNKNOWN` | `dynamic` names a cohort the policy does not define |
 | `SLOT_UNKNOWN` | a Python or Node tag the policy does not define (including a candidate-declared mode) |
-| `SLOT_COHORT_NOT_DYNAMIC` | a tag of a defined cohort outside `dynamic` |
+| `SLOT_NOT_TAGGABLE` / `SLOT_RULING_OPEN` | a tag naming a root slot of a DYNAMIC cohort; a DYNAMIC cohort holding a slot whose PL ruling is open |
 | `SLOT_PROVIDER_MISMATCH` | a pytest tag on a Node slot, or a Node header on a pytest slot |
 | `SLOT_OUTSIDE_WORLD` | a pytest tag collected in another Python world than the slot's |
 | `SLOT_OUTSIDE_ROOT` | a tag outside every allowed root of its slot |
@@ -127,7 +140,7 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 | `COHORT_GATE_BINDING_MISMATCH` | a member's catalog binding differs from its resolved gates |
 | `COHORT_RECORD_INVALID` | malformed or non-DYNAMIC record, or a residual Family that is not the owner's |
 
-- **Order.** Every tag is checked first, in sorted order; nothing resolves until all of them pass. Every resolver refusal refuses the catalog build (R2: no fallback to pins).
+- **Order.** Every tag is checked first, in sorted order; tags of LEGACY cohorts are skipped (inert); nothing resolves until all others pass. Every resolver refusal refuses the catalog build (R2: no fallback to pins).
 - Proof: `tests/quality/test_proof_slots.py`, `tests/quality/test_cohort_mode.py` (including a real collection of a disposable tagged and untagged candidate), `tests/quality/test_ui_catalog.py` (UI planning and real Node execution).
 
 Use explicit candidate root/interpreter, verified ConsumerMap/catalog contexts and

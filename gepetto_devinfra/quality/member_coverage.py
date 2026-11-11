@@ -773,9 +773,10 @@ def plant_member_stubs(lane_root: Path):
     root = lane_root.resolve()
     carriers = plant_cohort_carriers(root)
     catalog = representative_catalog(context, dynamic=candidate_cohorts(carriers))
-    cohort_owners = {record.owner for record in catalog.cohorts}
+    from .catalog import dynamic_family_ids
+    dynamic_families = dynamic_family_ids(catalog)
     for family in catalog.families:
-        if family.owner in cohort_owners:
+        if family.id in dynamic_families:
             continue
         for member in family.members:
             if not member.required:

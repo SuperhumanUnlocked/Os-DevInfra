@@ -115,11 +115,12 @@ def _disposition(family) -> str:
     return value if value == "KEEP" else f"**{value}**"
 
 
-def _members(catalog, family, dynamic_owners) -> str:
+def _members(catalog, family, dynamic_families) -> str:
     """Candidate members of a pinned Family; the slot count of a DYNAMIC one."""
-    if family.owner in dynamic_owners:
+    if family.id in dynamic_families:
         from .proof_slots import SLOTS
-        return f"DYNAMIC: {sum(family.id in slot.families for slot in SLOTS)} slots"
+        recorded = {record.cohort for record in catalog.cohorts}
+        return f"DYNAMIC: {sum(family.id in slot.families for slot in SLOTS if slot.cohort in recorded)} slots"
     return str(sum(bool(d.product_selectors) for d in catalog.repository_selectors
                    if d.family_id == family.id and d.kind == 'member'))
 
@@ -169,7 +170,8 @@ def render(catalog: EvidenceCatalog) -> str:
     for prefix, reason in sorted(OWNERSHIP_EXEMPT_REASONS.items()):
         lines.append(f"- `{prefix}` -- {reason}")
     lines.extend(_cohort_policy(catalog))
-    dynamic_owners = {record.owner for record in catalog.cohorts}
+    from .catalog import dynamic_family_ids
+    dynamic_families = dynamic_family_ids(catalog)
     by_owner: dict[str, list] = {}
     for family in catalog.families:
         by_owner.setdefault(family.owner, []).append(family)
@@ -193,7 +195,7 @@ def render(catalog: EvidenceCatalog) -> str:
                 f"{family.fallback or '—'} | {_triggers(family)} | "
                 f"{family.property} | "
                 f"{', '.join(sorted({d.world for d in catalog.repository_selectors if d.family_id==family.id and d.kind in ('trigger','member')}))} | "
-                f"{_members(catalog, family, dynamic_owners)} |"
+                f"{_members(catalog, family, dynamic_families)} |"
             )
     lines.append(f"\n{END}")
     return "\n".join(lines) + "\n"

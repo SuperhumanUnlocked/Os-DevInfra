@@ -27,7 +27,6 @@ from .catalog_owners import (
     DEVTOOLS_OWNER,
     DEVTOOLS_PREFIX,
     owner_families,
-    residual_family,
 )
 from .catalog_s1 import s1_families as _s1_families
 from .catalog_scoped import scoped_families
@@ -51,8 +50,8 @@ from .contracts import (
     require_reachable_marker_exempt_evidence,
 )
 from .identity import ContractError, require_schema, require_text, strict_object
-from .catalog_cohorts import CohortRecord, cohort_record, dynamic_member, require_cohort_records, resolve_dynamic
-from .proof_slots import SLOTS, CohortResolution, DynamicCohorts, candidate_cohorts
+from .catalog_cohorts import CohortRecord, apply_cohorts, cohort_record, require_cohort_records, resolve_dynamic
+from .proof_slots import SLOTS, DynamicCohorts, candidate_cohorts, cohort_families
 from .repository_policy import (
     PRODUCT,
     RESIDUAL_FAMILY_SUFFIX,
@@ -539,33 +538,25 @@ UI_PROPERTIES = {
 }
 
 
-# C1: the four UI Families and the owner residual, built from a candidate
-# inventory through `proof_slots.resolve_cohorts` (no fallback to pins). Members
-# carry their resolved gates, and `catalog_cohorts.require_gate_binding` proves
-# the catalog binds each exactly there.
-def _dynamic_ui_families(resolution: CohortResolution) -> tuple[EvidenceFamily, ...]:
-    """C1 DYNAMIC: the four UI Families and `ec_ui.residual_tests`, from one resolution."""
-    families = tuple(
+def _ui_families() -> tuple[EvidenceFamily, ...]:
+    """C1 (EC.UI) Family metadata: property, owner, edge, fallback, domain, triggers.
+
+    C1 has no pinned members since BL-182 AP-3: each Family names its oracle
+    slot's canonical carrier as a placeholder, and the cohort's policy replaces
+    every member (`CohortPolicy.whole_families`), as any DYNAMIC cohort's slots
+    replace the members they name (`catalog_cohorts.apply_cohorts`).
+    """
+    from .proof_slots import C1
+    triggers = dict(C1.triggers)
+    return tuple(
         _family(
-            "ec_ui." + key, prop, UI_OWNER, resolution.family("ec_ui." + key).triggers,
-            EdgeQuality.EXPLICIT,
-            tuple(dynamic_member(m) for m in resolution.family("ec_ui." + key).members),
+            "ec_ui." + key, prop, UI_OWNER, triggers["ec_ui." + key], EdgeQuality.EXPLICIT,
+            (EvidenceMember(f"node_test:{UI_PREFIX}fixture-ec_ui_{key}_oracle.test.js", NODE_TEST_PROVIDER,
+                            MemberRole.ORACLE, MemberDerivation.INDEPENDENT),),
             fallback="OWNER:" + UI_OWNER, evidence_category=EvidenceCategory.PRODUCT,
         )
         for key, prop in UI_PROPERTIES.items()
     )
-    if resolution.residual_empty_proven:
-        # R5: proven empty -> omitted (see CohortRecord); the record keeps the fact.
-        return families
-    residual = resolution.family(resolution.residual_family)
-    return (*families, replace(
-        residual_family(UI_OWNER), triggers=residual.triggers,
-        members=tuple(dynamic_member(m) for m in residual.members),
-    ))
-
-
-#: Cohort -> DYNAMIC builder. A DYNAMIC cohort without one refuses.
-_DYNAMIC_BUILDERS = {"C1": _dynamic_ui_families}
 
 
 # BL-147 AP-2 (WO-2-A census, PL rulings 2026-09-23). The one declaration of every
@@ -639,6 +630,11 @@ def candidate_catalog(
     return representative_catalog(required_context, dynamic=candidate_cohorts(inventory))
 
 
+def dynamic_family_ids(catalog) -> frozenset[str]:
+    """Every Family a DYNAMIC cohort of `catalog` resolves (from the policy, per record)."""
+    return frozenset(f for record in getattr(catalog, "cohorts", ()) for f in cohort_families(record.cohort))
+
+
 def policy_catalog(required_context: ExecutionContext) -> EvidenceCatalog:
     """The candidate-independent catalog for committed artifacts (BL-182 WO-3-A A1).
 
@@ -662,8 +658,7 @@ def representative_catalog(
     entry points call `candidate_catalog`; tests pass test-owned inventories.
     Without it a DYNAMIC cohort refuses (`COHORT_INVENTORY_REQUIRED`).
     """
-    resolutions = resolve_dynamic(dynamic, _DYNAMIC_BUILDERS)
-    ui_families = _DYNAMIC_BUILDERS["C1"](resolutions["C1"])
+    resolutions = resolve_dynamic(dynamic)
     families = _s1_families()
     m2_families = _m2_families()
     dev_families = devinfra_families()
@@ -675,15 +670,11 @@ def representative_catalog(
     all_families = _with_dispositions(
         families + m2_families + dev_families + assessment_families
         + directory_scoped + shared_families + ec_bootstrap_families
-        + ec_capability_families
-        + tuple(f for f in ui_families if not f.id.endswith(RESIDUAL_FAMILY_SUFFIX))
+        + ec_capability_families + _ui_families()
     )
-    # A DYNAMIC cohort owns its residual: rebuilt from the resolution, or omitted
-    # when proven empty. Every other residual stays the pinned one.
-    dynamic_owned = {f.id: f for f in ui_families if f.id.endswith(RESIDUAL_FAMILY_SUFFIX)}
-    dynamic_residuals = {r.residual_family for r in resolutions.values()}
-    all_families=(*all_families,*(dynamic_owned.get(f.id, f) for f in owner_families()
-                                  if f.id not in dynamic_residuals or f.id in dynamic_owned))
+    # BL-182 R1: every DYNAMIC cohort, by policy data alone -- its slots' members
+    # replace the LEGACY members they name; metadata stays the factories'.
+    all_families = apply_cohorts((*all_families, *owner_families()), resolutions)
     # Residual Families are swept by owner, never blocked on (catalog_owners).
     blocking_families = tuple(
         family for family in all_families

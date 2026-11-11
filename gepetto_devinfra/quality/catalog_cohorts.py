@@ -16,7 +16,12 @@ from typing import Any, Self
 
 from .catalog_owners import RESIDUAL_ROOTS
 from .consumer_nodes import CandidateInventory
-from .contracts import EvidenceMember, GateLevel, MemberDerivation, member_is_bound
+from .contracts import (
+    EvidenceFamily,
+    EvidenceMember,
+    GateLevel,
+    member_is_bound,
+)
 from .identity import (
     ContractError,
     digest_payload,
@@ -63,8 +68,11 @@ class CohortRecord:
     tier_b_only_slots: tuple[str, ...]
 
     def __post_init__(self) -> None:
-        for field in ("cohort", "owner", "residual_family"):
-            require_text(getattr(self, field), field=f"cohort.{field}")
+        require_text(self.cohort, field="cohort.cohort")
+        # A cohort without an owner root has neither owner nor residual (both "").
+        if not all(isinstance(getattr(self, f), str) for f in ("owner", "residual_family")) or (
+                bool(self.owner) != bool(self.residual_family)):
+            raise ContractError("COHORT_RECORD_INVALID: owner and residual_family come together")
         validate_digest(self.inventory, field="cohort.inventory")
         if self.mode != "DYNAMIC":
             raise ContractError(f"COHORT_RECORD_INVALID: {self.cohort} mode {self.mode!r}; only DYNAMIC is recorded")
@@ -110,10 +118,10 @@ class CohortRecord:
 def cohort_inventory_digest(resolution: CohortResolution, inventory: CandidateInventory, slots: Iterable[str]) -> str:
     """Digest of what the cohort read: tagged nodes of its slots and every test under its root."""
     slots = frozenset(slots)
-    root = resolution.owner_root
+    roots = tuple(r for r in (resolution.owner_root, *resolution.slot_roots) if r)
 
     def under(path: str) -> bool:
-        return path == root or path.startswith(root + "/")
+        return any(path == root or path.startswith(root + "/") for root in roots)
 
     python = sorted([n.world, n.nodeid, list(n.slots), n.tier_b] for n in inventory.python
                     if set(n.slots) & slots or under(n.nodeid.partition("::")[0]))
@@ -142,6 +150,8 @@ def require_cohort_records(catalog: Any) -> None:
         raise ContractError("COHORT_RECORD_INVALID: cohorts must be unique and sorted")
     families = {family.id: family for family in catalog.families}
     for record in catalog.cohorts:
+        if not record.residual_family:
+            continue
         if RESIDUAL_ROOTS.get(record.owner, (None,))[0] != record.residual_family:
             raise ContractError(f"COHORT_RECORD_INVALID: {record.cohort} residual {record.residual_family!r}")
         residual = families.get(record.residual_family)
@@ -160,7 +170,7 @@ def require_cohort_records(catalog: Any) -> None:
 
 def dynamic_member(member: ResolvedMember) -> EvidenceMember:
     return EvidenceMember(member.member_id, member.provider, member.role,
-                          MemberDerivation.INDEPENDENT, deselected_markers=member.deselected_markers)
+                          member.derivation, deselected_markers=member.deselected_markers)
 
 
 def require_gate_binding(resolution: CohortResolution) -> None:
@@ -185,6 +195,8 @@ def require_cohort_census(resolution: CohortResolution, inventory: CandidateInve
     if resolution.source != inventory.source:
         raise ContractError("COHORT_CENSUS_INCOMPLETE: resolution and inventory name different sources")
     root = resolution.owner_root
+    if not root:
+        return  # no owner root: root slots read whole directories, nothing is residual
 
     def under(path: str) -> bool:
         return path == root or path.startswith(root + "/")
@@ -205,8 +217,9 @@ def require_cohort_census(resolution: CohortResolution, inventory: CandidateInve
         for member in family.members:
             (residual if member.slot is None else tagged).update(expand(member))
     tests = [f for f in inventory.node if under(f.path) and f.path.endswith(".test.js")]
-    untagged = ({n.nodeid for n in inventory.python if not n.slots and under(n.nodeid.partition("::")[0])}
-                | {f.path for f in tests if not f.slots})
+    own = {m.slot for family in resolution.families for m in family.members if m.slot}
+    untagged = ({n.nodeid for n in inventory.python if not set(n.slots) & own and under(n.nodeid.partition("::")[0])}
+                | {f.path for f in tests if not set(f.slots) & own})
     universe = ({n.nodeid for n in inventory.python if under(n.nodeid.partition("::")[0])}
                 | {f.path for f in tests})
     unowned = sorted(universe - tagged - residual)
@@ -220,15 +233,12 @@ def require_cohort_census(resolution: CohortResolution, inventory: CandidateInve
             f"{resolution.residual_empty_proven}, inventory has {len(untagged)} untagged")
 
 
-def resolve_dynamic(dynamic: DynamicCohorts | None, builders: Iterable[str]) -> dict[str, CohortResolution]:
+def resolve_dynamic(dynamic: DynamicCohorts | None) -> dict[str, CohortResolution]:
     """Resolutions of every DYNAMIC cohort, each census- and gate-checked; {} if none."""
     modes = effective_modes(dynamic)
     names = sorted(c for c, mode in modes.items() if mode is CohortMode.DYNAMIC)
     if not names:
         return {}
-    missing = sorted(set(names) - set(builders))
-    if missing:
-        raise ContractError("COHORT_MODE_INVALID: no DYNAMIC builder for " + ", ".join(missing))
     if dynamic is None:  # effective_modes already refuses this; kept for the type checker
         raise ContractError("COHORT_INVENTORY_REQUIRED")
     resolutions = {r.cohort: r for r in resolve_cohorts(dynamic.inventory, names)}
@@ -244,3 +254,35 @@ def cohort_record(resolution: CohortResolution, inventory: CandidateInventory) -
     return CohortRecord(resolution.cohort, CohortMode.DYNAMIC.value, resolution.owner, resolution.residual_family,
                         cohort_inventory_digest(resolution, inventory, slots), resolution.residual_empty_proven,
                         slots, tuple(sorted({d.slot for d in resolution.not_required_t1_t2})))
+
+
+def apply_cohorts(families: tuple[EvidenceFamily, ...], resolutions: dict[str, CohortResolution]):
+    """BL-182 R1: build every DYNAMIC cohort from policy data alone.
+
+    Each Family keeps its factory metadata (property, owner, evidence category,
+    edge, fallback, disposition) and its factory triggers unless the cohort's
+    policy owns them (C1). A DYNAMIC cohort removes the LEGACY members its slots
+    name (`ProofSlot.replaces`) -- all of them for a whole Family -- and adds the
+    resolved ones; members of LEGACY cohorts stay, so one Family can hold DYNAMIC
+    and LEGACY members at once. A cohort's residual is rebuilt from its resolution,
+    or omitted when proven empty. A Family no factory declares refuses.
+    """
+    from dataclasses import replace
+    by_id = {f.id: f for f in families}
+    touched: dict[str, EvidenceFamily] = {}
+    omitted = set()
+    for name, resolution in sorted(resolutions.items()):
+        for resolved in resolution.families:
+            current = touched.get(resolved.family_id, by_id.get(resolved.family_id))
+            if current is None:
+                raise ContractError(f"COHORT_FAMILY_UNDECLARED: {name} {resolved.family_id}")
+            if resolved.family_id == resolution.residual_family and resolution.residual_empty_proven:
+                omitted.add(resolved.family_id)
+                continue
+            whole = resolved.family_id in resolution.whole_families or resolved.family_id == resolution.residual_family
+            kept = () if whole else tuple(m for m in current.members
+                                          if (resolved.family_id, m.id) not in resolution.replaced)
+            touched[resolved.family_id] = replace(
+                current, members=(*kept, *(dynamic_member(m) for m in resolved.members)),
+                triggers=resolved.triggers or current.triggers)
+    return tuple(touched.get(f.id, f) for f in families if f.id not in omitted)

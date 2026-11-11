@@ -80,9 +80,9 @@ def _dynamic_cohorts(catalog):
     Product, so it states the export-owned policy the catalog records (the cohort
     record's slots, the owner's Families) and nothing resolved from a candidate.
     """
+    from gepetto_devinfra.quality.catalog import cohort_families
     return [dict(cohort=record.cohort, mode=record.mode, owner=record.owner,
-                 families=sorted({f.id for f in catalog.families if f.owner == record.owner}
-                                 | {record.residual_family}),
+                 families=sorted(cohort_families(record.cohort)),
                  slots=list(record.slots),
                  members='candidate-resolved; not observed by this reporter')
             for record in getattr(catalog, 'cohorts', ())]
@@ -118,10 +118,12 @@ def resolve(source, collection, binding):
     try:
         validate_declarations(catalog.families, catalog.repository_selectors)
         # DYNAMIC cohort members are projected as resolved from the candidate.
-        owners = {record.owner for record in getattr(catalog, 'cohorts', ())}
-        families = {family.id: family for family in catalog.families}
+        dynamic = set()
+        if getattr(catalog, 'cohorts', ()):
+            from gepetto_devinfra.quality.catalog import dynamic_family_ids
+            dynamic = dynamic_family_ids(catalog)
         resolved = {(d.family_id, d.logical): d for d in catalog.repository_selectors
-                    if owners and d.kind == 'member' and getattr(families[d.family_id], 'owner', None) in owners}
+                    if d.kind == 'member' and d.family_id in dynamic}
         if maintained_declarations(catalog.families, resolved) != catalog.repository_selectors:
             raise observe.ObservationError('contradictory maintained ownership declaration')
     except ValueError as error:

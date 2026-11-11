@@ -80,7 +80,8 @@ def _calls(name):
 
 class TestTheModeIsDynamic:
     def test_c1_is_dynamic_and_the_modes_are_read_only(self):
-        assert dict(COHORT_MODES) == {"C1": CohortMode.DYNAMIC}
+        from gepetto_devinfra.quality.catalog_slots import COHORT_WAVES
+        assert dict(COHORT_MODES) == {"C1": CohortMode.DYNAMIC, **{c: CohortMode.LEGACY for c in COHORT_WAVES}}
         with pytest.raises(TypeError):
             COHORT_MODES["C1"] = CohortMode.LEGACY  # type: ignore[index]
 
@@ -93,15 +94,14 @@ class TestTheModeIsDynamic:
     def test_every_production_build_carries_an_inventory(self):
         # The factory is called with the trusted inventory carrier everywhere,
         # and each production entry point builds through `candidate_catalog`.
-        # The one bare call is the test-justification reporter, which reads no
-        # Product and so refuses (`COHORT_INVENTORY_REQUIRED`) by design.
-        builds = [(path, node) for path, node in _calls("representative_catalog")
-                  if path != "gepetto_devinfra/test_justification/eligibility.py"]
+        builds = _calls("representative_catalog")
         assert builds and all(any(k.arg == "dynamic" for k in node.keywords) for _path, node in builds), builds
         assert {path for path, _node in _calls("candidate_catalog")} >= set(ENTRY_MODULES)
         assert not any(path in ENTRY_MODULES for path, _node in builds)
-        # The committed map is candidate-independent: it renders export policy only.
-        assert {path for path, _node in _calls("policy_catalog")} == {"gepetto_devinfra/quality/catalog_map.py"}
+        # Candidate-independent consumers render export policy only: the committed
+        # map and the test-justification reporter (which reads no Product).
+        assert {path for path, _node in _calls("policy_catalog")} == {
+            "gepetto_devinfra/quality/catalog_map.py", "gepetto_devinfra/test_justification/eligibility.py"}
 
 
 class TestDynamicC1:
@@ -343,3 +343,27 @@ def test_the_projection_override_must_match_and_be_used(mirrored):
                 if d.kind == "member" and d.family_id.startswith("ec_ui.")}
     assert maintained_declarations(families, resolved) == mirrored.repository_selectors
     assert maintained_declarations(families, None) == maintained_declarations(families)
+
+
+def test_one_family_can_hold_dynamic_and_legacy_members_at_once():
+    # BL-182 AP-4: a DYNAMIC cohort replaces only the LEGACY members its slots name,
+    # so a Family spanning two cohorts keeps the LEGACY cohort's pins (item 3).
+    from gepetto_devinfra.quality.catalog_cohorts import apply_cohorts
+    from gepetto_devinfra.quality.proof_slots import (
+        CohortResolution,
+        ResolvedFamily,
+        ResolvedMember,
+    )
+    from tests.catalog_support import offline_catalog
+    catalog = offline_catalog(execution_context())
+    family = catalog.family("ec_registry.instance_lifecycle_authority")
+    keep, drop = family.members[0], family.members[1]
+    added = ResolvedMember(family.id, "x.slot", "pytest:Gepetto/EC/registry/tests/test_new.py", "pytest",
+                           drop.role, "Gepetto/EC/registry/tests/test_new.py",
+                           ("Gepetto/EC/registry/tests/test_new.py",), (), tuple(GateLevel), 1, 0, drop.derivation)
+    resolution = CohortResolution("X", "s", (ResolvedFamily(family.id, (), (added,)),), "", (), "", "", False,
+                                  ((family.id, drop.id),))
+    (applied,) = (f for f in apply_cohorts(catalog.families, {"X": resolution}) if f.id == family.id)
+    ids = {m.id for m in applied.members}
+    assert keep.id in ids and drop.id not in ids and added.member_id in ids
+    assert (applied.triggers, applied.property, applied.owner) == (family.triggers, family.property, family.owner)
