@@ -278,6 +278,10 @@ def test_development_wrapper_dispatch_real_node(tmp_path, tmp_path_factory, monk
         stream.write('def representative_catalog(required_context):\n')
         stream.write(f'    family = EvidenceFamily.from_dict({node_family.to_dict()!r})\n')
         stream.write("    return EvidenceCatalog(2, (family,), (ProviderContext('node_test', required_context),), (), repository_selectors=tuple(RepositorySelector.from_dict(d) for d in _fixture_declarations))\n")
+        # BL-182: the execution CLI builds through `candidate_catalog`; the disposable
+        # catalog replaces that entry too, so no candidate inventory is collected here.
+        stream.write('def candidate_catalog(required_context, *_candidate):\n')
+        stream.write('    return representative_catalog(required_context)\n')
     with shell._exclusive_basetemps():
         # BL-147 AP-X: like every basetemp-owning case in test_lane_exec, never
         # when T1 lane 1 is the live session's own basetemp - the wrapper would

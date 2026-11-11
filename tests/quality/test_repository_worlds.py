@@ -9,7 +9,7 @@ import tomllib
 
 import pytest
 
-from gepetto_devinfra.quality import (representative_catalog, ExecutionContext, PrivilegeLevel,
+from gepetto_devinfra.quality import (ExecutionContext, PrivilegeLevel,
     ChangeSet, SnapshotEntry, SnapshotArea, ChangeKind, digest_content, plan_development,
     plan_integration, IntegrationPolicy, EvidenceCatalog, ContractError)
 from gepetto_devinfra.quality.catalog_map import context
@@ -21,10 +21,11 @@ from gepetto_devinfra.quality.member_coverage import selector_matches_nodeid, no
 from tests.process_support import TOOL_ROOT, seed_product, install_fixture_interpreters, install_tool_export
 from tests.test_run_bindings import state
 from gepetto_devinfra import revisions
+from tests.catalog_support import offline_catalog
 
 
 @pytest.fixture
-def catalog(): return representative_catalog(context())
+def catalog(): return offline_catalog(context())
 
 
 def change(catalog,path):

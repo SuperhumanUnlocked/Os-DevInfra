@@ -24,7 +24,7 @@ from .catalog import (
     FULL_PYTEST_PROVIDER,
     PYTEST_PROVIDER,
     EvidenceCatalog,
-    representative_catalog,
+    candidate_catalog,
 )
 from .contracts import (
     SCHEMA_VERSION,
@@ -71,6 +71,7 @@ from .execution import (
     record_timing,
     require_world_coverage,
     run_bounded,
+    node_addressed_batch,
     run_bracketed_batch,
     world_batch_context,
 )
@@ -813,6 +814,7 @@ def execute_integration_batch(
             own_entries=(f"{T3_TEMP_ROOT}/{pytest_basetemp.parent.name}/{pytest_basetemp.name}",),
             lane=lane_key(batch.required_context),
             phases=phases,
+            outcome_batch=node_addressed_batch(batch, catalog),
         )
         outcome, reason = run.outcome, run.reason
         wall_seconds, state_drift = run.wall_seconds, run.state_drift
@@ -929,7 +931,8 @@ def _catalog(root: Path, execution_owner: str) -> EvidenceCatalog:
         serialized=True,
         target_identity=None,
     )
-    return representative_catalog(context)
+    # BL-182 R1: the integration catalog is the candidate's, from one inventory.
+    return candidate_catalog(context, root.resolve(), canonical)
 
 
 def _actual_privilege() -> PrivilegeLevel:

@@ -47,7 +47,6 @@ from gepetto_devinfra.quality import (
     SnapshotArea,
     SnapshotEntry,
     plan_development,
-    representative_catalog,
     trigger_matches,
 )
 from gepetto_devinfra.quality.catalog_bootstrap import (
@@ -57,6 +56,7 @@ from gepetto_devinfra.quality.catalog_bootstrap import (
     CADDYFILE,
 )
 from gepetto_devinfra.quality.catalog_capabilities import CAPABILITY_PREFIXES
+from tests.catalog_support import offline_catalog
 
 REPO_ROOT = reference().root
 
@@ -117,7 +117,7 @@ def context() -> ExecutionContext:
 
 @pytest.fixture(scope="module")
 def catalog():
-    return representative_catalog(context())
+    return offline_catalog(context())
 
 
 def owner_families(catalog):

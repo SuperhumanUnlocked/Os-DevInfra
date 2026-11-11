@@ -38,7 +38,6 @@ from gepetto_devinfra.quality import (
     MemberRole,
     ObservationScope,
     PrivilegeLevel,
-    representative_catalog,
 )
 from gepetto_devinfra.quality.catalog_devinfra import P6_CROSS_FAMILIES
 from gepetto_devinfra.quality.consumer_map import Graph
@@ -46,6 +45,7 @@ from gepetto_devinfra.quality.contracts import (
     SCOPED_CATEGORIES, EvidenceMember, MemberDerivation, selector_path,
 )
 from gepetto_devinfra.quality.worlds import WORLD_ROOTS
+from tests.catalog_support import offline_catalog
 
 REPO_ROOT = reference().root
 
@@ -125,7 +125,7 @@ def tracked() -> tuple[str, ...]:
 
 @pytest.fixture(scope="module")
 def catalog():
-    return representative_catalog(ExecutionContext(
+    return offline_catalog(ExecutionContext(
         lane_id="1", worktree_identity="wt", privilege=PrivilegeLevel.STANDARD,
         interpreter_identity="py", execution_owner="EX1", serialized=False,
     ))

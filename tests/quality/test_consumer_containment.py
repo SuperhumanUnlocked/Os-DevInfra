@@ -8,11 +8,12 @@ from tests.catalog_fixture import replace
 
 import pytest
 
-from gepetto_devinfra.quality import MemberRole, plan_development, representative_catalog
+from gepetto_devinfra.quality import MemberRole, plan_development
 from gepetto_devinfra.quality.worlds import pytest_provider_for
 from tests.quality.test_quality_planner import (
     changeset, snapshot_entry, execution_context, actual_tier_b_nodes, integration_selection,
 )
+from tests.catalog_support import offline_catalog
 
 ROOT = reference().root
 # Reviewed producer -> consumer relations; deliberately independent of catalog data.
@@ -658,7 +659,7 @@ REQUIRED_WIRING.update({'m2.action_vocabulary': ['Gepetto/M2/policy/tests/test_g
 
 @pytest.fixture(scope="module")
 def catalog():
-    return representative_catalog(execution_context())
+    return offline_catalog(execution_context())
 
 
 def covers(actual, expected):

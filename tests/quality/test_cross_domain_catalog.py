@@ -29,7 +29,6 @@ from gepetto_devinfra.quality import (
     SnapshotEntry,
     digest_content,
     plan_development,
-    representative_catalog,
     serialize,
 )
 from tests.quality import (
@@ -38,6 +37,7 @@ from tests.quality import (
     assert_catalog_owners,
     assert_global_substitution_shape,
 )
+from tests.catalog_support import offline_catalog
 
 EXPECTED_IDS = (
     "cross.tool_catalog",
@@ -154,7 +154,7 @@ def context() -> ExecutionContext:
 
 @pytest.fixture
 def catalog() -> EvidenceCatalog:
-    return representative_catalog(context())
+    return offline_catalog(context())
 
 
 def entry(
@@ -450,6 +450,10 @@ class TestCrossDomainCatalogInvariants:
             tuple(reversed(catalog.owner_boundaries)),
             tuple(reversed(catalog.irrelevant_surfaces)),
             tuple(reversed(catalog.machine_consumed_documents)),
+            # BL-182: C1's projection and record come from the candidate's inventory,
+            # not from the Families, so the reordered copy carries them (reversed).
+            repository_selectors=tuple(reversed(catalog.repository_selectors)),
+            cohorts=catalog.cohorts,
         )
         assert serialize(reordered) == serialize(catalog)
         path = "Gepetto/EC/contracts/tool_failure_contract.py"

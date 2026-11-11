@@ -6,6 +6,7 @@ from .catalog import (
     EvidenceCatalog,
     OwnerBoundary,
     ProviderContext,
+    candidate_catalog,
     representative_catalog,
 )
 from .catalog_bootstrap import BOOTSTRAP_FAMILY_IDS
@@ -90,7 +91,7 @@ __all__ = [
     "EvidenceCategory", "ObservationScope",
     "SCOPED_FAMILY_IDS", "SnapshotArea",
     "SnapshotEntry",
-    "build_provider_invocation", "candidate_fingerprint", "catalog_digest",
+    "build_provider_invocation", "candidate_catalog", "candidate_fingerprint", "catalog_digest",
     "collect_development_changeset", "digest_content", "execute_integration_batch",
     "execute_plan_batch", "integration_identity", "parse_raw_diff", "plan_development",
     "plan_integration",

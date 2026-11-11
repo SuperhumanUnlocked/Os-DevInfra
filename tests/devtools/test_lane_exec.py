@@ -173,6 +173,8 @@ def make_plan(lane, tmp_path, *, serialized=False, bootstrap_only=False):
             stream.write('\nfrom .repository_policy import RepositorySelector\n')
             stream.write(f'_dispatch_family = {family.to_dict()!r}\n_dispatch_rows = {[r.to_dict() for r in model.repository_selectors]!r}\n')
             stream.write("def representative_catalog(required_context):\n    return EvidenceCatalog(2,(EvidenceFamily.from_dict(_dispatch_family),),(ProviderContext('pytest',required_context),),(),repository_selectors=tuple(RepositorySelector.from_dict(r) for r in _dispatch_rows))\n")
+            # BL-182: the execution CLI builds through `candidate_catalog`; replace that entry too.
+            stream.write("def candidate_catalog(required_context, *_candidate):\n    return representative_catalog(required_context)\n")
     install_dispatch_export(lane,source)
     provenance = lane / "Gepetto/E3/devtools/provenance.py"
     provenance.write_text(

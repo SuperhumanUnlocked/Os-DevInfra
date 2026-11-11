@@ -35,16 +35,40 @@ and the scope is refutable, both by `tests/test_evidence_category.py`.
 KEEP, or the reshaping ruled for the Family -- RECLASSIFY already applied, SPLIT
 and NARROW owed by AP-3. It is not a planner input.
 
+**DYNAMIC cohorts are rendered as policy only** (BL-182): their members are each
+candidate's tagged tests, so this map shows the export-owned slots, Families,
+roles, providers, allowed roots and triggers, never a candidate's members. The map
+is rendered from `catalog.policy_catalog` (one canonical carrier per slot) and pins
+that catalog's digest; a planning catalog is the candidate's (`candidate_catalog`).
 
-116 Families over 429 members and 16 owner boundaries.
 
-Catalog digest (map context): `sha256:8d1cdacc9322147edccf3ae72e904a08aea81bd879110ec285bc76c6872dd592`
+115 Families over 428 members and 16 owner boundaries.
 
-Catalog schema: 2; digest-bound repository addresses: 1071.
+Catalog policy digest (map context): `sha256:3e760e60ed85ca90741b9514f7f1a6170bdff9fc1088991e70f8d5646e6cf08b`
+
+Catalog schema: 2; digest-bound repository addresses: 986.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
 - `Gepetto/E3/quality/` -- SHARED_GLOBAL_SURFACE for the quality machinery, catalog and unclassified modules; every node under this prefix is owned by a dev.quality_* Family, so no node here is exempt.
+
+### Cohort C1 (EC.UI) — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `ec_ui.behavior.oracle` | node_test / node | ec_ui.behavior | oracle | `Gepetto/EC/ui` |
+| `ec_ui.completion.oracle` | node_test / node | ec_ui.completion | oracle | `Gepetto/EC/ui` |
+| `ec_ui.ledger.wiring` | pytest / root | ec_ui.behavior, ec_ui.completion, ec_ui.pending, ec_ui.runtime | wiring | `Gepetto/EC/ui/tests` |
+| `ec_ui.pending.oracle` | node_test / node | ec_ui.pending | oracle | `Gepetto/EC/ui` |
+| `ec_ui.router_launch.wiring` | pytest / root | ec_ui.behavior, ec_ui.runtime | wiring | `Gepetto/EC/router/tests` |
+| `ec_ui.runtime.oracle` | node_test / node | ec_ui.runtime | oracle | `Gepetto/EC/ui` |
+
+- `ec_ui.behavior` triggers: `Gepetto/EC/ui/**`
+- `ec_ui.completion` triggers: `Gepetto/EC/ui/**`
+- `ec_ui.pending` triggers: `Gepetto/EC/ui/**`
+- `ec_ui.runtime` triggers: `Gepetto/EC/caddy/Caddyfile` · `Gepetto/EC/ui/**`
+- `ec_ui.residual_tests` triggers: `Gepetto/EC/ui/**`
+- Residual `ec_ui.residual_tests`: every untagged test under `Gepetto/EC/ui`; omitted when the candidate's inventory proves it empty.
 
 ### E3 — boundary incomplete
 
@@ -152,11 +176,10 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `ec_ui.behavior` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 46 exact | Pending chat/runtime work remains visible; health progress, Stop permission and governance/control-state projection remain truthful. | product-candidate | 3 |
-| `ec_ui.completion` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 12 exact | Completion outcomes preserve partial output, budget-cut meaning and escaped presentation. | product-candidate | 2 |
-| `ec_ui.pending` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 15 exact | Pending reconciliation respects authoritative absence, terminal state and failed-source retention. | product-candidate | 2 |
-| `ec_ui.residual_tests` | product | — | KEEP | EXPLICIT | OWNER:EC.UI | `Gepetto/EC/ui/__init__.py` | Every test under Gepetto/EC/ui/ is owned by its complete owner EC.UI and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | 1 |
-| `ec_ui.runtime` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | 15 exact | Runtime preferences and status preserve canonical overrides, profiles and recovery identity. | product-candidate | 3 |
+| `ec_ui.behavior` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | `Gepetto/EC/ui/**` | Pending chat/runtime work remains visible; health progress, Stop permission and governance/control-state projection remain truthful. | product-candidate | DYNAMIC: 3 slots |
+| `ec_ui.completion` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | `Gepetto/EC/ui/**` | Completion outcomes preserve partial output, budget-cut meaning and escaped presentation. | product-candidate | DYNAMIC: 2 slots |
+| `ec_ui.pending` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | `Gepetto/EC/ui/**` | Pending reconciliation respects authoritative absence, terminal state and failed-source retention. | product-candidate | DYNAMIC: 2 slots |
+| `ec_ui.runtime` | product | — | **RECLASSIFY** | EXPLICIT | OWNER:EC.UI | `Gepetto/EC/ui/**` · `Gepetto/EC/caddy/Caddyfile` | Runtime preferences and status preserve canonical overrides, profiles and recovery identity. | product-candidate | DYNAMIC: 3 slots |
 
 ### EC.WorkerBee — boundary complete
 

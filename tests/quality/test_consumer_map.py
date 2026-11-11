@@ -45,7 +45,6 @@ from gepetto_devinfra.quality import (
     EvidenceCatalog,
     ReasonCode,
     plan_development,
-    representative_catalog,
 )
 from gepetto_devinfra.quality import planner
 from gepetto_devinfra.quality.planner import (
@@ -74,6 +73,7 @@ from tests.quality.test_quality_planner import (
     execution_context,
     snapshot_entry,
 )
+from tests.catalog_support import offline_catalog
 
 REPO_ROOT = reference().root
 CONSUMER_MAP = REPO_ROOT / CONSUMER_MAP_RELATIVE
@@ -85,7 +85,7 @@ ASSESSMENT_IMPORT = "Gepetto/EC/file_service/adapters/http_adapter.py"
 
 @pytest.fixture(scope="module")
 def catalog() -> EvidenceCatalog:
-    return representative_catalog(execution_context())
+    return offline_catalog(execution_context())
 
 
 @pytest.fixture(scope="module")

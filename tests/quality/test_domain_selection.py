@@ -29,7 +29,6 @@ from gepetto_devinfra.quality import (
     GateLevel,
     ReasonCode,
     plan_development,
-    representative_catalog,
 )
 from gepetto_devinfra.quality.planner import domain_family_ids, world_family_ids
 from tests.quality.test_quality_planner import (
@@ -41,6 +40,7 @@ from gepetto_devinfra.quality.worlds import (
     DependencyDeltas,
     dependency_deltas_between,
 )
+from tests.catalog_support import offline_catalog
 
 REPO_ROOT = reference().root
 ROOT_LOCK = "uv.lock"
@@ -54,7 +54,7 @@ LOCK_FILE_FAMILIES = {
 
 @pytest.fixture(scope="module")
 def catalog() -> EvidenceCatalog:
-    return representative_catalog(execution_context())
+    return offline_catalog(execution_context())
 
 
 def plan(catalog, *paths, kind=ChangeKind.MODIFIED, deltas=None):

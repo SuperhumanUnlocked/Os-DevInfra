@@ -32,10 +32,10 @@ from gepetto_devinfra.quality import (
     PrivilegeLevel,
     SnapshotArea,
     plan_development,
-    representative_catalog,
     trigger_matches,
 )
 from gepetto_devinfra.quality.source import collect_development_changeset
+from tests.catalog_support import offline_catalog
 
 REPO_ROOT = reference().root
 
@@ -52,7 +52,7 @@ def _git(cwd: Path, *args: str) -> str:
 
 @pytest.fixture
 def catalog():
-    return representative_catalog(ExecutionContext(
+    return offline_catalog(ExecutionContext(
         lane_id="1",
         worktree_identity=r"D:\Gepetto_Os",
         privilege=PrivilegeLevel.STANDARD,

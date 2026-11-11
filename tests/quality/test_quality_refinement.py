@@ -23,7 +23,6 @@ from gepetto_devinfra.quality import (
     GateLevel,
     ReasonCode,
     plan_development,
-    representative_catalog,
 )
 from gepetto_devinfra.quality import planner
 from gepetto_devinfra.quality.contracts import selector_path
@@ -42,6 +41,8 @@ from tests.quality.test_quality_planner import (
     execution_context,
     snapshot_entry,
 )
+from gepetto_devinfra.quality.catalog import policy_catalog
+from tests.catalog_support import offline_catalog
 
 ROOT = reference().root
 TOOL_ROOT = Path(__file__).resolve().parents[2]
@@ -131,7 +132,7 @@ _KINDS = {"A": ChangeKind.ADDED, "M": ChangeKind.MODIFIED, "D": ChangeKind.DELET
 
 @pytest.fixture(scope="module")
 def catalog() -> EvidenceCatalog:
-    return representative_catalog(execution_context())
+    return offline_catalog(execution_context())
 
 
 def plan_of(catalog, *paths, kind=ChangeKind.MODIFIED):
@@ -298,8 +299,8 @@ class TestWorldsIsBoundedWhileTheDigestHolds:
 
 
     def test_the_map_pins_the_digest_it_was_rendered_from(self):
-        pinned = representative_catalog(context()).digest
-        assert f"Catalog digest (map context): `{pinned}`" in CATALOG_MAP.read_text(encoding="utf-8")
+        pinned = policy_catalog(context()).digest
+        assert f"Catalog policy digest (map context): `{pinned}`" in CATALOG_MAP.read_text(encoding="utf-8")
 
 
 class TestTheApTwoApThreeReplay:

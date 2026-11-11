@@ -30,8 +30,9 @@ from .catalog import (
     FULL_PYTEST_PROVIDER,
     PYTEST_PROVIDER,
     EvidenceCatalog,
-    representative_catalog,
+    candidate_catalog,
 )
+from .catalog_cohorts import catalog_notices
 from .catalog_devinfra import ELEVATED_PYTEST_PROVIDER
 from .catalog_shared import POWERSHELL_SMOKE_PROVIDER
 from .contracts import (
@@ -744,6 +745,22 @@ def _selector_path(selector: str) -> str:
     return selector.partition("::")[0].replace("\\", "/")
 
 
+def node_addressed_batch(batch: ProviderBatch, catalog: EvidenceCatalog) -> ProviderBatch:
+    """A Node batch with each member addressed by its declared test files.
+
+    A pinned Node member id is its one file; a DYNAMIC one (BL-182) is the common
+    parent of every file its slot's candidate tagged (or the residual's root), so
+    the files the catalog declared for it -- not the id -- are what run and what
+    must each report tests. Any other batch is returned unchanged.
+    """
+    if batch.provider != NODE_TEST_PROVIDER:
+        return batch
+    return replace(batch, members=tuple(
+        MemberRef(ref.family_id, "node_test:" + selector)
+        for ref in batch.members
+        for selector in catalog.declaration(ref.family_id, "member", ref.member_id).product_selectors))
+
+
 def build_provider_invocation(
     *,
     plan: EvidencePlan,
@@ -778,10 +795,9 @@ def build_provider_invocation(
     if repository_world!=PRODUCT and batch.provider not in _PYTEST_PROVIDERS:
         raise ContractError('UNSUPPORTED_REPOSITORY_PROVIDER: '+batch.provider)
     if batch.provider == NODE_TEST_PROVIDER:
-        node_selectors(batch,lane_root)
-        addressed=replace(batch,members=tuple(MemberRef(ref.family_id,'node_test:'+selector)
-            for ref,declaration in zip(batch.members,declarations) for selector in declaration.product_selectors))
-        selectors = node_selectors(addressed, lane_root)
+        # The declared files are the members (BL-182): a DYNAMIC member id may name
+        # the files' common directory, so only the addressed files are validated.
+        selectors = node_selectors(node_addressed_batch(batch, catalog), lane_root)
         runtime_identity = resolve_node_runtime()
         argv = (runtime_identity[0], "--test", "--test-reporter=junit", "--", *selectors)
     elif batch.provider in _PYTEST_PROVIDERS:
@@ -1283,6 +1299,7 @@ def run_bracketed_batch(
     own_entries: tuple[str, ...] = (),
     lane: str | None = None,
     phases: PhaseClock | None = None,
+    outcome_batch: ProviderBatch | None = None,
 ) -> BracketedRun:
     """The one bracketed provider launch both executors share (BL-147 AP-4 R1).
 
@@ -1315,7 +1332,8 @@ def run_bracketed_batch(
             detail = _result_detail(completed)
             reason = timeout_reason(completed)
         elif batch.provider == NODE_TEST_PROVIDER:
-            outcome, summary = node_result(completed, batch, lane_root)
+            # The declared files decide the Node verdict (`node_addressed_batch`).
+            outcome, summary = node_result(completed, outcome_batch or batch, lane_root)
             # The verdict line first, then the complete JUnit/stdout, so the full
             # output file keeps what the summary was derived from.
             detail = summary + "\n" + _result_detail(completed)
@@ -2405,6 +2423,7 @@ def execute_plan_batch(
             own=(node_trace_path(plan, batch).name,),
             lane=lane_key(batch.required_context),
             phases=phases,
+            outcome_batch=node_addressed_batch(batch, catalog),
         )
         outcome, reason = run.outcome, run.reason
         wall_seconds, state_drift = run.wall_seconds, run.state_drift
@@ -2613,7 +2632,8 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             serialized=actual_context.serialized,
             target_identity=actual_context.target_identity,
         )
-        catalog = representative_catalog(catalog_context)
+        # BL-182 R1: the catalog is this candidate's, from one inventory collection.
+        catalog = candidate_catalog(catalog_context, lane_root, canonical_python)
         plan = EvidencePlan.from_dict(_strict_json_file(arguments.plan))
         # BL-147 AP-1b. The executor always runs in the root world (checked
         # above); a world batch's provider runs its world's measured interpreter.
@@ -2638,6 +2658,9 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             started_utc=started_utc,
         )
         _publish_receipt(output, receipt, plan, lane_root, catalog=catalog)
+        # BL-182 R3: what this T1/T2 plan's catalog does not require, and why.
+        for line in catalog_notices(catalog):
+            print("[NOTE] " + line, file=sys.stderr)
         if receipt.state_drift:
             # BL-147 AP-3. The batch wrote live state: a refusal, not a red test,
             # and unlike every other refusal it has a receipt that names why.

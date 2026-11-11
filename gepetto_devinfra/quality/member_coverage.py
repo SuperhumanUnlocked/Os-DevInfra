@@ -724,16 +724,42 @@ def enforce_bound_member_coverage(
     require_bound_member_coverage(plan, batch, catalog=catalog)
 
 
-def plant_member_stubs(lane_root: Path) -> None:
+def plant_cohort_carriers(root: Path):
+    """Write `proof_slots.policy_carriers()` into a fixture tree; return their inventory.
+
+    Fixture-only (see `plant_member_stubs`). Existing files stay untouched. The
+    returned inventory names exactly these carriers -- the nodes a real collection
+    of them reports -- and nothing else.
+    """
+    from .proof_slots import policy_carriers, policy_inventory
+
+    for relative, body, _entry in policy_carriers():
+        target = (root / relative).resolve()
+        if not target.is_relative_to(root):
+            raise ContractError("cohort carrier escapes disposable root")
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(body, encoding="utf-8")
+    return policy_inventory()
+
+
+def plant_member_stubs(lane_root: Path):
     """Write collectable stub tests for catalog members missing from a fixture tree.
 
     Disposable T3 repos mirror the quality package but not the suite. Pytest
     and Node batches still bind catalog members, so the fixture must report a
     node for every bound selector or coverage refuses PASS. These stubs are
     orchestration fixtures, not product evidence. Existing files stay untouched.
+
+    DYNAMIC cohorts (BL-182) have no pinned members: their members are the
+    candidate's tagged tests. So one tagged carrier per slot is planted first
+    (`plant_cohort_carriers`), and the catalog the remaining stubs come from is
+    built from exactly those carriers; the cohort's own members need no stub.
+    Returns that carrier inventory, so a caller can build the same catalog.
     """
     from .catalog import representative_catalog
     from .contracts import ExecutionContext, PrivilegeLevel
+    from .proof_slots import candidate_cohorts
 
     context = ExecutionContext(
         lane_id="fixture",
@@ -745,7 +771,12 @@ def plant_member_stubs(lane_root: Path) -> None:
     )
     planted: dict[str, tuple[set[str], dict[str, set[str]]]] = {}
     root = lane_root.resolve()
-    for family in representative_catalog(context).families:
+    carriers = plant_cohort_carriers(root)
+    catalog = representative_catalog(context, dynamic=candidate_cohorts(carriers))
+    cohort_owners = {record.owner for record in catalog.cohorts}
+    for family in catalog.families:
+        if family.owner in cohort_owners:
+            continue
         for member in family.members:
             if not member.required:
                 continue
@@ -812,6 +843,7 @@ def plant_member_stubs(lane_root: Path) -> None:
         if not functions and not classes:
             lines.append("def test_coverage_stub() -> None:\n    assert True\n")
         target.write_text("\n".join(lines), encoding="utf-8")
+    return carriers
 
 
 def provider_pythonpath(cwd: Path) -> str:

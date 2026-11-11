@@ -623,13 +623,22 @@ class DrillRepo:
         # Opt-in, and planted before the mirror commit rather than after: the
         # master guard refuses a direct commit on master, and a drill that worked
         # around its own repository's guards would be drilling nothing.
+        # BL-182: every catalog is built from the candidate's inventory, which
+        # collects each world and needs the C1 carriers, so every drill repo
+        # declares its worlds; a repo without the full stub set still carries the
+        # six tagged carriers and one Assessment-world test.
+        from gepetto_devinfra.quality.worlds import WORLD_ROOTS
+        for world in (self.root, *(self.root / rel for rel in WORLD_ROOTS.values())):
+            world.mkdir(parents=True, exist_ok=True)
+            if world != self.root:
+                (world / 'pyproject.toml').write_text('[project]\nname="drill-world"\n', encoding='utf-8')
+            (world / 'uv.lock').write_text(f'[[package]]\nname="pytest"\nversion="{pytest.__version__}"\n', encoding='utf-8')
+        if not provider_stub:
+            from gepetto_devinfra.quality.member_coverage import plant_cohort_carriers
+            plant_cohort_carriers(self.root)
+            self.write(next(iter(WORLD_ROOTS.values())) + "/tests/test_drill_world.py",
+                       "# Disposable drill world node. Not product evidence.\ndef test_drill_world() -> None:\n    assert True\n")
         if provider_stub:
-            from gepetto_devinfra.quality.worlds import WORLD_ROOTS
-            for world in (self.root, *(self.root / rel for rel in WORLD_ROOTS.values())):
-                world.mkdir(parents=True, exist_ok=True)
-                if world != self.root:
-                    (world / 'pyproject.toml').write_text('[project]\nname="drill-world"\n', encoding='utf-8')
-                (world / 'uv.lock').write_text(f'[[package]]\nname="pytest"\nversion="{pytest.__version__}"\n', encoding='utf-8')
             self.write(PROVIDER_STUB_PATH, PROVIDER_STUB_SOURCE)
             from gepetto_devinfra.quality.member_coverage import plant_member_stubs
             if orchestration_catalog:

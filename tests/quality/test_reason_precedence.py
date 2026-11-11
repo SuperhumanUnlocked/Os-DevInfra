@@ -29,7 +29,6 @@ from gepetto_devinfra.quality import (
     PlanReason,
     ReasonCode,
     plan_development,
-    representative_catalog,
 )
 from gepetto_devinfra.quality import planner
 from gepetto_devinfra.quality.integration import IntegrationPolicy, plan_integration
@@ -46,6 +45,7 @@ from tests.quality.test_quality_planner import (
     execution_context,
     snapshot_entry,
 )
+from tests.catalog_support import offline_catalog
 
 #: The table as delivered, pinned independently -- deriving the expectation
 #: from `REASON_PRECEDENCE` itself could not notice it being reordered.
@@ -64,7 +64,7 @@ RANK = {code: rank for rank, (code, _) in enumerate(DELIVERED)}
 
 @pytest.fixture(scope="module")
 def catalog() -> EvidenceCatalog:
-    return representative_catalog(execution_context())
+    return offline_catalog(execution_context())
 
 
 def plan_of(catalog, path, kind=ChangeKind.MODIFIED):

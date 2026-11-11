@@ -30,7 +30,6 @@ from gepetto_devinfra.quality import (
     SnapshotEntry,
     digest_content,
     plan_development,
-    representative_catalog,
     serialize,
 )
 from gepetto_devinfra.quality.catalog_devinfra import DECLARED_DOCUMENTATION
@@ -40,6 +39,7 @@ from tests.quality import (
     assert_global_substitution_shape,
     planned_with_additions,
 )
+from tests.catalog_support import offline_catalog, reference_catalog
 
 
 def execution_context() -> ExecutionContext:
@@ -83,7 +83,7 @@ def changeset(catalog: EvidenceCatalog, *entries: SnapshotEntry) -> ChangeSet:
 
 @pytest.fixture
 def catalog() -> EvidenceCatalog:
-    return representative_catalog(execution_context())
+    return offline_catalog(execution_context())
 
 
 def reason_pairs(plan):
@@ -469,6 +469,10 @@ class TestDeterminismAndValidation:
             tuple(reversed(catalog.owner_boundaries)),
             tuple(reversed(catalog.irrelevant_surfaces)),
             tuple(reversed(catalog.machine_consumed_documents)),
+            # BL-182: C1's projection and record come from the candidate's inventory,
+            # not from the Families, so the reordered copy carries them (reversed).
+            repository_selectors=tuple(reversed(catalog.repository_selectors)),
+            cohorts=catalog.cohorts,
         )
         assert reordered.digest == catalog.digest
         path = "Gepetto/EC/file_service/path_resolver.py"
@@ -496,7 +500,7 @@ class TestDeterminismAndValidation:
         assert old_plan.plan_digest != new_plan.plan_digest
 
     def test_catalog_digest_mismatch_fails_closed(self, catalog):
-        foreign = representative_catalog(replace(execution_context(), execution_owner="other"))
+        foreign = offline_catalog(replace(execution_context(), execution_owner="other"))
         change = changeset(catalog, snapshot_entry("Gepetto/E3/devtools/provenance.py"))
         with pytest.raises(ContractError, match="does not match"):
             plan_development(change, foreign, product_root=reference().root)
@@ -611,7 +615,7 @@ class TestPositiveDocumentation:
 
     @pytest.mark.parametrize("path", (
         "unknown.md", "docs/new.md", "tests/fixtures/input.md", "data/input.md",
-        "assets/prompt.md", "Gepetto/EC/ui/assets/help.md",
+        "assets/prompt.md",
         "Gepetto/EC/file_service/README.md",
     ))
     def test_unknown_and_runtime_markdown_fails_closed(self, catalog, path):
@@ -620,6 +624,16 @@ class TestPositiveDocumentation:
         plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert plan.batches
+
+    def test_markdown_under_the_ui_prefix_is_gated_by_the_ui_families(self, catalog):
+        # BL-182 R4: every path under the UI prefix selects the four UI Families,
+        # so UI markdown is not documentation-only and plans their Node oracles.
+        from gepetto_devinfra.quality.planner import documentation_only
+        path = "Gepetto/EC/ui/assets/help.md"
+        assert not documentation_only(catalog, path)
+        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
+        assert {"ec_ui.behavior", "ec_ui.completion", "ec_ui.pending", "ec_ui.runtime"} <= set(plan.family_ids)
+        assert any(b.provider == "node_test" for b in plan.batches)
 
     def test_markdown_under_the_quality_tests_is_gated_by_the_quality_suite(self, catalog):
         from gepetto_devinfra.quality.planner import documentation_only
@@ -870,7 +884,7 @@ class TestEmptyEvidenceRefusal:
         catalog = scoped_catalog(catalog)
         family = replace(catalog.families[0], edge_quality=EdgeQuality.DERIVABLE_COMPLETE,
             members=(replace(catalog.families[0].members[0], deselected_markers=("process",)),))
-        document_family = representative_catalog(execution_context()).family("dev.catalog_map_consistency")
+        document_family = offline_catalog(execution_context()).family("dev.catalog_map_consistency")
         catalog = replace(catalog, families=(family, document_family), owner_boundaries=(replace(
             catalog.owner_boundaries[0], blocking_family_ids=(family.id,)),))
         entries = [snapshot_entry("fixture/unmapped.json")]
@@ -984,10 +998,6 @@ WHOLLY_B_MEMBERS = {
         "Gepetto/EC/file_service/tests/test_dtos_ui_governance_responses.py")),
     "shared.tool_catalog_contract": ("Gepetto/EC/contracts/capability_manifest.py", (
         "Gepetto/EC/file_service/tests/test_schema_fingerprint.py",)),
-    "ec_ui.behavior": ("Gepetto/EC/ui/js/app/factories.js", (
-        "Gepetto/EC/router/tests/test_runtime_launch_contract.py",)),
-    "ec_ui.runtime": ("Gepetto/EC/ui/js/views/runtime/runtime-view.js", (
-        "Gepetto/EC/router/tests/test_runtime_launch_contract.py",)),
 }
 
 
@@ -1021,6 +1031,27 @@ def development_coverage_refusals(catalog, plan, family_id):
         trace = NodeTrace(TraceSession(0, 1), nodes, (), deselected)
         refusals += member_coverage_refusals(trace, replace(batch, members=refs), catalog=catalog, plan=plan)
     return refusals
+
+
+def test_a_tier_b_only_slot_of_the_reference_candidate_is_bound_at_t3_only():
+    # BL-182 A1: C1's wholly-tier_b members are the reference candidate's tagged
+    # tests, so no path is pinned: every member of a slot its cohort record names
+    # tier_b-only binds at T3 alone and is absent from a T1 plan of a UI change.
+    from gepetto_devinfra.quality.contracts import member_is_bound
+    candidate = reference_catalog(execution_context())
+    (record,) = candidate.cohorts
+    assert record.tier_b_only_slots, "the reference candidate tags a wholly-tier_b slot"
+    from gepetto_devinfra.quality.proof_slots import SLOTS
+    families = {f for slot in SLOTS if slot.id in record.tier_b_only_slots for f in slot.families}
+    plan = plan_development(changeset(candidate, snapshot_entry("Gepetto/EC/ui/index.html")), candidate,
+                            product_root=reference().root)
+    planned = {(r.family_id, r.member_id) for b in plan.batches for r in b.members}
+    for family_id in sorted(families):
+        tier_b = [m for m in candidate.family(family_id).members if "tier_b" in m.deselected_markers]
+        assert tier_b, family_id
+        for member in tier_b:
+            assert [g for g in GateLevel if member_is_bound(member, family_triggered=True, gate=g)] == [GateLevel.T3]
+            assert (family_id, member.id) not in planned
 
 
 @pytest.mark.parametrize("family_id", sorted(WHOLLY_B_MEMBERS))

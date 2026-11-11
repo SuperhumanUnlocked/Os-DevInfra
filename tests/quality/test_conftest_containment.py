@@ -36,10 +36,10 @@ from gepetto_devinfra.quality import (
     SnapshotEntry,
     digest_content,
     plan_development,
-    representative_catalog,
 )
 from gepetto_devinfra.quality.catalog import OwnerBoundary
 from gepetto_devinfra.quality.member_coverage import member_selector
+from tests.catalog_support import offline_catalog
 
 M2_CONFTEST = "Gepetto/M2/tests/conftest.py"
 REGISTRY_CONFTEST = "Gepetto/EC/registry/tests/conftest.py"
@@ -65,7 +65,7 @@ def context() -> ExecutionContext:
 
 @pytest.fixture
 def catalog() -> EvidenceCatalog:
-    return representative_catalog(context())
+    return offline_catalog(context())
 
 
 def plan(catalog: EvidenceCatalog, path: str, kind: ChangeKind = ChangeKind.MODIFIED):

@@ -42,7 +42,6 @@ from gepetto_devinfra.quality import (
     SnapshotEntry,
     digest_content,
     plan_development,
-    representative_catalog,
     serialize,
     validate_development_plan,
 )
@@ -80,6 +79,7 @@ from tests.quality import (
     marker_exempt_members,
 )
 from gepetto_devinfra.quality.worlds import pytest_provider_for
+from tests.catalog_support import offline_catalog, reference_catalog
 
 #: BL-147 AP-3: the eight verb-script drill Families that replaced
 #: `dev.lifecycle_drill_surface`, and the module each one binds.
@@ -133,7 +133,7 @@ def context() -> ExecutionContext:
 
 @pytest.fixture
 def catalog() -> EvidenceCatalog:
-    return representative_catalog(context())
+    return offline_catalog(context())
 
 
 def entry(
@@ -794,6 +794,10 @@ class TestDevInfraCatalogInvariants:
             tuple(reversed(catalog.owner_boundaries)),
             tuple(reversed(catalog.irrelevant_surfaces)),
             tuple(reversed(catalog.machine_consumed_documents)),
+            # BL-182: C1's projection and record come from the candidate's inventory,
+            # not from the Families, so the reordered copy carries them (reversed).
+            repository_selectors=tuple(reversed(catalog.repository_selectors)),
+            cohorts=catalog.cohorts,
         )
         assert serialize(reordered) == serialize(catalog)
         path = "Gepetto/E3/devtools/provenance.py"
@@ -842,7 +846,7 @@ def collect_world(world, *arguments):
     root=product_inputs().root if world==PRODUCT else TOOL_ROOT
     exclusions=()
     if world==PRODUCT and arguments and arguments[0]=='Gepetto':
-        exclusions=tuple('--deselect='+d.physical for d in representative_catalog(context()).repository_selectors if d.kind=='full_pytest_exclusion')
+        exclusions=tuple('--deselect='+d.physical for d in offline_catalog(context()).repository_selectors if d.kind=='full_pytest_exclusion')
     completed=subprocess.run(
         [str(product_inputs().python),'-B','-m','pytest','--collect-only','-q','-p','no:cacheprovider',
          *arguments,*exclusions,*(f'--ignore={root}' for root in execution_module.WORLD_ROOTS.values())],
@@ -1495,12 +1499,15 @@ class TestLaneLifecycleFamilyCompletion:
         selects nothing passes. `dev.integration_candidate_state_machine` carried
         exactly that defect into this AP -- a class named `TestLockContention`
         that had been renamed `TestRunContention` -- so the class name is proven
-        against collection now instead of being trusted."""
+        against collection now instead of being trusted. The catalog is the
+        reference candidate's own (BL-182 A1): a DYNAMIC member is whatever that
+        candidate tagged, so a renamed or moved tagged test still resolves."""
         universe = collect_world("product-candidate", "Gepetto") | collect_world("devinfra", "tests")
         assert len(universe) > 1000, "the collect-only run must have succeeded"
+        candidate = reference_catalog(context())
         unresolved = [
             (family.id, selector)
-            for family, _member, selector in required_pytest_members(catalog)
+            for family, _member, selector in required_pytest_members(candidate)
             if not any(selects(selector, node) for node in universe)
         ]
         assert unresolved == []

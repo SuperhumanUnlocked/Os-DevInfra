@@ -24,6 +24,11 @@ def load(source, collection):
     """Load only this observation's DevInfra implementation; no product access.
 
     The context describes the diagnostic process. No EvidencePlan is created.
+    The catalog is `catalog.policy_catalog` (BL-182): a DYNAMIC cohort's members
+    are each Product candidate's tagged tests, which this reporter never reads, so
+    its DYNAMIC cohorts come from the export's policy alone (one canonical carrier
+    per slot) and are reported at policy level -- slots and Families -- never as
+    candidate-resolved members.
     """
     if Path(__file__).resolve().parents[2] != source.root:
         raise observe.ObservationError('eligibility requires the reporter from the observed repository')
@@ -36,11 +41,11 @@ def load(source, collection):
                 raise observe.ObservationError('stale loaded catalog implementation: '+name)
     if Path(collection['interpreter']).resolve() != Path(sys.executable).resolve():
         raise observe.ObservationError('catalog and collection interpreter worlds differ')
-    from gepetto_devinfra.quality.catalog import representative_catalog
+    from gepetto_devinfra.quality.catalog import policy_catalog
     from gepetto_devinfra.quality.contracts import ExecutionContext, PrivilegeLevel
 
     try:
-        catalog = representative_catalog(ExecutionContext('9', str(source.root),
+        catalog = policy_catalog(ExecutionContext('9', str(source.root),
             PrivilegeLevel.STANDARD, sys.executable, 'EX2', True))
     except ValueError as error:
         raise observe.ObservationError('catalog construction refused: '+str(error)) from error
@@ -66,6 +71,21 @@ def load(source, collection):
     return Binding(catalog, source.state['head'], source.state['fingerprint'],
                    str(Path(sys.executable).resolve()), sys.version,
                    observe.digest(Path(sys.executable).read_bytes()), files)
+
+
+def _dynamic_cohorts(catalog):
+    """Each DYNAMIC cohort at policy level: its slots and Families, no members.
+
+    Its members are a Product candidate's tagged tests; the reporter observes no
+    Product, so it states the export-owned policy the catalog records (the cohort
+    record's slots, the owner's Families) and nothing resolved from a candidate.
+    """
+    return [dict(cohort=record.cohort, mode=record.mode, owner=record.owner,
+                 families=sorted({f.id for f in catalog.families if f.owner == record.owner}
+                                 | {record.residual_family}),
+                 slots=list(record.slots),
+                 members='candidate-resolved; not observed by this reporter')
+            for record in getattr(catalog, 'cohorts', ())]
 
 
 def resolve(source, collection, binding):
@@ -97,7 +117,12 @@ def resolve(source, collection, binding):
     catalog = binding.catalog
     try:
         validate_declarations(catalog.families, catalog.repository_selectors)
-        if maintained_declarations(catalog.families) != catalog.repository_selectors:
+        # DYNAMIC cohort members are projected as resolved from the candidate.
+        owners = {record.owner for record in getattr(catalog, 'cohorts', ())}
+        families = {family.id: family for family in catalog.families}
+        resolved = {(d.family_id, d.logical): d for d in catalog.repository_selectors
+                    if owners and d.kind == 'member' and getattr(families[d.family_id], 'owner', None) in owners}
+        if maintained_declarations(catalog.families, resolved) != catalog.repository_selectors:
             raise observe.ObservationError('contradictory maintained ownership declaration')
     except ValueError as error:
         raise observe.ObservationError('invalid catalog ownership: '+str(error)) from error
@@ -169,4 +194,5 @@ def resolve(source, collection, binding):
         catalog_digest=catalog.digest, engine_files=binding.engine_files,
         declarations=resolutions, nodes=rows, files=files, totals=totals,
         unowned_unprotected_nodes=[n['node'] for n in rows if not n['self_owners'] and not n['product_owners']],
+        dynamic_cohorts=_dynamic_cohorts(catalog),
         interpretation='AP-2 counts unprotected unowned cases; Family overlap is deduplicated; no gate attestation')

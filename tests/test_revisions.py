@@ -553,7 +553,11 @@ def test_update_exact_revision_and_default_wrapper_context(candidate, tmp_path):
     nested = product / 'Gepetto'
     args = [shutil.which('pwsh'), '-NoProfile', '-File', str(source / 'tools/devinfra-revision.ps1'),
             '-Action', 'Update', '-Revision', new, '-PL']
-    completed = subprocess.run(args, cwd=nested, capture_output=True, text=True, timeout=45)
+    # The verdict carries em dashes. Pin both ends of the byte stream so the
+    # assertion does not depend on the host shell: a PowerShell host exports
+    # PYTHONIOENCODING=utf-8 while the locale codec here is cp1252 (BL-182 R5).
+    environment = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
+    completed = subprocess.run(args, cwd=nested, capture_output=True, encoding='utf-8', timeout=45, env=environment)
     assert completed.returncode == 0, completed.stdout + completed.stderr
     result = json.loads(completed.stdout)
     assert result['operation'] == 'update' and result['activated_revision'] == new

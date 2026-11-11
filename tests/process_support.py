@@ -250,6 +250,8 @@ def install_orchestration_export(product_root):
         catalog=source/'gepetto_devinfra/quality/catalog.py'
         with catalog.open('a',encoding='utf-8') as stream:
             stream.write('\ndef representative_catalog(required_context):\n    from tests.orchestration_catalog import drill_catalog\n    return drill_catalog(required_context)\n')
+            # BL-182: every production entry builds through `candidate_catalog`.
+            stream.write('\ndef candidate_catalog(required_context, *_candidate):\n    return representative_catalog(required_context)\n')
         git(source,'add','.')
         git(source,'-c','core.hooksPath=NUL','commit','-m','disposable v2 orchestration catalog')
         _ORCHESTRATION_SOURCE=source
@@ -266,5 +268,8 @@ def catalog_for_fixture(product_root, context):
     if Path(product_root).resolve() in _ORCHESTRATION_PRODUCTS:
         from tests.orchestration_catalog import drill_catalog
         return drill_catalog(context)
-    from gepetto_devinfra.quality import representative_catalog
-    return representative_catalog(context)
+    # BL-182: the catalog `integration._catalog` builds in that repository -- from
+    # its own candidate inventory, collected with the context's interpreter.
+    from gepetto_devinfra.quality import candidate_catalog
+    return candidate_catalog(context, Path(product_root).resolve(),
+                             Path(context.interpreter_identity.partition('|')[0]))

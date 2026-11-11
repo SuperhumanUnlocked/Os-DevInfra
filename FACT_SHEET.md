@@ -128,6 +128,12 @@ Product launchers `tools/dev-lanes.ps1` and `tools/lane-exec.ps1` verify and del
 
 `tools/bin/manifest.toml` is the tracked source of required binary names and hashes; `tools/fetch_dev_binaries.py` provisions/verifies them. Missing or mismatched binary/bundle members refuse without an ambient PATH fallback; `--check` never repairs. Verified run-bound exports resolve binaries exclusively through their manifest and hash-addressed common-dir store. Implementation: `gepetto_devinfra/revisions.py` and `tools/dev-lanes.FACT_SHEET.md`.
 
+## Candidate-bound catalog (BL-182)
+
+The UI cohort (C1, EC.UI) is DYNAMIC: its Families are built from the candidate's proof tags, not from DevInfra pins. Every production catalog build (`catalog.candidate_catalog`: each execution batch command, T3 integration, and a development plan's caller) collects the candidate's test inventory once and binds it into `catalog.digest`; there is no fallback. Cost is one inventory per build (about 25–53 s on the Product). Committed DevInfra artifacts never depend on a candidate: the generated `docs/quality/CATALOG_MAP.md` renders the export's C1 policy only (`catalog.policy_catalog`).
+
+**Operator note: a Product ref without the C1 tags cannot plan under an export from BL-182 AP-3 on.** It refuses `SLOT_EMPTY: <slots> -- ...`, naming the slots and the remedy: plan a candidate that contains the Product tag commit (`c4849bb6`, branch `Lane1_Feature_BL182_Test_Autonomy_M1`). Product `master` at `0b2f2ef8` has no tags. Contracts and refusals: `docs/quality/FACT_SHEET.md` (proof-slot policy, cohort modes and the candidate catalog).
+
 ## Candidate-bound provider world
 
 Product/Assessment execution uses the explicitly bound product candidate and its canonical per-world interpreters, never the DevInfra self-test venv. Root pytest and Assessment are distinct Python worlds; Node and PowerShell retain their separate providers. Provider preflight verifies package origin, interpreter and lock identity before launch; invalid or inconsistent worlds refuse. Exact contracts, timeouts and tool node-trace behavior: `docs/quality/FACT_SHEET.md` §§3–7 and `docs/quality/REPOSITORY_WORLDS.md`.

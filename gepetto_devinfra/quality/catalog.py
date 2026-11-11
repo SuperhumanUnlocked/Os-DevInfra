@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any, Self
 
 from .catalog_bootstrap import (
     BOOTSTRAP_OWNER,
     BOOTSTRAP_PREFIX,
-    CADDYFILE,
     bootstrap_families,
 )
 from .catalog_capabilities import (
@@ -51,8 +51,8 @@ from .contracts import (
     require_reachable_marker_exempt_evidence,
 )
 from .identity import ContractError, require_schema, require_text, strict_object
-from .catalog_cohorts import CohortRecord, dynamic_member, require_cohort_records, resolve_dynamic
-from .proof_slots import CohortMode, CohortResolution, DynamicCohorts
+from .catalog_cohorts import CohortRecord, cohort_record, dynamic_member, require_cohort_records, resolve_dynamic
+from .proof_slots import SLOTS, CohortResolution, DynamicCohorts, candidate_cohorts
 from .repository_policy import (
     PRODUCT,
     RESIDUAL_FAMILY_SUFFIX,
@@ -462,8 +462,7 @@ def _pytest_member(
     role: MemberRole = MemberRole.ORACLE,
     derivation: MemberDerivation = MemberDerivation.INDEPENDENT,
 ) -> EvidenceMember:
-    return EvidenceMember(f"pytest:{selector}", PYTEST_PROVIDER, role, derivation,
-        deselected_markers=("tier_b",) if selector in TIER_B_UI_SELECTORS else ())
+    return EvidenceMember(f"pytest:{selector}", PYTEST_PROVIDER, role, derivation)
 
 
 def _family(
@@ -524,94 +523,14 @@ def _assessment_families() -> tuple[EvidenceFamily, ...]:
     )
 
 
-# EC.UI is an evidence boundary, not a claim of browser/pixel coverage.
-# Exact path partition: adding a product file requires a reviewed disposition.
-# The independent proof is a required member, including in owner fallback: the
-# product's own external-consumer ledger (BL-163 AP-5 WO-5-B, F163-11), which
-# names every product file that reads UI bytes without importing them.
+# EC.UI is an evidence boundary, not a claim of browser/pixel coverage. Since
+# BL-182 AP-3 its Families are DYNAMIC (cohort C1): members are the candidate's
+# tagged tests (`proof_slots.C1_SLOTS`), triggers are the UI prefix plus the
+# Caddyfile for `ec_ui.runtime` (`proof_slots.C1`), and the owner residual holds
+# every untagged test under the root. The exact path partition and its pins
+# (`UI_PATHS`, `UI_SUITES`, `UI_PROOF`, `UI_CONSUMER`) are retired (PL ruling).
 UI_OWNER = "EC.UI"
 UI_PREFIX = "Gepetto/EC/ui/"
-UI_PROOF = "Gepetto/EC/ui/tests/test_ui_external_consumer_ledger.py"
-UI_CONSUMER = "Gepetto/EC/router/tests/test_runtime_launch_contract.py"
-# Product-source-verified B-only selectors (BL-178 WO-1a-A, product 9b104dab):
-# the consumer suite is wholly tier_b, so untagged it emptied every T1/T2 batch
-# of `ec_ui.runtime`/`ec_ui.behavior`. `_pytest_member` above reads it at call time.
-TIER_B_UI_SELECTORS = frozenset({UI_CONSUMER})
-UI_SUITES = {
-    "completion": "js/panels/completion-contract-view.test.js",
-    "pending": "js/panels/reconcile-pending.test.js",
-    "runtime": "js/panels/runtime-launch-contract.test.js",
-    "behavior": "js/panels/ui-behavior.test.js",
-}
-# relative path -> (classification, affected properties, source-backed reason).
-# Composition/transport triggers rerun downstream contracts conservatively;
-# they do not assert that the suites perform HTTP or browser integration.
-UI_PATHS = {
-    "FACT_SHEET.md": ("documentation", (), "Declared prose in catalog_devinfra; not runtime input."),
-    "assets/os-symbol@1x.png": ("product source", ("behavior",), "Served Os symbol PNG for the chat avatar srcset; ui-behavior reads its pixel size."),
-    "assets/os-symbol@2x.png": ("product source", ("behavior",), "Served Os symbol PNG for the chat avatar srcset; ui-behavior reads its pixel size."),
-    "assets/os-symbol@3x.png": ("product source", ("behavior",), "Served Os symbol PNG for the chat avatar srcset; ui-behavior reads its pixel size."),
-    "assets/os-wordmark@1x.png": ("product source", ("behavior",), "Served Os wordmark PNG for the header srcset; ui-behavior reads its pixel height."),
-    "assets/os-wordmark@2x.png": ("product source", ("behavior",), "Served Os wordmark PNG for the header srcset; ui-behavior reads its pixel height."),
-    "assets/os-wordmark@3x.png": ("product source", ("behavior",), "Served Os wordmark PNG for the header srcset; ui-behavior reads its pixel height."),
-    "assets/os.ico": ("static asset", (), "index.html favicon; decorative bytes, no behavioral contract."),
-    "config.js": ("product source", ("completion", "pending", "runtime", "behavior"), "Shared client endpoint configuration."),
-    "config/runtime_specs.v0.json": ("product source", ("runtime", "behavior"), "Runtime panel labels/layout and KV selector metadata; no launch defaults."),
-    "css/base.css": ("product source", ("behavior",), "Shared status classes and control presentation."),
-    "css/chat.css": ("product source", ("completion", "behavior"), "Chat output, pending spinner and status presentation."),
-    "css/components.css": ("product source", ("behavior",), "Shared Os card, button, badge, and popover rules built only from the design tokens."),
-    "css/governance.css": ("product source", ("pending", "behavior"), "Governance pending-list presentation."),
-    "css/home.css": ("product source", ("behavior",), "Home wordmark, wave, status line, and tile layout built only from the design tokens."),
-    "css/runtime-launch.css": ("product source", ("runtime", "behavior"), "Runtime status and operator-control presentation."),
-    "css/shell.css": ("product source", ("behavior",), "Header, rail, workspace, and System/Actions popover layout from the design tokens."),
-    "css/tokens.css": ("product source", ("behavior",), "Os colour, type, spacing, radii, and motion tokens."),
-    "index.html": ("product source", ("completion", "pending", "runtime", "behavior"), "Loads all four behavior surfaces and their ordered dependencies."),
-    "js/app/approval-card.js": ("product source", ("pending", "behavior"), "Non-modal approval card; a request leaves only when a complete re-read no longer lists it."),
-    "js/app/bootstrap.js": ("product source", ("behavior",), "Pure composition root; one service set and one RuntimeStatusStore, each factory called once."),
-    "js/app/entry.js": ("product source", ("behavior",), "Served module entry; the only host read, owning the shell and the build-marker check."),
-    "js/app/factories.js": ("product source", ("behavior",), "Pure composition factories; one client set and one RuntimeStatusStore over the same config."),
-    "js/app/navigation.js": ("product source", ("behavior",), "Pure view lifecycle; a switch neither cancels nor replays in-flight work."),
-    "js/app/shell.js": ("product source", ("behavior",), "Rail toggle and System/Actions popovers rendered from the status-summary snapshot."),
-    "js/app/status-summary.js": ("product source", ("pending", "behavior"), "Header status summary; the pending badge is a count, N+, or ?, never a fabricated 0."),
-    "js/panels/completion-contract-view.js": ("product source", ("completion",), "Pure completion result model and escaped output."),
-    "js/panels/reconcile-pending.js": ("product source", ("pending", "behavior"), "Pure pending reconciliation consumed by governance refresh."),
-    "js/panels/runtime-control-gating.js": ("product source", ("behavior",), "Backend can_* flags and control-state availability."),
-    "js/services/access-client.js": ("product source", ("pending", "runtime", "behavior"), "Governance requests, client settings and store inputs."),
-    "js/services/api-client.js": ("product source", ("completion", "pending", "runtime", "behavior"), "Shared fetch transport for every service client."),
-    "js/services/heavy-client.js": ("product source", ("runtime", "behavior"), "Heavy load/status/stop transport feeds store and panels."),
-    "js/services/m2-client.js": ("product source", ("completion", "behavior"), "Chat execution and result/pending transport."),
-    "js/services/router-client.js": ("product source", ("runtime", "behavior"), "Router health/runtime information transport."),
-    "js/services/runtime-client.js": ("product source", ("runtime", "behavior"), "Profiles, slot and runtime launch transport."),
-    "js/services/runtime-status-store.js": ("product source", ("runtime", "behavior"), "Backend-fed slot/runtime snapshot and preference state."),
-    "js/services/service-registry.js": ("product source", ("pending", "runtime", "behavior"), "Service URL and health facade used by composed UI."),
-    "js/shared/markdown.js": ("product source", ("completion", "behavior"), "Safe Markdown subset for assistant replies; every character is a text node, and fences keep whitespace."),
-    "js/shared/outcome-wording.js": ("product source", ("pending", "behavior"), "The one wording table for typed approve/reject outcomes; HTTP success is never success by itself."),
-    "js/shared/pending-contract.js": ("product source", ("pending", "behavior"), "Pure pending-write list completeness and authoritative-source rules."),
-    "js/views/chat/chat-result.js": ("product source", ("completion", "behavior"), "Pure result-to-message rule for chat, worker and error; budget notice stays CompletionContractView."),
-    "js/views/chat/chat-session.js": ("product source", ("completion", "behavior"), "Pure Chat command owner; a correlation id executes at most once and is never cancelled."),
-    "js/views/chat/chat-view.js": ("product source", ("completion", "behavior"), "Chat view projection of session arrivals, including the worker budget notice and partial output."),
-    "js/views/governance/action-outcomes.js": ("product source", ("pending", "behavior"), "Pure governance action outcomes; HTTP success is not action success."),
-    "js/views/governance/governance-view.js": ("product source", ("pending", "behavior"), "Governance pending completeness and typed outcomes; a card leaves only on authoritative absence."),
-    "js/views/home/home-view.js": ("product source", ("behavior",), "Home view: native wordmark, CSS waves, one StatusSummary line, and three tiles that only navigate."),
-    "js/views/runtime/runtime-view.js": ("product source", ("runtime", "behavior"), "Runtime store projection and typed command outcomes; a stale preview answer is dropped."),
-    **{path: ("test", (key,), "Maintained executable Node property oracle.") for key, path in UI_SUITES.items()},
-    "tests/test_ui_external_consumer_ledger.py": (
-        "test", ("completion", "pending", "runtime", "behavior"),
-        "External-consumer ledger, a member of every UI Family; editing it re-runs them.",
-    ),
-}
-# BL-160 AP-3 (F160-02). Product paths outside `UI_PREFIX` a UI oracle reads:
-# the runtime Node suite asserts the Caddyfile's UI handler revalidates
-# (`Cache-Control "no-cache"` before `file_server`). Exact triggers only; the
-# boundary stays the prefix. The bootstrap Family maps the same file for its
-# ENV placeholders.
-UI_EXTERNAL_TRIGGERS = {"runtime": (CADDYFILE,)}
-UI_DISPOSITIONS = {
-    UI_PREFIX + path: reason for path, (_kind, properties, reason) in UI_PATHS.items()
-    if not properties
-}
-
-
 UI_PROPERTIES = {
     "completion": "Completion outcomes preserve partial output, budget-cut meaning and escaped presentation.",
     "pending": "Pending reconciliation respects authoritative absence, terminal state and failed-source retention.",
@@ -620,39 +539,10 @@ UI_PROPERTIES = {
 }
 
 
-def _ui_families() -> tuple[EvidenceFamily, ...]:
-    """C1 LEGACY: the pinned UI Families (`UI_PATHS`, `UI_SUITES`, `UI_PROOF`, `UI_CONSUMER`)."""
-    properties = UI_PROPERTIES
-    return tuple(
-        _family(
-            "ec_ui." + key, prop, UI_OWNER,
-            tuple(UI_PREFIX + path for path, (_kind, affected, _reason) in UI_PATHS.items() if key in affected)
-            + UI_EXTERNAL_TRIGGERS.get(key, ()),
-            EdgeQuality.EXPLICIT,
-            (
-                EvidenceMember("node_test:" + UI_PREFIX + UI_SUITES[key], NODE_TEST_PROVIDER,
-                               MemberRole.ORACLE, MemberDerivation.INDEPENDENT),
-                _pytest_member(UI_PROOF, role=MemberRole.WIRING),
-                *((_pytest_member(UI_CONSUMER, role=MemberRole.WIRING),)
-                  if key in ("runtime", "behavior") else ()),
-            ),
-            fallback="OWNER:" + UI_OWNER,
-            # BL-147 AP-2 (R-A). The ORACLE is the node_test suite -- product
-            # behaviour. The ledger member is WIRING (a UI path change re-proves
-            # that every outside reader of UI bytes is declared); two oracles
-            # bundled were never one oracle spanning two domains, so the domain
-            # is PRODUCT (P5/P6).
-            evidence_category=EvidenceCategory.PRODUCT,
-        )
-        for key, prop in properties.items()
-    )
-
-
-# BL-182 WO-2-C. C1 DYNAMIC: the same four Families and the owner residual,
-# built from a candidate inventory through `proof_slots.resolve_cohorts` instead
-# of the pins above (R2: no fallback to them). Triggers are the policy's (R4);
-# members carry their resolved gates, and `_require_gate_binding` proves the
-# catalog binds each exactly there (R3).
+# C1: the four UI Families and the owner residual, built from a candidate
+# inventory through `proof_slots.resolve_cohorts` (no fallback to pins). Members
+# carry their resolved gates, and `catalog_cohorts.require_gate_binding` proves
+# the catalog binds each exactly there.
 def _dynamic_ui_families(resolution: CohortResolution) -> tuple[EvidenceFamily, ...]:
     """C1 DYNAMIC: the four UI Families and `ec_ui.residual_tests`, from one resolution."""
     families = tuple(
@@ -733,18 +623,47 @@ def _with_dispositions(families: tuple[EvidenceFamily, ...]) -> tuple[EvidenceFa
     )
 
 
+def candidate_catalog(
+    required_context: ExecutionContext, product_root: Path, canonical_python: Path,
+) -> EvidenceCatalog:
+    """The production catalog: built from this candidate's inventory (BL-182 R1).
+
+    Collects `consumer_nodes.collect_inventory` once for this call -- every Python
+    world plus the Node test files, against the export's slot policy -- and builds
+    every export-DYNAMIC cohort from it. The inventory is bound into
+    `catalog.digest` through each cohort's `CohortRecord`. Any collection or
+    resolver refusal refuses the catalog; there is no fallback (R1/R4).
+    """
+    from .consumer_nodes import collect_inventory
+    inventory = collect_inventory(Path(product_root), Path(canonical_python), frozenset(slot.id for slot in SLOTS))
+    return representative_catalog(required_context, dynamic=candidate_cohorts(inventory))
+
+
+def policy_catalog(required_context: ExecutionContext) -> EvidenceCatalog:
+    """The candidate-independent catalog for committed artifacts (BL-182 WO-3-A A1).
+
+    Every DYNAMIC cohort is built from `proof_slots.policy_inventory()` -- one
+    canonical carrier per slot -- so this view is a pure function of the export:
+    what a Product candidate adds, renames, moves or deletes cannot reach it. The
+    generated map renders it and pins its digest. It is never a planning or
+    execution catalog; those are `candidate_catalog`.
+    """
+    from .proof_slots import policy_inventory
+    return representative_catalog(required_context, dynamic=candidate_cohorts(policy_inventory()))
+
+
 def representative_catalog(
     required_context: ExecutionContext, *, dynamic: DynamicCohorts | None = None,
 ) -> EvidenceCatalog:
     """Bind the maintained evidence catalog to the required execution context.
 
-    Each cohort is built in its export-owned mode (`proof_slots.COHORT_MODES`).
-    `dynamic` is the trusted test/proof override that builds the named cohorts
-    DYNAMIC from its inventory; production entry points never pass it, and with
-    every cohort LEGACY the catalog is the pinned one, byte for byte.
+    Each cohort is built in its export-owned mode (`proof_slots.COHORT_MODES`);
+    every DYNAMIC cohort needs `dynamic`, the trusted inventory carrier. Production
+    entry points call `candidate_catalog`; tests pass test-owned inventories.
+    Without it a DYNAMIC cohort refuses (`COHORT_INVENTORY_REQUIRED`).
     """
     resolutions = resolve_dynamic(dynamic, _DYNAMIC_BUILDERS)
-    ui_families = _DYNAMIC_BUILDERS["C1"](resolutions["C1"]) if "C1" in resolutions else _ui_families()
+    ui_families = _DYNAMIC_BUILDERS["C1"](resolutions["C1"])
     families = _s1_families()
     m2_families = _m2_families()
     dev_families = devinfra_families()
@@ -908,7 +827,8 @@ def representative_catalog(
                 BOOTSTRAP_OWNER, (BOOTSTRAP_PREFIX,),
                 bootstrap_blocking, (), True,
             ),
-            # UI completeness is proved by the exact path/member partition.
+            # UI completeness is proved per candidate by the C1 inventory census
+            # (`catalog_cohorts.require_cohort_census`).
             OwnerBoundary(UI_OWNER, (UI_PREFIX,),
                           tuple(f.id for f in blocking_families if f.owner == UI_OWNER),
                           (), True),
@@ -923,12 +843,7 @@ def representative_catalog(
         machine_consumed_documents=tuple(
             document for document, _consumer in DOCUMENTATION_CONSUMERS
         ),
-        cohorts=tuple(
-            CohortRecord(r.cohort, CohortMode.DYNAMIC.value, r.owner, r.residual_family, r.source,
-                         r.residual_empty_proven,
-                         tuple(sorted({m.slot for f in r.families for m in f.members if m.slot})))
-            for _name, r in sorted(resolutions.items())
-        ),
+        cohorts=tuple(cohort_record(r, dynamic.inventory) for _name, r in sorted(resolutions.items())),
     )
     require_structural_ownership(catalog)
     return catalog

@@ -57,7 +57,6 @@ from gepetto_devinfra.quality import (
     SnapshotArea,
     SnapshotEntry,
     plan_development,
-    representative_catalog,
     trigger_matches,
 )
 from gepetto_devinfra.quality.member_coverage import member_selector
@@ -84,6 +83,7 @@ from gepetto_devinfra.quality.catalog_capabilities import (
     WORKERBEE_OWNER,
     WORKERBEE_ROOT,
 )
+from tests.catalog_support import offline_catalog
 
 REPO_ROOT = reference().root
 
@@ -128,7 +128,7 @@ def context() -> ExecutionContext:
 
 @pytest.fixture(scope="module")
 def catalog():
-    return representative_catalog(context())
+    return offline_catalog(context())
 
 
 @cache

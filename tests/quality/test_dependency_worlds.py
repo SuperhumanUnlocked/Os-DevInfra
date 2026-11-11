@@ -35,7 +35,6 @@ from gepetto_devinfra.quality import (
     digest_content,
     execute_plan_batch,
     plan_development,
-    representative_catalog,
 )
 from gepetto_devinfra.quality import execution as execution_module
 from gepetto_devinfra.quality.worlds import DependencyDeltas
@@ -46,6 +45,7 @@ from gepetto_devinfra.quality.worlds import (
     world_interpreter,
     world_interpreter_identity,
 )
+from tests.catalog_support import offline_catalog
 
 REPO_ROOT = reference().root
 ROOT_PYTHON = str(reference().python)
@@ -65,7 +65,7 @@ def context() -> ExecutionContext:
 
 @pytest.fixture
 def catalog() -> EvidenceCatalog:
-    return representative_catalog(context())
+    return offline_catalog(context())
 
 
 def plan(catalog: EvidenceCatalog, *paths: str, lock_deltas=None):
@@ -96,7 +96,7 @@ class TestDerivation:
         lane_two = replace(
             context(), lane_id="2", worktree_identity=r"D:\Gepetto_Os_Worktrees\lane-2",
         )
-        world = representative_catalog(lane_two).provider_context(ASSESSMENT_PYTEST_PROVIDER)
+        world = offline_catalog(lane_two).provider_context(ASSESSMENT_PYTEST_PROVIDER)
         assert world.interpreter_identity == f"{WORLD_PYTHON}|3.14"
 
     @pytest.mark.parametrize("identity", ("py", "python:3.14", r"D:\python.exe|3.14"))

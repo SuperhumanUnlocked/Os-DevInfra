@@ -133,13 +133,18 @@ Run this reporter from the observed DevInfra checkout, in a fresh process:
     --ap2-census D:\Temp\bl176-ap2\census.json
 ```
 
-`eligibility.load` builds `representative_catalog` with a diagnostic process context;
-`eligibility.resolve` uses `maintained_declarations`, existing declaration validation
-and `selector_matches_nodeid`. No catalog policy is copied or persisted separately.
+`eligibility.load` builds `catalog.policy_catalog` with a diagnostic process context:
+the maintained catalog with every DYNAMIC cohort (BL-182 C1) built from the export's
+slot policy alone, since its real members are a Product candidate's tagged tests and
+this reporter reads no Product. `eligibility.resolve` uses `maintained_declarations`
+(DYNAMIC members as the catalog projects them), existing declaration validation and
+`selector_matches_nodeid`; DYNAMIC cohorts are reported at policy level only
+(`dynamic_cohorts`: cohort, owner, slots, Families; no members). No catalog policy is copied or persisted separately.
 Only the optional adapter imports reviewed DevInfra quality interfaces. No Product
 reporter/runtime import, plan, receipt, activation or gate admission is introduced.
 
-The complete catalog and collection are bound to the observed HEAD/fingerprint,
+The complete catalog -- including its DYNAMIC policy view, a pure function of the
+observed source -- and collection are bound to the observed HEAD/fingerprint,
 canonical interpreter/version/binary SHA256 and loaded implementation hashes. Foreign, untracked
 catalog code and unattested preloaded engine modules refuse. Subsequent loads can
 reuse only byte-identical attested modules. Collection must be complete and from

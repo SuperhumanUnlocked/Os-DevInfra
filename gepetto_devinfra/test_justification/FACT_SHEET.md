@@ -65,8 +65,12 @@ For current eligibility plus the historical comparison:
   termination. This is observation, not execution coverage or gate attestation.
 - Current eligibility: start a fresh reporter process from the observed DevInfra
   checkout. Catalog and collection interpreter must match; `--python` cannot bypass
-  that binding. Existing `representative_catalog`, maintained declarations,
-  declaration validation and selector matching remain the only ownership authority.
+  that binding. The catalog is `catalog.policy_catalog`: the maintained catalog with
+  each DYNAMIC cohort (BL-182 C1) built from the export's slot policy, never from a
+  Product candidate, so no Product is read. DYNAMIC cohorts are reported at policy
+  level only (`dynamic_cohorts`: slots and Families, no members). Maintained
+  declarations, declaration validation (DYNAMIC members as the catalog projects
+  them) and selector matching remain the only ownership authority.
   Product projections protect cases; explicit overlap is counted once. AP-2 includes
   unowned-but-unprotected cases, reported with empty owners, never invented Families.
 - AP-2: census plus immutable Git objects at

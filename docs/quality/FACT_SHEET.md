@@ -16,7 +16,7 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 | `gepetto_devinfra/quality/qualification.py::qualify_development` / `qualify_integration` | Use the productive planner's shared selection computation and normal verified input readers. Return `QualificationResult` with `qualification_only=true`, `execution_authority=none` and an engine-content fingerprint, not VERIFIED export/run identity. Productive planning still enforces selected-export identity. |
 | `consumer_nodes.py::collect_consumers` | Bounded requested-module pytest collection per canonical world; inherited markers and source/interpreter/cache identity are checked. It executes collection hooks, not test bodies; failures, partial/empty evidence or stale inputs refuse. |
 | `consumer_nodes.py::collect_inventory` | Candidate-node inventory: every collected node of every Python world plus the Node test files, with literal proof slots and effective `tier_b`. Same subprocess boundary and identity checks; uncached. Nothing in planner, catalog or execution consumes it yet. |
-| `proof_slots.py::resolve_cohorts` | Export-owned slot policy and cohort modes (C1 = LEGACY), and the resolver from an inventory to per-Family members, residual and T3-only slots. Consumed only by the DYNAMIC catalog path (`representative_catalog(..., dynamic=...)`), which no production entry point uses. |
+| `proof_slots.py::resolve_cohorts` | Export-owned slot policy and cohort modes (C1 = DYNAMIC), and the resolver from an inventory to per-Family members, residual and T3-only slots. Every production catalog build goes through it (`catalog.candidate_catalog`). |
 
 **Candidate-node inventory contract** (`collect_inventory(product_root, canonical_python, slots)`):
 - **Python worlds.** Each world is collected whole in its own interpreter, with `--collect-only -n 0`, no addopts and no cache provider.
@@ -53,16 +53,20 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 - Every call collects; wall time is bounded by `INVENTORY_TIMEOUT`, not amortized.
 - Proof: `tests/quality/test_candidate_inventory.py`.
 
-**Proof-slot policy, cohort modes and the DYNAMIC catalog path** (`proof_slots.py`, `catalog.py`, BL-182 AP-2).
-- **Cohort mode (R1).** `proof_slots.COHORT_MODES` holds one export-owned mode per cohort, `LEGACY` or `DYNAMIC`.
-  - It is read-only (`MappingProxyType`). Today C1 = `LEGACY`.
-  - With every cohort `LEGACY`, `representative_catalog(context)` is the pinned catalog, and its digest is pinned in `tests/quality/test_cohort_mode.py`.
+**Proof-slot policy, cohort modes and the candidate catalog** (`proof_slots.py`, `catalog.py`, `catalog_cohorts.py`, BL-182).
+- **Cohort mode.** `proof_slots.COHORT_MODES` holds one export-owned mode per cohort; it is read-only (`MappingProxyType`).
+  - Today C1 (EC.UI) = `DYNAMIC`. No cohort is `LEGACY`; the C1 pins (`UI_PATHS`, `UI_SUITES`, `UI_PROOF`, `UI_CONSUMER`, `UI_DISPOSITIONS`, `_ui_families`) and `prove_partition` are retired (BL-182 AP-3, PL ruling).
   - A candidate cannot change a mode: its only input, the inventory, carries tags. A mode-like tag is an unknown slot.
-- **DYNAMIC path (tests and proofs only).** `representative_catalog(context, dynamic=DynamicCohorts(cohorts, inventory))` builds the named cohorts from `inventory` through `resolve_cohorts`.
-  - `effective_modes` accepts only that export type, so a mapping or string refuses.
-  - No production entry point passes it; a test checks every call site in the package.
-  - If an export mode is ever `DYNAMIC` with no inventory supplied, the build refuses.
-  - Rewiring the entry points is AP-3.
+- **Candidate catalog (every production build).** `catalog.candidate_catalog(context, product_root, canonical_python)` collects `consumer_nodes.collect_inventory` once for the call and builds every DYNAMIC cohort from it (`candidate_cohorts(inventory)`). Any collection or resolver refusal refuses the catalog; there is no fallback.
+  - Entry points: `execution._cli` (each T1/T2 batch command) and `integration._catalog` (T3). A development plan is built the same way by its caller (no plan CLI exists): `candidate_catalog(...)` then `planner.plan_worktree`.
+  - **Node members are their declared files.** A DYNAMIC Node member id is the common parent of the files its slot's candidate tagged, or the residual's root; `execution.node_addressed_batch` addresses each member by its declared `product_selectors`, both for the launch and for the per-file verdict (`run_bracketed_batch(..., outcome_batch=...)`, development and T3).
+- **Committed artifacts are candidate-independent (BL-182 WO-3-A A1).** No committed DevInfra file and no DevInfra self-test may go stale or red because a candidate adds, renames, moves or deletes a tagged C1 test.
+  - `catalog.policy_catalog(context)` builds every DYNAMIC cohort from `proof_slots.policy_inventory()`, one canonical carrier per slot (`policy_carriers()`), so it is a pure function of the export. `docs/quality/CATALOG_MAP.md` renders it: DYNAMIC Families show their slots, roles, providers, allowed roots and triggers (a "Cohort C1 ... DYNAMIC, policy" section, and `DYNAMIC: <n> slots` per Family), never a candidate's members, and the map pins `Catalog policy digest (map context)`. `catalog_map --check` and `tests/quality/test_catalog_map.py` compare that policy view only.
+  - Self-tests: pure ones use the test-owned `offline_catalog`; the ones that run against the reference Product (real Node runs, selector resolution, the tier_b-only slot binding) use that candidate's own catalog (`tests/catalog_support.reference_catalog`), so they follow whatever it tags.
+  - `representative_catalog(context)` without the inventory refuses (`COHORT_INVENTORY_REQUIRED`). The test-justification reporter reads no Product by design (`test_justification/eligibility.py`, `load`), so its current eligibility refuses that way. `member_coverage.plant_member_stubs` (disposable T3 fixture repos) plants one tagged carrier per slot and builds its catalog from exactly those carriers.
+  - `effective_modes` accepts only the export type `DynamicCohorts`, so a mapping or string refuses. Self-tests pass test-owned inventories (`tests/catalog_support.py`).
+- **A Product ref without the C1 tags cannot plan** under this export. Every C1 slot is then empty, and the build refuses `SLOT_EMPTY: <slots> -- ... The candidate must contain the Product commit that tags them (pytest gepetto_proof("<slot>"), Node // @gepetto-proof <slot>); a Product ref without those tags cannot plan under this export.` The remedy is a candidate that contains the tag commit (Product `c4849bb6`, BL-182); Product `master` at `0b2f2ef8` does not.
+- **Cost.** One inventory collection per catalog build: about 25–53 s measured on the Product (WO-1-D, WO-2-C), inside `INVENTORY_TIMEOUT` (110 s). A plan pays it once; each batch command pays it once more, because the executor rebuilds the plan's catalog.
 - **Policy.** Export-owned source; a tag declares membership only.
   - `COHORTS` and `SLOTS` hold, per slot: Families, role, provider, world and allowed roots.
   - There are no policy gates (R3).
@@ -93,12 +97,14 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 - **Residual (R3, R5).**
   - Untagged pytest nodes under the owner root become residual members, one per world (`pytest:<root>`).
   - Untagged `*.test.js` under the owner root become the Node part (`node_test:<root>`).
-  - **Census.** `_require_cohort_census` recounts from the inventory, independently of the resolver: every node under the root is in a slot member or the residual, the residual is exactly the untagged nodes, and `residual_empty_proven` holds iff nothing there is untagged.
+  - **Census.** `catalog_cohorts.require_cohort_census` recounts from the inventory, independently of the resolver: every node under the root is in a slot member or the residual, the residual is exactly the untagged nodes, and `residual_empty_proven` holds iff nothing there is untagged.
   - **Proven empty.** The catalog then omits the residual Family, because the planner refuses a triggered Family with no executable member.
   - **Ownership.** `require_structural_ownership` skips a DYNAMIC owner, since the census proved it whole at this candidate.
-- **Catalog record (R6, an extension of v2).** `EvidenceCatalog.cohorts` holds one `CohortRecord` per DYNAMIC cohort: cohort, mode, owner, residual Family, inventory source, `residual_empty_proven`, slots.
-  - The record is in `to_dict` and the digest. The key is omitted when there are no records, so LEGACY bytes are unchanged.
-  - `_require_cohort_records` checks it on every build and load:
+- **Catalog record (an extension of v2).** `EvidenceCatalog.cohorts` holds one `CohortRecord` per DYNAMIC cohort: cohort, mode, owner, residual Family, `inventory`, `residual_empty_proven`, slots, `tier_b_only_slots`.
+  - `inventory` is `cohort_inventory_digest`: the digest of every tagged node of the cohort's slots and every test under the owner root, with slots and tier. The candidate's inventory is bound into `catalog.digest` through it; Product bytes the cohort does not read do not move it.
+  - The record is in `to_dict` and the digest. The key is omitted when there are no records.
+  - **What a plan does not claim, stated.** A T1/T2 plan over this catalog binds no member of a slot in `tier_b_only_slots` (all its nodes are `tier_b`), and a proven-empty residual is omitted. Both facts are in the record the plan's `catalog_digest` binds, and each T1/T2 batch command prints them after its receipt as `[NOTE] cohort C1: ...` lines (`CohortRecord.notices`). Plan and receipt schemas are unchanged.
+  - `catalog_cohorts.require_cohort_records` checks it on every build and load:
     - proven empty ⇒ the residual Family is absent;
     - not proven ⇒ the residual is present with members and an oracle;
     - any residual Family present without members refuses;
@@ -114,16 +120,15 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 | `SLOT_PROVIDER_MISMATCH` | a pytest tag on a Node slot, or a Node header on a pytest slot |
 | `SLOT_OUTSIDE_WORLD` | a pytest tag collected in another Python world than the slot's |
 | `SLOT_OUTSIDE_ROOT` | a tag outside every allowed root of its slot |
-| `SLOT_EMPTY` | a slot of a DYNAMIC cohort with no tagged node or file (carrier removed or untagged) |
+| `SLOT_EMPTY` | a slot of a DYNAMIC cohort with no tagged node or file (carrier removed or untagged); the message names the slots and the remedy (a candidate that contains the tag commit) |
 | `SLOT_MEMBER_COLLISION` | two slots resolve to the same member id in one Family |
-| `COHORT_MODE_UNTRUSTED` / `COHORT_MODE_INVALID` / `COHORT_INVENTORY_REQUIRED` | override not a `DynamicCohorts`; empty or unknown cohorts, or a non-inventory; a DYNAMIC export mode with no inventory |
+| `COHORT_MODE_UNTRUSTED` / `COHORT_MODE_INVALID` / `COHORT_INVENTORY_REQUIRED` | override not a `DynamicCohorts`; empty or unknown cohorts, or a non-inventory; a catalog built without a candidate inventory |
 | `COHORT_CENSUS_INCOMPLETE` / `COHORT_RESIDUAL_CLAIM_FALSE` | a node under the owner root unowned, or a residual that is not exactly the untagged nodes; an empty claim the inventory or the catalog contradicts |
 | `COHORT_GATE_BINDING_MISMATCH` | a member's catalog binding differs from its resolved gates |
 | `COHORT_RECORD_INVALID` | malformed or non-DYNAMIC record, or a residual Family that is not the owner's |
 
 - **Order.** Every tag is checked first, in sorted order; nothing resolves until all of them pass. Every resolver refusal refuses the catalog build (R2: no fallback to pins).
-- **Kept until cutover (R6).** `UI_PATHS`, `UI_SUITES`, `UI_PROOF`, `UI_CONSUMER`, `_ui_families` and `test_ui_catalog.prove_partition` still define and prove the LEGACY C1.
-- Proof: `tests/quality/test_proof_slots.py`, `tests/quality/test_cohort_mode.py`.
+- Proof: `tests/quality/test_proof_slots.py`, `tests/quality/test_cohort_mode.py` (including a real collection of a disposable tagged and untagged candidate), `tests/quality/test_ui_catalog.py` (UI planning and real Node execution).
 
 Use explicit candidate root/interpreter, verified ConsumerMap/catalog contexts and
 reviewed DevInfra obligations. Preserve refusal evidence; renew changed source/world
@@ -250,8 +255,8 @@ partition holds only with it.
 boundary prefix and is mapped by exact trigger in two Families, one per thing its bytes
 are proved for: `ec_bootstrap.start_decision_core` (its `{$GEPETTO_*}` placeholders ==
 `facts._CADDY_ENV`, `EC/bootstrap/tests/test_facts.py`) and `ec_ui.runtime`
-(`UI_EXTERNAL_TRIGGERS`; the runtime Node oracle reads the UI handler's revalidation
-header). A Caddyfile edit plans those Families bounded, not `UNMAPPED_CHANGED_PATH`.
+(the C1 cohort policy, `proof_slots.C1`; the runtime Node oracle reads the UI handler's
+revalidation header). A Caddyfile edit plans those Families bounded, not `UNMAPPED_CHANGED_PATH`.
 The same holds for `Gepetto/setup.ps1` (`persistence.managed_database_lifecycle`, whose
 `test_state_root.py` pins its `$DevStoreRoles` and runs it) and the root `.python-version`
 (`dev.release_tooling`, whose manifest names that pin), BL-178 WO-1h-A (F180-01/06).
@@ -514,7 +519,7 @@ The bounded branch selects the naming Families **regardless of their declared ed
 `dev.quality_engine_core` and `dev.quality_catalog` declare INCOMPLETE/GLOBAL because the
 machinery and the catalog can change what every trigger means, and those paths keep
 their GLOBAL through rule 5. "Digest unchanged" is decided from the changeset: the map
-pins the map-context catalog digest (`Catalog digest (map context)` in `CATALOG_MAP.md`,
+pins the map-context policy catalog digest (`Catalog policy digest (map context)` in `CATALOG_MAP.md`, rendered from `catalog.policy_catalog`;
 rendered by `gepetto_devinfra/quality/catalog_map.py`, refused stale by `tests/quality/test_catalog_map.py`), so a
 digest move cannot land without `CATALOG_MAP.md` in the same change. `worlds.py` beside a
 changed `CATALOG_MAP.md`, or with no selected member running `test_catalog_map.py`, is

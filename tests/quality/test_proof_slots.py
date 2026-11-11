@@ -105,10 +105,10 @@ class TestPolicy:
                           ("Gepetto/EC/router/tests",)),
         }
 
-    def test_modes_are_export_owned_and_c1_is_legacy(self):
-        assert dict(proof_slots.COHORT_MODES) == {"C1": proof_slots.CohortMode.LEGACY}
+    def test_modes_are_export_owned_and_c1_is_dynamic(self):
+        assert dict(proof_slots.COHORT_MODES) == {"C1": proof_slots.CohortMode.DYNAMIC}
         with pytest.raises(TypeError):
-            proof_slots.COHORT_MODES["C1"] = proof_slots.CohortMode.DYNAMIC  # type: ignore[index]
+            proof_slots.COHORT_MODES["C1"] = proof_slots.CohortMode.LEGACY  # type: ignore[index]
 
     def test_policy_names_live_families_and_the_owner_residual(self):
         assert (C1.owner, C1.owner_root, C1.residual_family) == (UI_OWNER, UI_ROOT, RESIDUAL_ROOTS[UI_OWNER][0])
@@ -282,8 +282,8 @@ REFUSALS = (
     ("node-tag-outside-roots", mirror(node=[NodeTestFile("Gepetto/EC/other/x.test.js", ("ec_ui.pending.oracle",))]), {},
      "SLOT_OUTSIDE_ROOT: Gepetto/EC/other/x.test.js"),
     ("slot-without-node", mirror(drop={ROUTER + "::TestLaunch::test_ui_bytes_served", ROUTER + "::TestLaunch::test_cache_revalidates"}),
-     {}, "SLOT_EMPTY: ec_ui.router_launch.wiring$"),
-    ("node-slot-without-file", mirror(drop={SUITES["pending"]}), {}, "SLOT_EMPTY: ec_ui.pending.oracle$"),
+     {}, "SLOT_EMPTY: ec_ui.router_launch.wiring -- .*must contain the Product commit that tags them"),
+    ("node-slot-without-file", mirror(drop={SUITES["pending"]}), {}, "SLOT_EMPTY: ec_ui.pending.oracle -- "),
     ("two-slots-one-member", mirror(python=[py(FIRST, LEDGER_SLOT, TWIN.id)], drop={FIRST}),
      {"slots": (*proof_slots.SLOTS, TWIN)}, "SLOT_MEMBER_COLLISION: ec_ui.pending"),
 )

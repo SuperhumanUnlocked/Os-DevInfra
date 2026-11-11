@@ -29,12 +29,12 @@ from gepetto_devinfra.quality import (
     SnapshotArea,
     SnapshotEntry,
     digest_content,
-    representative_catalog,
 )
 from gepetto_devinfra.quality.catalog import EvidenceCatalog
 from gepetto_devinfra.quality.execution import build_provider_invocation
 from gepetto_devinfra.quality.integration import IntegrationPolicy, plan_integration
 from gepetto_devinfra.quality.planner import omissible_family_ids
+from tests.catalog_support import offline_catalog
 
 REPO_ROOT = reference().root
 FINGERPRINT = hashlib.sha256(b"bl138-ap10-wo-b").hexdigest()
@@ -58,7 +58,7 @@ def context() -> ExecutionContext:
 @pytest.fixture(scope="module")
 def catalog():
     # The live catalog projects no omissible Family any more (BL-163 AP-4).
-    return with_projected_hook_drills(representative_catalog(context()))
+    return with_projected_hook_drills(offline_catalog(context()))
 
 
 
@@ -289,7 +289,7 @@ class TestNarrowingNeverDeletesRetainedEvidence:
         """
         from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
         # A statement about the live catalog, not the module's re-projected one.
-        catalog = representative_catalog(context())
+        catalog = offline_catalog(context())
         omitted=set(omissible_family_ids(catalog,{'ec_bootstrap.start_decision_core'}))
         plan=t3(catalog,PRODUCT_CANDIDATE)
         assert not omitted&set(SELF_TEST_FAMILY_IDS)

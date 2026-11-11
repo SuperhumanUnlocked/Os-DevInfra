@@ -36,7 +36,6 @@ import pytest
 from gepetto_devinfra.quality import (
     EvidenceCategory,
     ObservationScope,
-    representative_catalog,
 )
 from gepetto_devinfra.quality.catalog_devinfra import DOCUMENTATION_CONSUMERS
 from gepetto_devinfra.quality.catalog_map import (
@@ -47,11 +46,14 @@ from gepetto_devinfra.quality.catalog_map import (
     render,
     splice,
 )
+from gepetto_devinfra.quality.catalog import policy_catalog
 
 
 @pytest.fixture(scope="module")
 def catalog():
-    return representative_catalog(context())
+    # BL-182 A1: the generator renders export policy only; so does the guard,
+    # so no Product candidate can make this committed map stale.
+    return policy_catalog(context())
 
 
 @pytest.fixture(scope="module")

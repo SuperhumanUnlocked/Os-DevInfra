@@ -17,7 +17,6 @@ from gepetto_devinfra.quality import (
     SnapshotEntry,
     digest_content,
     plan_development,
-    representative_catalog,
 )
 from gepetto_devinfra.quality.catalog import require_structural_ownership
 from gepetto_devinfra.quality.catalog_devinfra import OWNERSHIP_EXEMPT_REASONS, OWNERSHIP_INVENTORY
@@ -35,6 +34,7 @@ from gepetto_devinfra.quality.repository_policy import (
 )
 from tests.catalog_fixture import replace
 from tests.product_reference import reference
+from tests.catalog_support import offline_catalog
 
 
 def inventory(*, unregistered=None, exempt=None, counts=None):
@@ -56,7 +56,7 @@ REFUSAL_TESTS = "Gepetto/E3/comms_harness/tests/test_run_battery.py::TestProduct
 
 @pytest.fixture(scope="module")
 def catalog():
-    return representative_catalog(ExecutionContext("1", "wt", PrivilegeLevel.STANDARD, "py", "EX1", False))
+    return offline_catalog(ExecutionContext("1", "wt", PrivilegeLevel.STANDARD, "py", "EX1", False))
 
 
 def _without(catalog, family_id):
@@ -91,10 +91,18 @@ class TestStructuralCompleteness:
         complete = {b.owner for b in catalog.owner_boundaries if b.complete}
         assert {"M2", "S1", "E3.DevTools", "E3.CommsHarness", "EC.UI"} <= complete
 
-    @pytest.mark.parametrize("family_id", [M2_RESIDUAL, DEVTOOLS_RESIDUAL, UI_RESIDUAL])
+    @pytest.mark.parametrize("family_id", [M2_RESIDUAL, DEVTOOLS_RESIDUAL])
     def test_a_complete_owner_without_its_residual_is_refused(self, catalog, family_id):
         with pytest.raises(ContractError, match="STRUCTURALLY_INCOMPLETE_OWNER"):
             require_structural_ownership(_without(catalog, family_id))
+
+    def test_a_dynamic_owner_is_owned_by_its_inventory_census(self, catalog):
+        # BL-182: EC.UI (cohort C1) has no folder member; its candidate's inventory
+        # census places every test under the root, and its residual is omitted
+        # only when that census proves it empty (`test_cohort_mode.py`).
+        assert {r.owner for r in catalog.cohorts} == {"EC.UI"}
+        assert UI_RESIDUAL not in {f.id for f in catalog.families}
+        require_structural_ownership(catalog)
 
     def test_a_folder_no_pytest_member_reaches_needs_no_residual(self, catalog):
         """EC.UI was this shape until its ledger became a product test (BL-163 AP-5

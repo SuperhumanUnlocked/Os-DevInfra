@@ -164,13 +164,14 @@ class Lanes:
 
         seed_product(self.repo)
         (self.repo / "pyproject.toml").write_text("[project]\nname='disposable'\n", encoding="utf-8")
-        if bounded_candidate:
-            # Real-provider candidates declare matching root and Assessment worlds.
-            from gepetto_devinfra.quality.worlds import WORLD_ROOTS
-            for world in (self.repo, *(self.repo / rel for rel in WORLD_ROOTS.values())):
-                world.mkdir(parents=True, exist_ok=True)
-                (world / 'pyproject.toml').write_text("[project]\nname='disposable'\n", encoding='utf-8')
-                (world / 'uv.lock').write_text(f'[[package]]\nname="pytest"\nversion="{pytest.__version__}"\n', encoding='utf-8')
+        # BL-182: every catalog is built from the candidate's inventory, which
+        # collects each world, so every candidate declares matching root and
+        # Assessment worlds (real-provider candidates always did).
+        from gepetto_devinfra.quality.worlds import WORLD_ROOTS
+        for world in (self.repo, *(self.repo / rel for rel in WORLD_ROOTS.values())):
+            world.mkdir(parents=True, exist_ok=True)
+            (world / 'pyproject.toml').write_text("[project]\nname='disposable'\n", encoding='utf-8')
+            (world / 'uv.lock').write_text(f'[[package]]\nname="pytest"\nversion="{pytest.__version__}"\n', encoding='utf-8')
         # The guard runs python inside this repo; without this the bytecode cache
         # would show up as an uncommitted change (as it correctly did once).
         (self.repo / ".gitignore").write_text(

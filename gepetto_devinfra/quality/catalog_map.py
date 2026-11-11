@@ -57,9 +57,8 @@ from pathlib import Path
 from gepetto_devinfra.quality import (
     ExecutionContext,
     PrivilegeLevel,
-    representative_catalog,
 )
-from gepetto_devinfra.quality.catalog import EvidenceCatalog
+from gepetto_devinfra.quality.catalog import EvidenceCatalog, policy_catalog
 from gepetto_devinfra.quality.catalog_devinfra import OWNERSHIP_EXEMPT_REASONS
 from gepetto_devinfra.quality.consumer_map import validate_product
 
@@ -82,6 +81,12 @@ and the scope is refutable, both by `tests/test_evidence_category.py`.
 `disposition` is BL-147 AP-2's ruled record (`catalog.FAMILY_DISPOSITIONS`):
 KEEP, or the reshaping ruled for the Family -- RECLASSIFY already applied, SPLIT
 and NARROW owed by AP-3. It is not a planner input.
+
+**DYNAMIC cohorts are rendered as policy only** (BL-182): their members are each
+candidate's tagged tests, so this map shows the export-owned slots, Families,
+roles, providers, allowed roots and triggers, never a candidate's members. The map
+is rendered from `catalog.policy_catalog` (one canonical carrier per slot) and pins
+that catalog's digest; a planning catalog is the candidate's (`candidate_catalog`).
 """
 
 
@@ -110,6 +115,38 @@ def _disposition(family) -> str:
     return value if value == "KEEP" else f"**{value}**"
 
 
+def _members(catalog, family, dynamic_owners) -> str:
+    """Candidate members of a pinned Family; the slot count of a DYNAMIC one."""
+    if family.owner in dynamic_owners:
+        from .proof_slots import SLOTS
+        return f"DYNAMIC: {sum(family.id in slot.families for slot in SLOTS)} slots"
+    return str(sum(bool(d.product_selectors) for d in catalog.repository_selectors
+                   if d.family_id == family.id and d.kind == 'member'))
+
+
+def _cohort_policy(catalog) -> list[str]:
+    """The export-owned policy of every DYNAMIC cohort: slots and triggers."""
+    from .proof_slots import COHORTS, SLOTS
+    lines = []
+    recorded = {record.cohort for record in catalog.cohorts}
+    for cohort in COHORTS:
+        if cohort.id not in recorded:
+            continue
+        lines.append(f"\n### Cohort {cohort.id} ({cohort.owner}) — DYNAMIC, policy\n")
+        lines.append("| slot | provider / world | Families | role | allowed roots |")
+        lines.append("|---|---|---|---|---|")
+        for slot in sorted((s for s in SLOTS if s.cohort == cohort.id), key=lambda s: s.id):
+            lines.append(f"| `{slot.id}` | {slot.provider} / {slot.world} | "
+                         f"{', '.join(slot.families)} | {slot.role.value} | "
+                         f"{', '.join(f'`{r}`' for r in slot.allowed_roots)} |")
+        lines.append("")
+        for family_id, triggers in cohort.triggers:
+            lines.append(f"- `{family_id}` triggers: {' · '.join(f'`{t}`' for t in triggers)}")
+        lines.append(f"- Residual `{cohort.residual_family}`: every untagged test under `{cohort.owner_root}`; "
+                     "omitted when the candidate's inventory proves it empty.")
+    return lines
+
+
 def render(catalog: EvidenceCatalog) -> str:
     """The map section, deterministic for a given catalog."""
     lines = [HEADER]
@@ -123,7 +160,7 @@ def render(catalog: EvidenceCatalog) -> str:
     # WITHOUT this file changing has provably left the digest where it was --
     # and the planner may bound it. Edited WITH it, the planner reads
     # CATALOG_CHANGE.
-    lines.append(f"Catalog digest (map context): `{catalog.digest}`\n")
+    lines.append(f"Catalog policy digest (map context): `{catalog.digest}`\n")
     lines.append(f"Catalog schema: {catalog.schema_version}; digest-bound repository addresses: {len(catalog.repository_selectors)}.\n")
     lines.append(
         "Ownership inventory: the only admissible `exempt` reasons "
@@ -131,6 +168,8 @@ def render(catalog: EvidenceCatalog) -> str:
     )
     for prefix, reason in sorted(OWNERSHIP_EXEMPT_REASONS.items()):
         lines.append(f"- `{prefix}` -- {reason}")
+    lines.extend(_cohort_policy(catalog))
+    dynamic_owners = {record.owner for record in catalog.cohorts}
     by_owner: dict[str, list] = {}
     for family in catalog.families:
         by_owner.setdefault(family.owner, []).append(family)
@@ -154,7 +193,7 @@ def render(catalog: EvidenceCatalog) -> str:
                 f"{family.fallback or '—'} | {_triggers(family)} | "
                 f"{family.property} | "
                 f"{', '.join(sorted({d.world for d in catalog.repository_selectors if d.family_id==family.id and d.kind in ('trigger','member')}))} | "
-                f"{sum(bool(d.product_selectors) for d in catalog.repository_selectors if d.family_id==family.id and d.kind=='member')} |"
+                f"{_members(catalog, family, dynamic_owners)} |"
             )
     lines.append(f"\n{END}")
     return "\n".join(lines) + "\n"
@@ -192,8 +231,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     validate_product(args.product_root.resolve(), args.product_python.resolve())
     # This historical, fixed map context is intentionally independent of machine identity.
-    # The catalog's map digest remains comparable across worktrees and interpreters.
-    section = render(representative_catalog(context()))
+    # The catalog's map digest remains comparable across worktrees and interpreters;
+    # BL-182 WO-3-A A1: DYNAMIC cohorts render policy only, so no candidate reaches
+    # this committed file (`policy_catalog`); the product arguments stay validated.
+    section = render(policy_catalog(context()))
     document = args.output.read_text(encoding="utf-8")
     rendered = splice(document, section)
     if args.write:

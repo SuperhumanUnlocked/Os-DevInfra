@@ -17,7 +17,13 @@ from typing import Any, Self
 from .catalog_owners import RESIDUAL_ROOTS
 from .consumer_nodes import CandidateInventory
 from .contracts import EvidenceMember, GateLevel, MemberDerivation, member_is_bound
-from .identity import ContractError, require_text, strict_object
+from .identity import (
+    ContractError,
+    digest_payload,
+    require_text,
+    strict_object,
+    validate_digest,
+)
 from .node_test import NODE_TEST_PROVIDER
 from .proof_slots import (
     CohortMode,
@@ -32,49 +38,92 @@ from .repository_policy import RESIDUAL_FAMILY_SUFFIX
 
 @dataclass(frozen=True, slots=True)
 class CohortRecord:
-    """BL-182 WO-2-C. A cohort this catalog built DYNAMIC, bound into the digest.
+    """A cohort this catalog built DYNAMIC, bound into the catalog digest.
 
-    Only DYNAMIC cohorts are recorded, so a catalog whose cohorts are all LEGACY
-    serializes exactly as before (`EvidenceCatalog.to_dict` omits the key).
-    `residual_empty_proven` is R5's fact: the inventory placed every node under
-    the owner root in a slot, so the owner's residual has no member -- and the
-    catalog then omits that Family: the planner refuses a triggered Family with
-    no executable member (`planner._select_architecture`, "selects zero
-    executable members"), and an omitted residual is never triggered.
+    `inventory` is the digest of the cohort's own inventory projection
+    (`cohort_inventory_digest`): every tagged node and every test under the owner
+    root, with its slots and tier. The catalog therefore moves when the cohort's
+    tests move, not on every unrelated Product byte.
+
+    R3 facts a plan bound to this catalog states truthfully:
+    * `tier_b_only_slots`: slots whose every tagged node is tier_b; they are not
+      required at T1/T2 and the Families they feed have no T1/T2 evidence for them.
+    * `residual_empty_proven`: the inventory placed every node under the owner
+      root in a slot, so the owner's residual has no member -- and the catalog then
+      omits that Family: the planner refuses a triggered Family with no executable
+      member (`planner._select_architecture`, "selects zero executable members").
     """
     cohort: str
     mode: str
     owner: str
     residual_family: str
-    source: str
+    inventory: str
     residual_empty_proven: bool
     slots: tuple[str, ...]
+    tier_b_only_slots: tuple[str, ...]
 
     def __post_init__(self) -> None:
-        for field in ("cohort", "owner", "residual_family", "source"):
+        for field in ("cohort", "owner", "residual_family"):
             require_text(getattr(self, field), field=f"cohort.{field}")
+        validate_digest(self.inventory, field="cohort.inventory")
         if self.mode != "DYNAMIC":
             raise ContractError(f"COHORT_RECORD_INVALID: {self.cohort} mode {self.mode!r}; only DYNAMIC is recorded")
         if type(self.residual_empty_proven) is not bool:
             raise ContractError("COHORT_RECORD_INVALID: residual_empty_proven must be a boolean")
-        if (not isinstance(self.slots, tuple) or not self.slots or list(self.slots) != sorted(set(self.slots))
-                or not all(isinstance(slot, str) and slot for slot in self.slots)):
-            raise ContractError("COHORT_RECORD_INVALID: slots must be sorted, unique and non-empty")
+        for field, allow_empty in (("slots", False), ("tier_b_only_slots", True)):
+            values = getattr(self, field)
+            if (not isinstance(values, tuple) or (not values and not allow_empty)
+                    or list(values) != sorted(set(values))
+                    or not all(isinstance(slot, str) and slot for slot in values)):
+                raise ContractError(f"COHORT_RECORD_INVALID: {field} must be sorted and unique")
+        if not set(self.tier_b_only_slots) <= set(self.slots):
+            raise ContractError("COHORT_RECORD_INVALID: tier_b_only_slots outside slots")
 
     def to_dict(self) -> dict[str, Any]:
-        return {"cohort": self.cohort, "mode": self.mode, "owner": self.owner,
+        return {"cohort": self.cohort, "inventory": self.inventory, "mode": self.mode, "owner": self.owner,
                 "residual_empty_proven": self.residual_empty_proven,
                 "residual_family": self.residual_family, "slots": list(self.slots),
-                "source": self.source}
+                "tier_b_only_slots": list(self.tier_b_only_slots)}
 
     @classmethod
     def from_dict(cls, value: Any) -> Self:
-        item = strict_object(value, required=("cohort", "mode", "owner", "residual_empty_proven",
-                                              "residual_family", "slots", "source"), contract="CohortRecord")
-        if not isinstance(item["slots"], list):
-            raise ContractError("cohort.slots must be an array")
-        return cls(item["cohort"], item["mode"], item["owner"], item["residual_family"],
-                   item["source"], item["residual_empty_proven"], tuple(item["slots"]))
+        item = strict_object(value, required=("cohort", "inventory", "mode", "owner", "residual_empty_proven",
+                                              "residual_family", "slots", "tier_b_only_slots"),
+                             contract="CohortRecord")
+        for field in ("slots", "tier_b_only_slots"):
+            if not isinstance(item[field], list):
+                raise ContractError(f"cohort.{field} must be an array")
+        return cls(item["cohort"], item["mode"], item["owner"], item["residual_family"], item["inventory"],
+                   item["residual_empty_proven"], tuple(item["slots"]), tuple(item["tier_b_only_slots"]))
+
+    def notices(self) -> tuple[str, ...]:
+        """R3, in words: what a T1/T2 plan over this catalog does not claim, and why."""
+        out = [f"cohort {self.cohort}: slot {slot} is not required at T1/T2 -- every node tagged for it is "
+               f"tier_b, so it binds at T3 only and its Families have no T1/T2 evidence for it"
+               for slot in self.tier_b_only_slots]
+        if self.residual_empty_proven:
+            out.append(f"cohort {self.cohort}: residual {self.residual_family} is proven empty -- every test "
+                       f"under the {self.owner} root carries a slot -- and is omitted from the catalog")
+        return tuple(out)
+
+
+def cohort_inventory_digest(resolution: CohortResolution, inventory: CandidateInventory, slots: Iterable[str]) -> str:
+    """Digest of what the cohort read: tagged nodes of its slots and every test under its root."""
+    slots = frozenset(slots)
+    root = resolution.owner_root
+
+    def under(path: str) -> bool:
+        return path == root or path.startswith(root + "/")
+
+    python = sorted([n.world, n.nodeid, list(n.slots), n.tier_b] for n in inventory.python
+                    if set(n.slots) & slots or under(n.nodeid.partition("::")[0]))
+    node = sorted([f.path, list(f.slots)] for f in inventory.node if set(f.slots) & slots or under(f.path))
+    return digest_payload("cohort-inventory-v1", {"cohort": resolution.cohort, "python": python, "node": node})
+
+
+def catalog_notices(catalog: Any) -> tuple[str, ...]:
+    """Every R3 statement of a catalog's DYNAMIC cohorts, in cohort order."""
+    return tuple(line for record in getattr(catalog, "cohorts", ()) for line in record.notices())
 
 
 def require_cohort_records(catalog: Any) -> None:
@@ -187,3 +236,11 @@ def resolve_dynamic(dynamic: DynamicCohorts | None, builders: Iterable[str]) -> 
         require_cohort_census(resolution, dynamic.inventory)
         require_gate_binding(resolution)
     return resolutions
+
+
+def cohort_record(resolution: CohortResolution, inventory: CandidateInventory) -> CohortRecord:
+    """The digest-bound record of one DYNAMIC cohort resolution."""
+    slots = tuple(sorted({m.slot for f in resolution.families for m in f.members if m.slot}))
+    return CohortRecord(resolution.cohort, CohortMode.DYNAMIC.value, resolution.owner, resolution.residual_family,
+                        cohort_inventory_digest(resolution, inventory, slots), resolution.residual_empty_proven,
+                        slots, tuple(sorted({d.slot for d in resolution.not_required_t1_t2})))

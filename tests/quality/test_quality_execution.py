@@ -3,6 +3,7 @@
 from __future__ import annotations
 from tests.catalog_fixture import fixture_catalog
 
+from tests.catalog_support import offline_catalog
 from tests.product_reference import reference
 
 import io
@@ -651,6 +652,8 @@ class TestResultBlock:
         monkeypatch.setattr(
             execution_module, "execute_plan_batch", lambda **kwargs: failed
         )
+        # BL-182: the CLI builds the candidate's catalog; this lane is not a product.
+        monkeypatch.setattr(execution_module, "candidate_catalog", lambda context, *_candidate: offline_catalog(context))
         code = execution_module._cli(self.cli_arguments(tmp_path, plan_path, output))
         fields = self.block(capsys.readouterr())
         assert code == 1
@@ -663,10 +666,10 @@ class TestResultBlock:
     ):
         # Replay (7). Only ContractError was handled; anything else escaped raw
         # and exited 1 -- indistinguishable from a failing batch.
-        def boom(context):
+        def boom(context, *_candidate):
             raise RuntimeError("catalog construction defect")
 
-        monkeypatch.setattr(execution_module, "representative_catalog", boom)
+        monkeypatch.setattr(execution_module, "candidate_catalog", boom)
         code = execution_module._cli(self.cli_arguments(
             tmp_path, tmp_path / "plan.json", tmp_path / "receipt.json"
         ))
@@ -1488,6 +1491,8 @@ class TestTimeoutBlocks:
             to_dict=lambda: {"stub": "receipt"},
         )
         monkeypatch.setattr(execution_module, "execute_plan_batch", lambda **kwargs: errored)
+        # BL-182: the CLI builds the candidate's catalog; this lane is not a product.
+        monkeypatch.setattr(execution_module, "candidate_catalog", lambda context, *_candidate: offline_catalog(context))
         code = execution_module._cli(TestResultBlock().cli_arguments(tmp_path, plan_path, output))
         captured = capsys.readouterr()
         fields = TestResultBlock().block(captured)

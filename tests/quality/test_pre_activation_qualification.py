@@ -121,15 +121,16 @@ def test_real_source_qualifies_but_productive_plan_remains_export_bound(product_
 import json, sys
 from pathlib import Path
 from gepetto_devinfra import revisions
-from gepetto_devinfra.quality import ExecutionContext, PrivilegeLevel, representative_catalog, ChangeSet, SnapshotEntry, SnapshotArea, ChangeKind
+from gepetto_devinfra.quality import ExecutionContext, PrivilegeLevel, ChangeSet, SnapshotEntry, SnapshotArea, ChangeKind
 from gepetto_devinfra.quality.identity import digest_content, ContractError
 from gepetto_devinfra.quality.source import collect_development_changeset
 from gepetto_devinfra.quality.planner import plan_development
 from gepetto_devinfra.quality.integration import candidate_fingerprint, plan_integration
 from gepetto_devinfra.quality.qualification import qualify_development, qualify_integration
+from tests.catalog_support import offline_catalog
 root=Path(sys.argv[1])
 context=ExecutionContext(lane_id='9',worktree_identity=str(root),privilege=PrivilegeLevel.STANDARD,interpreter_identity=sys.argv[2]+'|3.14',execution_owner='EX2',serialized=False)
-catalog=representative_catalog(context)
+catalog=offline_catalog(context)
 binding_before=revisions.selected_binding(root,binary_names=())['binding']
 snapshot=collect_development_changeset(root,catalog.digest,base_ref='HEAD')
 path='Gepetto/EC/registry/tests/test_launch_schema.py'

@@ -12,11 +12,14 @@ the owner residual (every untagged pytest node and untagged `*.test.js` under th
 owner root), the triggers, and an explicit list of slots that bind at T3 only.
 It reads nothing but its arguments.
 
-Each cohort has one export-owned mode (`COHORT_MODES`, BL-182 WO-2-C R1): LEGACY
-builds the cohort from its catalog pins, DYNAMIC from an inventory through this
-resolver (`catalog.representative_catalog(..., dynamic=DynamicCohorts(...))`).
-A candidate cannot change a mode: the mapping is read-only export source, and the
-only candidate input, the inventory, carries tags, never a mode.
+Each cohort has one export-owned mode (`COHORT_MODES`, BL-182 R1): DYNAMIC builds
+the cohort from the candidate's inventory through this resolver. Every production
+entry point builds through `catalog.candidate_catalog(context, product_root,
+canonical_python)`, which collects the inventory once and passes it as
+`candidate_cohorts(inventory)`. LEGACY (catalog pins) is retired for C1 (BL-182
+AP-3); no cohort is LEGACY today. A candidate cannot change a mode: the mapping is
+read-only export source, and the only candidate input, the inventory, carries
+tags, never a mode.
 
 Output is sorted at every level, so the same inventory always yields the same
 resolution, and therefore the same digest once a factory projects it.
@@ -37,6 +40,8 @@ from .consumer_nodes import (
     SLOT_ID,
     SLOT_ID_MAX,
     CandidateInventory,
+    InventoryNode,
+    NodeTestFile,
 )
 from .contracts import GateLevel, MemberRole
 from .identity import ContractError
@@ -63,15 +68,16 @@ class CohortMode(str, Enum):
 
 
 #: R1: one export-owned mode per cohort. Read-only; a candidate never reaches it.
-COHORT_MODES: Mapping[str, CohortMode] = MappingProxyType({"C1": CohortMode.LEGACY})
+COHORT_MODES: Mapping[str, CohortMode] = MappingProxyType({"C1": CohortMode.DYNAMIC})
 
 
 @dataclass(frozen=True)
 class DynamicCohorts:
-    """Trusted test/proof input: resolve `cohorts` DYNAMIC from `inventory`.
+    """Trusted export input: resolve `cohorts` DYNAMIC from `inventory`.
 
-    Only DevInfra code constructs it (tests and proofs; no production entry point
-    passes one). It overrides `COHORT_MODES` for the named cohorts and nothing else.
+    Only DevInfra code constructs it: production through `candidate_cohorts` (every
+    export-DYNAMIC cohort), tests with test-owned inventories. It can make a cohort
+    DYNAMIC, never LEGACY, and names nothing outside `COHORT_MODES`.
     """
     cohorts: frozenset[str]
     inventory: CandidateInventory
@@ -95,8 +101,52 @@ def effective_modes(dynamic: DynamicCohorts | None) -> dict[str, CohortMode]:
     for cohort in (dynamic.cohorts if dynamic else ()):
         modes[cohort] = CohortMode.DYNAMIC
     if dynamic is None and any(m is CohortMode.DYNAMIC for m in modes.values()):
-        raise ContractError("COHORT_INVENTORY_REQUIRED: a DYNAMIC cohort needs an inventory")
+        raise ContractError(
+            "COHORT_INVENTORY_REQUIRED: cohorts " + ", ".join(sorted(c for c, m in modes.items() if m is CohortMode.DYNAMIC))
+            + " are DYNAMIC; build the catalog from the candidate (catalog.candidate_catalog)")
     return modes
+
+
+def policy_carriers() -> tuple[tuple[str, str, InventoryNode | NodeTestFile], ...]:
+    """One canonical carrier per DYNAMIC-cohort slot, from the policy alone.
+
+    `(relative path, file text, inventory entry)`: a Node slot's carrier is
+    `<allowed root>/fixture-<slot>.test.js` with its header tag, a pytest slot's
+    `<allowed root>/test_fixture_<slot>.py` with a module `gepetto_proof` mark.
+    It depends on no candidate, so what is built from it -- the policy catalog of
+    committed artifacts (`catalog.policy_catalog`) and the carriers planted in
+    disposable repositories (`member_coverage.plant_cohort_carriers`) -- moves
+    only when the export's policy moves.
+    """
+    out = []
+    for slot in SLOTS:
+        if COHORT_MODES.get(slot.cohort) is not CohortMode.DYNAMIC:
+            continue
+        name = slot.id.replace(".", "_")
+        if slot.provider == NODE_TEST_PROVIDER:
+            relative = f"{slot.allowed_roots[0]}/fixture-{name}.test.js"
+            body = (f"// @gepetto-proof {slot.id}\n// Disposable-repo cohort carrier. Not product evidence.\n"
+                    "require('node:test').test('fixture carrier', () => {});\n")
+            out.append((relative, body, NodeTestFile(relative, (slot.id,))))
+        else:
+            relative = f"{slot.allowed_roots[0]}/test_fixture_{name}.py"
+            body = ("# Disposable-repo cohort carrier. Not product evidence.\nimport pytest\n\n"
+                    f'pytestmark = pytest.mark.gepetto_proof("{slot.id}")\n\n\n'
+                    "def test_fixture_carrier() -> None:\n    assert True\n")
+            out.append((relative, body, InventoryNode(slot.world, relative + "::test_fixture_carrier", (slot.id,), False)))
+    return tuple(out)
+
+
+def policy_inventory() -> CandidateInventory:
+    """The inventory of exactly `policy_carriers()`: what a collection of them reports."""
+    carriers = [entry for _relative, _body, entry in policy_carriers()]
+    return CandidateInventory("0" * 64, (), tuple(sorted(e for e in carriers if isinstance(e, InventoryNode))),
+                              tuple(sorted(e for e in carriers if isinstance(e, NodeTestFile))))
+
+
+def candidate_cohorts(inventory: CandidateInventory) -> DynamicCohorts:
+    """The production input: every export-DYNAMIC cohort, resolved from `inventory`."""
+    return DynamicCohorts(frozenset(c for c, m in COHORT_MODES.items() if m is CohortMode.DYNAMIC), inventory)
 
 
 class ProofSlot(NamedTuple):
@@ -351,7 +401,12 @@ def resolve_cohorts(
         cohort_slots = sorted((s for s in slots if s.cohort == cohort_id), key=lambda s: s.id)
         empty = sorted(s.id for s in cohort_slots if not any(t[0] == s.id for t in tags))
         if empty:
-            raise ContractError("SLOT_EMPTY: " + ", ".join(empty))
+            # R4: a candidate without the tags cannot plan under this export.
+            raise ContractError(
+                "SLOT_EMPTY: " + ", ".join(empty) + f" -- no test in this candidate is tagged for {cohort_id}'s "
+                "required slots. The candidate must contain the Product commit that tags them "
+                "(pytest `gepetto_proof(\"<slot>\")`, Node `// @gepetto-proof <slot>`); a Product ref "
+                "without those tags cannot plan under this export.")
         members: dict[str, list[ResolvedMember]] = {f: [] for f, _t in cohort.triggers}
         deferred = []
         for slot in cohort_slots:

@@ -36,7 +36,6 @@ from gepetto_devinfra.quality import (
     SnapshotEntry,
     digest_content,
     plan_development,
-    representative_catalog,
     serialize,
     trigger_matches,
 )
@@ -51,6 +50,7 @@ from tests.quality import (
     owner_family_ids,
     planned_with_additions,
 )
+from tests.catalog_support import offline_catalog
 
 #: BL-147 AP-4 WO-4-C (F-B): a module the Assessment world executes adds that
 #: world's batch; nothing else may join a bounded plan.
@@ -92,7 +92,7 @@ def context() -> ExecutionContext:
 
 @pytest.fixture
 def catalog() -> EvidenceCatalog:
-    return representative_catalog(context())
+    return offline_catalog(context())
 
 
 def entry(
@@ -571,7 +571,7 @@ class TestS1CompletenessPartition:
         assert catalog.boundary("S1").complete is True
 
     @pytest.mark.parametrize("peer", sorted(
-        representative_catalog(context()).boundary("S1").peer_family_ids
+        offline_catalog(context()).boundary("S1").peer_family_ids
     ))
     def test_every_peer_is_m2_evidence_located_in_s1(self, catalog, peer):
         """A peer is M2-owned evidence that LIVES under the S1 prefix, never
@@ -627,6 +627,10 @@ class TestCatalogValidation:
             tuple(reversed(catalog.owner_boundaries)),
             tuple(reversed(catalog.irrelevant_surfaces)),
             tuple(reversed(catalog.machine_consumed_documents)),
+            # BL-182: C1's projection and record come from the candidate's inventory,
+            # not from the Families, so the reordered copy carries them (reversed).
+            repository_selectors=tuple(reversed(catalog.repository_selectors)),
+            cohorts=catalog.cohorts,
         )
         assert serialize(reordered) == serialize(catalog)
         assert reordered.digest == catalog.digest
