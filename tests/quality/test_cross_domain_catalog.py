@@ -37,7 +37,7 @@ from tests.quality import (
     assert_catalog_owners,
     assert_global_substitution_shape,
 )
-from tests.catalog_support import offline_catalog
+from tests.catalog_support import offline_catalog, slot_member_ids, slot_of
 
 EXPECTED_IDS = (
     "cross.tool_catalog",
@@ -90,54 +90,23 @@ EXPECTED_PROPERTIES = {
     "cross.persistence_library_surface": "The persistence modules consumed outside Gepetto/persistence keep the database registry, identity, classification, seed and baseline contracts their S1, Registry, M2 and MK consumers depend on.",
 }
 
+#: Family -> its independent ORACLE slots. BL-182 WO-4-C: slots, not member ids --
+#: the tests inside a slot are Product-owned.
 EXPECTED_INDEPENDENT_ORACLES = {
-    "cross.tool_catalog": {
-        "pytest:Gepetto/EC/contracts/tests/test_tool_catalog.py::TestChannelMembership",
-    },
-    "cross.action_parameter_parity": {
-        "pytest:Gepetto/EC/workerbee/tests/test_tool_schema.py::TestToolSchemaEndpointContract",
-    },
-    "cross.adapter_parity": {
-        "pytest:Gepetto/EC/file_service/tests/test_http_adapter.py::TestHTTPAdapter",
-        "pytest:Gepetto/EC/file_service/tests/test_mcp_reads.py::TestMCPReads",
-        "pytest:Gepetto/EC/workerbee/tests/test_tool_schema.py::TestToolSchemaEndpointContract",
-    },
-    "cross.failure_vocabulary": {
-        "pytest:Gepetto/EC/contracts/tests/test_tool_failure_contract.py::test_issue_code_and_class_pins_rulings",
-        "pytest:Gepetto/EC/file_service/tests/test_mcp_failure_emission.py::test_denied_body_carries_class_code_and_remediation",
-    },
-    "cross.governance_diagnostics": {
-        "pytest:Gepetto/EC/contracts/tests/test_governance_diagnostics.py::TestFieldSetMembership",
-        "pytest:Gepetto/EC/file_service/tests/test_mcp_governance.py::TestMCPResponseDiagnostics",
-    },
-    "cross.ui_dto_discipline": {
-        "pytest:Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_construction_with_all_fields_succeeds",
-        "pytest:Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_optional_fields_accept_none",
-        "pytest:Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_model_dump_contains_all_keys",
-        "pytest:Gepetto/M2/tests/test_dtos_ui_profiles.py::TestWorkerModelDTOConstruction",
-    },
-    "cross.ui_endpoint_dto_discipline": {
-        "pytest:Gepetto/tests/test_dto_discipline.py::test_dto_discipline",
-    },
-    "cross.worker_tool_surface": {
-        "pytest:Gepetto/EC/contracts/tests/test_tool_catalog.py::TestChannelMembership",
-    },
-    "cross.governance_library_surface": {
-        "pytest:Gepetto/EC/file_service/tests/test_identity_resolver.py::TestLifecycleAndIdentity",
-    },
-    "cross.contract_declaration_surface": {
-        "pytest:Gepetto/EC/file_service/tests/test_bounds.py::TestBoundsParity",
-    },
-    "cross.tool_failure_surface": {
-        "pytest:Gepetto/EC/workerbee/tests/test_tool_decode.py::test_decoded_from_class_parity_with_wire",
-    },
-    "cross.runtime_config_surface": {
-        "pytest:Gepetto/config/tests/test_loader.py::TestLoadConfig",
-        "pytest:Gepetto/config/tests/test_loader.py::TestServiceEnvOverrides",
-    },
-    "cross.persistence_library_surface": {
-        "pytest:Gepetto/MK/governance/tests/test_persistence_integration.py::TestGovernanceMigration",
-    },
+    "cross.tool_catalog": {"cross.tool_catalog.oracle"},
+    "cross.action_parameter_parity": {"cross.action_parameter_parity.oracle"},
+    "cross.adapter_parity": {"cross.adapter_parity.oracle", "cross.adapter_parity.oracle.workerbee"},
+    "cross.failure_vocabulary": {"cross.failure_vocabulary.oracle.contracts", "cross.failure_vocabulary.oracle.file_service"},
+    "cross.governance_diagnostics": {"cross.governance_diagnostics.oracle.contracts",
+                                     "cross.governance_diagnostics.oracle.file_service"},
+    "cross.ui_dto_discipline": {"cross.ui_dto_discipline.oracle"},
+    "cross.ui_endpoint_dto_discipline": {"cross.ui_endpoint_dto_discipline.oracle"},
+    "cross.worker_tool_surface": {"cross.worker_tool_surface.oracle"},
+    "cross.governance_library_surface": {"cross.governance_library_surface.oracle"},
+    "cross.contract_declaration_surface": {"cross.contract_declaration_surface.oracle"},
+    "cross.tool_failure_surface": {"cross.tool_failure_surface.oracle"},
+    "cross.runtime_config_surface": {"cross.runtime_config_surface.oracle"},
+    "cross.persistence_library_surface": {"cross.persistence_library_surface.oracle"},
 }
 
 
@@ -226,17 +195,10 @@ class TestCrossDomainFamilies:
     def _assert_independent_oracles(catalog):
         # Every one of them since the diagnostic-only `cross.target_smoke` retired.
         assert set(EXPECTED_INDEPENDENT_ORACLES) == set(CROSS_DOMAIN_FAMILY_IDS)
-        for family_id, expected_ids in EXPECTED_INDEPENDENT_ORACLES.items():
-            oracles = {
-                member.id: member
-                for member in catalog.family(family_id).members
-                if member.role is MemberRole.ORACLE
-            }
-            assert set(oracles) == expected_ids, family_id
-            assert all(
-                member.derivation is MemberDerivation.INDEPENDENT
-                for member in oracles.values()
-            )
+        for family_id, expected_slots in EXPECTED_INDEPENDENT_ORACLES.items():
+            oracles = [m for m in catalog.family(family_id).members if m.role is MemberRole.ORACLE]
+            assert {slot_of(family_id, m.id) for m in oracles} == expected_slots, family_id
+            assert all(member.derivation is MemberDerivation.INDEPENDENT for member in oracles)
 
     def test_each_semantic_family_has_a_genuinely_independent_oracle(self, catalog):
         self._assert_independent_oracles(catalog)
@@ -245,21 +207,22 @@ class TestCrossDomainFamilies:
         self._assert_independent_oracles(catalog)
         family = catalog.family("cross.ui_dto_discipline")
         for missing in sorted(EXPECTED_INDEPENDENT_ORACLES[family.id]):
-            changed = replace(family, members=tuple(m for m in family.members if m.id != missing))
-            damaged = replace(catalog, families=tuple(
-                changed if f.id == family.id else f for f in catalog.families))
-            # Other ORACLE legs keep construction valid: the exact independent oracle must refuse.
-            with pytest.raises(AssertionError, match="cross.ui_dto_discipline") as refused:
+            ids = slot_member_ids(family.id, missing)
+            # The exact independent oracle slot must refuse -- the check, or the Family's
+            # own construction once no independent oracle is left.
+            with pytest.raises((AssertionError, ContractError), match="cross.ui_dto_discipline|independent oracle") as refused:
+                changed = replace(family, members=tuple(m for m in family.members if m.id not in ids))
+                damaged = replace(catalog, families=tuple(
+                    changed if f.id == family.id else f for f in catalog.families))
                 self._assert_independent_oracles(damaged)
             record_property("missing_oracle_refused", missing + ": " + str(refused.value))
 
     def test_adapter_parity_declaration_comparison_is_self_derived_wiring(self, catalog):
-        member = next(
-            member for member in catalog.family("cross.adapter_parity").members
-            if member.id == "pytest:Gepetto/EC/contracts/tests/test_adapter_parity.py"
-        )
-        assert member.role is MemberRole.WIRING
-        assert member.derivation is MemberDerivation.SELF_DERIVED
+        # BL-182 WO-4-C: the declaration-comparison slot, not its test file.
+        ids = slot_member_ids("cross.adapter_parity", "cross.adapter_parity.wiring.contracts")
+        members = [m for m in catalog.family("cross.adapter_parity").members if m.id in ids]
+        assert members
+        assert all(m.role is MemberRole.WIRING and m.derivation is MemberDerivation.SELF_DERIVED for m in members)
 
     def test_target_smoke_is_retired(self, catalog):
         """BL-147 AP-3 RETIRE. Its one optional diagnostic member never reached a

@@ -33,7 +33,8 @@ TAG = _BY_ID["ec_ui.ledger.wiring"]
 OTHER = _BY_ID["ec_ui.router_launch.wiring"]
 NODE = _BY_ID["ec_ui.behavior.oracle"]
 ROOT = _BY_ID["config.runtime_configuration_contract.oracle"]
-LEGACY_TAG = _BY_ID["s1.package_surface.oracle"]
+# A W5 slot: its cohort stays LEGACY (BL-182 WO-4-C flipped W1-W4 only).
+LEGACY_TAG = _BY_ID["dev.release_tooling.oracle.refusal"]
 POLICY = (TAG, OTHER, NODE, ROOT, LEGACY_TAG)
 
 

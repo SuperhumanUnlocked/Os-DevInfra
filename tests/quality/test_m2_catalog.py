@@ -25,7 +25,6 @@ from gepetto_devinfra.quality import (
     EvidenceCatalog,
     ExecutionContext,
     GateLevel,
-    MemberDerivation,
     MemberRole,
     PrivilegeLevel,
     ReasonCode,
@@ -35,11 +34,8 @@ from gepetto_devinfra.quality import (
     plan_development,
     serialize,
 )
-from gepetto_devinfra.quality.member_coverage import member_selector, selector_matches_nodeid
+from gepetto_devinfra.quality.member_coverage import selector_matches_nodeid
 from gepetto_devinfra.quality.planner import domain_family_ids
-from tests.quality.test_quality_planner import (
-    assert_gate_bindings, integration_selection,
-)
 from tests.quality import (
     owner_sweep_family_ids,
     assert_boundary_shape,
@@ -48,7 +44,7 @@ from tests.quality import (
     owner_family_ids,
     planned_with_additions,
 )
-from tests.catalog_support import offline_catalog
+from tests.catalog_support import offline_catalog, slot_member_ids, slot_runs
 
 #: BL-147 AP-4 WO-4-C (F-B): a module the Assessment world executes adds that
 #: world's batch; nothing else may join a bounded plan.
@@ -135,186 +131,28 @@ def changeset(catalog: EvidenceCatalog, *entries: SnapshotEntry) -> ChangeSet:
 # The audit measured every bounded Family against import analysis: a Family that
 # claims DERIVABLE_COMPLETE or EXPLICIT over a module its callers import, while
 # its members name only its own suite, plans T1 and leaves those callers
-# unexercised. These are the M2 instances. Pinned as an exact map so a member
-# silently leaving is a failure and not a quiet regression, the same shape
-# `test_capability_catalog.py` uses for the library surfaces.
-WIRING_MEMBERS = {
-    "m2.action_vocabulary": (
-        "Gepetto/EC/contracts/tests/test_capability_manifest.py",
-    ),
-    "m2.result_wire_contracts": (
-        "Gepetto/EC/contracts/tests/test_governance_diagnostics.py",
-        "Gepetto/EC/file_service/tests/test_denied_failure_class.py",
-        "Gepetto/EC/file_service/tests/test_dtos_ui_sessions_pending_responses.py",
-        "Gepetto/EC/file_service/tests/test_mcp_delete.py",
-        "Gepetto/EC/file_service/tests/test_mcp_governance.py",
-        "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py",
-        "Gepetto/M2/flow/tests/test_operation_router_poll.py",
-        "Gepetto/M2/flow/tests/test_operation_router_read.py",
-        "Gepetto/M2/flow/tests/test_surface_projection.py",
-        "Gepetto/M2/flow/tests/test_whole_read_multi_batch.py",
-    ),
-    # AP-3c closed the direct half; AP-3d added the two that close the
-    # transitive half for the boundary promotion.
-    "m2.sessions": (
-        "Gepetto/EC/file_service/tests/test_persistence_bootstrap.py",
-        "Gepetto/EC/file_service/tests/test_startup_maintenance.py",
-        "Gepetto/EC/file_service/tests/test_workspace_root_per_client.py",
-    ),
-    # BL-138 AP-3d: both reach the router through S1 access_service.py.
-    "m2.routing": (
-        "Gepetto/EC/file_service/tests/test_health_workspace_root.py",
-        "Gepetto/EC/file_service/tests/test_mcp_writes.py",
-    ),
-    "m2.poll_projection": (
-        "Gepetto/EC/file_service/tests/test_mcp_writes.py",
-    ),
-    "m2.governance_bundle": (
-        "Gepetto/EC/workerbee/tests/integration/test_e2e.py",
-        "Gepetto/EC/workerbee/tests/test_bl077_ap3_profile_contract.py",
-        "Gepetto/M2/tests/test_profiles_api.py",
-    ),
-    "m2.correlation": (
-        "Gepetto/M2/tests/test_bl063_ap4_downstream_contract.py",
-    ),
-    "m2.execute_dto": (
-        "Gepetto/M2/tests/test_bl063_ap3_correlation_contract.py",
-        "Gepetto/M2/tests/test_bl103_ap3_capture_hooks.py",
-        "Gepetto/M2/tests/test_bl104_nonblocking_s5.py",
-    ),
-    # The first entry predates AP-3c (WO-9); the other four are the repair.
-    "m2.result_store_durability": (
-        "Gepetto/persistence/tests/test_sqlite_floor_and_wal.py",
-        "Gepetto/M2/flow/tests/test_confirmation_hub.py",
-        "Gepetto/M2/tests/test_bl063_ap3_correlation_contract.py",
-        "Gepetto/M2/tests/test_bl063_ap5_caller_gate.py",
-        "Gepetto/M2/tests/test_bl103_ap3_capture_hooks.py",
-    ),
-    # The first two predate AP-3c (WO-9); the third is the repair.
-    "m2.worker_policy_actions": (
-        "Gepetto/EC/workerbee/tests/integration/test_e2e.py",
-        "Gepetto/E3/comms_harness/tests/test_comms_harness.py",
-        "Gepetto/M2/tests/test_governance_bundle.py",
-    ),
-    # These two predate AP-3c entirely (WO-9) and are listed so the map is the
-    # whole wiring surface of `catalog_m2.py`, not just this AP's additions.
-    "m2.component_journey": (
-        "Gepetto/EC/workerbee/tests/integration/test_e2e.py",
-        "Gepetto/E3/comms_harness/tests/test_comms_harness.py",
-    ),
-    # `m2.config_dynamic_endpoint` used to sit here with
-    # `Gepetto/EC/bootstrap/tests/test_ports.py`. BL-138 AP-X-3-FIX (F138-10)
-    # removed it: that module imports nothing from `Gepetto.M2`, so it was never
-    # a consumer, and naming it also made it a trigger of an INCOMPLETE Family.
-    # See `TestPortsIsNoLongerAnM2Surface` below for the cost that bought.
-}
-
-# Transitive callers require evidence even when they share M2 ownership.
-for _family_id, _selectors in {'m2.action_vocabulary': ('Gepetto/M2/policy/tests/test_granular_actions.py',
-                          'Gepetto/M2/flow/tests/test_operation_router_read.py'),
- 'm2.confirmation_lifecycle': ('Gepetto/EC/file_service/tests/test_workspace_root_per_client.py::TestApplyWorkspaceRootChangeIdempotent',
-                               'Gepetto/M2/flow/tests/test_operation_router_write.py'),
- 'm2.result_wire_contracts': ('Gepetto/M2/flow/tests/test_confirmation_hub.py',
-                              'Gepetto/M2/flow/tests/test_validation_outcome.py'),
- 'm2.validation_outcome': ('Gepetto/M2/flow/tests/test_confirmation_hub.py',)}.items():
-    WIRING_MEMBERS[_family_id] = WIRING_MEMBERS.get(_family_id, ()) + _selectors
-
-# The measured direct consumer set of every module the repair touches: each test
-# file that imports the module. Asserted by name, so a consumer dropping out of
-# a bounded plan fails here.
-CONSUMED_MODULES = {
-    "Gepetto/M2/flow/routed_results.py": (
-        "Gepetto/EC/contracts/tests/test_governance_diagnostics.py",
-        "Gepetto/EC/file_service/tests/test_denied_failure_class.py",
-        "Gepetto/EC/file_service/tests/test_mcp_governance.py",
-        "Gepetto/M2/flow/tests/test_whole_read_multi_batch.py",
-        "Gepetto/M2/flow/tests/test_wire_renderers.py",
-    ),
-    "Gepetto/M2/flow/operation_result.py": (
-        "Gepetto/EC/file_service/tests/test_dtos_ui_sessions_pending_responses.py",
-        "Gepetto/EC/file_service/tests/test_mcp_delete.py",
-        "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py",
-        "Gepetto/M2/flow/tests/test_operation_result.py",
-        "Gepetto/M2/flow/tests/test_operation_router_poll.py",
-    ),
-    "Gepetto/M2/flow/wire_renderers.py": (
-        "Gepetto/M2/flow/tests/test_operation_router_read.py",
-        "Gepetto/M2/flow/tests/test_wire_renderers.py",
-    ),
-    "Gepetto/M2/flow/wire_result.py": (
-        "Gepetto/M2/flow/tests/test_surface_projection.py",
-        "Gepetto/M2/flow/tests/test_wire_result.py",
-    ),
-    "Gepetto/M2/flow/action_registry.py": (
-        "Gepetto/EC/contracts/tests/test_capability_manifest.py",
-        "Gepetto/M2/flow/tests/test_action_registry.py",
-    ),
-    "Gepetto/M2/dtos/ui/execute.py": (
-        "Gepetto/M2/tests/test_bl064_execute_contract.py",
-        "Gepetto/M2/tests/test_bl063_ap3_correlation_contract.py",
-        "Gepetto/M2/tests/test_bl103_ap3_capture_hooks.py",
-        "Gepetto/M2/tests/test_bl104_nonblocking_s5.py",
-    ),
-    "Gepetto/M2/correlation_contract.py": (
-        "Gepetto/M2/tests/test_bl063_ap3_correlation_contract.py",
-        "Gepetto/M2/tests/test_bl063_ap4_downstream_contract.py",
-    ),
-    "Gepetto/M2/flow/stores/sqlite_result_store.py": (
-        "Gepetto/M2/flow/stores/tests/test_sqlite_result_store.py",
-        "Gepetto/M2/tests/test_bl063_ap3_correlation_contract.py",
-        "Gepetto/M2/tests/test_bl063_ap4_downstream_contract.py",
-        "Gepetto/M2/tests/test_bl063_ap5_caller_gate.py",
-        "Gepetto/M2/tests/test_bl063_lock_contracts.py",
-        "Gepetto/M2/tests/test_bl103_ap3_capture_hooks.py",
-        "Gepetto/persistence/tests/test_sqlite_floor_and_wal.py",
-    ),
-    "Gepetto/M2/flow/stores/pending_store.py": (
-        "Gepetto/M2/flow/stores/tests/test_pending_retention.py",
-        "Gepetto/M2/flow/stores/tests/test_sqlite_pending_store.py",
-        "Gepetto/M2/flow/tests/test_confirmation_hub.py",
-    ),
-    "Gepetto/M2/policy/governance_bundle.py": (
-        "Gepetto/EC/workerbee/tests/integration/test_e2e.py",
-        "Gepetto/EC/workerbee/tests/test_bl077_ap3_profile_contract.py",
-        "Gepetto/M2/tests/test_bl077_ap3_bundle_contract.py",
-        "Gepetto/M2/tests/test_governance_bundle.py",
-        "Gepetto/M2/tests/test_profiles_api.py",
-    ),
-    "Gepetto/M2/policy/worker_policy.py": (
-        "Gepetto/E3/comms_harness/tests/test_comms_harness.py",
-        "Gepetto/EC/workerbee/tests/integration/test_e2e.py",
-        "Gepetto/M2/tests/test_governance_bundle.py",
-    ),
-}
+# unexercised. These are the M2 modules. BL-182 WO-4-C: modules only (the change
+# side); that every committed-map consumer of each runs is proven for S1 and M2
+# together by test_consumer_containment.py::test_a_bounded_module_runs_every_direct_consumer.
+CONSUMED_MODULES = (
+    "Gepetto/M2/flow/routed_results.py",
+    "Gepetto/M2/flow/operation_result.py",
+    "Gepetto/M2/flow/wire_renderers.py",
+    "Gepetto/M2/flow/wire_result.py",
+    "Gepetto/M2/flow/action_registry.py",
+    "Gepetto/M2/dtos/ui/execute.py",
+    "Gepetto/M2/correlation_contract.py",
+    "Gepetto/M2/flow/stores/sqlite_result_store.py",
+    "Gepetto/M2/flow/stores/pending_store.py",
+    "Gepetto/M2/policy/governance_bundle.py",
+    "Gepetto/M2/policy/worker_policy.py",
+)
 
 # Direct coverage alone cannot prove these transitive consumers.
 TRANSITIVELY_CONSUMED = {
     "Gepetto/M2/flow/confirmation_hub.py": "m2.confirmation_lifecycle",
     "Gepetto/M2/flow/validation_outcome.py": "m2.validation_outcome",
 }
-
-
-def bound_selectors(catalog: EvidenceCatalog, plan) -> set[str]:
-    """The evidence selectors a plan actually binds."""
-    return {
-        reference.member_id.removeprefix("pytest:").removeprefix("pytest-elevated:")
-        for batch in plan.batches for reference in batch.members
-    }
-
-
-def runs(selectors: set[str], consumer: str) -> bool:
-    """Does some bound selector execute this consumer file?
-
-    File, `file::Class` and directory selectors are the three shapes M2 members
-    use, so path containment decides it. The measured proof over real
-    `--collect-only` node ids lives in
-    `test_capability_catalog.py::TestConsumedApiRestoresItsConsumers`; this is
-    the cheap pin that keeps `test_m2_catalog.py` a pure planning test.
-    """
-    return any(
-        selector.split("::", 1)[0] == consumer or consumer.startswith(selector + "/")
-        for selector in selectors
-    )
 
 
 def incomplete_m2_boundary(catalog: EvidenceCatalog) -> EvidenceCatalog:
@@ -437,13 +275,14 @@ class TestM2CompletenessPartition:
         is asserted rather than assumed, because it is what stops the partition
         being satisfiable by importing foreign coverage.
         """
+        # Declared selectors, never the member id (a DYNAMIC id is a physical prefix).
         outside = [
-            member_selector(member.id)
+            selector
             for family in self._blocking(catalog)
             for member in family.members
             if member.required and member.provider == "pytest"
-            and not (member_selector(member.id) == M2_ROOT
-                     or member_selector(member.id).startswith(M2_PREFIX))
+            for selector in catalog.declaration(family.id, "member", member.id).product_selectors
+            if not (selector == M2_ROOT or selector.startswith(M2_PREFIX))
         ]
         assert outside, "no outside evidence at all would make this vacuous"
         nodes = self._collected()
@@ -457,64 +296,9 @@ class TestM2ConsumerMembers:
     """BL-138 AP-3c WO-3. What a bounded M2 plan owes the callers of the module
     it bounds."""
 
-    def test_the_wiring_surface_is_exactly_the_measured_consumer_set(self, catalog):
-        actual = {
-            family.id: tuple(sorted(
-                member.id.removeprefix("pytest:")
-                for member in family.members
-                if member.role is MemberRole.WIRING
-            ))
-            for family in catalog.families
-            if family.id in M2_FAMILY_IDS
-            and any(member.role is MemberRole.WIRING for member in family.members)
-        }
-        assert actual == {
-            family_id: tuple(sorted(selectors))
-            for family_id, selectors in WIRING_MEMBERS.items()
-        }
-
-    def test_a_consumer_member_is_wiring_and_independent_never_an_oracle(self, catalog):
-        """A suite that consumes an M2 module proves the module still serves its
-        caller. Calling it an ORACLE of the M2 property would overstate what it
-        checks -- the rule `_m2_family` is built around."""
-        for family_id, selectors in WIRING_MEMBERS.items():
-            family = catalog.family(family_id)
-            for selector in selectors:
-                member = next(
-                    m for m in family.members if m.id == f"pytest:{selector}"
-                )
-                assert member.role is MemberRole.WIRING, (family_id, selector)
-                assert member.derivation is MemberDerivation.INDEPENDENT
-                assert member.required
-                assert set(member.deselected_markers) <= {"tier_b"}
-                assert (reference().root / selector.split("::", 1)[0]).exists(), selector
-
-    @pytest.mark.parametrize("module", sorted(CONSUMED_MODULES))
-    def test_a_bounded_module_runs_every_direct_consumer(self, catalog, module):
-        """The finding, inverted. Measured on `fd1739a0`, before the repair:
-        `routed_results.py` T1 96n ran 1 of 5, `dtos/ui/execute.py` T1 15n ran 1
-        of 4, `policy/governance_bundle.py` T1 42n ran 2 of 5."""
-        from gepetto_devinfra.quality.consumer_nodes import collect_consumers
-
-        change = changeset(catalog, entry(module))
-        plan = plan_development(change, catalog, product_root=reference().root)
-        assert plan.requested_gate is GateLevel.T1
-        assert_gate_bindings(catalog, plan)
-        collected = collect_consumers(reference().root, reference().python, CONSUMED_MODULES[module])
-        selectors = bound_selectors(catalog, plan)
-        t3 = integration_selection(change, catalog)
-        assert_gate_bindings(catalog, t3)
-        t3_selectors = bound_selectors(catalog, t3)
-        for consumer in CONSUMED_MODULES[module]:
-            nodes = collected[consumer]
-            assert nodes, consumer
-            required_a = {n.nodeid for n in nodes if "tier_b" not in n.markers}
-            covered_a = {node for node in required_a
-                         if any(selector_matches_nodeid(s, node) for s in selectors)}
-            assert covered_a == required_a, (module, consumer, "missing A consumer")
-            required_t3 = {n.nodeid for n in nodes}
-            assert {node for node in required_t3
-                    if any(selector_matches_nodeid(s, node) for s in t3_selectors)} == required_t3
+    # BL-182 WO-4-C: the exact-map pin (R1) and the per-member role check (R2, covered by
+    # test_proof_slots.py::test_the_ap4_slot_table_replaces_every_pinned_product_member_once)
+    # are retired; "runs every direct consumer" is test_consumer_containment.py's.
 
     @pytest.mark.parametrize("module", sorted(CONSUMED_MODULES))
     def test_the_repair_kept_the_plan_bounded(self, catalog, module):
@@ -626,20 +410,15 @@ class TestPortsIsNoLongerAnM2Surface:
         side by an ORACLE of this very Family -- which is why the bootstrap
         claim was removable rather than merely expensive.
         """
-        family = catalog.family("m2.config_dynamic_endpoint")
-        oracles = {
-            member.id.removeprefix("pytest:") for member in family.members
-            if member.role is MemberRole.ORACLE and member.required
-        }
-        assert "Gepetto/M2/tests/test_service_config.py" in oracles
+        # BL-182 WO-4-C: that ORACLE is the Family's oracle slot, not a pinned file.
+        family_id, slot_id = "m2.config_dynamic_endpoint", "m2.config_dynamic_endpoint.oracle"
+        oracles = [m for m in catalog.family(family_id).members if m.id in slot_member_ids(family_id, slot_id)]
+        assert oracles and all(m.role is MemberRole.ORACLE and m.required for m in oracles)
         plan = plan_development(
             changeset(catalog, entry("Gepetto/M2/service.py")), catalog,
             product_root=reference().root,
         )
-        assert runs(
-            bound_selectors(catalog, plan),
-            "Gepetto/M2/tests/test_service_config.py",
-        )
+        assert slot_runs(catalog, plan, family_id, slot_id)
 
 
 class TestM2Planning:

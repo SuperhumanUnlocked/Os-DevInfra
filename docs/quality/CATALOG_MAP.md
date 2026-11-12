@@ -42,11 +42,11 @@ is rendered from `catalog.policy_catalog` (one canonical carrier per slot) and p
 that catalog's digest; a planning catalog is the candidate's (`candidate_catalog`).
 
 
-115 Families over 428 members and 16 owner boundaries.
+115 Families over 310 members and 16 owner boundaries.
 
-Catalog policy digest (map context): `sha256:3e760e60ed85ca90741b9514f7f1a6170bdff9fc1088991e70f8d5646e6cf08b`
+Catalog policy digest (map context): `sha256:1be3a4457695653f60298d346cd97c5d1323b1e258be9684c8c9cb66622960f1`
 
-Catalog schema: 2; digest-bound repository addresses: 986.
+Catalog schema: 2; digest-bound repository addresses: 868.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -70,12 +70,309 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 - `ec_ui.residual_tests` triggers: `Gepetto/EC/ui/**`
 - Residual `ec_ui.residual_tests`: every untagged test under `Gepetto/EC/ui`; omitted when the candidate's inventory proves it empty.
 
+### Cohort C2-core () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `s1.file_action_executor.oracle` | pytest / root | s1.file_action_executor | oracle | `Gepetto/EC/file_service` |
+| `s1.file_io_search_resource_bounds.oracle` | pytest / root | s1.file_io_search_resource_bounds | oracle | `Gepetto/EC/file_service` |
+| `s1.http_projection.oracle` | pytest / root | s1.http_projection | oracle | `Gepetto/EC/file_service` |
+| `s1.mcp_projection.oracle` | pytest / root | s1.mcp_projection | oracle | `Gepetto/EC/file_service` |
+| `s1.mcp_projection.oracle.refusal` | pytest / root | s1.mcp_projection | oracle | `Gepetto/EC/file_service` |
+| `s1.package_surface.oracle` | pytest / root | s1.package_surface | oracle | `Gepetto/EC/file_service` |
+| `s1.pending_write_integrity.oracle` | pytest / root | s1.pending_write_integrity | oracle | `Gepetto/EC/file_service` |
+| `s1.pending_write_integrity.oracle.refusal` | pytest / root | s1.pending_write_integrity | oracle | `Gepetto/EC/file_service` |
+| `s1.pending_write_integrity.wiring` | pytest / root | s1.pending_write_integrity | wiring | `Gepetto/EC/file_service` |
+| `s1.pending_write_integrity.wiring.m2` | pytest / root | s1.pending_write_integrity | wiring | `Gepetto/M2` |
+| `s1.persistence_bootstrap.oracle` | pytest / root | s1.persistence_bootstrap | oracle | `Gepetto/EC/file_service` |
+| `s1.residual_tests.oracle` | pytest / root | s1.residual_tests | oracle | `Gepetto/EC/file_service` |
+| `s1.ui_dto_response_shape.oracle` | pytest / root | s1.ui_dto_response_shape | oracle | `Gepetto/EC/file_service` |
+| `s1.workspace_path_containment.oracle` | pytest / root | s1.workspace_path_containment | oracle | `Gepetto/EC/file_service` |
+| `s1.workspace_path_containment.wiring` | pytest / root | s1.workspace_path_containment | wiring | `Gepetto/EC/file_service` |
+| `s1.workspace_path_containment.wiring.m2` | pytest / root | s1.workspace_path_containment | wiring | `Gepetto/M2` |
+| `s1.workspace_path_containment.wiring.refusal` | pytest / root | s1.workspace_path_containment | wiring | `Gepetto/EC/file_service` |
+| `s1.workspace_root_isolation.oracle` | pytest / root | s1.workspace_root_isolation | oracle | `Gepetto/EC/file_service` |
+| `s1.workspace_root_isolation.wiring` | pytest / root | s1.workspace_root_isolation | wiring | `Gepetto/EC/file_service` |
+| `shared.input_bound_parity.oracle` | pytest / root | shared.input_bound_parity | oracle | `Gepetto/EC/file_service` |
+| `shared.input_bound_parity.oracle.contracts` | pytest / root | shared.input_bound_parity | oracle | `Gepetto/EC/contracts` |
+| `shared.tool_catalog_contract.non_vacuity` | pytest / root | shared.tool_catalog_contract | non_vacuity | `Gepetto/EC/file_service` |
+| `shared.tool_catalog_contract.oracle` | pytest / root | shared.tool_catalog_contract | oracle | `Gepetto/EC/file_service` |
+| `shared.tool_catalog_contract.oracle.contracts` | pytest / root | shared.tool_catalog_contract | oracle | `Gepetto/EC/contracts` |
+| `shared.tool_catalog_contract.wiring` | pytest / root | shared.tool_catalog_contract | wiring | `Gepetto/EC/file_service` |
+| `shared.tool_catalog_contract.wiring.contracts` | pytest / root | shared.tool_catalog_contract | wiring | `Gepetto/EC/contracts` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C3-core () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `governance.ops_authorization.oracle` | pytest / root | governance.ops_authorization | oracle | `Gepetto/EC/file_service` |
+| `governance.ops_authorization.oracle.refusal` | pytest / root | governance.ops_authorization | oracle | `Gepetto/EC/file_service` |
+| `governance.session_approval_poll.oracle` | pytest / root | governance.session_approval_poll | oracle | `Gepetto/EC/file_service` |
+| `m2.action_vocabulary.oracle` | pytest / root | m2.action_vocabulary | oracle | `Gepetto/M2` |
+| `m2.action_vocabulary.wiring` | pytest / root | m2.action_vocabulary | wiring | `Gepetto/M2` |
+| `m2.action_vocabulary.wiring.contracts` | pytest / root | m2.action_vocabulary | wiring | `Gepetto/EC/contracts` |
+| `m2.batch_preflight.oracle` | pytest / root | m2.batch_preflight | oracle | `Gepetto/M2` |
+| `m2.caller_gate.oracle` | pytest / root | m2.caller_gate | oracle | `Gepetto/M2` |
+| `m2.capability_gate.oracle` | pytest / root | m2.capability_gate | oracle | `Gepetto/M2` |
+| `m2.component_journey.oracle` | pytest / root | m2.component_journey | oracle | `Gepetto/M2` |
+| `m2.component_journey.wiring.workerbee` | pytest / root | m2.component_journey | wiring | `Gepetto/EC/workerbee` |
+| `m2.config_dynamic_endpoint.oracle` | pytest / root | m2.config_dynamic_endpoint | oracle | `Gepetto/M2` |
+| `m2.confirmation_lifecycle.oracle` | pytest / root | m2.confirmation_lifecycle | oracle | `Gepetto/M2` |
+| `m2.confirmation_lifecycle.wiring` | pytest / root | m2.confirmation_lifecycle | wiring | `Gepetto/M2` |
+| `m2.confirmation_lifecycle.wiring.file_service` | pytest / root | m2.confirmation_lifecycle | wiring | `Gepetto/EC/file_service` |
+| `m2.correlation.oracle` | pytest / root | m2.correlation | oracle | `Gepetto/M2` |
+| `m2.correlation.wiring` | pytest / root | m2.correlation | wiring | `Gepetto/M2` |
+| `m2.discovery.oracle` | pytest / root | m2.discovery | oracle | `Gepetto/M2` |
+| `m2.displaced_s1_evidence.oracle` | pytest / root | m2.displaced_s1_evidence | oracle | `Gepetto/EC/file_service` |
+| `m2.execute_dto.oracle` | pytest / root | m2.execute_dto | oracle | `Gepetto/M2` |
+| `m2.execute_dto.wiring` | pytest / root | m2.execute_dto | wiring | `Gepetto/M2` |
+| `m2.governance_bundle.oracle` | pytest / root | m2.governance_bundle | oracle | `Gepetto/M2` |
+| `m2.governance_bundle.wiring` | pytest / root | m2.governance_bundle | wiring | `Gepetto/M2` |
+| `m2.governance_bundle.wiring.workerbee` | pytest / root | m2.governance_bundle | wiring | `Gepetto/EC/workerbee` |
+| `m2.identity_binding.oracle` | pytest / root | m2.identity_binding | oracle | `Gepetto/EC/file_service` |
+| `m2.instance_selection.oracle` | pytest / root | m2.instance_selection | oracle | `Gepetto/M2` |
+| `m2.package_surface.oracle` | pytest / root | m2.package_surface | oracle | `Gepetto/M2` |
+| `m2.poll_projection.oracle` | pytest / root | m2.poll_projection | oracle | `Gepetto/M2` |
+| `m2.poll_projection.wiring` | pytest / root | m2.poll_projection | wiring | `Gepetto/EC/file_service` |
+| `m2.profile_dto.oracle` | pytest / root | m2.profile_dto | oracle | `Gepetto/M2` |
+| `m2.residual_tests.oracle` | pytest / root | m2.residual_tests | oracle | `Gepetto/M2` |
+| `m2.result_capture.oracle` | pytest / root | m2.result_capture | oracle | `Gepetto/M2` |
+| `m2.result_store_durability.oracle` | pytest / root | m2.result_store_durability | oracle | `Gepetto/M2` |
+| `m2.result_store_durability.oracle.stores` | pytest / root | m2.result_store_durability | oracle | `Gepetto/M2/flow/stores/tests` |
+| `m2.result_store_durability.wiring` | pytest / root | m2.result_store_durability | wiring | `Gepetto/M2` |
+| `m2.result_store_durability.wiring.persistence` | pytest / root | m2.result_store_durability | wiring | `Gepetto/persistence` |
+| `m2.result_wire_contracts.oracle` | pytest / root | m2.result_wire_contracts | oracle | `Gepetto/M2` |
+| `m2.result_wire_contracts.wiring` | pytest / root | m2.result_wire_contracts | wiring | `Gepetto/M2` |
+| `m2.result_wire_contracts.wiring.contracts` | pytest / root | m2.result_wire_contracts | wiring | `Gepetto/EC/contracts` |
+| `m2.result_wire_contracts.wiring.file_service` | pytest / root | m2.result_wire_contracts | wiring | `Gepetto/EC/file_service` |
+| `m2.routing.oracle` | pytest / root | m2.routing | oracle | `Gepetto/M2` |
+| `m2.routing.wiring` | pytest / root | m2.routing | wiring | `Gepetto/EC/file_service` |
+| `m2.s2_forwarding.oracle` | pytest / root | m2.s2_forwarding | oracle | `Gepetto/M2` |
+| `m2.s5_forwarding.oracle` | pytest / root | m2.s5_forwarding | oracle | `Gepetto/M2` |
+| `m2.sessions.oracle` | pytest / root | m2.sessions | oracle | `Gepetto/M2` |
+| `m2.sessions.wiring` | pytest / root | m2.sessions | wiring | `Gepetto/EC/file_service` |
+| `m2.thin_boundary_sentinel.oracle` | pytest / root | m2.thin_boundary_sentinel | oracle | `Gepetto/M2` |
+| `m2.validation_outcome.oracle` | pytest / root | m2.validation_outcome | oracle | `Gepetto/M2` |
+| `m2.validation_outcome.wiring` | pytest / root | m2.validation_outcome | wiring | `Gepetto/M2` |
+| `m2.worker_policy_actions.oracle` | pytest / root | m2.worker_policy_actions | oracle | `Gepetto/M2` |
+| `m2.worker_policy_actions.wiring` | pytest / root | m2.worker_policy_actions | wiring | `Gepetto/M2` |
+| `m2.worker_policy_actions.wiring.workerbee` | pytest / root | m2.worker_policy_actions | wiring | `Gepetto/EC/workerbee` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C4 () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `ec_bootstrap.real_observation_contract.non_vacuity.dry_run_argv` | pytest / root | ec_bootstrap.real_observation_contract | non_vacuity | `Gepetto/EC/bootstrap` |
+| `ec_bootstrap.real_observation_contract.non_vacuity.environment_presence` | pytest / root | ec_bootstrap.real_observation_contract | non_vacuity | `Gepetto/EC/bootstrap` |
+| `ec_bootstrap.real_observation_contract.non_vacuity.parent_chain` | pytest / root | ec_bootstrap.real_observation_contract | non_vacuity | `Gepetto/EC/bootstrap` |
+| `ec_bootstrap.real_observation_contract.non_vacuity.path_alias_resolution` | pytest / root | ec_bootstrap.real_observation_contract | non_vacuity | `Gepetto/EC/bootstrap` |
+| `ec_bootstrap.real_observation_contract.non_vacuity.tcp_state` | pytest / root | ec_bootstrap.real_observation_contract | non_vacuity | `Gepetto/EC/bootstrap` |
+| `ec_bootstrap.real_observation_contract.oracle.dry_run_argv` | pytest / root | ec_bootstrap.real_observation_contract | oracle | `Gepetto/EC/bootstrap` |
+| `ec_bootstrap.real_observation_contract.oracle.environment_presence` | pytest / root | ec_bootstrap.real_observation_contract | oracle | `Gepetto/EC/bootstrap` |
+| `ec_bootstrap.real_observation_contract.oracle.parent_chain` | pytest / root | ec_bootstrap.real_observation_contract | oracle | `Gepetto/EC/bootstrap` |
+| `ec_bootstrap.real_observation_contract.oracle.path_alias_resolution` | pytest / root | ec_bootstrap.real_observation_contract | oracle | `Gepetto/EC/bootstrap` |
+| `ec_bootstrap.real_observation_contract.oracle.tcp_state` | pytest / root | ec_bootstrap.real_observation_contract | oracle | `Gepetto/EC/bootstrap` |
+| `ec_bootstrap.start_decision_core.oracle` | pytest / root | ec_bootstrap.start_decision_core | oracle | `Gepetto/EC/bootstrap` |
+| `ec_bootstrap.start_decision_core.wiring` | pytest / root | ec_bootstrap.start_decision_core | wiring | `Gepetto/EC/mainhost_lifecycle` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C5-Gepetto.Config () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `config.runtime_configuration_contract.oracle` | pytest / root | config.runtime_configuration_contract | oracle | `Gepetto/config` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C5-EC.Contracts () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `ec_contracts.declaration_authority.oracle` | pytest / root | ec_contracts.declaration_authority | oracle | `Gepetto/EC/contracts` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C5-EC.DeviceAgents () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `ec_device_agents.target_launch_contract.oracle` | pytest / root | ec_device_agents.target_launch_contract | oracle | `Gepetto/EC/device_agents` |
+| `ec_device_agents.target_launch_contract.wiring.mainhost_lifecycle` | pytest / root | ec_device_agents.target_launch_contract | wiring | `Gepetto/EC/mainhost_lifecycle` |
+| `ec_device_agents.target_launch_contract.wiring.profiles` | pytest / root | ec_device_agents.target_launch_contract | wiring | `Gepetto/EC/profiles` |
+| `ec_device_agents.target_launch_contract.wiring.registry` | pytest / root | ec_device_agents.target_launch_contract | wiring | `Gepetto/EC/registry` |
+| `ec_device_agents.target_launch_contract.wiring.router` | pytest / root | ec_device_agents.target_launch_contract | wiring | `Gepetto/EC/router` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C5-EC.MainHostLifecycle () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `ec_mainhost_lifecycle.process_lifecycle_authority.oracle` | pytest / root | ec_mainhost_lifecycle.process_lifecycle_authority | oracle | `Gepetto/EC/mainhost_lifecycle` |
+| `ec_mainhost_lifecycle.process_lifecycle_authority.wiring` | pytest / root | ec_mainhost_lifecycle.process_lifecycle_authority | wiring | `Gepetto/EC/bootstrap` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C5-EC.Profiles () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `ec_profiles.desired_release_convergence.oracle` | pytest / root | ec_profiles.desired_release_convergence | oracle | `Gepetto/EC/profiles` |
+| `ec_profiles.desired_release_convergence.wiring.bootstrap` | pytest / root | ec_profiles.desired_release_convergence | wiring | `Gepetto/EC/bootstrap` |
+| `ec_profiles.desired_release_convergence.wiring.registry` | pytest / root | ec_profiles.desired_release_convergence | wiring | `Gepetto/EC/registry` |
+| `ec_profiles.desired_release_convergence.wiring.registry_write_hook` | pytest / root | ec_profiles.desired_release_convergence | wiring | `Gepetto/EC/registry` |
+| `ec_profiles.desired_release_convergence.wiring.router_deploy_route` | pytest / root | ec_profiles.desired_release_convergence | wiring | `Gepetto/EC/router` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C5-EC.Router () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `ec_router.runtime_orchestration.oracle` | pytest / root | ec_router.runtime_orchestration | oracle | `Gepetto/EC/router` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C5-EC.WorkerBee () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `ec_workerbee.tool_execution_contract.oracle` | pytest / root | ec_workerbee.tool_execution_contract | oracle | `Gepetto/EC/workerbee` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C5-MK () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `mk.governance_authority.oracle` | pytest / root | mk.governance_authority | oracle | `Gepetto/MK` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C5-EC.Registry () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `ec_registry.instance_lifecycle_authority.oracle` | pytest / root | ec_registry.instance_lifecycle_authority | oracle | `Gepetto/EC/registry` |
+| `ec_registry.instance_lifecycle_authority.wiring.device_agents` | pytest / root | ec_registry.instance_lifecycle_authority | wiring | `Gepetto/EC/device_agents` |
+| `ec_registry.instance_lifecycle_authority.wiring.m2` | pytest / root | ec_registry.instance_lifecycle_authority | wiring | `Gepetto/M2` |
+| `ec_registry.instance_lifecycle_authority.wiring.persistence` | pytest / root | ec_registry.instance_lifecycle_authority | wiring | `Gepetto/persistence` |
+| `ec_registry.instance_lifecycle_authority.wiring.profiles` | pytest / root | ec_registry.instance_lifecycle_authority | wiring | `Gepetto/EC/profiles` |
+| `ec_registry.instance_lifecycle_authority.wiring.reconciler_authority` | pytest / root | ec_registry.instance_lifecycle_authority | wiring | `Gepetto/EC/profiles` |
+| `ec_registry.instance_lifecycle_authority.wiring.router` | pytest / root | ec_registry.instance_lifecycle_authority | wiring | `Gepetto/EC/router` |
+| `ec_registry.instance_lifecycle_authority.wiring.router_deploy_state` | pytest / root | ec_registry.instance_lifecycle_authority | wiring | `Gepetto/EC/router` |
+| `ec_registry.instance_lifecycle_authority.wiring.router_start_gate` | pytest / root | ec_registry.instance_lifecycle_authority | wiring | `Gepetto/EC/router` |
+| `ec_registry.instance_lifecycle_authority.wiring.workerbee` | pytest / root | ec_registry.instance_lifecycle_authority | wiring | `Gepetto/EC/workerbee` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C2-cross () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `cross.adapter_parity.non_vacuity` | pytest / root | cross.adapter_parity | non_vacuity | `Gepetto/EC/file_service` |
+| `cross.adapter_parity.oracle` | pytest / root | cross.adapter_parity | oracle | `Gepetto/EC/file_service` |
+| `cross.adapter_parity.oracle.workerbee` | pytest / root | cross.adapter_parity | oracle | `Gepetto/EC/workerbee` |
+| `cross.adapter_parity.wiring` | pytest / root | cross.adapter_parity | wiring | `Gepetto/EC/file_service` |
+| `cross.adapter_parity.wiring.contracts` | pytest / root | cross.adapter_parity | wiring | `Gepetto/EC/contracts` |
+| `cross.contract_declaration_surface.non_vacuity` | pytest / root | cross.contract_declaration_surface | non_vacuity | `Gepetto/EC/file_service` |
+| `cross.contract_declaration_surface.oracle` | pytest / root | cross.contract_declaration_surface | oracle | `Gepetto/EC/file_service` |
+| `cross.contract_declaration_surface.wiring` | pytest / root | cross.contract_declaration_surface | wiring | `Gepetto/EC/file_service` |
+| `cross.persistence_library_surface.non_vacuity` | pytest / root | cross.persistence_library_surface | non_vacuity | `Gepetto/MK` |
+| `cross.persistence_library_surface.oracle` | pytest / root | cross.persistence_library_surface | oracle | `Gepetto/MK` |
+| `cross.persistence_library_surface.wiring` | pytest / root | cross.persistence_library_surface | wiring | `Gepetto/EC/file_service` |
+| `cross.persistence_library_surface.wiring.registry` | pytest / root | cross.persistence_library_surface | wiring | `Gepetto/EC/registry` |
+| `cross.runtime_config_surface.non_vacuity` | pytest / root | cross.runtime_config_surface | non_vacuity | `Gepetto/EC/router` |
+| `cross.runtime_config_surface.oracle` | pytest / root | cross.runtime_config_surface | oracle | `Gepetto/config` |
+| `cross.runtime_config_surface.wiring.m2` | pytest / root | cross.runtime_config_surface | wiring | `Gepetto/M2` |
+| `cross.runtime_config_surface.wiring.router` | pytest / root | cross.runtime_config_surface | wiring | `Gepetto/EC/router` |
+| `cross.tool_catalog.non_vacuity` | pytest / root | cross.tool_catalog | non_vacuity | `Gepetto/EC/file_service` |
+| `cross.tool_catalog.oracle` | pytest / root | cross.tool_catalog | oracle | `Gepetto/EC/contracts` |
+| `cross.tool_catalog.wiring.contracts` | pytest / root | cross.tool_catalog | wiring | `Gepetto/EC/contracts` |
+| `cross.tool_catalog.wiring.workerbee` | pytest / root | cross.tool_catalog | wiring | `Gepetto/EC/workerbee` |
+| `cross.tool_failure_surface.non_vacuity` | pytest / root | cross.tool_failure_surface | non_vacuity | `Gepetto/EC/file_service` |
+| `cross.tool_failure_surface.oracle` | pytest / root | cross.tool_failure_surface | oracle | `Gepetto/EC/workerbee` |
+| `cross.tool_failure_surface.wiring` | pytest / root | cross.tool_failure_surface | wiring | `Gepetto/M2` |
+| `cross.worker_tool_surface.non_vacuity` | pytest / root | cross.worker_tool_surface | non_vacuity | `Gepetto/EC/file_service` |
+| `cross.worker_tool_surface.oracle` | pytest / root | cross.worker_tool_surface | oracle | `Gepetto/EC/contracts` |
+| `cross.worker_tool_surface.wiring` | pytest / root | cross.worker_tool_surface | wiring | `Gepetto/EC/workerbee` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C3-cross () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `cross.action_parameter_parity.non_vacuity` | pytest / root | cross.action_parameter_parity | non_vacuity | `Gepetto/EC/contracts` |
+| `cross.action_parameter_parity.oracle` | pytest / root | cross.action_parameter_parity | oracle | `Gepetto/EC/workerbee` |
+| `cross.action_parameter_parity.wiring` | pytest / root | cross.action_parameter_parity | wiring | `Gepetto/EC/contracts` |
+| `cross.failure_vocabulary.non_vacuity` | pytest / root | cross.failure_vocabulary | non_vacuity | `Gepetto/EC/file_service` |
+| `cross.failure_vocabulary.oracle.contracts` | pytest / root | cross.failure_vocabulary | oracle | `Gepetto/EC/contracts` |
+| `cross.failure_vocabulary.oracle.file_service` | pytest / root | cross.failure_vocabulary | oracle | `Gepetto/EC/file_service` |
+| `cross.failure_vocabulary.wiring.contracts` | pytest / root | cross.failure_vocabulary | wiring | `Gepetto/EC/contracts` |
+| `cross.failure_vocabulary.wiring.workerbee` | pytest / root | cross.failure_vocabulary | wiring | `Gepetto/EC/workerbee` |
+| `cross.governance_diagnostics.non_vacuity` | pytest / root | cross.governance_diagnostics | non_vacuity | `Gepetto/EC/file_service` |
+| `cross.governance_diagnostics.oracle.contracts` | pytest / root | cross.governance_diagnostics | oracle | `Gepetto/EC/contracts` |
+| `cross.governance_diagnostics.oracle.file_service` | pytest / root | cross.governance_diagnostics | oracle | `Gepetto/EC/file_service` |
+| `cross.governance_diagnostics.wiring` | pytest / root | cross.governance_diagnostics | wiring | `Gepetto/EC/contracts` |
+| `cross.governance_library_surface.non_vacuity` | pytest / root | cross.governance_library_surface | non_vacuity | `Gepetto/persistence` |
+| `cross.governance_library_surface.oracle` | pytest / root | cross.governance_library_surface | oracle | `Gepetto/EC/file_service` |
+| `cross.governance_library_surface.wiring` | pytest / root | cross.governance_library_surface | wiring | `Gepetto/EC/router` |
+| `cross.ui_dto_discipline.non_vacuity` | pytest / root | cross.ui_dto_discipline | non_vacuity | `Gepetto/M2` |
+| `cross.ui_dto_discipline.oracle` | pytest / root | cross.ui_dto_discipline | oracle | `Gepetto/M2` |
+| `cross.ui_dto_discipline.wiring.file_service` | pytest / root | cross.ui_dto_discipline | wiring | `Gepetto/EC/file_service` |
+| `cross.ui_dto_discipline.wiring.router` | pytest / root | cross.ui_dto_discipline | wiring | `Gepetto/EC/router` |
+| `cross.ui_endpoint_dto_discipline.non_vacuity` | pytest / root | cross.ui_endpoint_dto_discipline | non_vacuity | `Gepetto` |
+| `cross.ui_endpoint_dto_discipline.oracle` | pytest / root | cross.ui_endpoint_dto_discipline | oracle | `Gepetto` |
+| `cross.ui_endpoint_dto_discipline.wiring.contracts` | pytest / root | cross.ui_endpoint_dto_discipline | wiring | `Gepetto/EC/contracts` |
+| `cross.ui_endpoint_dto_discipline.wiring.file_service` | pytest / root | cross.ui_endpoint_dto_discipline | wiring | `Gepetto/EC/file_service` |
+| `cross.ui_endpoint_dto_discipline.wiring.router` | pytest / root | cross.ui_endpoint_dto_discipline | wiring | `Gepetto/EC/router` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C7 () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `assessment.contracts.oracle` | pytest_assessment / assessment | assessment.contracts | oracle | `Gepetto/E3/assessment` |
+| `assessment.evaluation_pipeline.oracle` | pytest_assessment / assessment | assessment.evaluation_pipeline | oracle | `Gepetto/E3/assessment` |
+| `ec_registry.instance_lifecycle_authority.wiring.assessment` | pytest_assessment / assessment | ec_registry.instance_lifecycle_authority | wiring | `Gepetto/E3/assessment` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
+### Cohort C6 () — DYNAMIC, policy
+
+| slot | provider / world | Families | role | allowed roots |
+|---|---|---|---|---|
+| `epoptis.dependency_reporting.oracle` | pytest / root | epoptis.dependency_reporting | oracle | `Gepetto/Epoptis/dependency_reporting/tests` |
+| `epoptis.real_observation_contract.non_vacuity.argv_path_resolution` | pytest / root | epoptis.real_observation_contract | non_vacuity | `Gepetto/Epoptis` |
+| `epoptis.real_observation_contract.non_vacuity.declared_interpreter` | pytest / root | epoptis.real_observation_contract | non_vacuity | `Gepetto/Epoptis` |
+| `epoptis.real_observation_contract.non_vacuity.dist_info_metadata` | pytest / root | epoptis.real_observation_contract | non_vacuity | `Gepetto/Epoptis` |
+| `epoptis.real_observation_contract.non_vacuity.replayed_observation` | pytest / root | epoptis.real_observation_contract | non_vacuity | `Gepetto/Epoptis` |
+| `epoptis.real_observation_contract.oracle.argv_path_resolution` | pytest / root | epoptis.real_observation_contract | oracle | `Gepetto/Epoptis` |
+| `epoptis.real_observation_contract.oracle.declared_interpreter` | pytest / root | epoptis.real_observation_contract | oracle | `Gepetto/Epoptis` |
+| `epoptis.real_observation_contract.oracle.dist_info_metadata` | pytest / root | epoptis.real_observation_contract | oracle | `Gepetto/Epoptis` |
+| `epoptis.real_observation_contract.oracle.replayed_observation` | pytest / root | epoptis.real_observation_contract | oracle | `Gepetto/Epoptis` |
+| `persistence.managed_database_lifecycle.oracle` | pytest / root | persistence.managed_database_lifecycle | oracle | `Gepetto/persistence/tests` |
+| `persistence.managed_database_lifecycle.wiring` | pytest / root | persistence.managed_database_lifecycle | wiring | `Gepetto/Epoptis` |
+| `persistence.managed_database_lifecycle.wiring.device_agents` | pytest / root | persistence.managed_database_lifecycle | wiring | `Gepetto/EC/device_agents` |
+| `persistence.managed_database_lifecycle.wiring.mk` | pytest / root | persistence.managed_database_lifecycle | wiring | `Gepetto/MK` |
+| `persistence.managed_database_lifecycle.wiring.profiles` | pytest / root | persistence.managed_database_lifecycle | wiring | `Gepetto/EC/profiles` |
+| `persistence.managed_database_lifecycle.wiring.registry` | pytest / root | persistence.managed_database_lifecycle | wiring | `Gepetto/EC/registry` |
+
+- Residual ``: every untagged test under ``; omitted when the candidate's inventory proves it empty.
+
 ### E3 — boundary incomplete
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `assessment.contracts` | assessment | **bounded** | **RECLASSIFY** | EXPLICIT | OWNER:E3 | 3 exact | Assessment V1 subjects, tasks, and results remain closed, deterministic, and exactly identity-bound. | product-candidate | 1 |
-| `assessment.evaluation_pipeline` | assessment | **repo_wide** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/E3/assessment/**` | The assessment pipeline turns declared evals into recorded, scored, comparable baselines: discovery, adapter projection, scoring and inventory are one contract. | product-candidate | 1 |
+| `assessment.contracts` | assessment | **bounded** | **RECLASSIFY** | EXPLICIT | OWNER:E3 | 3 exact | Assessment V1 subjects, tasks, and results remain closed, deterministic, and exactly identity-bound. | product-candidate | DYNAMIC: 1 slots |
+| `assessment.evaluation_pipeline` | assessment | **repo_wide** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/E3/assessment/**` | The assessment pipeline turns declared evals into recorded, scored, comparable baselines: discovery, adapter projection, scoring and inventory are one contract. | product-candidate | DYNAMIC: 1 slots |
 | `config.direct_env_registration` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `**/*.py` | Every direct runtime-environment read in production Python is registered with its reason in `Gepetto/config/env_registry.py`, and a dynamic read occurs only in canonical source assembly, so a new read anywhere is refused by the change that adds it. | product-candidate | 1 |
 | `cross.world_lock_parity` | cross | — | KEEP | EXPLICIT | OWNER:E3 | 5 exact | The root and Assessment dependency worlds agree: every shared package resolves to one version, the root runtime dependencies are declared verbatim in the Assessment world, and the root declares no Assessment package. | product-candidate | 1 |
 | `dev.basetemp_privilege_isolation` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | Gate basetemps are isolated by lane and privilege and cannot be caller-selected or reused dirty. | devinfra | 0 |
@@ -111,9 +408,9 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `dev.t0_parallel_policy` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | The wrapper owns PYTEST_ADDOPTS for T0: it decides parallel or serial from the command it is given, states the reason, emits exactly the tokens that decision implies, and never rewrites the caller's command. | devinfra | 0 |
 | `dev.worktree_mode_observation` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 2 exact | The development snapshot translates live inode state into Git's mode vocabulary exactly as this host reports it: an untracked regular file is 100644, an untracked executable is 100755, a tracked path keeps the mode Git recorded, a deletion carries no mode at all, and an ignored path is not observed. | devinfra | 0 |
 | `e3.comms_harness_capture` | devinfra | **repo_wide** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3.CommsHarness | `Gepetto/E3/comms_harness/**` · 7 exact | The comms harness captures, tokenizes and diffs a real S1/M2/worker exchange without changing what it observes. | product-candidate | 0 |
-| `epoptis.dependency_reporting` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/Epoptis/dependency_reporting/**` · 3 exact | Dependency observation, declaration loading, world state, and rendering stay contract-bound and free of observation interference; a lockfile change re-proves declaration truth, lock currency, environment population and interpreter conformity in every uv world, and proves nothing about the consumer impact of the versions it moved. | product-candidate | 1 |
-| `epoptis.real_observation_contract` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | 3 exact | The reporter's readings of the live host are proved against it rather than against a transcript: argv is resolved through the real PATH before it is spawned, a process that never started is typed apart from one that exited non-zero, installed metadata is parsed from the environment's own `*.dist-info` and agrees with an independent reader, a declared interpreter is located on the real filesystem, and the cache three offline suites replay is a cache of a real observation and not a fake. | product-candidate | 8 |
-| `persistence.managed_database_lifecycle` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/persistence/**` · `Gepetto/setup.ps1` | The managed-database lifecycle stays contract-bound end to end: migrations apply linearly, one transaction per file, and never below the SQLite version floor; bootstrap, identity and classification read a DB without mutating it; seed and baseline round-trip only through the export gate; snapshot and recovery restore a verified DB under the MK resilience policy; and every framework connection carries the floor, the FK pragma and the WAL journal mode that the single-file copy paths depend on. | product-candidate | 7 |
+| `epoptis.dependency_reporting` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/Epoptis/dependency_reporting/**` · 3 exact | Dependency observation, declaration loading, world state, and rendering stay contract-bound and free of observation interference; a lockfile change re-proves declaration truth, lock currency, environment population and interpreter conformity in every uv world, and proves nothing about the consumer impact of the versions it moved. | product-candidate | DYNAMIC: 1 slots |
+| `epoptis.real_observation_contract` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | 3 exact | The reporter's readings of the live host are proved against it rather than against a transcript: argv is resolved through the real PATH before it is spawned, a process that never started is typed apart from one that exited non-zero, installed metadata is parsed from the environment's own `*.dist-info` and agrees with an independent reader, a declared interpreter is located on the real filesystem, and the cache three offline suites replay is a cache of a real observation and not a fake. | product-candidate | DYNAMIC: 8 slots |
+| `persistence.managed_database_lifecycle` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/persistence/**` · `Gepetto/setup.ps1` | The managed-database lifecycle stays contract-bound end to end: migrations apply linearly, one transaction per file, and never below the SQLite version floor; bootstrap, identity and classification read a DB without mutating it; seed and baseline round-trip only through the export gate; snapshot and recovery restore a verified DB under the MK resilience policy; and every framework connection carries the floor, the FK pragma and the WAL journal mode that the single-file copy paths depend on. | product-candidate | DYNAMIC: 6 slots |
 
 ### E3.CommsHarness — boundary complete
 
@@ -133,44 +430,44 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `ec_bootstrap.real_observation_contract` | product | — | KEEP | EXPLICIT | OWNER:EC.Bootstrap | 3 exact | Every reading of the live OS this package makes -- TCP state, the process table and its parent chain, PATH and App Execution Alias resolution, pid liveness, environment presence and the argv of the persistence dry-run -- is proved against the real host rather than an injected transcript of it: the parse matches what the tool actually emits, and a value the observation calls present is one the system can actually use. | product-candidate | 10 |
-| `ec_bootstrap.start_decision_core` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.Bootstrap | `Gepetto/EC/bootstrap/**` · `Gepetto/EC/caddy/Caddyfile` | The MainHost bootstrap turns service facts, preflight results and injected observations into a deterministic, classified start plan: port classes, per-service actions and the campaign verdict are pure functions of their inputs, and no outcome is unexplained. | product-candidate | 5 |
+| `ec_bootstrap.real_observation_contract` | product | — | KEEP | EXPLICIT | OWNER:EC.Bootstrap | 3 exact | Every reading of the live OS this package makes -- TCP state, the process table and its parent chain, PATH and App Execution Alias resolution, pid liveness, environment presence and the argv of the persistence dry-run -- is proved against the real host rather than an injected transcript of it: the parse matches what the tool actually emits, and a value the observation calls present is one the system can actually use. | product-candidate | DYNAMIC: 10 slots |
+| `ec_bootstrap.start_decision_core` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.Bootstrap | `Gepetto/EC/bootstrap/**` · `Gepetto/EC/caddy/Caddyfile` | The MainHost bootstrap turns service facts, preflight results and injected observations into a deterministic, classified start plan: port classes, per-service actions and the campaign verdict are pure functions of their inputs, and no outcome is unexplained. | product-candidate | DYNAMIC: 2 slots |
 
 ### EC.Contracts — boundary complete
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `ec_contracts.declaration_authority` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.Contracts | `Gepetto/EC/contracts/**` | The contracts package is the single declaration authority for tool, domain, capability, governance and failure vocabulary: what it declares is what every adapter, worker and router projects. | product-candidate | 1 |
+| `ec_contracts.declaration_authority` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.Contracts | `Gepetto/EC/contracts/**` | The contracts package is the single declaration authority for tool, domain, capability, governance and failure vocabulary: what it declares is what every adapter, worker and router projects. | product-candidate | DYNAMIC: 1 slots |
 
 ### EC.DeviceAgents — boundary complete
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `ec_device_agents.target_launch_contract` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.DeviceAgents | `Gepetto/EC/device_agents/**` | The device agent turns a qualified launch request into a target operation: spec resolution, override validation and failure reporting are deterministic in the request and the target's declared specs, and no outcome is unexplained. | product-candidate | 10 |
+| `ec_device_agents.target_launch_contract` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.DeviceAgents | `Gepetto/EC/device_agents/**` | The device agent turns a qualified launch request into a target operation: spec resolution, override validation and failure reporting are deterministic in the request and the target's declared specs, and no outcome is unexplained. | product-candidate | DYNAMIC: 5 slots |
 
 ### EC.MainHostLifecycle — boundary complete
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `ec_mainhost_lifecycle.process_lifecycle_authority` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.MainHostLifecycle | `Gepetto/EC/mainhost_lifecycle/**` | MainHost lifecycle authority observes physical presence and ownership as separate axes, serializes mutating operations through one reclaimable guard, and never mutates on a stale, foreign, or unverifiable holder. | product-candidate | 4 |
+| `ec_mainhost_lifecycle.process_lifecycle_authority` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.MainHostLifecycle | `Gepetto/EC/mainhost_lifecycle/**` | MainHost lifecycle authority observes physical presence and ownership as separate axes, serializes mutating operations through one reclaimable guard, and never mutates on a stale, foreign, or unverifiable holder. | product-candidate | DYNAMIC: 2 slots |
 
 ### EC.Profiles — boundary complete
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `ec_profiles.desired_release_convergence` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.Profiles | `Gepetto/EC/profiles/**` | The profile reconciler is the single converger of Registry truth onto devices: the client universe is exactly bindings u EC, a release that does not fully generate reaches no device, a state root inside a checkout mutates nothing, and repeating a run on an unchanged world changes nothing. | product-candidate | 6 |
+| `ec_profiles.desired_release_convergence` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.Profiles | `Gepetto/EC/profiles/**` | The profile reconciler is the single converger of Registry truth onto devices: the client universe is exactly bindings u EC, a release that does not fully generate reaches no device, a state root inside a checkout mutates nothing, and repeating a run on an unchanged world changes nothing. | product-candidate | DYNAMIC: 5 slots |
 
 ### EC.Registry — boundary complete
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `ec_registry.instance_lifecycle_authority` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.Registry | `Gepetto/EC/registry/**` | The Registry is the single enforcing writer of runtime instance identity and lifecycle status: membership, transitions, idempotency and the RUNNING endpoint invariant hold for every write, and the schema its migrations produce is the one its stores read. | product-candidate | 39 |
+| `ec_registry.instance_lifecycle_authority` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.Registry | `Gepetto/EC/registry/**` | The Registry is the single enforcing writer of runtime instance identity and lifecycle status: membership, transitions, idempotency and the RUNNING endpoint invariant hold for every write, and the schema its migrations produce is the one its stores read. | product-candidate | DYNAMIC: 11 slots |
 
 ### EC.Router — boundary complete
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `ec_router.runtime_orchestration` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.Router | `Gepetto/EC/router/**` | The Router turns runtime configuration and API requests into deterministic orchestration decisions: profile resolution, launch and stop transitions, health projection and the UI-facing DTOs it returns are pure functions of configuration and observed state. | product-candidate | 1 |
+| `ec_router.runtime_orchestration` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.Router | `Gepetto/EC/router/**` | The Router turns runtime configuration and API requests into deterministic orchestration decisions: profile resolution, launch and stop transitions, health projection and the UI-facing DTOs it returns are pure functions of configuration and observed state. | product-candidate | DYNAMIC: 1 slots |
 
 ### EC.UI — boundary complete
 
@@ -185,84 +482,84 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `ec_workerbee.tool_execution_contract` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.WorkerBee | `Gepetto/EC/workerbee/**` | WorkerBee projects the canonical tool catalogue into worker calls and projects worker results back: the schema it exposes, the subset it filters, the governance fields it strips and the retry semantics it reports are all functions of the declared catalogue. | product-candidate | 1 |
+| `ec_workerbee.tool_execution_contract` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.WorkerBee | `Gepetto/EC/workerbee/**` | WorkerBee projects the canonical tool catalogue into worker calls and projects worker results back: the schema it exposes, the subset it filters, the governance fields it strips and the retry semantics it reports are all functions of the declared catalogue. | product-candidate | DYNAMIC: 1 slots |
 
 ### Gepetto.Config — boundary complete
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `config.runtime_configuration_contract` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:Gepetto.Config | `Gepetto/config/**` | Runtime configuration loading obeys declared precedence, validates against its schema, and resolves every declared environment key to one value or a refusal - never to a silent default. | product-candidate | 1 |
+| `config.runtime_configuration_contract` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:Gepetto.Config | `Gepetto/config/**` | Runtime configuration loading obeys declared precedence, validates against its schema, and resolves every declared environment key to one value or a refusal - never to a silent default. | product-candidate | DYNAMIC: 1 slots |
 
 ### M2 — boundary complete
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `cross.action_parameter_parity` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 4 exact | M2 action vocabulary and parameter contracts agree with canonical declarations and runtime request seams. | product-candidate | 4 |
-| `cross.failure_vocabulary` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 4 exact | M2 failure classes, issue codes, remediation, and projection policy remain total and fail closed across S1 and worker seams. | product-candidate | 5 |
-| `cross.governance_diagnostics` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | M2 governance diagnostics are retained for audit/debug seams and excluded from default model-facing payloads. | product-candidate | 4 |
-| `cross.governance_library_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 7 exact | The MK governance modules consumed across S1, M2, the Router, persistence and E3 keep the identity, binding and reconstruction contract those consumers read. | product-candidate | 3 |
-| `cross.ui_dto_discipline` | product | — | KEEP | INCOMPLETE | GLOBAL | 6 exact | M2 orchestration-facing UI DTOs preserve required fields, types, examples, and domain separation across producer peers. | product-candidate | 7 |
-| `cross.ui_endpoint_dto_discipline` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:M2 | 10 exact | Every UI-stable endpoint across S1, the Router and M2 declares a response_model resolving to an allowed dtos.ui DTO. | product-candidate | 5 |
-| `governance.ops_authorization` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | Governance settings and operations authorize S1 actions and preserve denial semantics. | product-candidate | 2 |
-| `governance.session_approval_poll` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | Session requests, approvals, denials, revocation, and poll outcomes form one governed lifecycle. | product-candidate | 2 |
-| `m2.action_vocabulary` | product | — | KEEP | EXPLICIT | OWNER:M2 | 2 exact | M2 maintains one closed action vocabulary and classification for routable file operations. | product-candidate | 4 |
-| `m2.batch_preflight` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 3 exact | M2 validates every batch item before dispatch and preserves whole-read batch constraints. | product-candidate | 1 |
-| `m2.caller_gate` | product | — | KEEP | EXPLICIT | OWNER:M2 | 2 exact | M2 UI execution and result endpoints fail closed unless effective origin and governed caller binding agree. | product-candidate | 1 |
-| `m2.capability_gate` | product | — | KEEP | EXPLICIT | OWNER:M2 | 2 exact | M2 decides every capability call once: identity and grant precheck, a final authorization that revalidates MK state, and approval/poll re-entry by requester. | product-candidate | 1 |
-| `m2.component_journey` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | The M2 execute component journey preserves routing, governance, response, and unavailable-state behavior. | product-candidate | 3 |
-| `m2.config_dynamic_endpoint` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 3 exact | M2 configuration and dynamic endpoint resolution obey precedence, normalization, and deterministic selection. | product-candidate | 2 |
-| `m2.confirmation_lifecycle` | product | — | KEEP | EXPLICIT | OWNER:M2 | 3 exact | M2 confirmation requests transition deterministically through pending, execution, rejection, and expiry. | product-candidate | 4 |
-| `m2.correlation` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 2 exact | M2 requires canonical correlation identity and preserves it across execute and result boundaries. | product-candidate | 2 |
-| `m2.discovery` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 2 exact | M2 worker discovery filters runtime capability and carries governed worker metadata without legacy sources. | product-candidate | 1 |
-| `m2.displaced_s1_evidence` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | S1-located identity, authorization, and approval evidence continues to protect M2 enforcement semantics. | product-candidate | 3 |
-| `m2.execute_dto` | product | — | KEEP | EXPLICIT | OWNER:M2 | 2 exact | M2 execute DTOs expose a discriminated, fail-closed UI response and error contract. | product-candidate | 4 |
-| `m2.governance_bundle` | product | — | KEEP | EXPLICIT | OWNER:M2 | 3 exact | M2 assembles the governed worker profile, permissions, limits, and loop policy without bootstrap leakage. | product-candidate | 5 |
-| `m2.identity_binding` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | Process-anchor and IP bindings resolve an S1 request to the governed M2 client identity. | product-candidate | 2 |
-| `m2.instance_selection` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 3 exact | Instance selection is deterministic over observed registry state, and the token ceiling it derives is capped from a real ceiling or omitted, never fabricated. | product-candidate | 2 |
-| `m2.package_surface` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 13 exact | The M2 surfaces that carry no behaviour of their own - the package re-exports its callers import, and the fact sheet that documents them - stay claimed by M2 evidence instead of falling through the boundary unnamed. | product-candidate | 1 |
-| `m2.poll_projection` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | M2 poll routing and surface projection preserve ownership, continuation, and terminal outcomes. | product-candidate | 3 |
-| `m2.profile_dto` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 3 exact | M2 profile DTOs preserve unified runtime and governed worker profile shapes. | product-candidate | 2 |
-| `m2.residual_tests` | product | — | KEEP | EXPLICIT | OWNER:M2 | `Gepetto/M2/__init__.py` | Every test under Gepetto/M2/ is owned by its complete owner M2 and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | 1 |
-| `m2.result_capture` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 2 exact | M2 capture hooks persist exactly one terminal result for the governed correlation and caller slot. | product-candidate | 1 |
-| `m2.result_store_durability` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | `Gepetto/M2/flow/stores/**` · 4 exact | The pending and result stores keep a submitted execution recoverable: retention, lock contracts and the downstream status a caller reads survive a process restart. | product-candidate | 9 |
-| `m2.result_wire_contracts` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 7 exact | M2 result models and wire renderers preserve outcomes, issues, signals, diagnostics, and metadata. | product-candidate | 15 |
-| `m2.routing` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | M2 routes reads, writes, polls, and unsupported operations to the correct fail-closed outcome. | product-candidate | 6 |
-| `m2.s2_forwarding` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 3 exact | M2 forwards chat requests and message history to S2 with bounded transport-failure projection. | product-candidate | 2 |
-| `m2.s5_forwarding` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | M2 forwards worker execution to S5 with governance, endpoint, bootstrap, and transport semantics intact. | product-candidate | 3 |
-| `m2.sessions` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 9 exact | M2 session and request stores preserve creation, approval, denial, expiry, refresh, and revocation semantics. | product-candidate | 5 |
-| `m2.thin_boundary_sentinel` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 4 exact | M2 boundaries remain thin and do not import worker execution internals across the orchestration seam. | product-candidate | 1 |
-| `m2.validation_outcome` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 2 exact | A rejected or repaired execution request yields one declared validation outcome, never a silent pass-through. | product-candidate | 2 |
-| `m2.worker_policy_actions` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 3 exact | Worker policy resolves a granular action to one authorization outcome that the access service and the governance bundle agree on. | product-candidate | 4 |
+| `cross.action_parameter_parity` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 4 exact | M2 action vocabulary and parameter contracts agree with canonical declarations and runtime request seams. | product-candidate | DYNAMIC: 3 slots |
+| `cross.failure_vocabulary` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 4 exact | M2 failure classes, issue codes, remediation, and projection policy remain total and fail closed across S1 and worker seams. | product-candidate | DYNAMIC: 5 slots |
+| `cross.governance_diagnostics` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | M2 governance diagnostics are retained for audit/debug seams and excluded from default model-facing payloads. | product-candidate | DYNAMIC: 4 slots |
+| `cross.governance_library_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 7 exact | The MK governance modules consumed across S1, M2, the Router, persistence and E3 keep the identity, binding and reconstruction contract those consumers read. | product-candidate | DYNAMIC: 3 slots |
+| `cross.ui_dto_discipline` | product | — | KEEP | INCOMPLETE | GLOBAL | 6 exact | M2 orchestration-facing UI DTOs preserve required fields, types, examples, and domain separation across producer peers. | product-candidate | DYNAMIC: 4 slots |
+| `cross.ui_endpoint_dto_discipline` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:M2 | 10 exact | Every UI-stable endpoint across S1, the Router and M2 declares a response_model resolving to an allowed dtos.ui DTO. | product-candidate | DYNAMIC: 5 slots |
+| `governance.ops_authorization` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | Governance settings and operations authorize S1 actions and preserve denial semantics. | product-candidate | DYNAMIC: 2 slots |
+| `governance.session_approval_poll` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | Session requests, approvals, denials, revocation, and poll outcomes form one governed lifecycle. | product-candidate | DYNAMIC: 1 slots |
+| `m2.action_vocabulary` | product | — | KEEP | EXPLICIT | OWNER:M2 | 2 exact | M2 maintains one closed action vocabulary and classification for routable file operations. | product-candidate | DYNAMIC: 3 slots |
+| `m2.batch_preflight` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 3 exact | M2 validates every batch item before dispatch and preserves whole-read batch constraints. | product-candidate | DYNAMIC: 1 slots |
+| `m2.caller_gate` | product | — | KEEP | EXPLICIT | OWNER:M2 | 2 exact | M2 UI execution and result endpoints fail closed unless effective origin and governed caller binding agree. | product-candidate | DYNAMIC: 1 slots |
+| `m2.capability_gate` | product | — | KEEP | EXPLICIT | OWNER:M2 | 2 exact | M2 decides every capability call once: identity and grant precheck, a final authorization that revalidates MK state, and approval/poll re-entry by requester. | product-candidate | DYNAMIC: 1 slots |
+| `m2.component_journey` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | The M2 execute component journey preserves routing, governance, response, and unavailable-state behavior. | product-candidate | DYNAMIC: 2 slots |
+| `m2.config_dynamic_endpoint` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 3 exact | M2 configuration and dynamic endpoint resolution obey precedence, normalization, and deterministic selection. | product-candidate | DYNAMIC: 1 slots |
+| `m2.confirmation_lifecycle` | product | — | KEEP | EXPLICIT | OWNER:M2 | 3 exact | M2 confirmation requests transition deterministically through pending, execution, rejection, and expiry. | product-candidate | DYNAMIC: 3 slots |
+| `m2.correlation` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 2 exact | M2 requires canonical correlation identity and preserves it across execute and result boundaries. | product-candidate | DYNAMIC: 2 slots |
+| `m2.discovery` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 2 exact | M2 worker discovery filters runtime capability and carries governed worker metadata without legacy sources. | product-candidate | DYNAMIC: 1 slots |
+| `m2.displaced_s1_evidence` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | S1-located identity, authorization, and approval evidence continues to protect M2 enforcement semantics. | product-candidate | DYNAMIC: 1 slots |
+| `m2.execute_dto` | product | — | KEEP | EXPLICIT | OWNER:M2 | 2 exact | M2 execute DTOs expose a discriminated, fail-closed UI response and error contract. | product-candidate | DYNAMIC: 2 slots |
+| `m2.governance_bundle` | product | — | KEEP | EXPLICIT | OWNER:M2 | 3 exact | M2 assembles the governed worker profile, permissions, limits, and loop policy without bootstrap leakage. | product-candidate | DYNAMIC: 3 slots |
+| `m2.identity_binding` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | Process-anchor and IP bindings resolve an S1 request to the governed M2 client identity. | product-candidate | DYNAMIC: 1 slots |
+| `m2.instance_selection` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 3 exact | Instance selection is deterministic over observed registry state, and the token ceiling it derives is capped from a real ceiling or omitted, never fabricated. | product-candidate | DYNAMIC: 1 slots |
+| `m2.package_surface` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 13 exact | The M2 surfaces that carry no behaviour of their own - the package re-exports its callers import, and the fact sheet that documents them - stay claimed by M2 evidence instead of falling through the boundary unnamed. | product-candidate | DYNAMIC: 1 slots |
+| `m2.poll_projection` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | M2 poll routing and surface projection preserve ownership, continuation, and terminal outcomes. | product-candidate | DYNAMIC: 2 slots |
+| `m2.profile_dto` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 3 exact | M2 profile DTOs preserve unified runtime and governed worker profile shapes. | product-candidate | DYNAMIC: 1 slots |
+| `m2.residual_tests` | product | — | KEEP | EXPLICIT | OWNER:M2 | `Gepetto/M2/__init__.py` | Every test under Gepetto/M2/ is owned by its complete owner M2 and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | DYNAMIC: 1 slots |
+| `m2.result_capture` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 2 exact | M2 capture hooks persist exactly one terminal result for the governed correlation and caller slot. | product-candidate | DYNAMIC: 1 slots |
+| `m2.result_store_durability` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | `Gepetto/M2/flow/stores/**` · 4 exact | The pending and result stores keep a submitted execution recoverable: retention, lock contracts and the downstream status a caller reads survive a process restart. | product-candidate | DYNAMIC: 4 slots |
+| `m2.result_wire_contracts` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 7 exact | M2 result models and wire renderers preserve outcomes, issues, signals, diagnostics, and metadata. | product-candidate | DYNAMIC: 4 slots |
+| `m2.routing` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | M2 routes reads, writes, polls, and unsupported operations to the correct fail-closed outcome. | product-candidate | DYNAMIC: 2 slots |
+| `m2.s2_forwarding` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 3 exact | M2 forwards chat requests and message history to S2 with bounded transport-failure projection. | product-candidate | DYNAMIC: 1 slots |
+| `m2.s5_forwarding` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 4 exact | M2 forwards worker execution to S5 with governance, endpoint, bootstrap, and transport semantics intact. | product-candidate | DYNAMIC: 1 slots |
+| `m2.sessions` | product | — | KEEP | INCOMPLETE | OWNER:M2 | 9 exact | M2 session and request stores preserve creation, approval, denial, expiry, refresh, and revocation semantics. | product-candidate | DYNAMIC: 2 slots |
+| `m2.thin_boundary_sentinel` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 4 exact | M2 boundaries remain thin and do not import worker execution internals across the orchestration seam. | product-candidate | DYNAMIC: 1 slots |
+| `m2.validation_outcome` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 2 exact | A rejected or repaired execution request yields one declared validation outcome, never a silent pass-through. | product-candidate | DYNAMIC: 2 slots |
+| `m2.worker_policy_actions` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:M2 | 3 exact | Worker policy resolves a granular action to one authorization outcome that the access service and the governance bundle agree on. | product-candidate | DYNAMIC: 3 slots |
 
 ### MK — boundary complete
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `mk.governance_authority` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:MK | `Gepetto/MK/**` | MK governance is the single authority for client identity, bindings, approvals and their reconstruction: every stored decision is derivable from its recorded inputs, and the export it produces reconstructs the state it came from. | product-candidate | 1 |
+| `mk.governance_authority` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:MK | `Gepetto/MK/**` | MK governance is the single authority for client identity, bindings, approvals and their reconstruction: every stored decision is derivable from its recorded inputs, and the export it produces reconstructs the state it came from. | product-candidate | DYNAMIC: 1 slots |
 
 ### S1 — boundary complete
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `cross.adapter_parity` | product | — | KEEP | INCOMPLETE | GLOBAL | 9 exact | S1 MCP, HTTP, and worker adapter inventories preserve declared exposure and route topology. | product-candidate | 6 |
-| `cross.contract_declaration_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 3 exact | The declaration modules consumed outside the contracts package keep the vocabulary, domain and package surface their S1, M2, WorkerBee and comms-harness consumers import. | product-candidate | 3 |
-| `cross.persistence_library_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 8 exact | The persistence modules consumed outside Gepetto/persistence keep the database registry, identity, classification, seed and baseline contracts their S1, Registry, M2 and MK consumers depend on. | product-candidate | 4 |
-| `cross.runtime_config_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | The runtime-configuration modules consumed outside Gepetto/config keep the precedence, schema and environment-key resolution their bootstrap, Router, WorkerBee, M2 and S1 consumers depend on. | product-candidate | 5 |
-| `cross.tool_catalog` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | S1 tool names and channel membership agree across canonical declarations and worker/MCP consumers. | product-candidate | 4 |
-| `cross.tool_failure_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | `Gepetto/EC/contracts/tool_failure_contract.py` | The failure-contract module consumed outside the contracts package keeps the issue code, failure class, remediation and projection vocabulary its WorkerBee, M2 and S1 consumers read. | product-candidate | 3 |
-| `cross.worker_tool_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | The WorkerBee modules consumed outside its boundary keep the tool-catalogue and result-projection contract their consumers read. | product-candidate | 3 |
-| `s1.file_action_executor` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 2 exact | The file_access executor prepares containment facts with the access gate's tokens and order, and executes every served action through FileOperations / WriteExecutor. | product-candidate | 1 |
-| `s1.file_io_search_resource_bounds` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 6 exact | S1 file operations and search enforce content, result, path, and resource bounds. | product-candidate | 4 |
-| `s1.http_projection` | product | — | KEEP | EXPLICIT | OWNER:S1 | 6 exact | S1 HTTP routes preserve file-operation request, response, and failure semantics. | product-candidate | 3 |
-| `s1.mcp_projection` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 17 exact | S1 MCP tools preserve file-operation inputs, outputs, errors, and write dispatch. | product-candidate | 12 |
-| `s1.package_surface` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 9 exact | The S1 surfaces that carry no behaviour of their own - the package markers and UI DTO re-exports its callers import, the access-service fact sheet and the MCP client config template - stay claimed by S1 evidence instead of falling through the boundary unnamed. | product-candidate | 1 |
-| `s1.pending_write_integrity` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:S1 | 11 exact | Pending and automatic writes preserve pre-hash, staged content, and final-file integrity. | product-candidate | 10 |
-| `s1.persistence_bootstrap` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:S1 | 9 exact | S1 persistence bootstrap and startup maintenance produce a usable current schema. | product-candidate | 2 |
-| `s1.residual_tests` | product | — | KEEP | EXPLICIT | OWNER:S1 | `Gepetto/EC/file_service/__init__.py` | Every test under Gepetto/EC/file_service/ is owned by its complete owner S1 and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | 1 |
-| `s1.ui_dto_response_shape` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:S1 | 7 exact | S1 UI-facing governance and session DTOs reject drift and preserve response shapes. | product-candidate | 5 |
-| `s1.workspace_path_containment` | product | — | KEEP | EXPLICIT | OWNER:S1 | 3 exact | S1 path resolution keeps requested resources inside the bound workspace root. | product-candidate | 6 |
-| `s1.workspace_root_isolation` | product | — | KEEP | EXPLICIT | OWNER:S1 | 5 exact | Concurrent clients retain isolated workspace roots across S1 request handling. | product-candidate | 3 |
-| `shared.input_bound_parity` | product | — | KEEP | DERIVABLE_COMPLETE | GLOBAL | 3 exact | Canonical file-operation input bounds agree across declarations and runtime seams. | product-candidate | 3 |
-| `shared.tool_catalog_contract` | product | — | KEEP | INCOMPLETE | GLOBAL | 7 exact | Capability manifest, MCP schema, and dispatch surfaces agree with canonical tool declarations, and S1 capability declarations retain tool, action, parameter, facet, and dispatch meaning across projections. | product-candidate | 7 |
+| `cross.adapter_parity` | product | — | KEEP | INCOMPLETE | GLOBAL | 9 exact | S1 MCP, HTTP, and worker adapter inventories preserve declared exposure and route topology. | product-candidate | DYNAMIC: 5 slots |
+| `cross.contract_declaration_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 3 exact | The declaration modules consumed outside the contracts package keep the vocabulary, domain and package surface their S1, M2, WorkerBee and comms-harness consumers import. | product-candidate | DYNAMIC: 3 slots |
+| `cross.persistence_library_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 8 exact | The persistence modules consumed outside Gepetto/persistence keep the database registry, identity, classification, seed and baseline contracts their S1, Registry, M2 and MK consumers depend on. | product-candidate | DYNAMIC: 4 slots |
+| `cross.runtime_config_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | The runtime-configuration modules consumed outside Gepetto/config keep the precedence, schema and environment-key resolution their bootstrap, Router, WorkerBee, M2 and S1 consumers depend on. | product-candidate | DYNAMIC: 4 slots |
+| `cross.tool_catalog` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | S1 tool names and channel membership agree across canonical declarations and worker/MCP consumers. | product-candidate | DYNAMIC: 4 slots |
+| `cross.tool_failure_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | `Gepetto/EC/contracts/tool_failure_contract.py` | The failure-contract module consumed outside the contracts package keeps the issue code, failure class, remediation and projection vocabulary its WorkerBee, M2 and S1 consumers read. | product-candidate | DYNAMIC: 3 slots |
+| `cross.worker_tool_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 4 exact | The WorkerBee modules consumed outside its boundary keep the tool-catalogue and result-projection contract their consumers read. | product-candidate | DYNAMIC: 3 slots |
+| `s1.file_action_executor` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 2 exact | The file_access executor prepares containment facts with the access gate's tokens and order, and executes every served action through FileOperations / WriteExecutor. | product-candidate | DYNAMIC: 1 slots |
+| `s1.file_io_search_resource_bounds` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 6 exact | S1 file operations and search enforce content, result, path, and resource bounds. | product-candidate | DYNAMIC: 1 slots |
+| `s1.http_projection` | product | — | KEEP | EXPLICIT | OWNER:S1 | 6 exact | S1 HTTP routes preserve file-operation request, response, and failure semantics. | product-candidate | DYNAMIC: 1 slots |
+| `s1.mcp_projection` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 17 exact | S1 MCP tools preserve file-operation inputs, outputs, errors, and write dispatch. | product-candidate | DYNAMIC: 2 slots |
+| `s1.package_surface` | product | — | KEEP | INCOMPLETE | OWNER:S1 | 9 exact | The S1 surfaces that carry no behaviour of their own - the package markers and UI DTO re-exports its callers import, the access-service fact sheet and the MCP client config template - stay claimed by S1 evidence instead of falling through the boundary unnamed. | product-candidate | DYNAMIC: 1 slots |
+| `s1.pending_write_integrity` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:S1 | 11 exact | Pending and automatic writes preserve pre-hash, staged content, and final-file integrity. | product-candidate | DYNAMIC: 4 slots |
+| `s1.persistence_bootstrap` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:S1 | 9 exact | S1 persistence bootstrap and startup maintenance produce a usable current schema. | product-candidate | DYNAMIC: 1 slots |
+| `s1.residual_tests` | product | — | KEEP | EXPLICIT | OWNER:S1 | `Gepetto/EC/file_service/__init__.py` | Every test under Gepetto/EC/file_service/ is owned by its complete owner S1 and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | DYNAMIC: 1 slots |
+| `s1.ui_dto_response_shape` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:S1 | 7 exact | S1 UI-facing governance and session DTOs reject drift and preserve response shapes. | product-candidate | DYNAMIC: 1 slots |
+| `s1.workspace_path_containment` | product | — | KEEP | EXPLICIT | OWNER:S1 | 3 exact | S1 path resolution keeps requested resources inside the bound workspace root. | product-candidate | DYNAMIC: 4 slots |
+| `s1.workspace_root_isolation` | product | — | KEEP | EXPLICIT | OWNER:S1 | 5 exact | Concurrent clients retain isolated workspace roots across S1 request handling. | product-candidate | DYNAMIC: 2 slots |
+| `shared.input_bound_parity` | product | — | KEEP | DERIVABLE_COMPLETE | GLOBAL | 3 exact | Canonical file-operation input bounds agree across declarations and runtime seams. | product-candidate | DYNAMIC: 2 slots |
+| `shared.tool_catalog_contract` | product | — | KEEP | INCOMPLETE | GLOBAL | 7 exact | Capability manifest, MCP schema, and dispatch surfaces agree with canonical tool declarations, and S1 capability declarations retain tool, action, parameter, facet, and dispatch meaning across projections. | product-candidate | DYNAMIC: 5 slots |
 
 <!-- END GENERATED CATALOG MAP -->

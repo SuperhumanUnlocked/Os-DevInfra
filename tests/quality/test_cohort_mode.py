@@ -4,7 +4,10 @@ The export owns the mode (`proof_slots.COHORT_MODES`). Every production entry
 point builds through `catalog.candidate_catalog`, which collects the candidate's
 inventory once; nothing builds C1 without one. Pure cases use the test-owned
 universes of `test_proof_slots.py`; `TestTheCandidatePath` collects a disposable
-product for real, tagged and untagged (R4).
+product for real, tagged and untagged (R4). Since BL-182 WO-4-C (W1-W4 DYNAMIC)
+every C1 universe also carries the export's AP-4 policy carriers
+(`tests/catalog_support.with_ap4`), or the flipped cohorts would refuse SLOT_EMPTY;
+C1 sorts first among the cohort records.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ from gepetto_devinfra.quality.repository_policy import (
     maintained_declarations,
     product_catalog,
 )
+from tests.catalog_support import ap4_carriers, with_ap4
 from tests.process_support import install_fixture_interpreters
 from tests.quality.test_proof_slots import (
     LEDGER,
@@ -57,7 +61,14 @@ ENTRY_MODULES = ("gepetto_devinfra/quality/execution.py", "gepetto_devinfra/qual
 
 
 def dynamic(inventory):
-    return representative_catalog(execution_context(), dynamic=DynamicCohorts(frozenset({"C1"}), inventory))
+    return representative_catalog(execution_context(), dynamic=DynamicCohorts(frozenset({"C1"}), with_ap4(inventory)))
+
+
+def c1_record(catalog):
+    record = catalog.cohorts[0]
+    assert record.cohort == "C1" and [r.cohort for r in catalog.cohorts] == sorted(
+        c for c, m in COHORT_MODES.items() if m is CohortMode.DYNAMIC)
+    return record
 
 
 def family(catalog, family_id):
@@ -80,13 +91,16 @@ def _calls(name):
 
 class TestTheModeIsDynamic:
     def test_c1_is_dynamic_and_the_modes_are_read_only(self):
-        from gepetto_devinfra.quality.catalog_slots import COHORT_WAVES
-        assert dict(COHORT_MODES) == {"C1": CohortMode.DYNAMIC, **{c: CohortMode.LEGACY for c in COHORT_WAVES}}
+        # BL-182 WO-4-C: W1-W4 flipped (each proven equal to LEGACY on Product fd06900b); W5 stays LEGACY.
+        assert {c for c, m in COHORT_MODES.items() if m is CohortMode.LEGACY} == {"C8", "C8-technical"}
+        assert len(COHORT_MODES) == 19
         with pytest.raises(TypeError):
             COHORT_MODES["C1"] = CohortMode.LEGACY  # type: ignore[index]
 
     def test_no_catalog_is_built_without_an_inventory(self):
-        with pytest.raises(ContractError, match="COHORT_INVENTORY_REQUIRED: cohorts C1 are DYNAMIC"):
+        with pytest.raises(ContractError, match="COHORT_INVENTORY_REQUIRED: cohorts C1, C2-core, C2-cross, C3-core, C3-cross, C4, C5-EC.Contracts, "
+                           "C5-EC.DeviceAgents, C5-EC.MainHostLifecycle, C5-EC.Profiles, C5-EC.Registry, C5-EC.Router, "
+                           "C5-EC.WorkerBee, C5-Gepetto.Config, C5-MK, C6, C7 are DYNAMIC"):
             effective_modes(None)
         with pytest.raises(ContractError, match="COHORT_INVENTORY_REQUIRED"):
             representative_catalog(execution_context())
@@ -126,12 +140,13 @@ class TestDynamicC1:
 
     def test_the_record_states_t3_only_slots_and_the_proven_empty_residual(self, mirrored):
         assert family(mirrored, RESIDUAL) is None
-        (record,) = mirrored.cohorts
+        record = c1_record(mirrored)
         assert (record.cohort, record.mode, record.owner, record.residual_family) == ("C1", "DYNAMIC", "EC.UI", RESIDUAL)
         assert record.slots == tuple(sorted(s.id for s in proof_slots.C1_SLOTS))
         assert (record.tier_b_only_slots, record.residual_empty_proven) == ((ROUTER_SLOT,), True)
-        assert mirrored.to_dict()["cohorts"] == [record.to_dict()]
-        notices = catalog_notices(mirrored)
+        assert mirrored.to_dict()["cohorts"][0] == record.to_dict()
+        # C1's own notices; the flipped AP-4 records state theirs (BL-182 WO-4-C).
+        notices = [n for n in catalog_notices(mirrored) if n.startswith("cohort C1:")]
         assert len(notices) == 2
         assert ROUTER_SLOT in notices[0] and "not required at T1/T2" in notices[0] and "tier_b" in notices[0]
         assert RESIDUAL in notices[1] and "proven empty" in notices[1]
@@ -143,7 +158,7 @@ class TestDynamicC1:
         assert residual.triggers == ("Gepetto/EC/ui/**",) and residual.semantic_proof_required
         assert {m.id: catalog.declaration(RESIDUAL, "member", m.id).product_selectors for m in residual.members} == {
             "pytest:Gepetto/EC/ui": (new_py,), "node_test:Gepetto/EC/ui": (new_js,)}
-        assert catalog.cohorts[0].residual_empty_proven is False
+        assert c1_record(catalog).residual_empty_proven is False
         assert not any("proven empty" in line for line in catalog_notices(catalog))
 
     def test_the_catalog_round_trips_and_projects(self, mirrored):
@@ -156,7 +171,9 @@ class TestDynamicC1:
         moved = mirror(node=[NodeTestFile(PANELS + "moved/ui-behavior.test.js", ("ec_ui.behavior.oracle",))],
                        drop={SUITES["behavior"]})
         untagged_ui = mirror(python=[py("Gepetto/EC/ui/tests/test_x.py::test_x")])
-        elsewhere = mirror(python=[py("Gepetto/M2/tests/test_new.py::test_new")])
+        # Outside every DYNAMIC root (since WO-4-C `Gepetto/M2` is a DYNAMIC root slot);
+        # `Gepetto/E3/devtools` is a W5 root, LEGACY.
+        elsewhere = mirror(python=[py("Gepetto/E3/devtools/tests/test_new.py::test_new")])
         assert dynamic(mirror()).digest == mirrored.digest
         assert len({mirrored.digest, dynamic(moved).digest, dynamic(untagged_ui).digest}) == 3
         # A test outside the cohort's root and slots is not the cohort's input.
@@ -191,6 +208,8 @@ C1_UNIVERSE = {
     LEDGER: LEDGER_CARRIER,
     ROUTER: ROUTER_CARRIER,
     **{path: f"// @gepetto-proof ec_ui.{key}.oracle\n'use strict';\n" for key, path in SUITES.items()},
+    # The flipped AP-4 cohorts' policy carriers (BL-182 WO-4-C).
+    **{relative: body for relative, body, _entry in ap4_carriers()},
 }
 
 
@@ -213,7 +232,7 @@ class TestTheCandidatePath:
     def test_a_tagged_candidate_builds_its_own_catalog(self, tmp_path):
         root, python = _universe(tmp_path, tagged=True)
         catalog = candidate_catalog(execution_context(), root, python)
-        (record,) = catalog.cohorts
+        record = c1_record(catalog)
         assert (record.residual_empty_proven, record.tier_b_only_slots) == (True, (ROUTER_SLOT,))
         assert {m.id for m in family(catalog, "ec_ui.runtime").members} == {
             "node_test:" + SUITES["runtime"], "pytest:" + LEDGER, "pytest:" + ROUTER}
@@ -235,7 +254,7 @@ def _lying_residual(monkeypatch):
     def lying(inventory, names):
         return tuple(r._replace(residual_empty_proven=True, families=tuple(
             f._replace(members=()) if f.family_id == r.residual_family else f for f in r.families))
-            for r in real(inventory, names))
+            if r.cohort == "C1" else r for r in real(inventory, names))
     monkeypatch.setattr(catalog_module, "resolve_cohorts", lying)
 
 
@@ -339,8 +358,12 @@ def test_the_projection_override_must_match_and_be_used(mirrored):
     unused = {("ec_ui.pending", "pytest:nowhere"): RepositorySelector("ec_ui.pending", "member", "pytest:nowhere", "product-candidate", LEDGER)}
     with pytest.raises(ContractError, match="DYNAMIC_PROJECTION_UNUSED"):
         maintained_declarations(families, unused)
+    # Every DYNAMIC member's resolved projection: C1's and, since WO-4-C, the AP-4 cohorts'.
+    dynamic = {(m.family_id, m.member_id) for r in proof_slots.resolve_cohorts(
+        with_ap4(mirror()), {c for c, mode in COHORT_MODES.items() if mode is CohortMode.DYNAMIC})
+        for f in r.families for m in f.members}
     resolved = {(d.family_id, d.logical): d for d in mirrored.repository_selectors
-                if d.kind == "member" and d.family_id.startswith("ec_ui.")}
+                if d.kind == "member" and (d.family_id, d.logical) in dynamic}
     assert maintained_declarations(families, resolved) == mirrored.repository_selectors
     assert maintained_declarations(families, None) == maintained_declarations(families)
 

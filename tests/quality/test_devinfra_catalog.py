@@ -79,7 +79,7 @@ from tests.quality import (
     marker_exempt_members,
 )
 from gepetto_devinfra.quality.worlds import pytest_provider_for
-from tests.catalog_support import offline_catalog, reference_catalog
+from tests.catalog_support import offline_catalog, reference_catalog, slot_member_ids, slot_of
 
 #: BL-147 AP-3: the eight verb-script drill Families that replaced
 #: `dev.lifecycle_drill_surface`, and the module each one binds.
@@ -562,15 +562,14 @@ class TestAssessmentContractMapping:
         family = catalog.family("assessment.contracts")
         assert family.owner == "E3"
         assert family.edge_quality.value == "EXPLICIT"
-        assert family.triggers == (
-            "Gepetto/E3/assessment/__init__.py",
-            "Gepetto/E3/assessment/contracts.py",
-            "Gepetto/E3/assessment/tests/test_contracts.py",
-        )
+        # BL-182 WO-4-C: its members are exactly its ORACLE slot, and each file carrying
+        # that slot is a trigger -- slots, not pinned paths or member ids.
+        oracle = slot_member_ids(family.id, "assessment.contracts.oracle")
+        assert {member.id for member in family.members} == oracle
+        for member in family.members:
+            for selector in catalog.declaration(family.id, "member", member.id).product_selectors:
+                assert selector.partition("::")[0] in family.triggers, selector
         # BL-147 AP-1b: executed by the Assessment dependency world.
-        assert tuple(member.id for member in family.members) == (
-            "pytest-assessment:Gepetto/E3/assessment/tests/test_contracts.py",
-        )
         assert {member.provider for member in family.members} == {"pytest_assessment"}
 
     def test_known_assessment_contract_surface_is_bounded_t1(self, catalog):
@@ -1196,17 +1195,16 @@ class TestDirectoryScopedFamilies:
         self._prove('P4', detector, catalog, ('missing glob', narrow), ('captured neighbor', broad))
 
     def test_persistence_wiring_reaches_real_plan_consumers(self, catalog):
-        wiring = {
-            'Gepetto/EC/device_agents/tests/test_binding.py::test_both_entry_points_default_to_the_state_root',
-            'Gepetto/EC/profiles/tests/test_reconcile.py::TestRootGuard',
-            'Gepetto/EC/registry/tests/test_import_baseline.py',
-            'Gepetto/Epoptis/dependency_reporting/tests/test_runtime_context.py',
-            'Gepetto/MK/governance/tests/test_baseline_export.py',
-            'Gepetto/MK/governance/tests/test_persistence_integration.py',
-        }
+        # BL-182 WO-4-C: the WIRING declaration is the Family's five consumer slots, each
+        # with every member the fixture candidate resolves for it -- never test paths.
+        persistence = 'persistence.managed_database_lifecycle'
+        wiring = {persistence + '.wiring', persistence + '.wiring.device_agents', persistence + '.wiring.mk',
+                  persistence + '.wiring.profiles', persistence + '.wiring.registry'}
         def declared(candidate):
-            members = [m for m in candidate.family('persistence.managed_database_lifecycle').members if m.role is MemberRole.WIRING]
-            assert {m.id.removeprefix('pytest:') for m in members} == wiring, 'P5: wiring declaration'
+            members = [m for m in candidate.family(persistence).members if m.role is MemberRole.WIRING]
+            present = {m.id for m in members}
+            assert {slot_of(persistence, m.id) for m in members} == wiring, 'P5: wiring declaration'
+            assert all(slot_member_ids(persistence, s) <= present for s in wiring), 'P5: wiring declaration'
             assert all(m.required for m in members), 'P5: optional wiring'
             assert all(m.derivation is MemberDerivation.INDEPENDENT for m in members), 'P5: self-derived wiring'
         family = catalog.family('persistence.managed_database_lifecycle')
@@ -1216,12 +1214,18 @@ class TestDirectoryScopedFamilies:
                                ('self-derived WIRING', {'derivation': MemberDerivation.SELF_DERIVED})):
             faults.append((fault, self._catalog_family(catalog, replace(family, members=tuple(replace(m, **changes) if m == target else m for m in family.members)))))
         self._prove('P5', declared, catalog, *faults)
-        expected = {
-            'Gepetto/persistence/_db.py': ('Gepetto/Epoptis/dependency_reporting/tests/test_runtime_context.py',),
-            'Gepetto/persistence/cli.py': ('Gepetto/MK/governance/tests/test_persistence_integration.py',),
-            'Gepetto/persistence/resilience_policy.py': ('Gepetto/EC/registry/tests/test_import_baseline.py', 'Gepetto/MK/governance/tests/test_baseline_export.py'),
+        # A change at each persistence module binds the consumer slots it reaches.
+        reached = {
+            'Gepetto/persistence/_db.py': (persistence + '.wiring',),
+            'Gepetto/persistence/cli.py': (persistence + '.wiring.mk',),
+            'Gepetto/persistence/resilience_policy.py': (persistence + '.wiring.registry', persistence + '.wiring.mk'),
         }
-        for module, required in expected.items():
+        for module, slots in reached.items():
+            required = tuple(sorted(
+                m.id.removeprefix('pytest:') for m in family.members
+                if m.id in set().union(*(slot_member_ids(persistence, s) for s in slots))
+                and 'tier_b' not in m.deselected_markers))
+            assert required, module
             plan = plan_development(changeset(catalog, entry(module)), catalog,
                                     consumers=self._consumer_reference(), product_root=product_inputs().root)
             self._prove_plan('P5:' + module, plan, GateLevel.T1, (), required, full=False)
@@ -1290,7 +1294,9 @@ class TestDirectoryScopedFamilies:
             if path.endswith('/observe.py'):
                 family = product_catalog(catalog).family('epoptis.real_observation_contract')
                 required = {(family.id, m.id) for m in family.members if m.required}
-                named = (family.id, 'pytest:Gepetto/Epoptis/dependency_reporting/tests/test_host_observation_cache.py::TestObservationCacheTakesALiveObservation')
+                # BL-182 WO-4-C: the live host-observation proof is its slot's member, not a pinned class.
+                (named_id,) = slot_member_ids(family.id, 'epoptis.real_observation_contract.non_vacuity.replayed_observation')
+                named = (family.id, named_id)
                 assert named in required, 'P10: named real host-observation oracle'
                 proof = 'P10:' + kind.value
 

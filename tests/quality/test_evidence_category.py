@@ -371,17 +371,27 @@ def _oracle_paths(family, tracked: tuple[str, ...], *, all_members=False) -> set
     if all_members:
         oracles = family.members
     from gepetto_devinfra.quality.repository_policy import maintained_location, DEVINFRA
+    from tests.catalog_support import fixture_projections
+    resolved = fixture_projections()
     found: set[str] = set()
     for member in oracles:
-        target=selector_path(member.id)
+        # BL-182 WO-4-C: a DYNAMIC member's id is a physical prefix (plus `#<slot>`),
+        # not its selector; it runs exactly its resolved projection.
+        projection = resolved.get((family.id, member.id))
+        if projection is not None:
+            targets = tuple(selector.partition("::")[0] for selector in projection.product_selectors)
+        else:
+            targets = (selector_path(member.id),)
         world,physical=maintained_location(member.id.partition(":")[2])
         if world==DEVINFRA:
             tool=Path(__file__).resolve().parents[2]
             path=tool/physical.partition('::')[0]
             if path.is_file(): found.add('devinfra/'+path.relative_to(tool).as_posix())
             elif path.is_dir(): found.update('devinfra/'+p.relative_to(tool).as_posix() for p in path.rglob('*.py'))
-        elif target in tracked or (REPO_ROOT/target).is_file(): found.add(target)
-        else: found.update(path for path in tracked if path.startswith(target+'/'))
+            continue
+        for target in targets:
+            if target in tracked or (REPO_ROOT/target).is_file(): found.add(target)
+            else: found.update(path for path in tracked if path.startswith(target+'/'))
     return found
 
 

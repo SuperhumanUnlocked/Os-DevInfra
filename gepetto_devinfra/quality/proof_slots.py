@@ -69,9 +69,11 @@ class CohortMode(str, Enum):
 
 #: R1: one export-owned mode per cohort. Read-only; a candidate never reaches it.
 def _modes() -> Mapping[str, CohortMode]:
-    from .catalog_slots import COHORT_WAVES
-    # C1 is DYNAMIC; every AP-4 cohort is LEGACY until its wave flips it (data only).
-    return MappingProxyType({"C1": CohortMode.DYNAMIC, **{cohort: CohortMode.LEGACY for cohort in COHORT_WAVES}})
+    from .catalog_slots import COHORT_WAVES, DYNAMIC_WAVES
+    # C1 is DYNAMIC; an AP-4 cohort is DYNAMIC once its wave is in DYNAMIC_WAVES (data only).
+    return MappingProxyType({"C1": CohortMode.DYNAMIC, **{
+        cohort: CohortMode.DYNAMIC if wave in DYNAMIC_WAVES else CohortMode.LEGACY
+        for cohort, (_tranche, wave) in COHORT_WAVES.items()}})
 
 
 COHORT_MODES: Mapping[str, CohortMode] = _modes()

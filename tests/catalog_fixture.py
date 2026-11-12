@@ -5,10 +5,22 @@ from gepetto_devinfra.quality.identity import ContractError
 from gepetto_devinfra.quality.repository_policy import RepositorySelector, PRODUCT, maintained_declarations
 
 
+def _resolved_projections():
+    """(family, member id) -> RepositorySelector of every DYNAMIC member the fixture candidate resolves.
+
+    A DYNAMIC member's id is a physical prefix (plus `#<slot>`), not its selector, so a
+    catalog rebuilt from Families must keep the resolver's projection (BL-182 WO-4-C).
+    """
+    from tests.catalog_support import fixture_projections
+    return fixture_projections()
+
+
 def declarations(families):
     out=[]
+    known=_resolved_projections()
     for family in families:
-        try: out.extend(maintained_declarations((family,)))
+        resolved={(family.id,m.id):known[(family.id,m.id)] for m in family.members if (family.id,m.id) in known}
+        try: out.extend(maintained_declarations((family,),resolved))
         except ContractError as error:
             if 'FAMILY_AUDIENCE_UNDECLARED' not in str(error): raise
             out.extend(RepositorySelector(family.id,'trigger',t,PRODUCT,t) for t in family.triggers)

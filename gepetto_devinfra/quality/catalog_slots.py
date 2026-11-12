@@ -13,6 +13,10 @@ whose cohort is LEGACY is inert. Edit with the same rules; the table test in
 `tests/quality/test_proof_slots.py` holds it against the pinned LEGACY catalog.
 """
 
+#: Waves whose cohorts run DYNAMIC (BL-182 WO-4-C, PL R1: whole waves only, each proven
+#: equal to LEGACY on Product fd06900b). W5 stays LEGACY: it holds the open-ruling slots.
+DYNAMIC_WAVES = ('W1', 'W2', 'W3', 'W4')
+
 #: cohort -> (AP tranche, wave).
 COHORT_WAVES = {
     'C2-core': ('4.01', 'W1'),

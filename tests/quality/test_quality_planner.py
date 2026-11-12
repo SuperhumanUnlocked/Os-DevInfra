@@ -203,14 +203,8 @@ class TestBoundedSelection:
                 key=lambda item: item.id,
             )
         )
-        # 5 -> 6 at BL-084 AP-3: the governed-Move suite joined as an ORACLE,
-        # `path_resolver.py` having gained the link-leaf rule it asserts. The
-        # count is a consequence of the membership assertion above, kept
-        # explicit so a member arriving or leaving has to be noticed here.
-        assert sum(
-            ref.family_id == "s1.workspace_path_containment"
-            for batch in plan.batches for ref in batch.members
-        ) == 6
+        # BL-182 WO-4-C: the hand count of members (6 LEGACY files) is retired; how
+        # many members the Product's slots resolve to is Product-owned.
 
     def test_multiple_bounded_families_form_complete_union_without_duplicates(self, catalog):
         paths=('Gepetto/EC/file_service/path_resolver.py','Gepetto/EC/bootstrap/plan.py','Gepetto/EC/file_service/tests/test_path_resolver.py')
@@ -910,8 +904,18 @@ def test_gate_omissions_and_false_full_substitution_are_refused(catalog, tmp_pat
     ordinary = plan_development(change, catalog, product_root=reference().root)
     assert_gate_bindings(catalog, ordinary)
     validate_development_plan(ordinary, catalog)
-    a_key = ("m2.action_vocabulary", "pytest:Gepetto/M2/flow/tests/test_action_registry.py")
-    b_key = ("m2.execute_dto", "pytest:Gepetto/M2/tests/test_bl064_execute_contract.py")
+    # BL-182 WO-4-C: A is the action-vocabulary ORACLE slot's runnable member, B the
+    # execute-DTO ORACLE slot's tier_b member -- slots, never a Product path.
+    from tests.catalog_support import slot_member_ids
+
+    def slot_member(family_id, slot_id, tier_b):
+        ids = slot_member_ids(family_id, slot_id)
+        (member,) = [m.id for m in catalog.family(family_id).members
+                     if m.id in ids and ("tier_b" in m.deselected_markers) is tier_b]
+        return family_id, member
+
+    a_key = slot_member("m2.action_vocabulary", "m2.action_vocabulary.oracle", False)
+    b_key = slot_member("m2.execute_dto", "m2.execute_dto.oracle", True)
 
     def remove_refs(plan, keys):
         batches = []
@@ -929,15 +933,19 @@ def test_gate_omissions_and_false_full_substitution_are_refused(catalog, tmp_pat
     with pytest.raises(AssertionError, match="gate-bound member/provider mismatch"):
         assert_gate_bindings(catalog, missing_a)
 
-    # Losing the downstream Family must still expose its actual A consumer to E2.
-    consumer = "Gepetto/EC/contracts/tests/test_capability_manifest.py"
+    # Losing the downstream Family must still expose its actual A consumer to E2. The
+    # consumer is one the committed map names for `path` and the action-vocabulary
+    # Family runs, chosen from the map, not pinned.
     consumers = committed_consumer_map(reference().root)
-    assert consumer in consumers.modules[path]["tests"]
     require_plan_completeness(ordinary, catalog, consumers, (path,), product_root=reference().root)
-    lost = {r.family_id for batch in ordinary.batches for r in batch.members
-            if any(consumer == s.partition("::")[0]
-                   or consumer.startswith(s.partition("::")[0].rstrip("/") + "/")
-                   for s in catalog.declaration(r.family_id, "member", r.member_id).product_selectors)}
+
+    def runners(test):
+        return {r.family_id for batch in ordinary.batches for r in batch.members
+                if any(test == s.partition("::")[0] or test.startswith(s.partition("::")[0].rstrip("/") + "/")
+                       for s in catalog.declaration(r.family_id, "member", r.member_id).product_selectors)}
+    consumer = next(test for test in sorted(consumers.modules[path]["tests"])
+                    if "m2.action_vocabulary" in runners(test) and not test.startswith("Gepetto/M2/flow/"))
+    lost = runners(consumer)
     assert lost and "m2.action_vocabulary" in lost
     missing_downstream = remove_refs(ordinary, {(r.family_id, r.member_id)
         for batch in ordinary.batches for r in batch.members if r.family_id in lost})
@@ -987,17 +995,17 @@ def test_gate_omissions_and_false_full_substitution_are_refused(catalog, tmp_pat
 # BL-178 WO-1a-A. Every required member measured wholly tier_b on the product
 # candidate (0 nodes under -m "not tier_b"), with a production producer that
 # triggers its Family. Literal, so a catalog edit cannot move both sides.
-WHOLLY_B_MEMBERS = {
+#: Family -> (producer, the slots holding its wholly-tier_b evidence). BL-182 WO-4-C:
+#: slots, not files; the members are what the fixture candidate resolves for them.
+WHOLLY_B_SLOTS = {
     "s1.http_projection": ("Gepetto/EC/file_service/adapters/http_endpoints_fileops.py", (
-        "Gepetto/EC/file_service/tests/test_bl084_ap2_edit_result_shape.py",)),
+        "s1.http_projection.oracle",)),
     "s1.mcp_projection": ("Gepetto/EC/file_service/adapters/mcp_adapter.py", (
-        "Gepetto/EC/file_service/tests/test_bl084_ap2_edit_result_shape.py",
-        "Gepetto/EC/file_service/tests/test_mcp_failure_emission.py")),
+        "s1.mcp_projection.oracle", "s1.mcp_projection.oracle.refusal")),
     "s1.ui_dto_response_shape": ("Gepetto/EC/file_service/dtos/ui/governance.py", (
-        "Gepetto/EC/file_service/tests/test_dtos_ui.py",
-        "Gepetto/EC/file_service/tests/test_dtos_ui_governance_responses.py")),
+        "s1.ui_dto_response_shape.oracle",)),
     "shared.tool_catalog_contract": ("Gepetto/EC/contracts/capability_manifest.py", (
-        "Gepetto/EC/file_service/tests/test_schema_fingerprint.py",)),
+        "shared.tool_catalog_contract.wiring",)),
 }
 
 
@@ -1039,7 +1047,7 @@ def test_a_tier_b_only_slot_of_the_reference_candidate_is_bound_at_t3_only():
     # tier_b-only binds at T3 alone and is absent from a T1 plan of a UI change.
     from gepetto_devinfra.quality.contracts import member_is_bound
     candidate = reference_catalog(execution_context())
-    (record,) = candidate.cohorts
+    record = next(r for r in candidate.cohorts if r.cohort == "C1")
     assert record.tier_b_only_slots, "the reference candidate tags a wholly-tier_b slot"
     from gepetto_devinfra.quality.proof_slots import SLOTS
     families = {f for slot in SLOTS if slot.id in record.tier_b_only_slots for f in slot.families}
@@ -1054,12 +1062,14 @@ def test_a_tier_b_only_slot_of_the_reference_candidate_is_bound_at_t3_only():
             assert (family_id, member.id) not in planned
 
 
-@pytest.mark.parametrize("family_id", sorted(WHOLLY_B_MEMBERS))
+@pytest.mark.parametrize("family_id", sorted(WHOLLY_B_SLOTS))
 def test_wholly_b_member_leaves_development_batches_and_stays_at_t3(catalog, family_id):
-    producer, selectors = WHOLLY_B_MEMBERS[family_id]
-    expected = {"pytest:" + selector for selector in selectors}
+    from tests.catalog_support import slot_member_ids
+    producer, slots = WHOLLY_B_SLOTS[family_id]
     family = catalog.family(family_id)
-    assert {m.id for m in family.members if m.required and "tier_b" in m.deselected_markers} == expected
+    in_slots = set().union(*(slot_member_ids(family_id, slot) for slot in slots))
+    expected = {m.id for m in family.members if m.id in in_slots and m.required and "tier_b" in m.deselected_markers}
+    assert expected, (family_id, slots)
     actual_tier_b_nodes(catalog, [(family_id, m) for m in family.members if m.id in expected])
     change = changeset(catalog, snapshot_entry(producer))
     plan = plan_development(change, catalog, product_root=reference().root)

@@ -100,7 +100,10 @@ class TestStructuralCompleteness:
         # BL-182: EC.UI (cohort C1) has no folder member; its candidate's inventory
         # census places every test under the root, and its residual is omitted
         # only when that census proves it empty (`test_cohort_mode.py`).
-        assert {r.owner for r in catalog.cohorts} == {"EC.UI"}
+        # The flipped AP-4 cohorts have no owner root (BL-182 WO-4-C): their whole
+        # directories are root slots, so nothing of theirs is residual.
+        assert {r.owner for r in catalog.cohorts if r.owner} == {"EC.UI"}
+        assert all(r.residual_family == "" for r in catalog.cohorts if not r.owner)
         assert UI_RESIDUAL not in {f.id for f in catalog.families}
         require_structural_ownership(catalog)
 

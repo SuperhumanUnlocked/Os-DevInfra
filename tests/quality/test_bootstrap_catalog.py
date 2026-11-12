@@ -56,7 +56,7 @@ from gepetto_devinfra.quality.catalog_bootstrap import (
     CADDYFILE,
 )
 from gepetto_devinfra.quality.catalog_capabilities import CAPABILITY_PREFIXES
-from tests.catalog_support import offline_catalog
+from tests.catalog_support import offline_catalog, slot_runs
 
 REPO_ROOT = reference().root
 
@@ -338,12 +338,11 @@ class TestContainment:
             catalog, BOOTSTRAP_FAMILY_IDS, f"{BOOTSTRAP_PREFIX}probes.py",
         )
         assert plan.reasons == ()
-        bound = {
-            member.member_id for batch in plan.batches for member in batch.members
-        }
-        assert any("TestProcessAncestryLive" in member for member in bound), (
-            "the live half of the process-table seam is not bound"
-        )
+        # BL-182 WO-4-C: the live half of the process-table seam is its slot, not a class name.
+        assert slot_runs(
+            catalog, plan, "ec_bootstrap.real_observation_contract",
+            "ec_bootstrap.real_observation_contract.non_vacuity.parent_chain",
+        ), "the live half of the process-table seam is not bound"
 
     def test_adding_a_new_bootstrap_module_plans_bounded(self, catalog):
         # The AP-1 case: this exact shape planned GLOBAL 58/58 before.

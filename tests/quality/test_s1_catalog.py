@@ -28,8 +28,6 @@ from gepetto_devinfra.quality import (
     EvidenceFamily,
     ExecutionContext,
     GateLevel,
-    MemberDerivation,
-    MemberRole,
     PrivilegeLevel,
     ReasonCode,
     SnapshotArea,
@@ -39,7 +37,7 @@ from gepetto_devinfra.quality import (
     serialize,
     trigger_matches,
 )
-from gepetto_devinfra.quality.member_coverage import member_selector, selector_matches_nodeid
+from gepetto_devinfra.quality.member_coverage import selector_matches_nodeid
 from gepetto_devinfra.quality.planner import documentation_only
 from tests.quality import (
     owner_sweep_family_ids,
@@ -122,120 +120,22 @@ def changeset(catalog: EvidenceCatalog, *entries: SnapshotEntry) -> ChangeSet:
 
 
 # --- BL-138 AP-3c WO-4: the consumer members --------------------------------
-#
-# The audit measured every bounded Family against import analysis. These are the
-# S1 instances: a Family bounding a module its callers import, with members
-# naming only its own suite. Pinned as an exact map so a member silently leaving
-# is a failure, the same shape `test_m2_catalog.py` uses for M2.
-WIRING_MEMBERS = {
-    "s1.workspace_root_isolation": (
-        "Gepetto/EC/file_service/tests/test_http_adapter.py::TestHTTPAdapter",
-    ),
-    "s1.workspace_path_containment": (
-        "Gepetto/EC/file_service/tests/test_write_executor.py::test_path_resolution_failure_domain_error",
-        "Gepetto/EC/file_service/tests/test_bl077_ap6_list_cap.py",
-        "Gepetto/M2/flow/tests/test_operation_router_read.py",
-        "Gepetto/M2/flow/tests/test_operation_router_write.py",
-    ),
-    "s1.pending_write_integrity": (
-        "Gepetto/EC/file_service/tests/test_http_adapter.py::TestOpsReadEndpoints",
-        "Gepetto/EC/file_service/tests/test_mcp_governance.py",
-        "Gepetto/EC/file_service/tests/test_startup_maintenance.py",
-        "Gepetto/M2/flow/tests/test_confirmation_hub.py",
-    ),
-    # Predates AP-3c; listed so the map is the whole wiring surface of the
-    # S1-owned set, not just this AP's additions.
-    "shared.tool_catalog_contract": (
-        "Gepetto/EC/contracts/tests/test_adapter_parity.py",
-        "Gepetto/EC/file_service/tests/test_schema_fingerprint.py",
-    ),
-}
-
-# Each test file that imports the module. Measured, and asserted by name.
-CONSUMED_MODULES = {
-    "Gepetto/EC/file_service/path_resolver.py": (
-        "Gepetto/EC/file_service/tests/test_bl077_ap6_list_cap.py",
-        "Gepetto/EC/file_service/tests/test_path_resolver.py",
-        "Gepetto/M2/flow/tests/test_operation_router_read.py",
-        "Gepetto/M2/flow/tests/test_operation_router_write.py",
-    ),
-    "Gepetto/EC/file_service/write_executor.py": (
-        "Gepetto/EC/file_service/tests/test_mcp_governance.py",
-        "Gepetto/EC/file_service/tests/test_write_executor.py",
-        "Gepetto/M2/flow/tests/test_confirmation_hub.py",
-    ),
-    "Gepetto/EC/file_service/pending_maintenance.py": (
-        "Gepetto/EC/file_service/tests/test_startup_maintenance.py",
-    ),
-}
-
-
-def bound_selectors(plan) -> set[str]:
-    return {
-        reference.member_id.removeprefix("pytest:").removeprefix("pytest-elevated:")
-        for batch in plan.batches for reference in batch.members
-    }
-
-
-def runs(selectors: set[str], consumer: str) -> bool:
-    """Does some bound selector execute this consumer file?
-
-    File, `file::Class` and directory selectors are the shapes these members
-    use, so path containment decides it. The measured proof over real
-    `--collect-only` node ids is
-    `test_capability_catalog.py::TestConsumedApiRestoresItsConsumers`; this keeps
-    `test_s1_catalog.py` a pure planning test.
-    """
-    return any(
-        selector.split("::", 1)[0] == consumer or consumer.startswith(selector + "/")
-        for selector in selectors
-    )
+# The S1 modules its callers import, which a bounded Family must still plan T1.
+# BL-182 WO-4-C: modules only (the change side); which tests consume them is the
+# committed consumer map's, and every one of them must run -- proven once for S1
+# and M2 together by test_consumer_containment.py
+# ::test_a_bounded_module_runs_every_direct_consumer.
+CONSUMED_MODULES = (
+    "Gepetto/EC/file_service/path_resolver.py",
+    "Gepetto/EC/file_service/write_executor.py",
+    "Gepetto/EC/file_service/pending_maintenance.py",
+)
 
 
 class TestS1ConsumerMembers:
-    def test_the_wiring_surface_is_exactly_the_measured_consumer_set(self, catalog):
-        actual = {
-            family.id: tuple(sorted(
-                member.id.removeprefix("pytest:")
-                for member in family.members
-                if member.role is MemberRole.WIRING
-            ))
-            for family in catalog.families
-            if family.owner == "S1" and family.id in S1_FAMILY_IDS
-            and any(member.role is MemberRole.WIRING for member in family.members)
-        }
-        assert actual == {
-            family_id: tuple(sorted(selectors))
-            for family_id, selectors in WIRING_MEMBERS.items()
-        }
-
-    def test_a_consumer_member_is_wiring_and_independent_never_an_oracle(self, catalog):
-        for family_id, selectors in WIRING_MEMBERS.items():
-            if family_id == "shared.tool_catalog_contract":
-                continue  # not an AP-3c addition; its own file already pins it
-            family = catalog.family(family_id)
-            for selector in selectors:
-                member = next(
-                    m for m in family.members if m.id == f"pytest:{selector}"
-                )
-                assert member.role is MemberRole.WIRING, (family_id, selector)
-                assert member.derivation is MemberDerivation.INDEPENDENT
-                assert member.required
-                assert member.deselected_markers == ()
-                assert (reference().root / selector.split("::", 1)[0]).exists(), selector
-
-    @pytest.mark.parametrize("module", sorted(CONSUMED_MODULES))
-    def test_a_bounded_module_runs_every_direct_consumer(self, catalog, module):
-        """Measured on `fd1739a0`, before the repair: `path_resolver.py` T1 19n
-        ran 1 of 4 -- the smallest bounded plan in S1 -- `write_executor.py` 1 of
-        3, and `pending_maintenance.py` 0 of 1."""
-        plan = plan_development(changeset(catalog, entry(module)), catalog, product_root=reference().root)
-        selectors = bound_selectors(plan)
-        missing = [c for c in CONSUMED_MODULES[module] if not runs(selectors, c)]
-        assert missing == [], (
-            f"{module} plans {plan.requested_gate.value} "
-            f"{sorted(plan.family_ids)} and does not run {missing}"
-        )
+    # BL-182 WO-4-C: the exact-map pin (R1) and the per-member role check (R2, covered by
+    # test_proof_slots.py::test_the_ap4_slot_table_replaces_every_pinned_product_member_once)
+    # are retired; "runs every direct consumer" is test_consumer_containment.py's.
 
     @pytest.mark.parametrize("module", sorted(CONSUMED_MODULES))
     def test_the_repair_kept_the_plan_bounded(self, catalog, module):
@@ -555,12 +455,14 @@ class TestS1CompletenessPartition:
         ]
 
     @staticmethod
-    def _unowned(families) -> list[str]:
+    def _unowned(catalog, families) -> list[str]:
+        # Declared selectors, never the member id: a DYNAMIC id is a physical prefix.
         selectors = [
-            member_selector(member.id)
+            selector
             for family in families
             for member in family.members
             if member.required and member.provider == "pytest"
+            for selector in catalog.declaration(family.id, "member", member.id).product_selectors
         ]
         return sorted(
             node for node in _s1_collected()
@@ -579,8 +481,9 @@ class TestS1CompletenessPartition:
         family = catalog.family(peer)
         assert family.owner == "M2", peer
         assert all(
-            member_selector(member.id).startswith(S1_PREFIX)
+            selector.startswith(S1_PREFIX)
             for member in family.members if member.required
+            for selector in catalog.declaration(family.id, "member", member.id).product_selectors
         ), peer
         assert any(trigger.startswith(S1_PREFIX) for trigger in family.triggers), peer
 
@@ -593,7 +496,7 @@ class TestS1CompletenessPartition:
             catalog.family(fid) for fid in catalog.boundary("S1").blocking_family_ids
         )
         assert self._unmapped(catalog, blocking)
-        assert self._unowned(blocking)
+        assert self._unowned(catalog, blocking)
 
     def test_the_peers_are_the_census_set_and_the_m2_only_nodes_stay_m2(self, catalog):
         boundary = catalog.boundary("S1")
@@ -603,19 +506,13 @@ class TestS1CompletenessPartition:
             "m2.displaced_s1_evidence",
             "m2.identity_binding",
         )
-        s1_only = self._unowned(tuple(catalog.family(f) for f in boundary.blocking_family_ids))
-        # These files need M2 evidence; the peers must close the partition.
-        assert {node.split("::", 1)[0] for node in s1_only} == {
-            S1_PREFIX + "tests/test_client_settings.py",
-            S1_PREFIX + "tests/test_denied_failure_class.py",
-            S1_PREFIX + "tests/test_identity_resolver.py",
-            S1_PREFIX + "tests/test_ops_authz.py",
-            S1_PREFIX + "tests/test_ops_sessions_wire.py",
-        }
+        # Some S1 nodes need M2 evidence (which ones is Product-owned, BL-182 WO-4-C);
+        # the peers must close the partition.
+        assert self._unowned(catalog, tuple(catalog.family(f) for f in boundary.blocking_family_ids))
         families = tuple(catalog.family(fid) for fid in (
             *boundary.blocking_family_ids, *boundary.peer_family_ids,
         ))
-        assert self._unowned(families) == []
+        assert self._unowned(catalog, families) == []
 
 
 class TestCatalogValidation:

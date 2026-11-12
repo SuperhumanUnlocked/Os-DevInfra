@@ -116,10 +116,12 @@ class TestPolicy:
         }
 
     def test_modes_are_export_owned_and_c1_is_dynamic(self):
-        # BL-182 AP-4: every table cohort exists and is LEGACY until its wave flips it.
-        from gepetto_devinfra.quality.catalog_slots import COHORT_WAVES
-        assert dict(proof_slots.COHORT_MODES) == {"C1": proof_slots.CohortMode.DYNAMIC,
-                                                  **{c: proof_slots.CohortMode.LEGACY for c in COHORT_WAVES}}
+        # BL-182 AP-4: every table cohort exists; its wave decides its mode (WO-4-C: W1-W4 DYNAMIC).
+        from gepetto_devinfra.quality.catalog_slots import COHORT_WAVES, DYNAMIC_WAVES
+        assert DYNAMIC_WAVES == ("W1", "W2", "W3", "W4")
+        assert dict(proof_slots.COHORT_MODES) == {"C1": proof_slots.CohortMode.DYNAMIC, **{
+            c: proof_slots.CohortMode.DYNAMIC if wave in DYNAMIC_WAVES else proof_slots.CohortMode.LEGACY
+            for c, (_ap, wave) in COHORT_WAVES.items()}}
         with pytest.raises(TypeError):
             proof_slots.COHORT_MODES["C1"] = proof_slots.CohortMode.LEGACY  # type: ignore[index]
 
@@ -387,12 +389,22 @@ def test_compaction_names_whole_classes_and_parametrized_functions():
     assert proof_slots._physical(("f.py::TestA::test_x", "f.py::TestA::test_y")) == "f.py::TestA"
 
 
-def test_the_ap4_slot_table_replaces_every_pinned_product_member_once():
-    """Policy-only (R7): the table against the pinned LEGACY catalog, no candidate."""
+def test_the_ap4_slot_table_replaces_every_pinned_product_member_once(monkeypatch):
+    """Policy-only (R7): the table against the pinned LEGACY catalog, no candidate.
+
+    The pins are what the factories build for a LEGACY cohort, so the table is held
+    against the export with every AP-4 cohort LEGACY (C1 DYNAMIC), whatever the
+    current modes (BL-182 WO-4-C flipped W1-W4).
+    """
+    from types import MappingProxyType
+
     from gepetto_devinfra.quality.catalog_slots import COHORT_WAVES, SLOT_ROWS
     from tests.catalog_support import offline_catalog
     from tests.quality.test_quality_planner import execution_context
+    monkeypatch.setattr(proof_slots, "COHORT_MODES", MappingProxyType(
+        {"C1": proof_slots.CohortMode.DYNAMIC, **{c: proof_slots.CohortMode.LEGACY for c in COHORT_WAVES}}))
     catalog = offline_catalog(execution_context())
+    assert [r.cohort for r in catalog.cohorts] == ["C1"]
     assert len(COHORT_WAVES) == 18 and len(SLOT_ROWS) == len({row[0] for row in SLOT_ROWS})
     assert sorted(ap for ap, _wave in COHORT_WAVES.values()) == [f"4.{n:02d}" for n in range(1, 19)]
     table = [s for s in proof_slots.SLOTS if s.cohort != "C1"]

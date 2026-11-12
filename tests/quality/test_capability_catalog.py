@@ -22,7 +22,6 @@ unattested" into "neither executed nor attested" for every Router API change.
 """
 
 from __future__ import annotations
-import ast
 from tests.catalog_fixture import fixture_catalog
 
 from functools import cache
@@ -35,7 +34,6 @@ import re
 import subprocess
 import sys
 from tests.catalog_fixture import replace
-from pathlib import Path
 
 import pytest
 
@@ -59,7 +57,6 @@ from gepetto_devinfra.quality import (
     plan_development,
     trigger_matches,
 )
-from gepetto_devinfra.quality.member_coverage import member_selector
 from gepetto_devinfra.quality.worlds import pytest_provider_for
 from gepetto_devinfra.quality.catalog_capabilities import (
     CAPABILITY_FAMILY_IDS,
@@ -83,7 +80,7 @@ from gepetto_devinfra.quality.catalog_capabilities import (
     WORKERBEE_OWNER,
     WORKERBEE_ROOT,
 )
-from tests.catalog_support import offline_catalog
+from tests.catalog_support import member_selectors, offline_catalog, slot_member_ids, slot_runs
 
 REPO_ROOT = reference().root
 
@@ -112,7 +109,9 @@ CAPABILITIES = {
 }
 OWNERS = sorted(CAPABILITIES)
 
-DTO_ORACLE = "Gepetto/tests/test_dto_discipline.py"
+#: BL-182 WO-4-C: the cross-domain DTO oracle, as its Family's ORACLE slot.
+DTO_FAMILY = "cross.ui_endpoint_dto_discipline"
+DTO_ORACLE_SLOT = "cross.ui_endpoint_dto_discipline.oracle"
 
 
 def context() -> ExecutionContext:
@@ -341,14 +340,18 @@ class TestCompletenessPartition:
         """
         prefix, root, _ = CAPABILITIES[owner]
         for member in consumers(catalog, owner):
-            path = member_selector(member.id)
-            assert not path.startswith(prefix) and path != root, (owner, path)
             assert member.derivation is MemberDerivation.INDEPENDENT
             assert member.required
-            # BL-147 AP-1b: a caller suite under a dependency-world root runs in
-            # that world; every other caller is plain pytest.
-            assert (member.provider, member.id.partition(":")[0]) == pytest_provider_for(path)
-            assert Path(REPO_ROOT / path.split("::", 1)[0]).exists(), path
+            # BL-182 WO-4-C: the member's declared selectors, not its id (a DYNAMIC
+            # id is a physical prefix); whether a Product test exists is Product-owned.
+            for family in owner_families(catalog, owner):
+                if member not in family.members:
+                    continue
+                for path in member_selectors(catalog, family.id, member):
+                    assert not path.startswith(prefix) and path != root, (owner, path)
+                    # BL-147 AP-1b: a caller suite under a dependency-world root runs in
+                    # that world; every other caller is plain pytest.
+                    assert (member.provider, member.id.partition(":")[0]) == pytest_provider_for(path)
 
     @pytest.mark.parametrize("owner", OWNERS)
     def test_a_consumer_inside_the_prefix_is_refused(self, catalog, owner):
@@ -523,19 +526,19 @@ class TestCrossDomainOracleSurvives:
     ]
 
     def test_the_oracle_is_owned_and_triggered(self, catalog):
-        family = catalog.family("cross.ui_endpoint_dto_discipline")
-        selectors = {m.id.removeprefix("pytest:").split("::")[0] for m in family.members}
-        assert DTO_ORACLE in selectors
-        assert DTO_ORACLE in family.triggers
+        # BL-182 WO-4-C: the oracle is the Family's ORACLE slot; editing a file that
+        # carries it must select the Family, so each carrier file is a trigger.
+        family = catalog.family(DTO_FAMILY)
+        oracles = [m for m in family.members if m.id in slot_member_ids(DTO_FAMILY, DTO_ORACLE_SLOT)]
+        assert oracles and all(m.role is MemberRole.ORACLE for m in oracles)
+        for member in oracles:
+            for selector in member_selectors(catalog, DTO_FAMILY, member):
+                assert selector.partition("::")[0] in family.triggers, selector
 
     @pytest.mark.parametrize("path", ROUTER_API)
     def test_a_router_api_change_still_runs_the_dto_oracle(self, catalog, path):
         plan = plan_for(catalog, [path])
-        bound = {
-            member.member_id.removeprefix("pytest:").split("::")[0]
-            for batch in plan.batches for member in batch.members
-        }
-        assert DTO_ORACLE in bound, (
+        assert slot_runs(catalog, plan, DTO_FAMILY, DTO_ORACLE_SLOT), (
             f"{path} plans {plan.requested_gate.value} "
             f"{sorted(plan.family_ids)} without the cross-domain DTO oracle"
         )
@@ -544,7 +547,11 @@ class TestCrossDomainOracleSurvives:
         # The trigger list IS the module list the AST hook parses. If the hook
         # grows a producer and this Family does not, editing that producer stops
         # firing the evidence that proves it.
-        source = (REPO_ROOT / DTO_ORACLE).read_text(encoding="utf-8")
+        family = catalog.family(DTO_FAMILY)
+        files = sorted({s.partition("::")[0] for m in family.members if m.id in slot_member_ids(DTO_FAMILY, DTO_ORACLE_SLOT)
+                        for s in member_selectors(catalog, DTO_FAMILY, m)})
+        assert files, "the oracle slot has no carrier"
+        source = "".join((REPO_ROOT / f).read_text(encoding="utf-8") for f in files)
         read = set(re.findall(r'"(Gepetto/[A-Za-z0-9_/.\-]+\.py)"', source))
         assert len(read) >= 9, f"only found {sorted(read)}; the guard would be vacuous"
         triggers = set(catalog.family("cross.ui_endpoint_dto_discipline").triggers)
@@ -592,24 +599,19 @@ LIBRARY_SURFACES = [
 # E2 requires a selected Family that bounds the importer, not the tests that
 # Family runs; these are the consumers the lists pinned beyond that. Which tests
 # a bounding Family runs is a catalog fact, so it is proven here, not in a gate.
+#: (changed module, the importer it reaches, the Family and slot holding the
+#: consumer's proof). BL-182 WO-4-C: the consumer is its slot, never a test path.
 INDIRECT_CONSUMERS = (
-    # (changed module, consumer, through the importer)
-    ("Gepetto/EC/contracts/governance_vocab.py", "Gepetto/M2/flow/tests/test_operation_router_read.py",
-     "Gepetto/M2/flow/routed_results.py"),
-    ("Gepetto/EC/contracts/governance_vocab.py", "Gepetto/M2/flow/tests/test_operation_router_write.py",
-     "Gepetto/M2/flow/routed_results.py"),
-    ("Gepetto/persistence/db_registry.py", "Gepetto/MK/governance/tests/test_cli.py",
-     "Gepetto/MK/governance/store.py"),
-    ("Gepetto/persistence/db_registry.py", "Gepetto/MK/governance/tests/test_store.py",
-     "Gepetto/MK/governance/store.py"),
-    ("Gepetto/persistence/runner.py", "Gepetto/MK/governance/tests/test_cli.py",
-     "Gepetto/MK/governance/testing.py"),
-    ("Gepetto/persistence/runner.py", "Gepetto/MK/governance/tests/test_store.py",
-     "Gepetto/MK/governance/testing.py"),
-    ("Gepetto/persistence/seed.py", "Gepetto/MK/governance/tests/test_cli.py",
-     "Gepetto/MK/governance/testing.py"),
-    ("Gepetto/persistence/seed.py", "Gepetto/MK/governance/tests/test_store.py",
-     "Gepetto/MK/governance/testing.py"),
+    ("Gepetto/EC/contracts/governance_vocab.py", "Gepetto/M2/flow/routed_results.py",
+     "m2.result_wire_contracts", "m2.result_wire_contracts.wiring"),
+    ("Gepetto/EC/contracts/governance_vocab.py", "Gepetto/M2/flow/routed_results.py",
+     "m2.confirmation_lifecycle", "m2.confirmation_lifecycle.wiring"),
+    ("Gepetto/persistence/db_registry.py", "Gepetto/MK/governance/store.py",
+     "mk.governance_authority", "mk.governance_authority.oracle"),
+    ("Gepetto/persistence/runner.py", "Gepetto/MK/governance/testing.py",
+     "mk.governance_authority", "mk.governance_authority.oracle"),
+    ("Gepetto/persistence/seed.py", "Gepetto/MK/governance/testing.py",
+     "mk.governance_authority", "mk.governance_authority.oracle"),
 )
 # The production modules outside `Gepetto/persistence` that import its
 # package surface. They require consumer evidence beyond the package's own
@@ -668,15 +670,11 @@ class TestConsumedApiRestoresItsConsumers:
     """WO-2 cut these off and WO-3 put them back; WO-6 and WO-7 are the same
     pair one wave later, for the contracts declaration surface."""
 
-    @pytest.mark.parametrize("module,consumer,importer", INDIRECT_CONSUMERS)
-    def test_a_bounding_family_runs_the_indirect_consumer(self, catalog, module, consumer, importer):
+    @pytest.mark.parametrize("module,importer,family_id,slot_id", INDIRECT_CONSUMERS)
+    def test_a_bounding_family_runs_the_indirect_consumer(self, catalog, module, importer, family_id, slot_id):
         plan = plan_for(catalog, [module])
-        selectors = [
-            member.member_id.partition(":")[2]
-            for batch in plan.batches for member in batch.members
-        ]
-        assert any(selects(selector.partition("::")[0], consumer) for selector in selectors), (
-            f"{module} plans {sorted(plan.family_ids)} and does not run {consumer} "
+        assert slot_runs(catalog, plan, family_id, slot_id), (
+            f"{module} plans {sorted(plan.family_ids)} and does not run {slot_id} "
             f"(through {importer})"
         )
 
@@ -766,43 +764,11 @@ class TestConsumedApiRestoresItsConsumers:
         )
 
 
-class TestBOnlyCapabilityWiring:
-    def test_explicit_b_wiring_preserves_roles_worlds_and_gate_admission(self, catalog):
-        from gepetto_devinfra.quality.catalog_capabilities import capability_families
-        from gepetto_devinfra.quality.contracts import member_is_bound
-
-        expected = {
-            'Gepetto/E3/assessment/tests/test_method_v2_runner.py::test_canonical_or_null_quantization_projects_unchanged',
-            'Gepetto/EC/router/tests/test_api_clients.py',
-            'Gepetto/EC/router/tests/test_api_profiles.py',
-            'Gepetto/EC/router/tests/test_dto_factory.py',
-            'Gepetto/M2/tests/test_profiles_api.py',
-            'Gepetto/M2/tests/test_worker_discovery.py',
-        }
-        seen = set()
-        for family in capability_families():
-            for member in family.members:
-                selector = member_selector(member.id)
-                b_only = member.role is MemberRole.WIRING and selector in expected
-                assert member.deselected_markers == (('tier_b',) if b_only else ())
-                if not b_only:
-                    continue
-                seen.add(selector)
-                assert member.required and member.derivation is MemberDerivation.INDEPENDENT
-                provider, prefix = pytest_provider_for(selector)
-                assert (member.provider, member.id) == (provider, prefix + ":" + selector)
-                for gate in (GateLevel.T1, GateLevel.T2):
-                    assert not member_is_bound(member, family_triggered=True, gate=gate)
-                assert member_is_bound(member, family_triggered=True, gate=GateLevel.T3)
-                # Product marker truth, independent of the declaration table.
-                path, _, function = selector.partition('::')
-                tree = ast.parse((REPO_ROOT / path).read_text(encoding='utf-8-sig'))
-                if function:
-                    target = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
-                                  and n.name == function)
-                    assert any(ast.unparse(d) == 'pytest.mark.tier_b' for d in target.decorator_list)
-                else:
-                    assert any(isinstance(n, ast.Assign)
-                               and any(isinstance(t, ast.Name) and t.id == 'pytestmark' for t in n.targets)
-                               and ast.unparse(n.value) == 'pytest.mark.tier_b' for n in tree.body)
-        assert seen == expected
+# BL-182 WO-4-C (R2): `TestBOnlyCapabilityWiring` retired. Its pinned tier_b caller
+# suites are the Product's tags now; the mechanism -- a wholly tier_b carrier binds
+# at T3 only and leaves T1/T2 -- is proven by test_proof_slots.py
+# ::test_one_slot_over_several_carriers_keeps_each_carriers_gate and
+# test_quality_planner.py::test_wholly_b_member_leaves_development_batches_and_stays_at_t3,
+# effective tier_b from real collection by test_candidate_inventory.py, and the
+# world prefix of a caller suite by test_consumer_containment.py
+# ::test_foreign_wiring_slots_never_widen_the_family_triggers.
