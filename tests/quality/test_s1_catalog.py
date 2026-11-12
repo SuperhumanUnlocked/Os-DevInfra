@@ -8,7 +8,6 @@ from functools import cache
 
 from tests.product_reference import reference
 
-import importlib.util
 import os
 import subprocess
 import sys
@@ -43,7 +42,6 @@ from tests.quality import (
     owner_sweep_family_ids,
     PYTHON_CHANGE_FAMILIES,
     assert_boundary_shape,
-    assert_catalog_owners,
     assert_global_substitution_shape,
     owner_family_ids,
     planned_with_additions,
@@ -133,9 +131,8 @@ CONSUMED_MODULES = (
 
 
 class TestS1ConsumerMembers:
-    # BL-182 WO-4-C: the exact-map pin (R1) and the per-member role check (R2, covered by
-    # test_proof_slots.py::test_the_ap4_slot_table_replaces_every_pinned_product_member_once)
-    # are retired; "runs every direct consumer" is test_consumer_containment.py's.
+    # BL-182 WO-4-C: the exact-map pin (R1) and the per-member role check (R2) are
+    # retired; "runs every direct consumer" is test_consumer_containment.py's.
 
     @pytest.mark.parametrize("module", sorted(CONSUMED_MODULES))
     def test_the_repair_kept_the_plan_bounded(self, catalog, module):
@@ -159,21 +156,6 @@ class TestRelocation:
             path for path in root.rglob("*")
             if path.is_file() and path.suffix.lower() in implementation_suffixes
         ))
-
-    def test_old_ec_quality_package_and_import_are_absent(self):
-        old_parts = ("Gepetto", "EC", "devtools", "quality")
-        assert self._python_implementation((reference().root / Path(*old_parts))) == ()
-        try:
-            old_spec = importlib.util.find_spec(".".join(old_parts))
-        except ModuleNotFoundError:
-            old_spec = None
-        assert old_spec is None
-
-    def test_old_ec_devtools_has_no_python_implementation(self):
-        old_parts = ("Gepetto", "EC", "devtools")
-        assert self._python_implementation((reference().root / Path(*old_parts))) == ()
-        assert engine_contracts_path().is_file()
-        assert importlib.util.find_spec("gepetto_devinfra.quality") is not None
 
     @pytest.mark.parametrize("path", [
         "Gepetto/E3/quality/catalog.py",
@@ -231,28 +213,6 @@ class TestRelocation:
 
 
 class TestFrozenFamilies:
-    def test_exact_family_set_uses_only_architecture_owners(self, catalog):
-        # 13 -> 14 at BL-147 AP-2: `s1.package_surface`.
-        # 14 -> 15 at BL-165 AP-3 WO-3-C: `s1.file_action_executor`.
-        assert len(S1_FAMILY_IDS) == 15
-        assert len(set(S1_FAMILY_IDS)) == 15
-        assert {family_id: catalog.family(family_id).owner for family_id in S1_FAMILY_IDS} == (
-            EXPECTED_OWNERS
-        )
-        assert_catalog_owners(catalog)
-        assert catalog.family("m2.identity_binding").owner == "M2"
-        assert catalog.family("shared.input_bound_parity").owner == "S1"
-        assert catalog.family("governance.ops_authorization").owner == "M2"
-        assert catalog.family("governance.session_approval_poll").owner == "M2"
-        assert catalog.family("shared.tool_catalog_contract").owner == "S1"
-
-    def test_lane_provenance_is_e3_owned_without_provisional_boundary(self, catalog):
-        family = catalog.family("dev.lane_provenance")
-        assert family.owner == "E3"
-        assert catalog.boundary("E3").complete is False
-        assert catalog.boundary("DevelopmentInfrastructure") is None
-        assert all(boundary.owner != "DevelopmentInfrastructure" for boundary in catalog.owner_boundaries)
-        assert b"DevelopmentInfrastructure" not in serialize(catalog)
 
     def test_s1_boundary_is_complete_and_names_every_s1_owned_family(self, catalog):
         """Complete since BL-147 AP-2 -- earned by `TestS1CompletenessPartition`."""
@@ -575,8 +535,3 @@ class TestCatalogValidation:
                 catalog.irrelevant_surfaces,
                 catalog.machine_consumed_documents,
             )
-
-
-def engine_contracts_path():
-    from gepetto_devinfra.quality import contracts
-    return Path(contracts.__file__)

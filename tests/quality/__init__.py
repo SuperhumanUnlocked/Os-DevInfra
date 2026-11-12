@@ -6,26 +6,6 @@ from tests.product_reference import reference
 
 from typing import Any
 
-#: Every semantic owner the catalog declares. Pinned here and asserted from four
-#: modules (`test_s1_catalog`, `test_m2_catalog`, `test_cross_domain_catalog`,
-#: `test_devinfra_catalog`), because a new owner is a change every one of them
-#: has an interest in and none of them owns. It was the same eleven-name set
-#: literal copied into all four until BL-138 AP-X-4: four edits for one fact, and
-#: four chances for three of them to agree while the fourth quietly did not.
-CATALOG_OWNERS: frozenset[str] = frozenset({
-    "S1", "M2", "E3", "EC.Bootstrap", "EC.Registry", "EC.Router",
-    "Gepetto.Config", "EC.WorkerBee", "EC.DeviceAgents", "MK", "EC.Contracts",
-    "EC.MainHostLifecycle",
-    # BL-050 AP-3 WO-3-B2. `EC.Profiles` registers on the same footing as the
-    # other capabilities -- prefix trigger, module-root ORACLE, two-directional
-    # partition measured in `test_capability_catalog.py` -- and earns
-    # `complete=True` with it. Before this the package was unmapped, so every
-    # WO that touched it planned T2 GLOBAL on UNMAPPED_CHANGED_PATH alone.
-    "EC.Profiles", "EC.UI",
-    # Complete owners whose folder is owned whole by a residual Family.
-    "E3.DevTools", "E3.CommsHarness",
-})
-
 #: `owner -> (blocking Family count, complete)` for the three architectural
 #: boundaries every catalog suite cross-checks.
 #:
@@ -39,7 +19,8 @@ CATALOG_OWNERS: frozenset[str] = frozenset({
 #: M2 is the case that proves the guard was worth writing. It stood at
 #: `(33, False)` and the promotion to `(34, True)` was taken openly at BL-138
 #: AP-3d (PL ruling E4) with a measured two-directional partition --
-#: `test_m2_catalog.py::TestM2CompletenessPartition` -- and `m2.package_surface`
+#: `test_m2_catalog.py::TestM2CompletenessPartition`, retired at BL-182 WO-11-B
+#: -- and `m2.package_surface`
 #: closing its mapped half. This pin is what would have caught it being taken
 #: any other way.
 OWNER_BOUNDARY_SHAPE: dict[str, tuple[int, bool]] = {
@@ -75,11 +56,6 @@ OWNER_BOUNDARY_SHAPE: dict[str, tuple[int, bool]] = {
     # 39 -> 40 at WO-1h-B: `dev.bound_export_execution` joined.
     "E3": (40, False),
 }
-
-
-def assert_catalog_owners(catalog: Any) -> None:
-    """The catalog declares exactly the owners `CATALOG_OWNERS` names."""
-    assert {family.owner for family in catalog.families} == set(CATALOG_OWNERS)
 
 
 def assert_boundary_shape(catalog: Any, owner: str) -> None:
@@ -175,7 +151,6 @@ def assert_global_substitution_shape(catalog: Any, plan: Any) -> None:
             assert (ref.family_id,ref.member_id) not in observed
             observed[ref.family_id,ref.member_id]=batch.provider
     assert observed==expected
-
 
 
 #: BL-168 F168-21. The ENV-registration scan, selected by every `.py` change.

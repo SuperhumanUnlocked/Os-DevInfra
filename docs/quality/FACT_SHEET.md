@@ -57,7 +57,7 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 - **Cohort mode.** `proof_slots.COHORT_MODES` holds one export-owned mode per cohort; it is read-only (`MappingProxyType`).
   - Today C1 (EC.UI) = `DYNAMIC`; its pins (`UI_PATHS`, `UI_SUITES`, `UI_PROOF`, `UI_CONSUMER`, `UI_DISPOSITIONS`) and `prove_partition` are retired (BL-182 AP-3, PL ruling).
   - The 18 AP-4 cohorts (`catalog_slots.COHORT_WAVES`, one per census tranche, AP-4.01 to 4.18, waves W1 to W5) take their mode from their wave: a cohort is `DYNAMIC` when its wave is in `catalog_slots.DYNAMIC_WAVES`, else `LEGACY` (its members are then the factories' pins).
-  - Current modes (BL-182 WO-8-B): W1–W5 `DYNAMIC`, all 18 cohorts (W1 C2-core, C5-Gepetto.Config, C5-EC.Contracts, C5-EC.Router, C5-EC.WorkerBee, C5-MK; W2 C4, C5-EC.DeviceAgents, C5-EC.MainHostLifecycle, C5-EC.Profiles, C5-EC.Registry, C7; W3 C3-core; W4 C2-cross, C3-cross, C6; W5 C8-technical, C8). No slot holds an open ruling: the two comms-harness wiring slots were ruled "tag" (PL R6). 19 cohorts are DYNAMIC in all, C1 included; `e3.comms_harness_capture` keeps its retained pin.
+  - Current modes (BL-182 WO-8-B): W1–W5 `DYNAMIC`, all 18 AP-4 cohorts (W1 C2-core, C5-Gepetto.Config, C5-EC.Contracts, C5-EC.Router, C5-EC.WorkerBee, C5-MK; W2 C4, C5-EC.DeviceAgents, C5-EC.MainHostLifecycle, C5-EC.Profiles, C5-EC.Registry, C7; W3 C3-core; W4 C2-cross, C3-cross, C6; W5 C8-technical, C8). No slot holds an open ruling: the two comms-harness wiring slots were ruled "tag" (PL R6). 19 cohorts are DYNAMIC in all, C1 included; `e3.comms_harness_capture` keeps its retained pin.
   - Flip rule (PL R1, WO-4-C): whole waves only. A wave flips when, on the tagged Product, every one of its Families forced DYNAMIC equals LEGACY in collected nodes per role, derivation and gates, and in triggers, and no Family outside it changes. W1–W4 were proven so on Product `fd06900b` (members 63→34, 76→40, 94→56, 72→65), W5 on Product `cda1eedd` (9 Families, members 21→17). The whole flipped catalog equals the pre-flip one in nodes, roles, gates and triggers for all 115 Families (members 428→318).
   - A candidate cannot change a mode: its only input, the inventory, carries tags. A mode-like tag is an unknown slot.
 - **Candidate catalog (every production build).** `catalog.candidate_catalog(context, product_root, canonical_python)` collects `consumer_nodes.collect_inventory` once for the call and builds every DYNAMIC cohort from it (`candidate_cohorts(inventory)`). Any collection or resolver refusal refuses the catalog; there is no fallback.
@@ -235,9 +235,7 @@ Live: product 70 · devinfra 37 · assessment 2 · cross 1.
 
 **`cross` is declared, never derived by default.** A P6 oracle is ONE oracle, so its
 paths have one role and the oracle rule cannot produce `cross`; the only `cross` Families
-are the entries of `catalog_devinfra.P6_CROSS_FAMILIES`, each with its reason, and
-`tests/test_evidence_category.py::TestP6CrossIsDeclaredAndRefutable` refutes an entry
-that names more than one oracle or whose triggers do not reach two domains. One entry:
+are the entries of `catalog_devinfra.P6_CROSS_FAMILIES`, each with its reason. One entry:
 **`cross.world_lock_parity`** — oracle
 `Gepetto/E3/devtools/tests/test_dep_surface.py::TestWorldLockParity`, triggered by the
 root and Assessment `pyproject.toml`/`uv.lock`. *Rationale:* one assertion constrains
@@ -901,7 +899,9 @@ An up-to-date store is opened without taking the write lock, and the history rea
 
 **DevInfra self-tests.** Run directly under the DevInfra environment, never recursively through the productive gate controller. `GEPETTO_DEVINFRA_PYTEST_TEMP` may point to an absolute antivirus-excluded self-test root: `tests/conftest.py` redirects only the default basetemp, never an explicit `--basetemp`, and does not change `TEMP`/`TMP`. Child bytecode output is disabled to protect verified exports. Self-test timing files live outside basetemp: complete suite runs advance `current.xml`/`previous.xml`; partial runs update `partial.xml`. `GEPETTO_DEVINFRA_TIMING_ORDER=off` disables longest-first scheduling. Source: `tests/conftest.py`.
 
-**Independent guards.** `consumer_nodes.collect_consumers` collects per interpreter world and verifies source identity against concurrent edits. Current structure and coverage checks: `tests/quality/test_owner_completeness.py`, `tests/quality/test_consumer_map.py`, `tests/quality/test_repository_worlds.py` and the catalog tests. Export completeness: `tests/devtools/test_mirror_parity.py`. State write-boundary proofs: `tests/drills/test_write_boundary.py` and `tests/quality/test_state_bracket.py`. These self-tests do not replace approved product evidence.
+**Admission rule (BL-182 PL ruling).** A committed self-test protects behaviour: Product behaviour or DevInfra engine behaviour, including refusals on invalid input. Not admitted: a test whose subject is another test, the test inventory, a mirror of catalog or policy data against a hand-written list, something that cannot fail, a git/OS guarantee, or rendering. No committed twin tests. Test infrastructure gets no special protection. The burden of proof lies with keeping a test. BL-182 WO-11-B retired the self-tests that failed this rule.
+
+**Independent guards.** `consumer_nodes.collect_consumers` collects per interpreter world and verifies source identity against concurrent edits. Catalog structure is refused by the engine at build time (`EvidenceCatalog` construction, `require_structural_ownership`), not by committed tests that restate catalog content. Export completeness: `tests/devtools/test_mirror_parity.py`. State write-boundary proofs: `tests/drills/test_write_boundary.py` and `tests/quality/test_state_bracket.py`. These self-tests do not replace approved product evidence.
 
 **Process-marked drills.** A WO changing T3 orchestration/planning runs `-m process` during its permitted inner loop: `tests/drills/test_t3_orchestration_drills.py` is marked `process`, which development Full pytest deselects. Inner-loop evidence never substitutes for the terminal acceptance gate.
 

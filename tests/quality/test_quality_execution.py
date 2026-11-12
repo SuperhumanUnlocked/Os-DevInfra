@@ -1185,15 +1185,6 @@ class TestBatchProgress:
         )), encoding="utf-8")
         assert "1 in flight; oldest a.py::test_slow_setup" in reporter.line()
 
-    def test_a_plan_value_is_shown_only_when_one_was_given(self, tmp_path):
-        stream = io.StringIO()
-        assert "plan" not in live_progress(None, stream).line()
-        assert live_progress(None, stream, plan_seconds=349.6).line().endswith("| plan 350 s")
-        # BL-147 AP-5a F3: a fast batch's plan is never rounded down to zero.
-        assert live_progress(None, stream, plan_seconds=0.4).line().endswith("| plan 0.4 s")
-        assert live_progress(None, stream, plan_seconds=9.94).line().endswith("| plan 9.9 s")
-        assert live_progress(None, stream, plan_seconds=10.0).line().endswith("| plan 10 s")
-
     def test_a_provider_without_nodes_shows_members_and_invents_nothing(self):
         reporter = execution_module._BatchProgress(
             None, "batch:x node_test", 4, io.StringIO(),

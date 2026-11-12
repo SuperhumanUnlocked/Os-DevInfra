@@ -5,7 +5,7 @@ boundary holds that whole directory, the owner's containment already executes
 every node the file can reach, because completeness is the promise that nothing
 collected under the prefix is unowned. Measured before the rule:
 `Gepetto/M2/tests/conftest.py` planned GLOBAL over 96 Families under a boundary
-`test_m2_catalog.py::TestM2CompletenessPartition` proves complete.
+declared complete (its partition test was retired at BL-182 WO-11-B).
 
 Everything that cannot be shown contained keeps the old answer, and each such
 case is pinned here. Deliberately no `conftest.py` of its own: a new one would

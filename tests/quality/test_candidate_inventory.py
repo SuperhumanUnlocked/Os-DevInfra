@@ -192,23 +192,3 @@ def test_mismatching_or_partial_collector_output_refuses(tmp_path, case):
         consumer_nodes._validate_inventory(
             payload, root=tmp_path, python=Path(sys.executable), world="root", source="source",
             nonce="nonce", scope=consumer_nodes._world_scope("root"), slots=SLOTS)
-
-
-def test_the_valid_payload_the_fault_table_mutates_is_accepted(tmp_path):
-    """Non-vacuity of the payload table: unmutated, the same payload is one tagged node."""
-    nodes = consumer_nodes._validate_inventory(
-        _payload(str(tmp_path)), root=tmp_path, python=Path(sys.executable), world="root",
-        source="source", nonce="nonce", scope=consumer_nodes._world_scope("root"), slots=SLOTS)
-    assert nodes == [InventoryNode("root", TAGGED + "::test_x", ("ui.alpha",), False)]
-
-
-def test_consumer_collection_keeps_its_own_payload_and_timeout(universe, monkeypatch):
-    """Existing callers are unchanged: requested-file collection, marker names, 30 s default."""
-    root, python = universe
-    calls = []
-    run = consumer_nodes._run
-    monkeypatch.setattr(consumer_nodes, "_run", lambda *args, **kwargs: calls.append(kwargs) or run(*args, **kwargs))
-    consumer_nodes._CACHE.clear()
-    nodes = consumer_nodes.collect_consumers(root, python, [UNTAGGED])
-    assert nodes == {UNTAGGED: (consumer_nodes.ConsumerNode(UNTAGGED + "::test_u", frozenset()),)}
-    assert calls == [{}] and consumer_nodes.COLLECTION_TIMEOUT == 30

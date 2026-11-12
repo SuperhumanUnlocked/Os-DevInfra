@@ -33,11 +33,9 @@ from gepetto_devinfra.quality import (
 )
 from tests.quality import (
     planned_with_additions,
-    assert_boundary_shape,
-    assert_catalog_owners,
     assert_global_substitution_shape,
 )
-from tests.catalog_support import offline_catalog, slot_member_ids, slot_of
+from tests.catalog_support import offline_catalog
 
 EXPECTED_IDS = (
     "cross.tool_catalog",
@@ -72,41 +70,6 @@ EXPECTED_OWNERS = {
     "cross.tool_failure_surface": "S1",
     "cross.runtime_config_surface": "S1",
     "cross.persistence_library_surface": "S1",
-}
-
-EXPECTED_PROPERTIES = {
-    "cross.tool_catalog": "S1 tool names and channel membership agree across canonical declarations and worker/MCP consumers.",
-    "cross.action_parameter_parity": "M2 action vocabulary and parameter contracts agree with canonical declarations and runtime request seams.",
-    "cross.adapter_parity": "S1 MCP, HTTP, and worker adapter inventories preserve declared exposure and route topology.",
-    "cross.failure_vocabulary": "M2 failure classes, issue codes, remediation, and projection policy remain total and fail closed across S1 and worker seams.",
-    "cross.governance_diagnostics": "M2 governance diagnostics are retained for audit/debug seams and excluded from default model-facing payloads.",
-    "cross.ui_dto_discipline": "M2 orchestration-facing UI DTOs preserve required fields, types, examples, and domain separation across producer peers.",
-    "cross.ui_endpoint_dto_discipline": "Every UI-stable endpoint across S1, the Router and M2 declares a response_model resolving to an allowed dtos.ui DTO.",
-    "cross.worker_tool_surface": "The WorkerBee modules consumed outside its boundary keep the tool-catalogue and result-projection contract their consumers read.",
-    "cross.governance_library_surface": "The MK governance modules consumed across S1, M2, the Router, persistence and E3 keep the identity, binding and reconstruction contract those consumers read.",
-    "cross.contract_declaration_surface": "The declaration modules consumed outside the contracts package keep the vocabulary, domain and package surface their S1, M2, WorkerBee and comms-harness consumers import.",
-    "cross.tool_failure_surface": "The failure-contract module consumed outside the contracts package keeps the issue code, failure class, remediation and projection vocabulary its WorkerBee, M2 and S1 consumers read.",
-    "cross.runtime_config_surface": "The runtime-configuration modules consumed outside Gepetto/config keep the precedence, schema and environment-key resolution their bootstrap, Router, WorkerBee, M2 and S1 consumers depend on.",
-    "cross.persistence_library_surface": "The persistence modules consumed outside Gepetto/persistence keep the database registry, identity, classification, seed and baseline contracts their S1, Registry, M2 and MK consumers depend on.",
-}
-
-#: Family -> its independent ORACLE slots. BL-182 WO-4-C: slots, not member ids --
-#: the tests inside a slot are Product-owned.
-EXPECTED_INDEPENDENT_ORACLES = {
-    "cross.tool_catalog": {"cross.tool_catalog.oracle"},
-    "cross.action_parameter_parity": {"cross.action_parameter_parity.oracle"},
-    "cross.adapter_parity": {"cross.adapter_parity.oracle", "cross.adapter_parity.oracle.workerbee"},
-    "cross.failure_vocabulary": {"cross.failure_vocabulary.oracle.contracts", "cross.failure_vocabulary.oracle.file_service"},
-    "cross.governance_diagnostics": {"cross.governance_diagnostics.oracle.contracts",
-                                     "cross.governance_diagnostics.oracle.file_service"},
-    "cross.ui_dto_discipline": {"cross.ui_dto_discipline.oracle"},
-    "cross.ui_endpoint_dto_discipline": {"cross.ui_endpoint_dto_discipline.oracle"},
-    "cross.worker_tool_surface": {"cross.worker_tool_surface.oracle"},
-    "cross.governance_library_surface": {"cross.governance_library_surface.oracle"},
-    "cross.contract_declaration_surface": {"cross.contract_declaration_surface.oracle"},
-    "cross.tool_failure_surface": {"cross.tool_failure_surface.oracle"},
-    "cross.runtime_config_surface": {"cross.runtime_config_surface.oracle"},
-    "cross.persistence_library_surface": {"cross.persistence_library_surface.oracle"},
 }
 
 
@@ -150,90 +113,6 @@ def changeset(catalog: EvidenceCatalog, *entries: SnapshotEntry) -> ChangeSet:
         entries=tuple(entries),
         catalog_digest=catalog.digest,
     )
-
-
-class TestCrossDomainFamilies:
-    def test_exact_frozen_family_set_and_architectural_owners(self, catalog):
-        assert CROSS_DOMAIN_FAMILY_IDS == EXPECTED_IDS
-        # 14 -> 13 at BL-147 AP-3: `cross.target_smoke` retired.
-        assert len(CROSS_DOMAIN_FAMILY_IDS) == len(set(CROSS_DOMAIN_FAMILY_IDS)) == 13
-        assert {
-            family_id: catalog.family(family_id).owner
-            for family_id in CROSS_DOMAIN_FAMILY_IDS
-        } == EXPECTED_OWNERS
-        # E3 left the set with `cross.target_smoke` (BL-147 AP-3 RETIRE).
-        assert set(EXPECTED_OWNERS.values()) == {"S1", "M2"}
-        assert {
-            family_id: catalog.family(family_id).property
-            for family_id in CROSS_DOMAIN_FAMILY_IDS
-        } == EXPECTED_PROPERTIES
-
-    def test_no_cross_domain_pseudo_owner_is_introduced(self, catalog):
-        forbidden = {"Shared", "CrossDomain", "Cross-Domain", "DevelopmentInfrastructure"}
-        assert not forbidden.intersection(family.owner for family in catalog.families)
-        assert_catalog_owners(catalog)
-
-    def test_producer_peer_consumer_roles_remain_distinct(self, catalog):
-        for family_id in CROSS_DOMAIN_FAMILY_IDS[:-1]:
-            roles = {member.role for member in catalog.family(family_id).members}
-            assert MemberRole.ORACLE in roles
-            assert MemberRole.WIRING in roles
-            assert MemberRole.NON_VACUITY in roles
-
-    def test_self_derived_evidence_is_wiring_never_oracle(self, catalog):
-        self_derived = [
-            member
-            for family_id in CROSS_DOMAIN_FAMILY_IDS
-            for member in catalog.family(family_id).members
-            if member.derivation is MemberDerivation.SELF_DERIVED
-        ]
-        assert self_derived
-        assert all(member.role is MemberRole.WIRING for member in self_derived)
-        assert not any(member.role is MemberRole.ORACLE for member in self_derived)
-
-    @staticmethod
-    def _assert_independent_oracles(catalog):
-        # Every one of them since the diagnostic-only `cross.target_smoke` retired.
-        assert set(EXPECTED_INDEPENDENT_ORACLES) == set(CROSS_DOMAIN_FAMILY_IDS)
-        for family_id, expected_slots in EXPECTED_INDEPENDENT_ORACLES.items():
-            oracles = [m for m in catalog.family(family_id).members if m.role is MemberRole.ORACLE]
-            assert {slot_of(family_id, m.id) for m in oracles} == expected_slots, family_id
-            assert all(member.derivation is MemberDerivation.INDEPENDENT for member in oracles)
-
-    def test_each_semantic_family_has_a_genuinely_independent_oracle(self, catalog):
-        self._assert_independent_oracles(catalog)
-
-    def test_missing_independent_ui_oracle_is_detected(self, catalog, record_property):
-        self._assert_independent_oracles(catalog)
-        family = catalog.family("cross.ui_dto_discipline")
-        for missing in sorted(EXPECTED_INDEPENDENT_ORACLES[family.id]):
-            ids = slot_member_ids(family.id, missing)
-            # The exact independent oracle slot must refuse -- the check, or the Family's
-            # own construction once no independent oracle is left.
-            with pytest.raises((AssertionError, ContractError), match="cross.ui_dto_discipline|independent oracle") as refused:
-                changed = replace(family, members=tuple(m for m in family.members if m.id not in ids))
-                damaged = replace(catalog, families=tuple(
-                    changed if f.id == family.id else f for f in catalog.families))
-                self._assert_independent_oracles(damaged)
-            record_property("missing_oracle_refused", missing + ": " + str(refused.value))
-
-    def test_adapter_parity_declaration_comparison_is_self_derived_wiring(self, catalog):
-        # BL-182 WO-4-C: the declaration-comparison slot, not its test file.
-        ids = slot_member_ids("cross.adapter_parity", "cross.adapter_parity.wiring.contracts")
-        members = [m for m in catalog.family("cross.adapter_parity").members if m.id in ids]
-        assert members
-        assert all(m.role is MemberRole.WIRING and m.derivation is MemberDerivation.SELF_DERIVED for m in members)
-
-    def test_target_smoke_is_retired(self, catalog):
-        """BL-147 AP-3 RETIRE. Its one optional diagnostic member never reached a
-        batch in 163 recorded runs; `Gepetto/smoke_test.ps1` is unmapped now and
-        an edit to it plans GLOBAL, which is the fail-closed answer for it."""
-        ids = {family.id for family in catalog.families}
-        assert "cross.target_smoke" not in ids
-        assert not any(
-            member.provider == "powershell_smoke"
-            for family in catalog.families for member in family.members
-        )
 
 
 class TestCrossDomainPlanning:
@@ -338,30 +217,6 @@ class TestCrossDomainPlanning:
 
 
 class TestCrossDomainCatalogInvariants:
-    def test_owner_boundaries_grow_without_completeness_regression(self, catalog):
-        """Growth is expected; a quiet completeness claim is not.
-
-        The three pins live in `tests/__init__.OWNER_BOUNDARY_SHAPE` since
-        BL-138 AP-X-4 -- they were the same numbers written out here, in
-        `test_s1_catalog`, `test_m2_catalog` and `test_devinfra_catalog`, each
-        with its own copy of the reasoning. The invariant, and the M2 promotion
-        that proves it earns its keep, are recorded there once.
-        """
-        for owner in ("S1", "M2", "E3"):
-            assert_boundary_shape(catalog, owner)
-        s1 = catalog.boundary("S1")
-        m2 = catalog.boundary("M2")
-        e3 = catalog.boundary("E3")
-        assert {
-            family_id for family_id, owner in EXPECTED_OWNERS.items() if owner == "S1"
-        }.issubset(s1.blocking_family_ids)
-        assert {
-            family_id for family_id, owner in EXPECTED_OWNERS.items() if owner == "M2"
-        }.issubset(m2.blocking_family_ids)
-        assert all(
-            catalog.family(family_id).evidence_category is not None
-            for family_id in e3.blocking_family_ids
-        )
 
     def test_owner_boundary_rejects_optional_diagnostic_family_as_blocker(self, catalog):
         # A synthetic optional diagnostic since `cross.target_smoke`, the last

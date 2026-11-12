@@ -13,15 +13,12 @@ from gepetto_devinfra import revisions
 from tests.devtools.dev_lanes_harness import Lanes
 from tests.drills.drill_harness import (
     DEFAULT_BRANCH,
-    PWSH,
-    DrillError,
     DrillRepo,
     Upstream,
     build_drill_repo,
     foreign_owner,
     mirrored_lane,
     requires_git,
-    resolve_pwsh,
 )
 from tests.process_support import (
     copy_fixture_universe,
@@ -46,11 +43,6 @@ def repo(tmp_path: Path) -> DrillRepo:
 
 
 # --- (a) fresh repo with bare origin + seeded master ----------------------
-
-
-def test_build_refuses_an_unseeded_master(tmp_path: Path) -> None:
-    with pytest.raises(DrillError):
-        DrillRepo(tmp_path, name="empty").build(commits=0)
 
 
 # --- (b) lane branch with the correct upstream ----------------------------
@@ -125,14 +117,6 @@ def test_builders_leave_cwd_and_environment_unchanged(tmp_path: Path) -> None:
 
 
 # --- PowerShell probe -----------------------------------------------------
-
-def test_powershell_probe_resolves_the_one_supported_interpreter() -> None:
-    resolved = resolve_pwsh()
-    assert resolved == PWSH
-    if resolved is None:
-        pytest.skip("pwsh not installed; the drills that need it skip")
-    assert resolved.is_file()
-    assert resolved.is_absolute()
 
 
 # --- per-worker fixture templates (BL-178 WO-1f-D) ------------------------

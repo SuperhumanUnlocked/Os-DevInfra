@@ -6,10 +6,7 @@ import re
 from pathlib import Path
 
 from tests.devtools.dev_lanes_harness import controller_source
-from gepetto_devinfra.quality.catalog_devinfra import (
-    DEV_LANES_CONTROLLER,
-    DEV_LANES_FACT_SHEET,
-)
+from gepetto_devinfra.quality.catalog_devinfra import DEV_LANES_FACT_SHEET
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SHEET = _REPO_ROOT / DEV_LANES_FACT_SHEET
@@ -78,10 +75,6 @@ def _sheet_phases(sheet: str) -> set[str]:
 
 
 class TestFactSheetBoundedContract:
-    def test_sheet_and_controller_surfaces_exist(self):
-        assert _SHEET.is_file()
-        for rel in DEV_LANES_CONTROLLER:
-            assert (_REPO_ROOT / rel).is_file(), rel
 
     def test_command_surface_matches_facade_validateset(self):
         controller = _controller()

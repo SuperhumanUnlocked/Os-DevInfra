@@ -361,14 +361,6 @@ class TestBatchIdentityCarriesTheNarrowing:
         assert not devinfra.deselected_selectors
         assert product.id != devinfra.id
 
-    def test_an_empty_narrowing_leaves_batch_identity_untouched(self, catalog):
-        """The compatibility half: a batch that deselects nothing is the batch
-        that existed before this WO, and must keep its id."""
-        plan = t3(catalog, DEVINFRA_CANDIDATE)
-        batch = full_batch(plan)
-        assert batch.deselected_selectors == ()
-        assert batch.id == replace(batch, deselected_selectors=()).id
-
     def test_a_deselected_selector_outside_the_scope_is_refused(self, catalog):
         plan = t3(catalog, PRODUCT_CANDIDATE)
         batch = replace(

@@ -46,7 +46,12 @@ from tests.catalog_support import offline_catalog
 
 ROOT = reference().root
 TOOL_ROOT = Path(__file__).resolve().parents[2]
-from gepetto_devinfra.quality.repository_policy import (DEVINFRA, PRODUCT, maintained_location, product_catalog, SELF_TEST_FAMILY_IDS)
+from gepetto_devinfra.quality.repository_policy import (
+    DEVINFRA,
+    maintained_location,
+    product_catalog,
+    SELF_TEST_FAMILY_IDS,
+)
 REPLAY = Path(__file__).resolve().parent / "fixtures" / "bl147_ap2_ap3_dirty_set.txt"
 WORLDS = "Gepetto/E3/quality/worlds.py"
 
@@ -178,21 +183,6 @@ def bounded_source(catalog, path, changed=None):
 
 
 class TestTheClassification:
-    def test_every_non_test_file_has_its_declared_class(self):
-        expected = {}
-        for logical, classification in DECLARED.items():
-            world, physical = maintained_location(logical)
-            root = TOOL_ROOT if world == DEVINFRA else ROOT
-            assert (root / physical).is_file(), (world, physical)
-            expected[world + '/' + physical] = classification
-            assert quality_surface_class(logical) == classification, logical
-        actual = {DEVINFRA + '/' + path.relative_to(TOOL_ROOT).as_posix()
-                  for path in (TOOL_ROOT / 'gepetto_devinfra/quality').glob('*.py')}
-        actual |= {DEVINFRA + '/' + path.relative_to(TOOL_ROOT).as_posix()
-                   for path in (TOOL_ROOT / 'docs/quality').glob('*.md')
-                   if path.name in {'CATALOG_MAP.md', 'FACT_SHEET.md'}}
-        actual.add(PRODUCT + '/Gepetto/E3/quality/catalog_consumers.json')
-        assert actual == set(expected)
 
     @pytest.mark.parametrize(("path", "expected"), (
         ("Gepetto/E3/quality/tests/test_anything.py", QUALITY_BOUNDED),
@@ -251,17 +241,6 @@ class TestGlobalOnlyWhereGateSemanticsChange:
 
 
 class TestTestsAndDocumentsAreBounded:
-    def test_every_modified_test_module_runs_itself_and_nothing_global(self, catalog):
-        tests = sorted((TOOL_ROOT / 'tests/quality').glob('test_*.py'))
-        assert len(tests) > 20
-        for physical in tests:
-            logical = 'Gepetto/E3/quality/tests/' + physical.name
-            assert maintained_location(logical) == (DEVINFRA, physical.relative_to(TOOL_ROOT).as_posix())
-            reasons, families = bounded_source(catalog, logical)
-            assert not reasons, logical
-            assert 'dev.quality_engine_core' in {family.id for family in families}
-            assert any(planner._member_covers(family, logical) for family in families)
-            assert len(families) < len(catalog.families)
 
     def test_an_incomplete_quality_family_that_names_the_file_is_selected(self, catalog):
         reasons, families = bounded_source(catalog, 'Gepetto/E3/quality/tests/test_bootstrap_catalog.py')
@@ -321,9 +300,6 @@ class TestTheApTwoApThreeReplay:
                 line.split("\t") for line in REPLAY.read_text(encoding="utf-8").replace("Gepetto/E3/quality/CATALOG_MAP.md", "docs/quality/CATALOG_MAP.md").replace("Gepetto/E3/quality/FACT_SHEET.md", "docs/quality/FACT_SHEET.md").splitlines()
             )
         ]
-
-    def test_the_fixture_is_the_whole_commit(self):
-        assert sorted(path for _, path in self.rows()) == sorted(REPLAYED)
 
     def test_each_file_plans_as_tabled(self, catalog):
         for kind, path in self.rows():

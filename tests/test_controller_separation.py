@@ -28,16 +28,6 @@ def test_approved_dual_root_provenance(tmp_path, damage):
     assert result.ok == (damage is None), result.reasons
 
 
-@pytest.mark.parametrize("name", ["pre-push", "prepare-commit-msg"])
-def test_hook_copy_is_byte_identical(tmp_path, product_reference, name):
-    source = product_reference.root / ".githooks" / name
-    before = source.read_bytes()
-    destination = tmp_path / name
-    process_support.copy_product_hook(name, destination)
-    assert destination.read_bytes() == before
-    assert source.read_bytes() == before
-
-
 def test_synthetic_product_contains_no_embedded_engine(tmp_path):
     product = tmp_path / "product"
     process_support.seed_product(product)

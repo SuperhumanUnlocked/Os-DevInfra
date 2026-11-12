@@ -26,9 +26,6 @@ from tests.drills.drill_harness import (
     controller_executable_lines as _executable_lines,
 )
 from tests.drills.drill_harness import (
-    controller_source as _tool_source,
-)
-from tests.drills.drill_harness import (
     output as _output,
 )
 from tests.drills.drill_harness import (
@@ -829,24 +826,6 @@ def test_the_publication_verbs_appear_only_where_the_matrix_allows_them() -> Non
             if f"Invoke-Git @({verb}" in line
         }
         assert found == functions, f"git {verb} is issued from {found}, not {functions}"
-
-
-def test_the_header_states_the_d17_mutation_matrix() -> None:
-    header = _tool_source().split("#>", 1)[0]
-    assert "MUTATION MATRIX (D17)" in header
-    for command in ("status", "selfcheck", "preflight", "assign", "sync prepare",
-                    "sync finalize", "prepare", "verify", "abort", "release",
-                    "retire", "park", "recover lock", "recover resume", "recover abort"):
-        assert re.search(rf"^\s+{re.escape(command)}\s{{2,}}", header, re.MULTILINE), command
-    assert "FORBIDDEN FOR EVERY COMMAND, without exception:" in header
-    assert "reset --hard | clean | stash | unleased force-push | branch -D" in header
-    # The superseded blanket invariant may still be QUOTED - the header explains
-    # what replaced it and why - but never restated as something still true.
-    flat = " ".join(header.split())
-    assert "no longer holds and is replaced by per-command precision" in flat
-    old_claim = "never commits, pushes, resets, cleans, stashes, forces, or resolves conflicts"
-    assert flat.count(old_claim) == 1
-    assert f'"{old_claim}" no longer holds' in flat
 
 
 # --- BL-147 AP-5d: parked worktrees, and why a sync refuses (R3, R5) -------

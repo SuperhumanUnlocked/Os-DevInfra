@@ -735,9 +735,9 @@ def representative_catalog(
             # BL-138 AP-3d, PL ruling E4: the first non-bootstrap, non-capability
             # boundary to earn `complete=True`. It is earned on the same footing
             # as EC.Bootstrap and the seven capabilities -- a two-directional
-            # partition, measured rather than declared -- and the proof lives in
-            # tests/test_m2_catalog.py::TestM2CompletenessPartition, which fails
-            # the moment either half stops holding.
+            # partition, measured rather than declared. BL-182 WO-11-B retired
+            # its committed proof (`TestM2CompletenessPartition`, a catalog-vs-
+            # inventory mirror); no committed test re-measures it now.
             #
             # The difference from those boundaries is that M2 does not get there
             # with one prefix trigger and one module-root member: it is

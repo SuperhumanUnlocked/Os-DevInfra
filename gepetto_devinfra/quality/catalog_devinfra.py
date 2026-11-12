@@ -24,47 +24,6 @@ DEPENDENCY_CONTRACT_TRIGGERS: tuple[str, ...] = tuple(sorted(DEPENDENCY_CONTRACT
 PYTEST_PROVIDER = "pytest"
 ELEVATED_PYTEST_PROVIDER = "pytest_elevated"
 
-DEV_INFRA_FAMILY_IDS: tuple[str, ...] = (
-    "dev.lane_provenance",
-    "dev.shell_python_identity",
-    "dev.gate_declaration",
-    "dev.basetemp_privilege_isolation",
-    "dev.run_result_contract",
-    "dev.dependency_surface_preflight",
-    "dev.environment_mutation",
-    "dev.integration_candidate_state_machine",
-    "dev.gate_evidence_verified",
-    "dev.mutation_sentinel",
-    "dev.lanes_fact_sheet_consistency",
-    "dev.catalog_map_consistency",
-    "dev.mirror_parity",
-    "dev.bound_export_execution",
-    # BL-138 AP-3c WO-5. `dev.t0_parallel_policy` takes back the twelve cases
-    # AP-6 WO-4 parked inside `TestBasetempCollisions` to avoid a catalog edit;
-    # `dev.quality_engine_surface` (split into the five `dev.quality_*` Families
-    # at BL-147 AP-3) named the 595 engine nodes that ran under every GLOBAL
-    # sweep and were claimed by nothing.
-    "dev.t0_parallel_policy",
-    "dev.quality_engine_core",
-    "dev.quality_catalog",
-    "dev.quality_gate_timing",
-    "dev.quality_node_trace",
-    # BL-178 WO-1h-A (F178-14): `dev.quality_engine_tests` folded into
-    # `dev.quality_engine_core`; both selected the same suite, only their triggers differed.
-    # BL-138 AP-7b. The engine Families claim every node under
-    # `E3/quality/tests`; this one claims a property instead -- the one place the
-    # changeset stops describing bytes and starts describing the operating
-    # system.
-    "dev.worktree_mode_observation",
-    # BL-161 AP-1b. The dev-binary channel was the last unclaimed surface in
-    # `tools/`: measured on plan `sha256:f9311496...`, editing the fetcher or its
-    # manifest produced `INCOMPLETE_EDGE` and swept 88 of 95 Families into a
-    # GLOBAL T2 that still executed nothing testing the change.
-    "dev.dev_binary_channel",
-    # BL-162 AP-3 WO-3-B1. `tools/release/**`, the materializer of release roots.
-    "dev.release_tooling",
-)
-
 # BL-138 AP-7b. `source.py` maps live inode state onto Git's mode vocabulary,
 # and the module that proves it. Both are triggers so an edit to either re-runs
 # the proof: every other field in a snapshot is a digest of content this code
@@ -260,13 +219,6 @@ DEV_LANES_FORBIDDEN = "Gepetto/E3/devtools/tests/test_dev_lanes_forbidden.py"
 DEV_LANES_FACT_SHEET_TESTS = (
     "Gepetto/E3/devtools/tests/test_dev_lanes_fact_sheet.py"
 )
-DEV_LANES_MATRIX_MODULES: tuple[str, ...] = (
-    DEV_LANES_STATE,
-    DEV_LANES_GATE,
-    DEV_LANES_MUTATION,
-    DEV_LANES_DEPENDENCY,
-    DEV_LANES_FORBIDDEN,
-)
 LIFECYCLE_DRILLS = "Gepetto/E3/tests/test_lifecycle_drills.py"
 CONTROL_STATE_DRILLS = "Gepetto/E3/tests/test_control_state_drills.py"
 PARK_DRILLS = "Gepetto/E3/tests/test_park_drills.py"
@@ -354,8 +306,7 @@ QUALITY_NODE_TRACE_TESTS: tuple[str, ...] = (
 DEP_SURFACE_TESTS = "Gepetto/E3/devtools/tests/test_dep_surface.py"
 _DEP_SURFACE_CLASSES: tuple[str, ...] = tuple(
     f"{DEP_SURFACE_TESTS}::{name}"
-    for name in ("TestClassify", "TestScan", "TestChangedFiles", "TestRender",
-                 "TestMaintenanceExemption")
+    for name in ("TestClassify", "TestScan", "TestChangedFiles", "TestRender")
 )
 WORLD_LOCK_PARITY = f"{DEP_SURFACE_TESTS}::TestWorldLockParity"
 #: The only `cross` Families, each with the reason its ONE oracle necessarily
@@ -507,11 +458,6 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
                 _member(
                     f"{lane_exec}::TestWrapperContract::test_provenance_failure_blocks_before_shell_resolution"
                 ),
-                # BL-138. `-PowerShellPath` is the override half of "binds a
-                # resolved PowerShell 7 child without fallback", and it sits at
-                # module level rather than in one of the classes above, which is
-                # the only reason it was owned by nothing.
-                _member(f"{lane_exec}::test_override_selects_the_given_executable"),
             ),
         ),
         _family(

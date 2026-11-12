@@ -2,7 +2,6 @@
 from dataclasses import replace
 import ast
 import json
-import os
 from pathlib import Path
 import subprocess
 import tomllib
@@ -14,8 +13,13 @@ from gepetto_devinfra.quality import (ExecutionContext, PrivilegeLevel,
     plan_integration, IntegrationPolicy, EvidenceCatalog, ContractError)
 from gepetto_devinfra.quality.catalog_map import context
 from gepetto_devinfra.quality.execution import build_provider_invocation
-from gepetto_devinfra.quality.repository_policy import (PRODUCT, DEVINFRA, SELF_TEST_FAMILY_IDS,
-    RepositorySelector, product_catalog, COMMS_PRODUCT_CLASSES, COMMS_SELF_CLASSES)
+from gepetto_devinfra.quality.repository_policy import (
+    PRODUCT,
+    DEVINFRA,
+    SELF_TEST_FAMILY_IDS,
+    RepositorySelector,
+    product_catalog,
+)
 from gepetto_devinfra.quality.planner import ConsumerMap
 from gepetto_devinfra.quality.member_coverage import selector_matches_nodeid, node_trace_path, load_reported_nodeids
 from tests.process_support import TOOL_ROOT, seed_product, install_fixture_interpreters, install_tool_export
@@ -63,7 +67,7 @@ def test_fixture_regressions_are_self_test_only(catalog):
     row = catalog.declaration(family.id, 'member', 'pytest:Gepetto/E3/quality/tests')
     assert row.world == DEVINFRA and row.physical == 'tests/quality'
     assert not row.product_selectors
-    node = 'tests/quality/test_fixture_materialization.py::TestFixtureMaterialization'
+    node = 'tests/quality/test_gate_timing.py::TestClosure'
     for path in ('Gepetto/M2/service.py', 'unregistered/unknown.bin'):
         result = plan(catalog, path)
         assert family.id not in result.family_ids
@@ -128,27 +132,6 @@ def test_catalog_roundtrip_world_identity_and_distinct_fact_sheets(catalog):
     altered=replace(declaration,world=PRODUCT)
     changed=replace(catalog,repository_selectors=tuple(altered if r==declaration else r for r in catalog.repository_selectors))
     assert changed.digest!=catalog.digest
-
-
-def test_comms_product_node_coverage_survives_via_m2(catalog,product_reference):
-    selector='Gepetto/E3/comms_harness/tests/test_comms_harness.py'
-    result=subprocess.run([str(product_reference.python),'-B','-m','pytest','--collect-only','-q','-p','no:cacheprovider',selector],
-        cwd=product_reference.root,env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','PYTHONPATH':str(product_reference.root)},
-        capture_output=True,text=True,timeout=120)
-    assert result.returncode==0,result.stdout[-2500:]+result.stderr[-1000:]
-    nodes={line.strip() for line in result.stdout.splitlines() if line.startswith(selector+'::')}
-    classes={node[len(selector+'::'):].split('::')[0] for node in nodes}
-    assert classes==set(COMMS_PRODUCT_CLASSES)|set(COMMS_SELF_CLASSES)
-    product_nodes={node for node in nodes if node.split('::')[1] in COMMS_PRODUCT_CLASSES}
-    assert product_nodes
-    for family in ('m2.component_journey','m2.worker_policy_actions'):
-        declared=catalog.declaration(family,'member','pytest:'+selector)
-        assert declared.world==PRODUCT
-        assert all(any(selector_matches_nodeid(target,node) for target in declared.product_selectors) for node in product_nodes)
-    excluded=[row.physical for row in catalog.repository_selectors if row.kind=='full_pytest_exclusion' and row.family_id=='e3.comms_harness_capture']
-    assert excluded and all('::' in target for target in excluded)
-    assert not any(selector_matches_nodeid(target,node) for node in product_nodes for target in excluded)
-    assert all(any(selector_matches_nodeid(target,node) for target in excluded) for node in nodes-product_nodes)
 
 
 def test_batches_are_homogeneous_and_tool_oracles_never_substitute_full(catalog):

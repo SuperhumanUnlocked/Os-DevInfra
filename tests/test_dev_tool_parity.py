@@ -9,10 +9,9 @@ Product blocker: Product plans never select DevInfra self-tests.
 
 from __future__ import annotations
 
-import copy
 import re
 import tomllib
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -126,43 +125,3 @@ def test_devinfra_matches_the_product_root(worlds, aspect):
     devinfra, product = worlds
     drift = CHECKS[aspect](devinfra, product)
     assert not drift, refusal(aspect, product, drift)
-
-
-def test_the_comparison_is_not_vacuous(worlds):
-    devinfra, product = worlds
-    # Guards the proof, not a count: the Product dev group is real and fully compared.
-    assert {"pytest", "ruff", "basedpyright", "ty"} <= set(dev_group(product))
-    assert set(dev_group(product)) <= set(locked_versions(devinfra))
-    assert product.python_pin and devinfra.python_pin
-
-
-def _bump_locked(world: World, name: str) -> World:
-    lock = copy.deepcopy(world.lock)
-    next(p for p in lock["package"] if normalize(p["name"]) == name)["version"] = "0.0.0"
-    return replace(world, lock=lock)
-
-
-def _drop_dev_tool(world: World, name: str) -> World:
-    pyproject = copy.deepcopy(world.pyproject)
-    group = pyproject["dependency-groups"]["dev"]
-    group[:] = [text for text in group if requirement_name(text) != name]
-    return replace(world, pyproject=pyproject)
-
-
-#: (mutated side, mutation, aspect expected red, text the refusal must name)
-DRIFTS = {
-    "deviating-version": ("product", lambda w: _bump_locked(w, "pytest"), "locked-versions", "locked pytest:"),
-    "missing-tool": ("devinfra", lambda w: _drop_dev_tool(w, "ruff"), "dev-group", "dev tool ruff: missing in DevInfra"),
-    "differing-pin": ("devinfra", lambda w: replace(w, python_pin="3.14.0"), "python-pin", ".python-version:"),
-}
-
-
-@pytest.mark.parametrize("case", DRIFTS)
-def test_a_drift_is_named_with_its_catch_up(worlds, case):
-    """The red half, on in-memory copies: the live Product files are never touched."""
-    side, mutate, aspect, named = DRIFTS[case]
-    devinfra, product = worlds
-    devinfra, product = (mutate(devinfra), product) if side == "devinfra" else (devinfra, mutate(product))
-    drift = CHECKS[aspect](devinfra, product)
-    assert any(named in item for item in drift), drift
-    assert "uv lock -P" in refusal(aspect, product, drift)

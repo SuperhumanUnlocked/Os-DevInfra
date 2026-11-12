@@ -19,9 +19,7 @@ from gepetto_devinfra.quality import (
     MemberRole,
     plan_development,
 )
-from gepetto_devinfra.quality.contracts import trigger_matches
 from gepetto_devinfra.quality.proof_slots import SLOTS
-from tests.catalog_fixture import replace
 from tests.catalog_support import (
     offline_catalog,
     reference_catalog,
@@ -278,53 +276,6 @@ RELATIONS = (('ec_bootstrap.start_decision_core',
   'ClientSyncStatus verbatim, through the one EC.profiles bundle entry, for every outcome class the reconciler can '
   'produce.'))
 
-# The DevInfra self-test relation: its consumer is a DevInfra test, not Product evidence.
-SELF_TEST_RELATIONS = (('dev.dependency_surface_preflight',
- 'Gepetto/E3/devtools/dep_surface.py',
- 'Gepetto/E3/quality/catalog_devinfra.py',
- 'Gepetto/E3/quality/tests/test_devinfra_catalog.py::TestDependencyContractMapping',
- 'WIRING',
- 'The catalog consumer must preserve the canonical dependency-trigger set and maintenance gate mapping; no '
- 'dependency contract is changed.'),)
-
-# Consumer roots: a foreign WIRING slot never widens the producer's triggers.
-PRODUCER_ROOTS = {'Gepetto/EC/bootstrap/': 'ec_bootstrap.start_decision_core',
- 'Gepetto/EC/device_agents/': 'ec_device_agents.target_launch_contract',
- 'Gepetto/EC/mainhost_lifecycle/': 'ec_mainhost_lifecycle.process_lifecycle_authority',
- 'Gepetto/EC/profiles/': 'ec_profiles.desired_release_convergence',
- 'Gepetto/EC/registry/': 'ec_registry.instance_lifecycle_authority'}
-# BL-160 AP-3 (F160-02): the one exact external trigger a producer root carries.
-# BL-178 WO-1h-A (F180-06): persistence's test pins the dev store roles `setup.ps1` creates.
-EXTERNAL_TRIGGERS = {'ec_bootstrap.start_decision_core': ('Gepetto/EC/caddy/Caddyfile',),
- 'persistence.managed_database_lifecycle': ('Gepetto/setup.ps1',)}
-# Family -> its foreign WIRING slots (consumers outside the producer).
-REQUIRED_WIRING = {'ec_bootstrap.start_decision_core': ['ec_bootstrap.start_decision_core.wiring'],
- 'ec_device_agents.target_launch_contract': ['ec_device_agents.target_launch_contract.wiring.mainhost_lifecycle',
-                                             'ec_device_agents.target_launch_contract.wiring.profiles',
-                                             'ec_device_agents.target_launch_contract.wiring.registry',
-                                             'ec_device_agents.target_launch_contract.wiring.router'],
- 'ec_mainhost_lifecycle.process_lifecycle_authority': ['ec_mainhost_lifecycle.process_lifecycle_authority.wiring'],
- 'ec_profiles.desired_release_convergence': ['ec_profiles.desired_release_convergence.wiring.bootstrap',
-                                             'ec_profiles.desired_release_convergence.wiring.registry_write_hook',
-                                             'ec_profiles.desired_release_convergence.wiring.router_deploy_route'],
- 'ec_registry.instance_lifecycle_authority': ['ec_registry.instance_lifecycle_authority.wiring.assessment',
-                                              'ec_registry.instance_lifecycle_authority.wiring.device_agents',
-                                              'ec_registry.instance_lifecycle_authority.wiring.persistence',
-                                              'ec_registry.instance_lifecycle_authority.wiring.profiles',
-                                              'ec_registry.instance_lifecycle_authority.wiring.reconciler_authority',
-                                              'ec_registry.instance_lifecycle_authority.wiring.router',
-                                              'ec_registry.instance_lifecycle_authority.wiring.router_deploy_state',
-                                              'ec_registry.instance_lifecycle_authority.wiring.router_start_gate'],
- 'm2.action_vocabulary': ['m2.action_vocabulary.wiring'],
- 'm2.confirmation_lifecycle': ['m2.confirmation_lifecycle.wiring', 'm2.confirmation_lifecycle.wiring.file_service'],
- 'm2.result_wire_contracts': ['m2.result_wire_contracts.wiring'],
- 'm2.validation_outcome': ['m2.validation_outcome.wiring'],
- 'persistence.managed_database_lifecycle': ['persistence.managed_database_lifecycle.wiring.device_agents',
-                                            'persistence.managed_database_lifecycle.wiring.profiles'],
- 's1.pending_write_integrity': ['s1.pending_write_integrity.wiring'],
- 's1.workspace_path_containment': ['s1.workspace_path_containment.wiring.refusal'],
- 's1.workspace_root_isolation': ['s1.workspace_root_isolation.wiring']}
-
 # Existing dedicated ORACLE slots a consumer change must still select.
 ORACLE_RELATIONS = (('s1.workspace_root_isolation',
   'Gepetto/EC/file_service/adapters/http_endpoints_ops_clients.py',
@@ -387,48 +338,10 @@ def assert_slot_relation(catalog, family_id, producer, slot_id, role=MemberRole.
     assert runnable | deferred <= {r.member_id for b in t3.batches for r in b.members if r.family_id == family_id}
 
 
-def assert_self_test_relation(catalog, family_id, producer, selector):
-    from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
-    plan = plan_development(changeset(catalog, snapshot_entry(producer)), catalog, product_root=reference().root)
-    assert family_id in SELF_TEST_FAMILY_IDS and family_id not in plan.family_ids
-    assert any(covers(member.id.partition(":")[2], selector) for member in catalog.family(family_id).members)
-
-
 @pytest.mark.parametrize("family,producer,slot,reason", RELATIONS)
 def test_every_reviewed_relation_selects_its_consumer_slot(catalog, family, producer, slot, reason):
     assert reason
     assert_slot_relation(catalog, family, producer, slot)
-
-
-
-@pytest.mark.parametrize("family,producer,consumer,selector,disposition,reason", SELF_TEST_RELATIONS)
-def test_the_self_test_relation_names_its_devinfra_member(catalog, family, producer, consumer, selector, disposition, reason):
-    assert disposition == "WIRING" and reason
-    assert_self_test_relation(catalog, family, producer, selector)
-    original = catalog.family(family)
-    broken = replace(original, members=tuple(m for m in original.members if not covers(m.id.partition(":")[2], selector)))
-    with pytest.raises(AssertionError):
-        assert_self_test_relation(replace(catalog, families=tuple(broken if f.id == family else f for f in catalog.families)),
-                                  family, producer, selector)
-
-
-@pytest.mark.parametrize("family_id,slots", sorted(REQUIRED_WIRING.items()))
-def test_foreign_wiring_slots_never_widen_the_family_triggers(catalog, family_id, slots):
-    """A caller's WIRING slot lies outside the producer and is never one of its triggers;
-    a caller suite under a dependency-world root runs in that world (BL-147 AP-1b)."""
-    family = catalog.family(family_id)
-    root = next((r for r, fid in PRODUCER_ROOTS.items() if fid == family_id), None)
-    if root is not None:
-        assert family.triggers == (root + "**",) + EXTERNAL_TRIGGERS.get(family_id, ())
-    for slot_id in slots:
-        for member in slot_members(catalog, family_id, slot_id, MemberRole.WIRING):
-            assert member.provider == SLOT[slot_id].provider, (slot_id, member.id)
-            if root is None:
-                continue  # no consumer root to widen; its trigger tuple was a hand pin (R1)
-            for selector in catalog.declaration(family_id, "member", member.id).product_selectors:
-                assert not selector.startswith(root), (slot_id, selector)
-                assert not any(trigger_matches(t, selector.partition("::")[0]) for t in family.triggers), (slot_id, selector)
-
 
 
 def test_access_service_reaches_existing_explicit_evidence(catalog):

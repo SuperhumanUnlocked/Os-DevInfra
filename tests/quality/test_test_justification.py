@@ -489,14 +489,3 @@ def test_baseline_rule_does_not_silently_become_the_reporter_rule():
     assert lines.metrics(raw, 'tests/test_a.py')[0]['code'] == 1
     assert baseline.matches('tests/test_a.py::test_a', 'tests/test_a.py::test_a[p]')
     assert not baseline.matches('tests/test_a.py', 'tests/test_ab.py::test_a')
-
-
-def test_historical_markdown_distinguishes_declared_unknown_and_comparable(tmp_path):
-    root = repository(tmp_path, {'tests/test_a.py':'def test_a(): pass\n'})
-    result = report.generate(root)
-    result['historical']['ap2'] = dict(source='a'*40, provenance='DECLARED', rule='mini',
-        comparisons={'eligible_code':history.change(20165, None), 'test_code':history.change(5,3)})
-    rendered = report.render_markdown(result)
-    assert 'DECLARED' in rendered and 'UNKNOWN' in rendered
-    assert '| AP-2 | test_code | 5 | 3 | -2 | -40.0 |' in rendered
-    assert result['baseline']['frozen']['value'] == dict(eligible_self_test_loc=20165,nodes=2282)

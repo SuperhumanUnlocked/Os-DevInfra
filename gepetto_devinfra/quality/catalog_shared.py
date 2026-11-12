@@ -441,9 +441,8 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
             # so an API change there would land green and break them later.
             #
             # Owner is M2, NOT MK, and that is load-bearing: a family owned by MK
-            # would join the MK boundary's blocking set and break
-            # `test_every_owned_selector_lies_inside_the_boundary`, because its
-            # evidence deliberately lives outside the prefix. Same shape as
+            # would join the MK boundary's blocking set, although its evidence
+            # deliberately lives outside the MK prefix. Same shape as
             # `cross.failure_vocabulary`, which is M2-owned and binds S1 and
             # WorkerBee evidence.
             (

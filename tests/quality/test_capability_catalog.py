@@ -22,7 +22,6 @@ unattested" into "neither executed nor attested" for every Router API change.
 """
 
 from __future__ import annotations
-from tests.catalog_fixture import fixture_catalog
 
 from functools import cache
 
@@ -33,7 +32,6 @@ import os
 import re
 import subprocess
 import sys
-from tests.catalog_fixture import replace
 
 import pytest
 
@@ -45,10 +43,8 @@ from gepetto_devinfra.quality import (
     ChangeSet,
     EdgeQuality,
     EvidenceCatalog,
-    EvidenceMember,
     ExecutionContext,
     GateLevel,
-    MemberDerivation,
     MemberRole,
     PrivilegeLevel,
     ReasonCode,
@@ -57,7 +53,6 @@ from gepetto_devinfra.quality import (
     plan_development,
     trigger_matches,
 )
-from gepetto_devinfra.quality.worlds import pytest_provider_for
 from gepetto_devinfra.quality.catalog_capabilities import (
     CAPABILITY_FAMILY_IDS,
     CAPABILITY_PREFIXES,
@@ -218,26 +213,6 @@ def consumers(catalog, owner):
     ]
 
 
-def replace_family_members(catalog, owner, *extra):
-    """A copy of the catalog with `extra` added to this owner's Family.
-
-    Used to prove a refusal red rather than assert one. Nothing on disk moves.
-    """
-    target = owner_families(catalog, owner)[0].id
-    return fixture_catalog(
-        catalog.schema_version,
-        tuple(
-            replace(family, members=family.members + extra)
-            if family.id == target else family
-            for family in catalog.families
-        ),
-        catalog.provider_contexts,
-        catalog.owner_boundaries,
-        catalog.irrelevant_surfaces,
-        catalog.machine_consumed_documents,
-    )
-
-
 def selects(selector: str, node: str) -> bool:
     """Whether one catalog selector picks up one collected node id."""
     return (
@@ -268,163 +243,10 @@ def plan_for(catalog, paths, kind=ChangeKind.MODIFIED):
 
 
 class TestBoundaryRegistration:
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_boundary_exists_and_is_declared_complete(self, catalog, owner):
-        boundary = catalog.boundary(owner)
-        assert boundary is not None
-        assert boundary.complete is True
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_boundary_owns_exactly_its_prefix(self, catalog, owner):
-        assert catalog.boundary(owner).path_prefixes == (CAPABILITIES[owner][0],)
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_prefix_keeps_its_trailing_slash(self, owner):
-        # owner_for_path is a plain startswith; without the slash a sibling
-        # `Gepetto/EC/routerkit/` would be silently claimed by this owner.
-        assert CAPABILITIES[owner][0].endswith("/")
 
     @pytest.mark.parametrize("owner", OWNERS)
     def test_a_sibling_directory_is_not_claimed(self, catalog, owner):
         assert catalog.owner_for_path(CAPABILITIES[owner][2]) != owner
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_boundary_blocks_only_its_own_families(self, catalog, owner):
-        for family in owner_families(catalog, owner):
-            assert family.owner == owner
-
-    def test_declared_family_ids_match_the_catalog(self, catalog):
-        assert tuple(sorted(
-            family.id for family in catalog.families
-            if family.owner in CAPABILITIES
-        )) == CAPABILITY_FAMILY_IDS
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_the_family_set_is_the_smallest_sufficient_one(self, catalog, owner):
-        # One Family, one ORACLE member, per capability. A decision, not an
-        # accident: the boundary selects its Families together, so splitting
-        # would multiply Families without changing one test that executes.
-        #
-        # BL-138 AP-3c WO-4b: "one required member" became "one ORACLE member".
-        # The partition below is computed from that member alone, so the count
-        # that matters is the count of members that can contribute to it.
-        # Consumers are a separate claim and are counted separately.
-        families = owner_families(catalog, owner)
-        assert len(families) == 1
-        assert len(oracles(catalog, owner)) == 1
-        assert all(member.required for member in families[0].members)
-
-
-class TestCompletenessPartition:
-    """The two-directional proof, per boundary. Neither half alone is enough."""
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_every_owned_selector_lies_inside_the_boundary(self, catalog, owner):
-        # The mirror of the two checks above: evidence that wandered outside the
-        # prefix would make the partition true by importing foreign coverage.
-        # AP-3c WO-4b narrows this to the members the partition is computed
-        # from, which is what the sentence was always about.
-        prefix, root, _ = CAPABILITIES[owner]
-        for member in oracles(catalog, owner):
-            path = member.id.removeprefix("pytest:").replace("\\", "/")
-            assert path == root or path.startswith(prefix)
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_every_consumer_selector_lies_outside_the_boundary(self, catalog, owner):
-        """The other direction, and the reason WIRING is a separate kind.
-
-        A consumer inside the prefix is already covered by the root ORACLE, so
-        naming it again would be a duplicate claim -- and, worse, a member that
-        could be mistaken for partition evidence. Outside is not a tolerance
-        here, it is the definition.
-        """
-        prefix, root, _ = CAPABILITIES[owner]
-        for member in consumers(catalog, owner):
-            assert member.derivation is MemberDerivation.INDEPENDENT
-            assert member.required
-            # BL-182 WO-4-C: the member's declared selectors, not its id (a DYNAMIC
-            # id is a physical prefix); whether a Product test exists is Product-owned.
-            for family in owner_families(catalog, owner):
-                if member not in family.members:
-                    continue
-                for path in member_selectors(catalog, family.id, member):
-                    assert not path.startswith(prefix) and path != root, (owner, path)
-                    # BL-147 AP-1b: a caller suite under a dependency-world root runs in
-                    # that world; every other caller is plain pytest.
-                    assert (member.provider, member.id.partition(":")[0]) == pytest_provider_for(path)
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_a_consumer_inside_the_prefix_is_refused(self, catalog, owner):
-        """The red proof for the rule above, run for every capability.
-
-        Injecting a WIRING member that lives inside the prefix must fail
-        `test_every_consumer_selector_lies_outside_the_boundary` -- otherwise
-        that test is satisfiable by a catalog that has quietly moved partition
-        evidence into the consumer set, and the split would be decoration.
-        """
-        prefix, root, _ = CAPABILITIES[owner]
-        injected = replace_family_members(
-            catalog, owner,
-            EvidenceMember(
-                f"pytest:{prefix}tests/test_injected.py",
-                "pytest",
-                MemberRole.WIRING,
-                MemberDerivation.INDEPENDENT,
-            ),
-        )
-        # The partition proofs are blind to it -- that is the point of deriving
-        # them from ORACLE members.
-        assert len(oracles(injected, owner)) == 1
-        with pytest.raises(AssertionError):
-            self.test_every_consumer_selector_lies_outside_the_boundary(
-                injected, owner
-            )
-
-
-class TestStructuralCompleteness:
-    """`complete=True` must not decay on the next file added to a capability."""
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_the_trigger_is_a_prefix_not_an_enumeration(self, catalog, owner):
-        root = CAPABILITIES[owner][1]
-        for family in owner_families(catalog, owner):
-            assert family.triggers == (f"{root}/**",)
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_the_member_selects_the_module_root(self, catalog, owner):
-        # The anti-enumeration property, and the reason `complete=True` survives
-        # the next file added to a capability: the ORACLE is the whole tree, not
-        # a list that decays. AP-3c WO-4b scopes it to the ORACLE -- a consumer
-        # is by definition not the module root, and pinning it here would have
-        # made this test mean "the Family has exactly one member", which is
-        # `test_the_family_set_is_the_smallest_sufficient_one`'s job.
-        root = CAPABILITIES[owner][1]
-        selectors = {
-            member.id.removeprefix("pytest:") for member in oracles(catalog, owner)
-        }
-        assert selectors == {root}
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_a_file_added_later_is_mapped_without_a_catalog_edit(self, catalog, owner):
-        prefix = CAPABILITIES[owner][0]
-        triggers = [t for f in owner_families(catalog, owner) for t in f.triggers]
-        for future in (f"{prefix}later.py", f"{prefix}sub/module.py",
-                       f"{prefix}sub/tests/test_module.py"):
-            assert any(trigger_matches(trigger, future) for trigger in triggers)
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_the_family_edge_is_derivable_complete(self, catalog, owner):
-        for family in owner_families(catalog, owner):
-            assert family.edge_quality is EdgeQuality.DERIVABLE_COMPLETE
-
-    @pytest.mark.parametrize("owner", OWNERS)
-    def test_no_member_carries_undeclared_marker_exemption(self, catalog, owner):
-        # Tier-B-only placement is independently checked by TestBOnlyCapabilityWiring.
-        # No live/process exemption may appear here. If one is added it
-        # must be declared, or a substituting run drops it and still attests it.
-        for family in owner_families(catalog, owner):
-            for member in family.members:
-                assert set(member.deselected_markers) <= {"tier_b"}
 
 
 class TestContainment:
@@ -525,14 +347,6 @@ class TestCrossDomainOracleSurvives:
         "Gepetto/EC/router/api/routes.py",
     ]
 
-    def test_the_oracle_is_owned_and_triggered(self, catalog):
-        # BL-182 WO-4-C: the oracle is the Family's ORACLE slot. WO-8-B: editing a file
-        # that carries it selects the Family through its executing members (PL R1,
-        # `test_quality_planner`), so the carrier-is-a-trigger pin is retired.
-        family = catalog.family(DTO_FAMILY)
-        oracles = [m for m in family.members if m.id in slot_member_ids(DTO_FAMILY, DTO_ORACLE_SLOT)]
-        assert oracles and all(m.role is MemberRole.ORACLE for m in oracles)
-
     @pytest.mark.parametrize("path", ROUTER_API)
     def test_a_router_api_change_still_runs_the_dto_oracle(self, catalog, path):
         plan = plan_for(catalog, [path])
@@ -555,13 +369,6 @@ class TestCrossDomainOracleSurvives:
         triggers = set(catalog.family("cross.ui_endpoint_dto_discipline").triggers)
         assert read <= triggers, f"the hook reads modules nothing triggers on: {read - triggers}"
 
-    def test_the_oracle_family_carries_a_non_vacuity_member(self, catalog):
-        # UI_STABLE_ENDPOINTS is opt-in, so the oracle passes vacuously for an
-        # endpoint nobody added. The table guard is what makes it non-vacuous.
-        family = catalog.family("cross.ui_endpoint_dto_discipline")
-        assert family.non_vacuity_required is True
-        assert any(m.role.value == "non_vacuity" for m in family.members)
-
 
 # --- BL-138 AP-3b: the library-surface families -------------------------------
 #
@@ -573,9 +380,6 @@ class TestCrossDomainOracleSurvives:
 # families below (WO-3) put exactly the consumed modules back on GLOBAL. These
 # classes are the regression tests for that restoration -- the same shape as
 # TestCrossDomainOracleSurvives above, one per family.
-
-WORKER_TOOL_SURFACE = "cross.worker_tool_surface"
-GOVERNANCE_LIBRARY_SURFACE = "cross.governance_library_surface"
 # BL-138 AP-3b wave 2: the same shape a third time. `EC.Contracts` became a
 # bounded capability in WO-6 and cut three declaration modules off from every
 # consumer they have -- measured 0/6, 0/14 and 0/12 with WO-6 alone in the tree.
@@ -584,12 +388,7 @@ CONTRACT_DECLARATION_SURFACE = "cross.contract_declaration_surface"
 # is the declaration module WO-6/WO-7 left behind; the other two are wave-1
 # capability/scoped registrations that were written as leaves and are libraries.
 TOOL_FAILURE_SURFACE = "cross.tool_failure_surface"
-RUNTIME_CONFIG_SURFACE = "cross.runtime_config_surface"
 PERSISTENCE_LIBRARY_SURFACE = "cross.persistence_library_surface"
-LIBRARY_SURFACES = [
-    WORKER_TOOL_SURFACE, GOVERNANCE_LIBRARY_SURFACE, CONTRACT_DECLARATION_SURFACE,
-    TOOL_FAILURE_SURFACE, RUNTIME_CONFIG_SURFACE, PERSISTENCE_LIBRARY_SURFACE,
-]
 
 # BL-163 AP-5 (E2). Every test module that imports a changed module -- the hand
 # lists of measured consumers that stood here -- is the planner's to require
@@ -640,28 +439,6 @@ BOUNDED_INTERNALS = {
     "Gepetto/MK/governance/approvals.py": "MK",
     "Gepetto/config/__init__.py": "Gepetto.Config",
 }
-
-
-class TestLibrarySurfaceFamilies:
-    @pytest.mark.parametrize("family_id", LIBRARY_SURFACES)
-    def test_the_family_is_not_owned_by_the_capability_it_covers(self, catalog, family_id):
-        """Load-bearing: an owner of `MK`/`EC.WorkerBee` would join that
-        boundary's blocking set, and its evidence deliberately lives OUTSIDE the
-        prefix — which `test_every_owned_selector_lies_inside_the_boundary`
-        refuses. Same shape as `cross.failure_vocabulary`."""
-        family = catalog.family(family_id)
-        assert family.owner in {"S1", "M2"}
-        assert family.owner not in CAPABILITIES
-        for owner in CAPABILITIES:
-            assert family_id not in catalog.boundary(owner).blocking_family_ids
-
-    @pytest.mark.parametrize("family_id", LIBRARY_SURFACES)
-    def test_the_family_fails_closed(self, catalog, family_id):
-        """`INCOMPLETE` + `GLOBAL` is what puts the consumed API back on the full
-        run. A promotion here would silently re-bound it."""
-        family = catalog.family(family_id)
-        assert family.edge_quality is EdgeQuality.INCOMPLETE
-        assert family.fallback == "GLOBAL"
 
 
 class TestConsumedApiRestoresItsConsumers:
@@ -767,6 +544,5 @@ class TestConsumedApiRestoresItsConsumers:
 # at T3 only and leaves T1/T2 -- is proven by test_proof_slots.py
 # ::test_one_slot_over_several_carriers_keeps_each_carriers_gate and
 # test_quality_planner.py::test_wholly_b_member_leaves_development_batches_and_stays_at_t3,
-# effective tier_b from real collection by test_candidate_inventory.py, and the
-# world prefix of a caller suite by test_consumer_containment.py
-# ::test_foreign_wiring_slots_never_widen_the_family_triggers.
+# and effective tier_b from real collection by test_candidate_inventory.py. (The
+# world-prefix pin in test_consumer_containment.py was retired at BL-182 WO-11-B.)

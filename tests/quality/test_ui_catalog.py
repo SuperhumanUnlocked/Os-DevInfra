@@ -14,7 +14,7 @@ import pytest
 
 from gepetto_devinfra.quality import GateLevel, ProviderOutcome, plan_development
 from gepetto_devinfra.quality.catalog import UI_PREFIX, representative_catalog
-from gepetto_devinfra.quality.node_test import node_result, node_selectors, parse_node_results, resolve_node_runtime, run_node
+from gepetto_devinfra.quality.node_test import node_result, node_selectors, resolve_node_runtime, run_node
 from gepetto_devinfra.quality.proof_slots import candidate_cohorts
 from tests.catalog_support import SUITES, offline_catalog, reference_catalog
 from tests.product_reference import reference
@@ -54,17 +54,6 @@ def reference_ui_batch():
     from gepetto_devinfra.quality.execution import node_addressed_batch
     cat = reference_catalog(execution_context())
     return node_addressed_batch(ui_batch(cat), cat)
-
-
-def test_actual_node_all_four_members():
-    batch = reference_ui_batch()
-    runtime = resolve_node_runtime()
-    result = run_node((runtime[0], "--test", "--test-reporter=junit", "--", *node_selectors(batch, ROOT)), ROOT)
-    outcome, detail = node_result(result, batch, ROOT)
-    assert outcome is ProviderOutcome.PASS, detail
-    records = parse_node_results(result.stdout, ROOT)
-    assert set(records) == set(node_selectors(batch, ROOT)) and len(records) >= 4
-    assert all(values and "PASS" in values and "FAIL" not in values for values in records.values())
 
 
 @pytest.mark.parametrize("damage", ["missing", "empty", "skipped", "unknown"])

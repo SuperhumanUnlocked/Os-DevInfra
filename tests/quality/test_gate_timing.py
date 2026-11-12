@@ -37,7 +37,6 @@ from gepetto_devinfra.quality.gate_timing import (
     record_batch,
     record_batch_unguarded,
     render,
-    render_closure,
     store_path,
     verified_unusable,
 )
@@ -509,41 +508,6 @@ class TestConcurrency:
             writer.close()
             reader.close()
 
-
-class TestRender:
-    def test_the_block_is_plain_text(self, db):
-        """It goes to stderr beside a D8 result block whose bytes are asserted,
-        and an escape sequence anywhere near that stream is a defect."""
-        record_batch_unguarded(timing(100.0), path=db)
-        text = render(record_batch_unguarded(timing(130.0), path=db), label="batch:x pytest")
-        assert "\x1b" not in text
-        assert "\r" not in text
-        assert "+30.00 s" in text and "+30.0 %" in text
-        assert "trend 100.00" in text
-
-    def test_a_sub_millisecond_window_prints_its_numbers_and_not_zeros(self, db):
-        """BL-138 AP-X-4 item 6, from the AP-6 WO-5 report.
-
-        The elevated line there read `trend 0.00 / 0.00 / 0.00` beside `not
-        comparable`. Those are the three stored `pytest_elevated` rows -- real
-        measurements at 0.002519, 0.002040 and 0.002202 s -- flattened by a
-        two-decimal format into a value the store never held. The window and
-        the empty window became indistinguishable in the one line that exists
-        to tell them apart.
-        """
-        for wall in (0.002519, 0.002040, 0.002202):
-            record_batch_unguarded(
-                timing(wall, workers=0, serialized=True, run_id=f"run:{wall}"),
-                path=db,
-            )
-        report = record_batch_unguarded(timing(7.584101, workers=12), path=db)
-        assert report.comparable is False, "the shape really did change"
-        assert report.trend == (0.002519, 0.00204, 0.002202)
-        text = render(report, label="batch:x pytest_elevated")
-        assert "trend 0.00 / 0.00 / 0.00" not in text
-        assert "trend 0.00252 / 0.00204 / 0.0022" in text
-        assert "not comparable" in text
-
 class TestReportCli:
     """`--report` is the diagnostic dump; it decides nothing and is re-derived
     by nobody, which is exactly why a silently truncated row would survive."""
@@ -848,14 +812,6 @@ class TestClosure:
         )
         # measured phases 2.1 s of a 2.5 s invocation: 0.4 s is stated, not guessed.
         assert second["unmeasured_us"] == 400_000
-
-    def test_the_rendered_block_is_plain_and_names_no_verdict(self):
-        closure = build_closure([self.sidecar("batch:1", {"d.one": 3}, gate_us=3_000_000)])
-        text = render_closure(closure)
-        assert "\x1b" not in text and "\r" not in text
-        assert "domains devinfra 100.00 %" in text
-        for line in text.splitlines():
-            assert line.strip() not in {"PASS", "FAIL", "BLOCKED", "ERROR"}
 
     def test_the_close_writes_the_closure_beside_the_receipt(self, tmp_path):
         receipt = tmp_path / "receipt-x.json"

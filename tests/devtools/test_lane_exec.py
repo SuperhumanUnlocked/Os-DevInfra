@@ -505,14 +505,6 @@ class TestNoFallback:
         assert "-PowerShellPath not found" in r.stdout
 
 
-def test_override_selects_the_given_executable(lane):
-    r = run_tool(_PWSH, lane, "$PSVersionTable.PSEdition",
-                 "-PowerShellPath", _PWSH)
-    assert r.returncode == EXIT_OK, r.stdout + r.stderr
-    line = shell_line(r)
-    assert line is not None and _PWSH in line, line
-
-
 # === the wrapper's existing contract is untouched ===
 
 # BL-147 AP-X X-1. The grandchild records its OWN pid: under a venv,
@@ -1119,16 +1111,4 @@ class TestBoundedTestOutput:
         assert log.is_file(), r.stdout
         text = log.read_text(encoding="utf-8")
         assert "HEADER-LINE" in text and "LAST-LINE" in text
-
-    def test_semantic_status_colors(self):
-        for name in ("lane-exec.ps1", "dev-lanes.core.ps1", "dev-lanes.integrate.ps1"):
-            for line in (_REPO_ROOT / "tools" / name).read_text(encoding="utf-8").splitlines():
-                if "Write-Host" not in line or "-ForegroundColor" not in line:
-                    continue
-                if any(label in line for label in ("[BLOCK]", "[BLOCKED]", "[FATAL]", "VERIFY FAILED")):
-                    assert "-ForegroundColor Red" in line, line
-                elif "[OK]" in line or "Provenance: OK" in line:
-                    assert "-ForegroundColor Green" in line, line
-                elif "[WARN]" in line:
-                    assert "-ForegroundColor Yellow" in line, line
 

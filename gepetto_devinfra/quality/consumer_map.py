@@ -39,8 +39,17 @@ WHAT AN EDGE IS. Static, from the AST of every tracked Python file:
   (importing `a.b.c` runs `a/__init__` and `a/b/__init__` first);
 * bare `sys.path`-relative imports (`import bounds`), resolved against the
   importing file's directory and its ancestors -- invisible to `_Graph` (F-E);
-* string literals naming a `Gepetto.X` module: `python -m Gepetto.X` launches
-  and `importlib.import_module("Gepetto.X")`, plus X's `__main__.py`;
+* a string literal naming a `Gepetto.X` module, ONLY where the code itself
+  imports or launches it (BL-182 AP-9): the first argument of an import call
+  (`importlib.import_module`, `__import__`, `runpy.run_module`,
+  `pytest.importorskip`, `pkgutil.resolve_name`, `uvicorn.run("X:app")`), the
+  target of `mock.patch` / `patch.dict` / `patch.multiple` and of the
+  `monkeypatch.setattr` / `delattr` import-path form (each imports its target),
+  every module a `pytest_plugins` assignment names, and an argv element right
+  after `"-m"` -- a literal, or a module-level `NAME = "Gepetto.X"` constant;
+  plus X's `__main__.py`. A docstring,
+  comment, message, logger name, comparison or any other string is no edge;
+  the `literal_sites` rule below is the whole list;
 * an OPAQUE file -- a dynamic import whose target is not a literal -- walks
   every module under each Gepetto package it names statically. That is the
   over-approximation of what a `pkgutil` walk can reach, recorded under
@@ -143,6 +152,72 @@ def tracked_python(root: Path) -> tuple[str, ...]:
 
 _STDLIB = frozenset(sys.stdlib_module_names) | {"__future__"}
 
+#: Calls whose first argument is a module the call imports.
+_IMPORT_CALLS = frozenset({"import_module", "__import__", "run_module", "importorskip", "resolve_name"})
+#: `mock.patch("a.b.name")` and `patch.dict` / `patch.multiple` import `a.b` to patch it.
+_PATCH_METHODS = frozenset({"dict", "multiple"})
+#: `monkeypatch.setattr("a.b.name", value)` imports `a.b`; the `(obj, "name")` form
+#: has no string first argument and is not read.
+_MONKEYPATCH_METHODS = frozenset({"setattr", "delattr"})
+
+
+def module_constants(tree: ast.Module) -> dict[str, str]:
+    """Module-level `NAME = "text"` bindings, for a `-m` argv that names one."""
+    return {
+        node.targets[0].id: node.value.value for node in tree.body
+        if isinstance(node, ast.Assign) and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+    }
+
+
+def literal_sites(node: ast.AST, constants: dict[str, str] | None = None) -> list[str]:
+    """The strings in `node` that the code itself imports or launches.
+
+    BL-182 AP-9: only these make an edge. Every other string -- a docstring, a
+    comment, an error message, a logger name, a comparison -- names a module
+    without executing it. `constants` resolves a `-m` argv element given by a
+    module-level name (`[python, "-m", CLI]`).
+    """
+    constants = constants or {}
+    if isinstance(node, (ast.List, ast.Tuple)):
+        found = []
+        for before, after in zip(node.elts, node.elts[1:]):
+            if not (isinstance(before, ast.Constant) and before.value == "-m"):
+                continue
+            if isinstance(after, ast.Constant) and isinstance(after.value, str):
+                found.append(after.value)
+            elif isinstance(after, ast.Name) and after.id in constants:
+                found.append(constants[after.id])
+        return found
+    if (
+        isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "pytest_plugins" for target in node.targets
+        )
+    ):
+        # pytest imports every plugin module named here.
+        value = node.value
+        items = value.elts if isinstance(value, (ast.List, ast.Tuple)) else [value]
+        return [item.value for item in items if isinstance(item, ast.Constant) and isinstance(item.value, str)]
+    if not (
+        isinstance(node, ast.Call) and node.args
+        and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
+    ):
+        return []
+    text = node.args[0].value
+    func = node.func
+    if not isinstance(func, ast.Attribute):
+        return [text] if getattr(func, "id", None) in _IMPORT_CALLS | {"patch"} else []
+    owner = func.value
+    owner_name = owner.attr if isinstance(owner, ast.Attribute) else getattr(owner, "id", None)
+    if (
+        func.attr in _IMPORT_CALLS | {"patch"} | _MONKEYPATCH_METHODS
+        or (func.attr in _PATCH_METHODS and owner_name == "patch")
+        or (func.attr == "run" and owner_name == "uvicorn")
+    ):
+        return [text]
+    return []
+
 
 def scan(path: str, source: str) -> dict:
     """What one file names, before any of it is resolved against a tree.
@@ -166,7 +241,17 @@ def scan(path: str, source: str) -> dict:
         elif stem.split(".")[0] not in _STDLIB:
             bare.append([stem, names])
 
+    constants = module_constants(tree)
     for node in ast.walk(tree):
+        for text in literal_sites(node, constants):
+            literals.extend(_MODULE_LITERAL.findall(text))
+            relative = _RELATIVE_LITERAL.fullmatch(text)
+            if relative:
+                up = len(relative.group(1)) - 1
+                base = package.split(".")
+                literals.append(".".join(
+                    (base[: len(base) - up] if up else base) + relative.group(2).split(".")
+                ))
         if isinstance(node, ast.Import):
             for alias in node.names:
                 named(alias.name, [])
@@ -181,15 +266,6 @@ def scan(path: str, source: str) -> dict:
                 ), names])
             elif node.module:
                 named(node.module, names)
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            literals.extend(_MODULE_LITERAL.findall(node.value))
-            relative = _RELATIVE_LITERAL.fullmatch(node.value)
-            if relative:
-                up = len(relative.group(1)) - 1
-                base = package.split(".")
-                literals.append(".".join(
-                    (base[: len(base) - up] if up else base) + relative.group(2).split(".")
-                ))
         elif isinstance(node, ast.Call):
             func = node.func
             name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
@@ -475,8 +551,10 @@ def render(value: dict) -> str:
 # by its venv's distribution listing, in the product's git common directory:
 # shared by every lane, and keyed so a hit is never another tree's answer.
 
-CACHE_RELATIVE = Path("gepetto-devinfra/cache/consumer-map-v1.json")
-CACHE_SCHEMA = 1
+# v2 (BL-182 WO-11-B): `scan` reads literals only from import calls and `-m`
+# launches. A new name, so a lane on the v1 rule never reads these facts.
+CACHE_RELATIVE = Path("gepetto-devinfra/cache/consumer-map-v2.json")
+CACHE_SCHEMA = 2
 _INTERPRETERS = (("Scripts", "python.exe"), ("bin", "python"), ("bin", "python3"))
 
 

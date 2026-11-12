@@ -48,7 +48,6 @@ from gepetto_devinfra.quality import (
 )
 from gepetto_devinfra.quality import planner
 from gepetto_devinfra.quality.planner import (
-    consumer_map_path,
     ConsumerMap,
     ConsumerMapDelta,
     _is_test_module,
@@ -66,6 +65,7 @@ from gepetto_devinfra.quality.consumer_map import (
     freshness_refusals,
     is_test_module,
     render,
+    scan,
 )
 from gepetto_devinfra.quality.repository_policy import PRODUCT, product_catalog
 from tests.quality.test_quality_planner import (
@@ -116,8 +116,6 @@ def is_global(plan) -> bool:
 
 
 class TestGenerator:
-    def test_the_planner_reads_the_generated_file(self):
-        assert consumer_map_path(reference().root) == CONSUMER_MAP
 
     def test_bare_sys_path_imports_are_edges(self, generated):
         """F-E: `import bounds` from a test beside the module is an edge now."""
@@ -125,6 +123,32 @@ class TestGenerator:
         assert "Gepetto/EC/file_service/tests/test_file_ops.py" in tests
         production = generated["modules"]["Gepetto/M2/identity/stores/session_store.py"]["production"]
         assert "Gepetto/M2/identity/session_manager.py" in production
+
+    def test_only_an_import_or_a_launch_names_a_module(self):
+        """BL-182 AP-9: a string is an edge only where the code imports or launches it."""
+        source = (
+            '"""Docstring naming Gepetto.A.doc."""\n'
+            "import importlib\n"
+            "import sys\n"
+            "from unittest import mock\n"
+            "# Gepetto.A.comment\n"
+            'MESSAGE = "run python -m Gepetto.A.message"\n'
+            'LOGGER = "Gepetto.A.logger"\n'
+            'SAME = __name__ == "Gepetto.A.compared"\n'
+            'importlib.import_module("Gepetto.A.imported")\n'
+            'ARGV = [sys.executable, "-m", "Gepetto.A.launched"]\n'
+            'CLI = "Gepetto.A.cli"\n'
+            'RUN = [sys.executable, "-m", CLI]\n'
+            'pytest_plugins = ("Gepetto.A.plugin",)\n'
+            'mock.patch("Gepetto.A.patched.attr")\n'
+            "def test_it(monkeypatch):\n"
+            '    monkeypatch.setattr("Gepetto.A.monkeyed.attr", 1)\n'
+            '    monkeypatch.setattr(sys, "Gepetto.A.attribute_name", 1)\n'
+        )
+        assert sorted(scan("Gepetto/B/tests/test_it.py", source)["literals"]) == [
+            "Gepetto.A.cli", "Gepetto.A.imported", "Gepetto.A.launched",
+            "Gepetto.A.monkeyed.attr", "Gepetto.A.patched.attr", "Gepetto.A.plugin",
+        ]
 
     def test_declared_fixture_providers_are_providers(self, generated):
         """Design 3.4: the four persistence/MK holes came from this file."""

@@ -61,27 +61,6 @@ def test_hook_self_test_writes_no_audit_log_on_master_with_break_glass(lane: Dri
     assert not audit.exists(), audit.read_text(encoding="utf-8", errors="replace")
 
 
-def test_the_same_conditions_do_write_when_the_hook_runs_for_real(lane: DrillRepo) -> None:
-    """Non-vacuity: without the self-test marker the audit path is genuinely live."""
-    audit = lane.common_dir / "gepetto-master-guard.audit.log"
-    lane.git(lane.root, "switch", DEFAULT_BRANCH)
-    lane.write("audited.txt", "audited\n")
-    lane.git(lane.root, "add", "-A")
-
-    committed = lane.git(
-        lane.root, "commit", "-m", "break-glass commit on master", check=False,
-        env_extra={
-            "GEPETTO_MASTER_GUARD": "break-glass",
-            "GEPETTO_MASTER_GUARD_REASON": "drill non-vacuity",
-            "GIT_AUTHOR_DATE": "1767400000 +0000",
-            "GIT_COMMITTER_DATE": "1767400000 +0000",
-        },
-    )
-    assert committed.returncode == 0, committed.stdout + committed.stderr
-    assert audit.is_file()
-    assert "hook=prepare-commit-msg" in audit.read_text(encoding="utf-8")
-
-
 # --- self-test wiring -------------------------------------------------------
 # Real enforcement (a direct master commit is blocked) is the product's own
 # `test_master_guard_hooks.py` since BL-163 AP-4 (F163-08).

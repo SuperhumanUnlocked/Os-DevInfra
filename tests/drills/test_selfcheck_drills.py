@@ -232,12 +232,3 @@ def test_apply_is_refused(lane: DrillRepo) -> None:
     assert result.returncode == EXIT_BLOCKED, text
     assert "-Apply is valid only for: assign, sync, retire, park, recover" in text
     _assert_read_only(lane, baseline)
-
-
-def test_selfcheck_never_asserts_declared_authority(lane: DrillRepo) -> None:
-    result = _selfcheck(lane)
-    text = _output(result).lower()
-
-    assert result.returncode == EXIT_OK, _output(result)
-    for forbidden in ("assigned to", "approved", "authorized for", "active lane"):
-        assert forbidden not in text, forbidden

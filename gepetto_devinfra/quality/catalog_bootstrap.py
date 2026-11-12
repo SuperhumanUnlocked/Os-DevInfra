@@ -120,8 +120,7 @@ REAL_OBSERVATION_SEAMS: tuple[tuple[str, str, str], ...] = (
     ),
 )
 
-# Catalog order, which is sorted by id -- `test_declared_family_ids_match_the_catalog`
-# compares this tuple to the built catalog position for position.
+# Catalog order, which is sorted by id.
 BOOTSTRAP_FAMILY_IDS: tuple[str, ...] = (
     "ec_bootstrap.real_observation_contract",
     "ec_bootstrap.start_decision_core",

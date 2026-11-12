@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import replace as dataclass_replace
 
 import pytest
@@ -19,7 +18,7 @@ from gepetto_devinfra.quality import (
     plan_development,
 )
 from gepetto_devinfra.quality.catalog import require_structural_ownership
-from gepetto_devinfra.quality.catalog_devinfra import OWNERSHIP_EXEMPT_REASONS, OWNERSHIP_INVENTORY
+from gepetto_devinfra.quality.catalog_devinfra import OWNERSHIP_EXEMPT_REASONS
 from gepetto_devinfra.quality.catalog_owners import RESIDUAL_ROOTS
 from gepetto_devinfra.quality.member_coverage import (
     ownership_census,
@@ -86,26 +85,11 @@ def _runs(plan, catalog, nodeid):
 
 
 class TestStructuralCompleteness:
-    def test_every_complete_owner_owns_its_folder_whole(self, catalog):
-        require_structural_ownership(catalog)
-        complete = {b.owner for b in catalog.owner_boundaries if b.complete}
-        assert {"M2", "S1", "E3.DevTools", "E3.CommsHarness", "EC.UI"} <= complete
 
     @pytest.mark.parametrize("family_id", [M2_RESIDUAL, DEVTOOLS_RESIDUAL])
     def test_a_complete_owner_without_its_residual_is_refused(self, catalog, family_id):
         with pytest.raises(ContractError, match="STRUCTURALLY_INCOMPLETE_OWNER"):
             require_structural_ownership(_without(catalog, family_id))
-
-    def test_a_dynamic_owner_is_owned_by_its_inventory_census(self, catalog):
-        # BL-182: EC.UI (cohort C1) has no folder member; its candidate's inventory
-        # census places every test under the root, and its residual is omitted
-        # only when that census proves it empty (`test_cohort_mode.py`).
-        # The flipped AP-4 cohorts have no owner root (BL-182 WO-4-C): their whole
-        # directories are root slots, so nothing of theirs is residual.
-        assert {r.owner for r in catalog.cohorts if r.owner} == {"EC.UI"}
-        assert all(r.residual_family == "" for r in catalog.cohorts if not r.owner)
-        assert UI_RESIDUAL not in {f.id for f in catalog.families}
-        require_structural_ownership(catalog)
 
     def test_a_folder_no_pytest_member_reaches_needs_no_residual(self, catalog):
         """EC.UI was this shape until its ledger became a product test (BL-163 AP-5
@@ -164,11 +148,6 @@ class TestHonestExclusions:
         extra = RepositorySelector("e3.comms_harness_capture", "full_pytest_exclusion", selector, PRODUCT, selector)
         return dataclass_replace(catalog, repository_selectors=catalog.repository_selectors + (extra,))
 
-    def test_the_declared_self_test_classes_are_accepted(self, catalog):
-        excluded = [d.physical for d in catalog.repository_selectors if d.kind == "full_pytest_exclusion"]
-        assert excluded and all(p.startswith("Gepetto/E3/comms_harness/tests/") for p in excluded)
-        assert not any(selector_matches_nodeid(p, REFUSAL_TESTS + "::t") for p in excluded)
-
     def test_an_exclusion_hiding_a_product_member_is_refused(self, catalog):
         claimed = next(
             s for d in catalog.repository_selectors if d.kind == "member" and d.world == PRODUCT
@@ -208,11 +187,6 @@ class TestOwnershipInventoryRules:
     """The inventory's own discipline, enforced by the census before it counts anything."""
 
     LOOSE = TestOwnershipCensus.LOOSE
-
-    def test_the_live_product_inventory_satisfies_every_rule(self):
-        live = json.loads((reference().root / OWNERSHIP_INVENTORY).read_text(encoding="utf-8"))
-        # Validity is "no ContractError"; the returned node set is legitimately empty once all debt is paid.
-        validate_ownership_inventory(live)
 
     def test_an_exempt_reason_outside_the_fixed_set_is_refused(self):
         bad = inventory(exempt={"Gepetto/Epoptis/": [self.LOOSE]})

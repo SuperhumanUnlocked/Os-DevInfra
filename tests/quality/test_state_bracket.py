@@ -252,12 +252,16 @@ from gepetto_devinfra.quality.integration import (  # noqa: E402
     validate_integration_bundle,
 )
 from gepetto_devinfra.quality.member_coverage import write_covering_trace_from_argv  # noqa: E402
+
+# The class is aliased: a `Test*` name in this namespace is collected again here.
 from tests.quality.test_quality_integration import (  # noqa: E402
     CANDIDATE,
-    TestProductionBundleCLI,
     cli_base,
     synthetic_catalog,
     t3,
+)
+from tests.quality.test_quality_integration import (  # noqa: E402
+    TestProductionBundleCLI as _ProductionBundleCLI,
 )
 
 
@@ -394,7 +398,7 @@ class TestTheT3PathIsBracketed:
     ):
         import json
 
-        root, _catalog, plan, plan_path = TestProductionBundleCLI.prepare(tmp_path, monkeypatch)
+        root, _catalog, plan, plan_path = _ProductionBundleCLI.prepare(tmp_path, monkeypatch)
         batch = plan.batches[0]
         (root / "Gepetto" / "c" / "data").mkdir(parents=True)
 

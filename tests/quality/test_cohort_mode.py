@@ -24,7 +24,6 @@ from gepetto_devinfra.quality.catalog import (
     candidate_catalog,
     representative_catalog,
 )
-from gepetto_devinfra.quality.catalog_bootstrap import CADDYFILE
 from gepetto_devinfra.quality.catalog_cohorts import catalog_notices
 from gepetto_devinfra.quality.consumer_nodes import NodeTestFile
 from gepetto_devinfra.quality.contracts import GateLevel, MemberRole, member_is_bound
@@ -90,12 +89,6 @@ def _calls(name):
 
 
 class TestTheModeIsDynamic:
-    def test_c1_is_dynamic_and_the_modes_are_read_only(self):
-        # BL-182: W1-W4 flipped in WO-4-C (proven on Product fd06900b), W5 in WO-8-B (cda1eedd).
-        assert {c for c, m in COHORT_MODES.items() if m is CohortMode.LEGACY} == set()
-        assert len(COHORT_MODES) == 19
-        with pytest.raises(TypeError):
-            COHORT_MODES["C1"] = CohortMode.LEGACY  # type: ignore[index]
 
     def test_no_catalog_is_built_without_an_inventory(self):
         with pytest.raises(ContractError, match="COHORT_INVENTORY_REQUIRED: cohorts C1, C2-core, C2-cross, C3-core, C3-cross, C4, C5-EC.Contracts, "
@@ -119,10 +112,6 @@ class TestTheModeIsDynamic:
 
 
 class TestDynamicC1:
-    def test_triggers_are_the_prefix_and_the_caddyfile(self, mirrored):
-        for family_id in UI:
-            expected = (CADDYFILE, "Gepetto/EC/ui/**") if family_id == "ec_ui.runtime" else ("Gepetto/EC/ui/**",)
-            assert family(mirrored, family_id).triggers == expected
 
     def test_members_are_the_resolved_slots_with_their_roles(self, mirrored):
         for key in ("behavior", "completion", "pending", "runtime"):

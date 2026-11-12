@@ -10,10 +10,7 @@ from .catalog import (
     representative_catalog,
 )
 from .catalog_bootstrap import BOOTSTRAP_FAMILY_IDS
-from .catalog_devinfra import DEV_INFRA_FAMILY_IDS
-from .catalog_m2 import M2_FAMILY_IDS
 from .catalog_s1 import S1_FAMILY_IDS
-from .catalog_scoped import SCOPED_FAMILY_IDS
 from .catalog_shared import CROSS_DOMAIN_FAMILY_IDS
 from .contracts import (
     DESELECTABLE_MARKERS,
@@ -83,13 +80,13 @@ __all__ = [
     "DESELECTABLE_MARKERS", "PLAN_SCHEMA_VERSION", "member_is_bound",
     "selector_path", "trigger_covers_member", "trigger_matches",
     "SCHEMA_VERSION", "Attestation", "ChangeKind", "ChangeSet", "ContractError",
-    "BOOTSTRAP_FAMILY_IDS", "CROSS_DOMAIN_FAMILY_IDS", "DEV_INFRA_FAMILY_IDS", "EdgeQuality", "EvidenceCatalog", "EvidenceFamily", "EvidenceMember", "EvidencePlan",
+    "BOOTSTRAP_FAMILY_IDS", "CROSS_DOMAIN_FAMILY_IDS", "EdgeQuality", "EvidenceCatalog", "EvidenceFamily", "EvidenceMember", "EvidencePlan",
     "ExecutionContext", "ExecutionReceipt", "IntegrationBundle", "IntegrationPolicy",
     "GateLevel", "MemberDerivation", "MemberRef", "MemberRole", "PlanLifecycle",
     "PlanReason", "PrivilegeLevel", "ProviderBatch", "ProviderInvocation", "ProviderOutcome", "ProviderResult",
-    "M2_FAMILY_IDS", "OwnerBoundary", "ProviderContext", "ReasonCode", "S1_FAMILY_IDS",
+    "OwnerBoundary", "ProviderContext", "ReasonCode", "S1_FAMILY_IDS",
     "EvidenceCategory", "ObservationScope",
-    "SCOPED_FAMILY_IDS", "SnapshotArea",
+    "SnapshotArea",
     "SnapshotEntry",
     "build_provider_invocation", "candidate_catalog", "candidate_fingerprint", "catalog_digest",
     "collect_development_changeset", "digest_content", "execute_integration_batch",

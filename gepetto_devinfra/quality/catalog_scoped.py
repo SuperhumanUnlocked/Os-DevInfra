@@ -32,25 +32,6 @@ LOCKFILES: tuple[str, ...] = tuple(
     path for path in DEPENDENCY_CONTRACT_TRIGGERS if path.rsplit("/", 1)[-1] == "uv.lock"
 )
 
-SCOPED_FAMILY_IDS: tuple[str, ...] = (
-    "assessment.evaluation_pipeline",
-    "config.direct_env_registration",
-    "dev.drill_assign_sync",
-    "dev.drill_control_state",
-    "dev.drill_harness",
-    "dev.drill_lifecycle_status",
-    "dev.drill_park",
-    "dev.drill_retire_recover",
-    "dev.drill_selfcheck",
-    "dev.drill_t3_orchestration",
-    "dev.master_guard_hooks",
-    "dev.session_write_boundary",
-    "e3.comms_harness_capture",
-    "epoptis.dependency_reporting",
-    "epoptis.real_observation_contract",
-    "persistence.managed_database_lifecycle",
-)
-
 # BL-138 AP-10 WO-C. The drill tree, split by what its evidence OBSERVES.
 #
 # These modules build disposable Git universes and run a separately verified
@@ -65,17 +46,7 @@ SCOPED_FAMILY_IDS: tuple[str, ...] = (
 # WO-1: one directory member held both properties, and that single file made the
 # whole Family cross-category, blocking 2098 s of drill evidence from ever being
 # omitted under master.md 6.7.
-DRILL_MODULES: tuple[str, ...] = (
-    "Gepetto/E3/tests/test_assign_sync_drills.py",
-    "Gepetto/E3/tests/test_control_state_drills.py",
-    "Gepetto/E3/tests/test_drill_harness.py",
-    "Gepetto/E3/tests/test_lifecycle_drills.py",
-    "Gepetto/E3/tests/test_park_drills.py",
-    "Gepetto/E3/tests/test_retire_recover_drills.py",
-    "Gepetto/E3/tests/test_selfcheck_drills.py",
-    "Gepetto/E3/tests/test_t3_orchestration_drills.py",
-)
-WRITE_BOUNDARY_MODULE = "Gepetto/E3/tests/test_write_boundary.py"
+WRITE_BOUNDARY_MODULE ="Gepetto/E3/tests/test_write_boundary.py"
 # BL-147 AP-3. The guard is the executor's per-batch state bracket now
 # (`execution.StateBracket`); what this Family binds is the evidence that the
 # bracket decides a batch -- a planted write BLOCKS it (the oracle), and a clean
@@ -341,10 +312,10 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
     file, and one file under this prefix -- `test_write_boundary.py` -- observes every
     test session repo-wide rather than the mirrored lane the drills observe. While one
     member covered both, the Family's evidence was repo-wide and the tree could never be
-    omitted from a T3 that reaches no devinfra surface. The enumeration is not left to
-    drift: `TestDrillTreePartition` asserts the two Families partition every collected
-    node under the prefix, so an unnamed drill fails the suite rather than falling
-    silently out of coverage. The persistence Family keeps the directory-level shape,
+    omitted from a T3 that reaches no devinfra surface. BL-182 WO-11-B retired the
+    committed partition test (`TestDrillTreePartition`): an unnamed drill is no longer
+    caught by a committed test, so name a new drill module when adding it. The
+    persistence Family keeps the directory-level shape,
     for the reason the drill Family used to have and on the same evidence: that tree
     carries no marker at all and no repo-wide observer (§ the Family below). The
     reporting Family enumerates its modules instead, because that directory also holds a

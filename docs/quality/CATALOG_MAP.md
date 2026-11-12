@@ -42,11 +42,11 @@ is rendered from `catalog.policy_catalog` (one canonical carrier per slot) and p
 that catalog's digest; a planning catalog is the candidate's (`candidate_catalog`).
 
 
-115 Families over 306 members and 16 owner boundaries.
+115 Families over 304 members and 16 owner boundaries.
 
-Catalog policy digest (map context): `sha256:1acca4014df4a153ac2b4e57020e6e717cfa7fa3be52302ab284a39b78c976d9`
+Catalog policy digest (map context): `sha256:55a915c5ad34c4b3751ecd0e6a56ab7081eb6e3c62cd5a66bc2817dcb6e34508`
 
-Catalog schema: 2; digest-bound repository addresses: 740.
+Catalog schema: 2; digest-bound repository addresses: 738.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 

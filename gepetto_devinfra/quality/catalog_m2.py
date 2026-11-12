@@ -20,45 +20,6 @@ from .contracts import (
 PYTEST_PROVIDER = "pytest"
 
 
-M2_FAMILY_IDS: tuple[str, ...] = (
-    "m2.action_vocabulary",
-    "m2.routing",
-    "m2.batch_preflight",
-    "m2.poll_projection",
-    "m2.confirmation_lifecycle",
-    "m2.result_wire_contracts",
-    "m2.sessions",
-    "m2.displaced_s1_evidence",
-    "m2.governance_bundle",
-    "m2.s2_forwarding",
-    "m2.s5_forwarding",
-    "m2.component_journey",
-    "m2.caller_gate",
-    "m2.correlation",
-    "m2.result_capture",
-    "m2.execute_dto",
-    "m2.profile_dto",
-    "m2.config_dynamic_endpoint",
-    "m2.discovery",
-    "m2.thin_boundary_sentinel",
-    # BL-138 AP-3b WO-9. The gap closure: 119 of M2's 634 collected nodes were
-    # claimed by no required member, so every edit to the store, validation,
-    # policy and selection surfaces planned GLOBAL. Gap closure only -- the M2
-    # boundary stays `complete=False` (PL ruling 2026-09-02).
-    "m2.result_store_durability",
-    "m2.validation_outcome",
-    "m2.worker_policy_actions",
-    "m2.instance_selection",
-    # BL-138 AP-3d. The mapping half of the boundary promotion: twelve package
-    # surfaces the enumerated triggers above never named.
-    "m2.package_surface",
-    # BL-165 AP-3 WO-3-D1: the capability gate (membership only, WO-3-C R3
-    # precedent).
-    "m2.capability_gate",
-)
-
-
-
 # Product-source-verified B-only selectors; no whole-Family exemption.
 TIER_B_M2_SELECTORS = frozenset({
     'Gepetto/EC/workerbee/tests/integration/test_e2e.py',
@@ -149,7 +110,6 @@ def _m2_family(
         ),
         fallback="OWNER:M2",
     )
-
 
 
 def m2_families() -> tuple[EvidenceFamily, ...]:
@@ -653,15 +613,13 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             #
             # **M2's mapping half is an enumeration, not a prefix.** The seven
             # capability boundaries each carry one `<root>/**` trigger, so nothing
-            # under them can ever be unmapped and
-            # `test_the_trigger_is_a_prefix_not_an_enumeration` pins that as the
-            # reason their `complete=True` survives the next file added. M2 is
-            # thirty-four Families over enumerated triggers and cannot have that
-            # property: **every new file under `Gepetto/M2/` reopens the partition
-            # proof.** A red `TestM2CompletenessPartition` after adding an M2 file
-            # means *map it* -- name it in the Family whose property it belongs
-            # to, or here if it is a package surface. That is the design working,
-            # not a defect in it.
+            # under them can ever be unmapped, which is why their `complete=True`
+            # survives the next file added. M2 is thirty-four Families over
+            # enumerated triggers and cannot have that property: **every new file
+            # under `Gepetto/M2/` reopens the partition.** Map it -- name it in the
+            # Family whose property it belongs to, or here if it is a package
+            # surface. (BL-182 WO-11-B retired the committed partition test that
+            # used to go red here.)
             # Existing functional consumers construct both DTOs via public
             # package exports. The retired __all__ metadata pin is not restored.
             ("Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_construction_with_all_fields_succeeds",),

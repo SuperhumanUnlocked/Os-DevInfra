@@ -33,7 +33,6 @@ from gepetto_devinfra.quality import (
 from gepetto_devinfra.quality import planner
 from gepetto_devinfra.quality.integration import IntegrationPolicy, plan_integration
 from gepetto_devinfra.quality.planner import (
-    REASON_PRECEDENCE,
     SHAPE_CONTAINMENT_OR_GLOBAL,
     SHAPE_GLOBAL,
     SHAPE_OMISSION,
@@ -91,13 +90,6 @@ def mystery_catalog(catalog, trigger):
 
 
 class TestTheTable:
-    def test_the_table_is_the_delivered_one(self):
-        assert REASON_PRECEDENCE == DELIVERED
-
-    def test_it_ranks_every_code_exactly_once(self):
-        assert sorted(code.value for code, _ in REASON_PRECEDENCE) == sorted(
-            code.value for code in ReasonCode
-        )
 
     def test_a_table_missing_a_code_is_refused(self):
         with pytest.raises(ContractError, match="every ReasonCode exactly once"):

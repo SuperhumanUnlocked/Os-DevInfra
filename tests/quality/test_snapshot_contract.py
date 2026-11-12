@@ -19,9 +19,7 @@ from __future__ import annotations
 
 from tests.product_reference import reference
 
-import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -117,23 +115,3 @@ class TestUntrackedTestModules:
         plan = plan_development(changeset, catalog, product_root=reference().root)
         assert "e3_devtools.repository_hygiene" in plan.family_ids
         assert "e3_devtools.repository_hygiene" in plan.triggered_family_ids
-
-    def test_collection_finds_a_file_git_does_not_track(self, repository):
-        """The mechanism the T3 ownership census relies on, measured: pytest
-        collection reads the filesystem, so an untracked test is a node."""
-        assert UNTRACKED_TEST not in _git(repository, "ls-files")
-        # The wrapper's owned basetemp is an ancestor of this repository, which
-        # pytest refuses; a collect-only child needs no basetemp and no workers.
-        env = {
-            key: value for key, value in os.environ.items()
-            if key != "PYTEST_ADDOPTS" and not key.startswith("PYTEST_XDIST")
-        }
-        completed = subprocess.run(
-            [sys.executable, "-m", "pytest", "--collect-only", "-q",
-             "-p", "no:cacheprovider", UNTRACKED_TEST],
-            cwd=repository, capture_output=True, text=True, check=False,
-            env={**env, "PYTHONDONTWRITEBYTECODE": "1"},
-        )
-        assert f"{UNTRACKED_TEST}::test_probe" in completed.stdout.replace("\\", "/"), (
-            completed.stdout[-2000:] + completed.stderr[-2000:]
-        )

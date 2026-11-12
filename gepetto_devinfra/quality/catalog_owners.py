@@ -8,9 +8,8 @@ the moment it exists, and the planner runs it whenever it sweeps the owner
 once, so a sweep pays only for tests no other member already runs.
 
 The residual Family is deliberately NOT a blocking Family of its boundary. The
-blocking/peer partition proofs (`TestM2CompletenessPartition`,
-`TestS1CompletenessPartition`) measure what the named Families own; a member that
-owns everything would make every one of them vacuous. The planner adds it to an
+blocking/peer partition (measured for S1 by `TestS1CompletenessPartition`) is
+what the named Families own; a member that owns everything would make it vacuous. The planner adds it to an
 owner sweep on its own account instead.
 """
 

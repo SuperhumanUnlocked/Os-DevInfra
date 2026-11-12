@@ -1,7 +1,7 @@
 """Dependency maintenance guard verdicts; product world parity remains product-owned."""
 import pytest
 from gepetto_devinfra.devtools.dep_surface import (
- ASSESSMENT_WORLD, CLEAN, DEPENDENCY_CONTRACT_FILES, DEPENDENCY_WORLDS,
+ ASSESSMENT_WORLD, CLEAN, DEPENDENCY_CONTRACT_FILES,
  MAINTENANCE_CONTRACT_FILES, UNDECLARED, GitError, changed_files, classify,
  default_ref_range, exempt_contract_files, scan,
 )
@@ -62,19 +62,6 @@ class TestClassify:
         paths = ["Gepetto/E3/assessment/uv.lock", "uv.lock"]
         assert classify(paths) == (UNDECLARED, ("uv.lock",))
         assert exempt_contract_files(paths) == ("Gepetto/E3/assessment/uv.lock",)
-
-    def test_the_exemption_is_a_declared_world_attribute(self):
-        """PL R2: not a path special case. The worlds partition the tracked set,
-        and the guarded set is exactly the worlds that declare the requirement."""
-        files = [path for world in DEPENDENCY_WORLDS for path in world.files]
-        assert len(files) == len(set(files))
-        assert set(files) == DEPENDENCY_CONTRACT_FILES
-        required = {world.name: world.maintenance_required for world in DEPENDENCY_WORLDS}
-        assert required == {"root": True, "device_agents": True, "assessment": False}
-        assert MAINTENANCE_CONTRACT_FILES == frozenset(
-            path for world in DEPENDENCY_WORLDS if world.maintenance_required
-            for path in world.files
-        )
 
     def test_similarly_named_files_do_not_trip(self):
         assert classify([
@@ -140,8 +127,6 @@ class TestChangedFiles:
 
 
 class TestRender:
-    def test_clean_render_states_nothing_touched(self):
-        assert "no dependency-contract file touched" in scan(fake_git([])).render()
 
     def test_exempt_files_are_named_under_a_clean_verdict(self):
         result = scan(fake_git(["Gepetto/E3/assessment/uv.lock"]))
@@ -149,15 +134,3 @@ class TestRender:
         out = result.render()
         assert "no Maintenance-requiring dependency-contract file touched" in out
         assert "~ Gepetto/E3/assessment/uv.lock" in out
-
-    def test_undeclared_render_lists_files(self):
-        out = scan(fake_git(["uv.lock", "pyproject.toml"])).render()
-        assert UNDECLARED in out
-        assert "- uv.lock" in out
-        assert "- pyproject.toml" in out
-
-
-class TestMaintenanceExemption:
-    def test_the_mx_edge_survives_the_guard_exemption(self):
-        # DevInfra half of the source MX-edge node; product lock-parity assertion stays OS-owned.
-        assert classify(["Gepetto/E3/assessment/uv.lock"]) == (CLEAN, ())

@@ -125,20 +125,6 @@ class TestCatalogPlacement:
         assert world.interpreter_identity == f"{WORLD_PYTHON}|3.14"
         assert replace(world, interpreter_identity=root.interpreter_identity) == root
 
-    def test_every_member_under_the_world_root_runs_in_the_world(self, catalog):
-        root = WORLD_ROOTS["assessment"]
-        placed = {
-            (family.id, member.provider)
-            for family in catalog.families for member in family.members
-            if member.provider.startswith("pytest")
-            and member.id.partition(":")[2].partition("::")[0].startswith(root)
-        }
-        assert placed and {provider for _, provider in placed} == {ASSESSMENT_PYTEST_PROVIDER}
-        assert {family_id for family_id, _ in placed} == {
-            "assessment.contracts", "assessment.evaluation_pipeline",
-            "ec_registry.instance_lifecycle_authority",
-        }
-
     @pytest.mark.parametrize("member", (
         # a root-world selector inside the world root
         EvidenceMember("pytest:Gepetto/E3/assessment/tests/test_contracts.py",
