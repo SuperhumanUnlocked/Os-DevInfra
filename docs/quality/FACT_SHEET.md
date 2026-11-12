@@ -364,24 +364,67 @@ existing plan are unchanged.
     Ignored files never refuse.
   - `COMMITTED_RANGE_EMPTY`: B = T, or the range nets to no tree change.
 - **B and T are stated.** `planner.committed_range_note` reads
-  `committed range: base=<B> tip=<T> (OD5)`. It appears:
-  - first among the plan notes (`plan_notes`);
+  `committed range: base=<B> tip=<T> (OD5)`. The serialized plan carries B and T
+  only inside its opaque `source_identity`: an `EvidencePlan` has no notes field.
+  The note appears in three places:
+  - first among `plan_notes(catalog, consumers, changeset, lane)`, which a caller
+    computes after planning and the batch command prints as `[NOTE]` lines;
   - as the lead of every batch result (`ProviderResult.detail`, inside the receipt
     digest, and printed as `Batch proof`);
   - as lane-exec's run line `[*] Source: committed range base=<B> tip=<T>`, above
     the result block.
-- **Executor invocation.** Run from the lane root under its canonical interpreter
-  with `PYTHONPATH=<lane>;D:\Gepetto_DevInfra`; `<B>` is the base, `<T>` the full
-  tip id. Git is not touched.
-  1. Plan:
+- **Caller environment.** This applies to every plan and acceptance caller,
+  committed range or dirty (`plan_worktree`).
+  - Run the lane's canonical interpreter (`<lane>\.venv\Scripts\python.exe`).
+  - Set `PYTHONPATH=<export>` only. `<export>` is the verified selected export,
+    `<git common dir>\gepetto-devinfra\<revision>`; it is the `export` field of
+    `python -m gepetto_devinfra.revisions resolve --repo-root <lane>`. The engine
+    refuses to execute from anywhere else, the mutable checkout included
+    (`EXECUTED_EXPORT_MISMATCH`, `EXECUTED_MODULE_ORIGIN_MISMATCH`).
+  - Set `GEPETTO_PRODUCT_ROOT=<lane>`. Plan creation asks the executing export for
+    its identity and refuses `PRODUCT_ROOT_REQUIRED` without it.
+  - Set `PYTHONDONTWRITEBYTECODE=1`. Bytecode written into the export breaks its
+    content check (`EXPORT_CONTENT_MISMATCH`).
+  - lane-exec sets the last two for its own child, and PYTHONPATH to the lane
+    followed by the export.
+- **Executor invocation.** `<B>` is the base and `<T>` the full tip id. Git is not
+  touched.
+  1. Plan, with a short caller script (for example `plan_committed.py`):
 
-         python -c "import sys; from pathlib import Path; from gepetto_devinfra.quality.contracts import ExecutionContext, PrivilegeLevel, serialize; from gepetto_devinfra.quality.catalog import candidate_catalog; from gepetto_devinfra.quality.planner import plan_committed_range; lane = Path(sys.argv[1]).resolve(); py = Path(sys.executable).resolve(); ctx = ExecutionContext(lane_id=sys.argv[5], worktree_identity=str(lane), privilege=PrivilegeLevel.STANDARD, interpreter_identity=f'{py}|{sys.version_info.major}.{sys.version_info.minor}', execution_owner=sys.argv[6], serialized=False, target_identity=None); catalog = candidate_catalog(ctx, lane, py); Path(sys.argv[4]).write_bytes(serialize(plan_committed_range(lane, catalog, base=sys.argv[2], tip=sys.argv[3])))" <lane> <B> <T> <plan.json> <lane-id> <owner>
+         import sys
+         from pathlib import Path
+         from gepetto_devinfra.quality.catalog import candidate_catalog
+         from gepetto_devinfra.quality.contracts import ExecutionContext, PrivilegeLevel, serialize
+         from gepetto_devinfra.quality.planner import (
+             committed_consumer_map, plan_committed_range, plan_notes)
+         from gepetto_devinfra.quality.source import collect_committed_changeset
 
-  2. Each batch:
+         lane, base, tip, out, lane_id, owner = Path(sys.argv[1]).resolve(), *sys.argv[2:7]
+         py = Path(sys.executable).resolve()
+         ctx = ExecutionContext(
+             lane_id=lane_id, worktree_identity=str(lane), privilege=PrivilegeLevel.STANDARD,
+             interpreter_identity=f"{py}|{sys.version_info.major}.{sys.version_info.minor}",
+             execution_owner=owner, serialized=False, target_identity=None)
+         catalog = candidate_catalog(ctx, lane, py)
+         plan = plan_committed_range(lane, catalog, base=base, tip=tip)
+         Path(out).write_bytes(serialize(plan))
+         changeset = collect_committed_changeset(lane, catalog.digest, base=base, tip=tip)
+         for note in plan_notes(catalog, committed_consumer_map(lane), changeset, lane):
+             print(note)
 
-         tools\lane-exec.ps1 -RepoRoot <lane> -Gate <T1|T2> -Lane <n> -EvidencePlanPath <plan.json> -BatchId <id> -AttestationOutput <receipt.json> -ExecutionOwner <owner> -CommittedBase <B> -CommittedTip <T>
+     Run it as `<lane>\.venv\Scripts\python.exe plan_committed.py <lane> <B> <T>
+     <plan.json> <lane-id> <owner>`, in the caller environment above.
+  2. Each batch, through the Product launcher:
 
-  3. Acceptance: build the catalog as in step 1, then
+         & <lane>\tools\lane-exec.ps1 -RepoRoot <lane> -Gate <T1|T2> -Lane <n> -EvidencePlanPath <plan.json> -BatchId <id> -AttestationOutput <receipt.json> -ExecutionOwner <owner> -CommittedBase <B> -CommittedTip <T>
+
+     The launcher has an explicit parameter list, and it forwards only the
+     parameters bound to it, unchanged, to the export's `tools/lane-exec.ps1`. It
+     declares `-CommittedBase` and `-CommittedTip`. An export parameter the
+     launcher does not declare cannot reach the export: it is refused as an
+     unknown parameter until it is added to the launcher, and nothing is
+     forwarded generically.
+  3. Acceptance, in the same environment: build the catalog as in step 1, then
 
          validate_plan_satisfaction(plan=EvidencePlan.from_dict(...), catalog=catalog, receipts=[ExecutionReceipt.from_dict(...)], fresh_source_identity=committed_source_identity(lane, catalog.digest, base=B, tip=T))
 
