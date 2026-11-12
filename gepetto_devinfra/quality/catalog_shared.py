@@ -105,9 +105,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
             "S1",
             (
                 "Gepetto/EC/contracts/tool_catalog.py",
-                "Gepetto/EC/contracts/tests/test_tool_catalog.py",
-                "Gepetto/EC/workerbee/tests/test_tool_schema.py",
-                "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py",
             ),
             EdgeQuality.INCOMPLETE,
             (
@@ -138,9 +135,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
             "M2",
             (
                 "Gepetto/EC/contracts/facet_model.py",
-                "Gepetto/EC/contracts/tests/test_conformance_matrix.py",
-                "Gepetto/EC/contracts/tests/test_runtime_alignment.py",
-                "Gepetto/EC/workerbee/tests/test_tool_schema.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
             (
@@ -170,7 +164,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
             "S1 MCP, HTTP, and worker adapter inventories preserve declared exposure and route topology.",
             "S1",
             (
-                "Gepetto/EC/contracts/tests/test_adapter_parity.py",
                 "Gepetto/EC/file_service/adapters/mcp_adapter.py",
                 "Gepetto/EC/file_service/adapters/http_endpoints_fileops.py",
                 # BL-138 R8. The HTTP half of the adapter inventory was reachable
@@ -185,10 +178,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 # adapters still expose the same inventory.
                 "Gepetto/EC/file_service/adapters/http_adapter.py",
                 "Gepetto/EC/file_service/adapters/http_common.py",
-                "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py",
-                "Gepetto/EC/file_service/tests/test_http_adapter.py",
-                "Gepetto/EC/file_service/tests/test_mcp_reads.py",
-                "Gepetto/EC/workerbee/tests/test_tool_schema.py",
             ),
             EdgeQuality.INCOMPLETE,
             (
@@ -227,9 +216,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
             "M2",
             (
                 "Gepetto/EC/contracts/tool_failure_contract.py",
-                "Gepetto/EC/contracts/tests/test_tool_failure_contract.py",
-                "Gepetto/EC/file_service/tests/test_mcp_failure_emission.py",
-                "Gepetto/EC/workerbee/tests/test_tool_result_projection.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
             (
@@ -264,8 +250,8 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
             "M2",
             (
                 "Gepetto/EC/contracts/governance_diagnostics.py",
-                "Gepetto/EC/contracts/tests/test_governance_diagnostics.py",
-                "Gepetto/EC/file_service/tests/test_mcp_governance.py",
+                # A declared extra (BL-182 WO-8-B, PL R4): no member of this Family
+                # executes the suite, so the trigger is the only link to it.
                 "Gepetto/EC/workerbee/tests/test_tool_result_projection.py",
             ),
             EdgeQuality.INCOMPLETE,
@@ -296,7 +282,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
             "M2",
             (
                 "Gepetto/M2/dtos/ui/profiles.py",
-                "Gepetto/M2/tests/test_dtos_ui_profiles.py",
                 # BL-138. The Router half was reachable only through its TEST
                 # file, so an edit to the DTO SOURCE fired nothing. Harmless
                 # while `Gepetto/EC/router/**` was unmapped and every Router
@@ -305,8 +290,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 # have run this Family at all.
                 "Gepetto/EC/router/dtos/ui/factory.py",
                 "Gepetto/EC/router/dtos/ui/runtime.py",
-                "Gepetto/EC/router/tests/test_dtos_ui.py",
-                "Gepetto/EC/file_service/tests/test_dtos_ui.py",
             ),
             EdgeQuality.INCOMPLETE,
             (
@@ -364,7 +347,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/router/api/profiles.py",
                 "Gepetto/EC/router/api/routes.py",
                 "Gepetto/M2/service.py",
-                "Gepetto/tests/test_dto_discipline.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
             (

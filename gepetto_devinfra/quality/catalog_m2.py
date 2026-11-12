@@ -159,7 +159,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 maintains one closed action vocabulary and classification for routable file operations.",
             (
                 "Gepetto/M2/flow/action_registry.py",
-                "Gepetto/M2/flow/tests/test_action_registry.py",
             ),
             ("Gepetto/M2/flow/tests/test_action_registry.py",),
             EdgeQuality.EXPLICIT,
@@ -178,9 +177,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 routes reads, writes, polls, and unsupported operations to the correct fail-closed outcome.",
             (
                 "Gepetto/M2/flow/operation_router.py",
-                "Gepetto/M2/flow/tests/test_operation_router_read.py",
-                "Gepetto/M2/flow/tests/test_operation_router_write.py",
-                "Gepetto/M2/flow/tests/test_operation_router_skeleton.py",
             ),
             (
                 "Gepetto/M2/flow/tests/test_operation_router_read.py",
@@ -213,7 +209,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             (
                 "Gepetto/M2/flow/operation_params.py",
                 "Gepetto/M2/flow/operation_router.py",
-                "Gepetto/M2/flow/tests/test_whole_read_multi_batch.py",
             ),
             ("Gepetto/M2/flow/tests/test_whole_read_multi_batch.py",),
             EdgeQuality.INCOMPLETE,
@@ -224,8 +219,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             (
                 "Gepetto/M2/flow/operation_router.py",
                 "Gepetto/M2/flow/surface_projection.py",
-                "Gepetto/M2/flow/tests/test_operation_router_poll.py",
-                "Gepetto/M2/flow/tests/test_surface_projection.py",
             ),
             (
                 "Gepetto/M2/flow/tests/test_operation_router_poll.py",
@@ -242,14 +235,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 confirmation requests transition deterministically through pending, execution, rejection, and expiry.",
             (
                 "Gepetto/M2/flow/confirmation_hub.py",
-                "Gepetto/M2/flow/tests/test_confirmation_hub.py",
-                # BL-084 AP-X-4 WO-X4b (PL ruling). AP-3 declared this suite a
-                # MEMBER here but no Family's TRIGGER, so a change to it
-                # selected no evidence. It went unseen because the batch that
-                # asserts the partition ran before the commit that tracked the
-                # file: `git ls-files` did not list it yet, and the assertion
-                # passed over a path that did not exist to it.
-                "Gepetto/M2/flow/tests/test_bl084_ap3_move_flow.py",
             ),
             (
                 "Gepetto/M2/flow/tests/test_confirmation_hub.py",
@@ -273,9 +258,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/M2/flow/routed_results.py",
                 "Gepetto/M2/flow/wire_result.py",
                 "Gepetto/M2/flow/wire_renderers.py",
-                "Gepetto/M2/flow/tests/test_operation_result.py",
-                "Gepetto/M2/flow/tests/test_wire_result.py",
-                "Gepetto/M2/flow/tests/test_wire_renderers.py",
             ),
             (
                 "Gepetto/M2/flow/tests/test_operation_result.py",
@@ -309,8 +291,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/M2/identity/stores/session_store.py",
                 "Gepetto/M2/identity/stores/sqlite_session_request_store.py",
                 "Gepetto/M2/identity/stores/sqlite_session_store.py",
-                "Gepetto/M2/identity/tests/test_session_manager.py",
-                "Gepetto/M2/identity/tests/test_session_request_store.py",
                 # WO-9: the two store modules the four above are built on. They
                 # matched no trigger, so editing the sqlite connection helper or
                 # the in-memory store re-ran nothing that checks session
@@ -348,9 +328,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "S1-located identity, authorization, and approval evidence continues to protect M2 enforcement semantics.",
             (
                 "Gepetto/EC/file_service/identity_resolver.py",
-                "Gepetto/EC/file_service/tests/test_identity_resolver.py",
-                "Gepetto/EC/file_service/tests/test_ops_authz.py",
-                "Gepetto/EC/file_service/tests/test_ops_sessions_wire.py",
             ),
             (
                 "Gepetto/EC/file_service/tests/test_identity_resolver.py",
@@ -364,10 +341,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 assembles the governed worker profile, permissions, limits, and loop policy without bootstrap leakage.",
             (
                 "Gepetto/M2/policy/governance_bundle.py",
-                "Gepetto/M2/tests/test_governance_bundle.py",
-                # WO-9: the bundle contract suite proves the same property from
-                # the other side and owned 21 of the 119 unowned nodes.
-                "Gepetto/M2/tests/test_bl077_ap3_bundle_contract.py",
             ),
             (
                 "Gepetto/M2/tests/test_governance_bundle.py",
@@ -392,8 +365,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 forwards chat requests and message history to S2 with bounded transport-failure projection.",
             (
                 "Gepetto/M2/flow/execution_router.py",
-                "Gepetto/M2/tests/test_ap10_m2_routing.py",
-                "Gepetto/M2/tests/test_messages_passthrough.py",
             ),
             (
                 "Gepetto/M2/tests/test_ap10_m2_routing.py",
@@ -406,9 +377,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 forwards worker execution to S5 with governance, endpoint, bootstrap, and transport semantics intact.",
             (
                 "Gepetto/M2/flow/execution_router.py",
-                "Gepetto/M2/tests/test_dynamic_endpoint.py",
-                "Gepetto/M2/tests/test_execution_router.py",
-                "Gepetto/M2/tests/test_m2_execution_integration.py",
             ),
             (
                 "Gepetto/M2/tests/test_dynamic_endpoint.py",
@@ -422,12 +390,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "The M2 execute component journey preserves routing, governance, response, and unavailable-state behavior.",
             (
                 "Gepetto/M2/service.py",
-                "Gepetto/M2/tests/test_m2_execution_integration.py",
-                # WO-9: two of the three `service.py` consumer suites that live
-                # outside `Gepetto/M2/`. They drive the same execute journey end
-                # to end, so an edit to `service.py` has to trigger them.
-                "Gepetto/E3/comms_harness/tests/test_comms_harness.py",
-                "Gepetto/EC/workerbee/tests/integration/test_e2e.py",
             ),
             ("Gepetto/M2/tests/test_m2_execution_integration.py",),
             EdgeQuality.INCOMPLETE,
@@ -441,7 +403,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 UI execution and result endpoints fail closed unless effective origin and governed caller binding agree.",
             (
                 "Gepetto/M2/caller_gate.py",
-                "Gepetto/M2/tests/test_bl063_ap5_caller_gate.py",
             ),
             ("Gepetto/M2/tests/test_bl063_ap5_caller_gate.py",),
             EdgeQuality.EXPLICIT,
@@ -451,7 +412,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 requires canonical correlation identity and preserves it across execute and result boundaries.",
             (
                 "Gepetto/M2/correlation_contract.py",
-                "Gepetto/M2/tests/test_bl063_ap3_correlation_contract.py",
             ),
             (
                 "Gepetto/M2/tests/test_bl063_ap3_correlation_contract.py",
@@ -468,7 +428,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 capture hooks persist exactly one terminal result for the governed correlation and caller slot.",
             (
                 "Gepetto/M2/service.py",
-                "Gepetto/M2/tests/test_bl103_ap3_capture_hooks.py",
             ),
             ("Gepetto/M2/tests/test_bl103_ap3_capture_hooks.py",),
             EdgeQuality.INCOMPLETE,
@@ -478,7 +437,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 execute DTOs expose a discriminated, fail-closed UI response and error contract.",
             (
                 "Gepetto/M2/dtos/ui/execute.py",
-                "Gepetto/M2/tests/test_bl064_execute_contract.py",
             ),
             ("Gepetto/M2/tests/test_bl064_execute_contract.py",),
             EdgeQuality.EXPLICIT,
@@ -497,8 +455,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 profile DTOs preserve unified runtime and governed worker profile shapes.",
             (
                 "Gepetto/M2/dtos/ui/profiles.py",
-                "Gepetto/M2/tests/test_dtos_ui_profiles.py",
-                "Gepetto/M2/tests/test_profiles_api.py",
             ),
             (
                 "Gepetto/M2/tests/test_dtos_ui_profiles.py",
@@ -534,8 +490,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             # lines below and covers `GEPETTO_M2_PORT` precedence directly.
             (
                 "Gepetto/M2/service.py",
-                "Gepetto/M2/tests/test_dynamic_endpoint.py",
-                "Gepetto/M2/tests/test_service_config.py",
             ),
             (
                 "Gepetto/M2/tests/test_dynamic_endpoint.py",
@@ -548,7 +502,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 worker discovery filters runtime capability and carries governed worker metadata without legacy sources.",
             (
                 "Gepetto/M2/service.py",
-                "Gepetto/M2/tests/test_worker_discovery.py",
             ),
             ("Gepetto/M2/tests/test_worker_discovery.py",),
             EdgeQuality.INCOMPLETE,
@@ -560,7 +513,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/M2/flow/execution_router.py",
                 "Gepetto/M2/policy/governance_bundle.py",
                 "Gepetto/M2/service.py",
-                "Gepetto/M2/tests/test_execution_router.py",
             ),
             ("Gepetto/M2/tests/test_execution_router.py::TestThinRouterBoundary",),
             EdgeQuality.DERIVABLE_COMPLETE,
@@ -576,9 +528,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
                 # caller sees is decided there.
                 "Gepetto/M2/flow/stores/**",
                 "Gepetto/M2/service.py",
-                "Gepetto/M2/tests/test_bl063_ap4_downstream_contract.py",
-                "Gepetto/M2/tests/test_bl063_lock_contracts.py",
-                "Gepetto/M2/tests/test_bl104_nonblocking_s5.py",
             ),
             (
                 # The directory, matching the glob trigger: 57 of the 119 unowned
@@ -614,7 +563,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "A rejected or repaired execution request yields one declared validation outcome, never a silent pass-through.",
             (
                 "Gepetto/M2/flow/validation_outcome.py",
-                "Gepetto/M2/flow/tests/test_validation_outcome.py",
             ),
             ("Gepetto/M2/flow/tests/test_validation_outcome.py",),
             EdgeQuality.DERIVABLE_COMPLETE,
@@ -628,7 +576,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             (
                 "Gepetto/EC/file_service/access_service.py",
                 "Gepetto/M2/policy/worker_policy.py",
-                "Gepetto/M2/policy/tests/test_granular_actions.py",
             ),
             ("Gepetto/M2/policy/tests/test_granular_actions.py",),
             EdgeQuality.DERIVABLE_COMPLETE,
@@ -651,8 +598,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "Instance selection is deterministic over observed registry state, and the token ceiling it derives is capped from a real ceiling or omitted, never fabricated.",
             (
                 "Gepetto/M2/service.py",
-                "Gepetto/M2/tests/test_bl077_ap2_instance_selection.py",
-                "Gepetto/M2/tests/test_bl077_ap4a_max_tokens_cap.py",
             ),
             (
                 "Gepetto/M2/tests/test_bl077_ap2_instance_selection.py",
@@ -731,7 +676,6 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "authorization that revalidates MK state, and approval/poll re-entry by requester.",
             (
                 "Gepetto/M2/policy/capability_gate.py",
-                "Gepetto/M2/policy/tests/test_capability_gate.py",
             ),
             ("Gepetto/M2/policy/tests/test_capability_gate.py",),
             EdgeQuality.EXPLICIT,

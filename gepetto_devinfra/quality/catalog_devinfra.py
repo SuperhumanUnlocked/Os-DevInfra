@@ -653,7 +653,6 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
             "Dependency-contract changes are detected from the intended branch and require declared maintenance authority; a dependency-contract artifact re-proves that control surface, never the consumer impact of the change it carries.",
             (
                 "Gepetto/E3/devtools/dep_surface.py",
-                "Gepetto/E3/devtools/tests/test_dep_surface.py",
                 *DEPENDENCY_CONTRACT_TRIGGERS,
                 *DEV_LANES_CONTROLLER,
                 DEV_LANES_HARNESS,
@@ -695,7 +694,6 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
                 "uv.lock",
                 "Gepetto/E3/assessment/pyproject.toml",
                 "Gepetto/E3/assessment/uv.lock",
-                DEP_SURFACE_TESTS,
             ),
             EdgeQuality.EXPLICIT,
             (_member(WORLD_LOCK_PARITY),),
@@ -871,8 +869,7 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
             # BL-178 WO-1h-A (F180-01): the root `.python-version` is the interpreter a
             # release is built on; `TestHappyPath` asserts the manifest names exactly that
             # pin. Without this trigger an edit to it planned UNMAPPED_CHANGED_PATH (GLOBAL).
-            (RELEASE_TOOLING, RELEASE_TOOLING_TESTS, RELEASE_ACTIVATION_TESTS, RELEASE_FIXTURES,
-             ".python-version"),
+            (RELEASE_TOOLING, RELEASE_FIXTURES, ".python-version"),
             EdgeQuality.DERIVABLE_COMPLETE,
             (
                 _member(f"{RELEASE_TOOLING_TESTS}::TestDigestsRecompute"),

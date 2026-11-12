@@ -91,8 +91,8 @@ def _calls(name):
 
 class TestTheModeIsDynamic:
     def test_c1_is_dynamic_and_the_modes_are_read_only(self):
-        # BL-182 WO-4-C: W1-W4 flipped (each proven equal to LEGACY on Product fd06900b); W5 stays LEGACY.
-        assert {c for c, m in COHORT_MODES.items() if m is CohortMode.LEGACY} == {"C8", "C8-technical"}
+        # BL-182: W1-W4 flipped in WO-4-C (proven on Product fd06900b), W5 in WO-8-B (cda1eedd).
+        assert {c for c, m in COHORT_MODES.items() if m is CohortMode.LEGACY} == set()
         assert len(COHORT_MODES) == 19
         with pytest.raises(TypeError):
             COHORT_MODES["C1"] = CohortMode.LEGACY  # type: ignore[index]
@@ -100,7 +100,7 @@ class TestTheModeIsDynamic:
     def test_no_catalog_is_built_without_an_inventory(self):
         with pytest.raises(ContractError, match="COHORT_INVENTORY_REQUIRED: cohorts C1, C2-core, C2-cross, C3-core, C3-cross, C4, C5-EC.Contracts, "
                            "C5-EC.DeviceAgents, C5-EC.MainHostLifecycle, C5-EC.Profiles, C5-EC.Registry, C5-EC.Router, "
-                           "C5-EC.WorkerBee, C5-Gepetto.Config, C5-MK, C6, C7 are DYNAMIC"):
+                           "C5-EC.WorkerBee, C5-Gepetto.Config, C5-MK, C6, C7, C8, C8-technical are DYNAMIC"):
             effective_modes(None)
         with pytest.raises(ContractError, match="COHORT_INVENTORY_REQUIRED"):
             representative_catalog(execution_context())
@@ -171,9 +171,9 @@ class TestDynamicC1:
         moved = mirror(node=[NodeTestFile(PANELS + "moved/ui-behavior.test.js", ("ec_ui.behavior.oracle",))],
                        drop={SUITES["behavior"]})
         untagged_ui = mirror(python=[py("Gepetto/EC/ui/tests/test_x.py::test_x")])
-        # Outside every DYNAMIC root (since WO-4-C `Gepetto/M2` is a DYNAMIC root slot);
-        # `Gepetto/E3/devtools` is a W5 root, LEGACY.
-        elsewhere = mirror(python=[py("Gepetto/E3/devtools/tests/test_new.py::test_new")])
+        # Outside every DYNAMIC root slot and owner root (since WO-8-B every cohort is
+        # DYNAMIC, `Gepetto/E3/devtools` included); `Gepetto/E3/tests` is none of them.
+        elsewhere = mirror(python=[py("Gepetto/E3/tests/test_new.py::test_new")])
         assert dynamic(mirror()).digest == mirrored.digest
         assert len({mirrored.digest, dynamic(moved).digest, dynamic(untagged_ui).digest}) == 3
         # A test outside the cohort's root and slots is not the cohort's input.

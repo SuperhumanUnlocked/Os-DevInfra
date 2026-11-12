@@ -1088,3 +1088,253 @@ def test_wholly_b_member_leaves_development_batches_and_stays_at_t3(catalog, fam
                                 product_root=reference().root), family_id)
     assert len(refused) == 1 and "reported no pytest node" in refused[0]
     assert all(member_id in refused[0] for member_id in expected), refused
+
+
+# --- BL-182 WO-8-B (PL R1-R3, R7): a changed executable test module ------------
+#
+# On the reference candidate's own catalog and map (F182-05). The modules are
+# picked by what the catalog says about them, never by a pinned Product path.
+
+def _r1_inputs():
+    from gepetto_devinfra.quality.planner import committed_consumer_map
+    catalog = reference_catalog(execution_context())
+    return catalog, product_catalog(catalog), committed_consumer_map(reference().root)
+
+
+def _r1_modules():
+    """(path -> (executing Families, nodes)) of every module R1 plans, from the candidate's inventory."""
+    from gepetto_devinfra.quality.planner import executable_test_families
+    from tests.catalog_support import reference_inventory
+    _catalog, view, consumers = _r1_inputs()
+    nodes: dict = {}
+    for node in reference_inventory().python:
+        nodes.setdefault(node.nodeid.partition("::")[0], []).append(node)
+    out = {}
+    for path, rows in sorted(nodes.items()):
+        families = executable_test_families(view, consumers, path)
+        if families is not None:
+            out[path] = (families, rows)
+    return out
+
+
+def _pick(predicate):
+    _catalog, view, _consumers = _r1_inputs()
+    found = next((path for path, (families, rows) in _r1_modules().items() if predicate(view, path, families, rows)), None)
+    assert found, "the reference candidate has no module of this kind"
+    return found
+
+
+def _incomplete_only(view, path, families, rows):
+    # Executed only by INCOMPLETE Families of a complete owner: a hand trigger swept the owner.
+    from gepetto_devinfra.quality import EdgeQuality
+    return (all(view.family(f).edge_quality is EdgeQuality.INCOMPLETE for f in families)
+            and not any(r.tier_b for r in rows) and view.owner_for_path(path) in ("S1", "M2"))
+
+
+def _foreign(view, path, families, rows):
+    return not any(r.tier_b for r in rows) and any(view.family(f).owner != view.owner_for_path(path) for f in families)
+
+
+def _wholly_tier_b(view, path, families, rows):
+    return all(r.tier_b for r in rows)
+
+
+def _r1_plan(*entries):
+    catalog, _view, _consumers = _r1_inputs()
+    return plan_development(changeset(catalog, *entries), catalog, product_root=reference().root)
+
+
+@pytest.mark.parametrize("kind", ["incomplete-only", "foreign-owner"])
+def test_a_changed_test_module_plans_t1_with_the_families_that_execute_it(kind):
+    path = _pick(_incomplete_only if kind == "incomplete-only" else _foreign)
+    families, _rows = _r1_modules()[path]
+    plan = _r1_plan(snapshot_entry(path))
+    assert (plan.requested_gate, plan.reasons) == (GateLevel.T1, ()), path
+    assert families <= set(plan.family_ids) and families <= set(plan.triggered_family_ids), path
+    assert families <= {r.family_id for b in plan.batches for r in b.members}, path
+
+
+def test_a_module_another_test_imports_keeps_todays_rules():
+    # R2: the same module, once anything uses it, is no longer planned by its
+    # executing Families.
+    from gepetto_devinfra.quality.planner import executable_test_families
+    path = _pick(_incomplete_only)
+    catalog, view, consumers = _r1_inputs()
+
+    def with_row(module, row):
+        rows = dict(consumers.modules)
+        rows[module] = row
+        return ConsumerMap(rows, consumers.executed, consumers.distributions, consumers.plugins, consumers.unowned)
+    importer = path.rsplit("/", 1)[0] + "/test_wo8b_importer.py"
+    imported = with_row(path, {"production": (), "providers": (), "tests": (importer,)})
+    assert executable_test_families(view, imported, path) is None
+    providing = with_row("Gepetto/wo8b_any.py", {"production": (), "providers": (path,), "tests": ()})
+    assert executable_test_families(view, providing, path) is None
+    assert executable_test_families(view, ConsumerMap.unavailable(), path) is None
+    assert executable_test_families(view, consumers, path.rsplit("/", 1)[0] + "/conftest.py") is None
+    plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, consumers=imported,
+                            product_root=reference().root)
+    assert plan.requested_gate is GateLevel.T2 and ReasonCode.INCOMPLETE_EDGE in {r.code for r in plan.reasons}
+
+
+def test_a_test_edit_never_lowers_the_gate_a_production_path_demands():
+    # R2: per path. With a test edit beside it, a production statement keeps its
+    # gate, its reasons and its Families.
+    path = _pick(_incomplete_only)
+    _catalog, view, consumers = _r1_inputs()
+    owner = view.owner_for_path(path)
+    production = next(p for p in sorted(consumers.modules)
+                      if not p.rsplit("/", 1)[-1].startswith("test_") and view.owner_for_path(p) == owner
+                      and _r1_plan(snapshot_entry(p)).requested_gate is GateLevel.T2)
+    alone = _r1_plan(snapshot_entry(production))
+    both = _r1_plan(snapshot_entry(production), snapshot_entry(path))
+    assert both.requested_gate is alone.requested_gate is GateLevel.T2
+    assert set(alone.reasons) <= set(both.reasons) and set(alone.family_ids) <= set(both.family_ids)
+
+
+def test_a_rename_plans_like_its_new_path_and_an_unpaired_delete_sweeps():
+    path = _pick(_incomplete_only)
+    gone = path.rsplit("/", 1)[0] + "/test_wo8b_old_name.py"
+    renamed = _r1_plan(snapshot_entry(path, kind=ChangeKind.RENAMED, area=SnapshotArea.INDEX, old_path=gone))
+    assert (renamed.requested_gate, renamed.reasons) == (GateLevel.T1, ()), path
+    # The same old path deleted on its own is the owner sweep it was.
+    deleted = _r1_plan(snapshot_entry(gone, kind=ChangeKind.DELETED))
+    assert deleted.requested_gate is GateLevel.T2
+    assert [(r.code, r.affected_surface) for r in deleted.reasons] == [(ReasonCode.INCOMPLETE_EDGE, gone)]
+
+
+def test_a_new_untagged_test_module_runs_through_its_owner_residual_at_t1():
+    path = _pick(_incomplete_only).rsplit("/", 1)[0] + "/test_wo8b_brand_new.py"
+    _catalog, view, _consumers = _r1_inputs()
+    residual = next(f.id for f in view.families if f.id.endswith(".residual_tests") and f.owner == view.owner_for_path(path))
+    plan = _r1_plan(snapshot_entry(path, kind=ChangeKind.UNTRACKED, area=SnapshotArea.UNTRACKED))
+    assert (plan.requested_gate, plan.reasons) == (GateLevel.T1, ()), path
+    assert residual in plan.family_ids and residual in {r.family_id for b in plan.batches for r in b.members}
+    # Where no Family runs the folder, R1 has nothing to plan it by.
+    from gepetto_devinfra.quality.planner import executable_test_families
+    assert executable_test_families(view, _consumers, path) == {residual}
+    assert executable_test_families(view, _consumers, "Gepetto/wo8b_nowhere/test_wo8b_brand_new.py") is None
+
+
+def test_a_changed_test_module_whose_nodes_do_not_run_is_refused():
+    # R3. The plan R1 builds runs every gate-runnable node of the module; the same
+    # plan without the executing Families' members is CHANGED_TEST_NOT_RUN.
+    from dataclasses import replace as dataclass_replace
+    from types import SimpleNamespace
+
+    from gepetto_devinfra.quality.planner import plan_completeness_refusals
+    path = _pick(_incomplete_only)
+    catalog, _view, consumers = _r1_inputs()
+    families, _rows = _r1_modules()[path]
+    plan = _r1_plan(snapshot_entry(path))
+    assert plan_completeness_refusals(plan, catalog, consumers, [path], product_root=reference().root,
+                                      changed_tests=[path]) == []
+    # What E2 reads of a plan, with the executing Families' members taken out.
+    damaged = SimpleNamespace(
+        requested_gate=plan.requested_gate, lifecycle=plan.lifecycle, family_ids=plan.family_ids,
+        triggered_family_ids=plan.triggered_family_ids, batches=tuple(
+            dataclass_replace(b, members=tuple(r for r in b.members if r.family_id not in families))
+            for b in plan.batches if any(r.family_id not in families for r in b.members)))
+    refusals = plan_completeness_refusals(damaged, catalog, consumers, [path], product_root=reference().root,
+                                          changed_tests=[path])
+    assert any(r.startswith(f"CHANGED_TEST_NOT_RUN: {path}") for r in refusals), refusals
+
+
+def test_a_wholly_tier_b_module_is_stated_not_refused():
+    # R3, tier rules untouched: at T1 none of its nodes is runnable, so none is missing.
+    from gepetto_devinfra.quality.planner import plan_completeness_refusals
+    path = _pick(_wholly_tier_b)
+    catalog, _view, consumers = _r1_inputs()
+    plan = _r1_plan(snapshot_entry(path))
+    assert plan.requested_gate is GateLevel.T1, path
+    assert plan_completeness_refusals(plan, catalog, consumers, [path], product_root=reference().root,
+                                      changed_tests=[path]) == []
+
+
+def _covers(selector, path):
+    return selector == path or path.startswith(selector.rstrip("/") + "/")
+
+
+def _narrowed(catalog, path, families, first):
+    """`catalog` with each executing Family's selector covering `path` (its file or its
+    root) cut to node `first` -- in memory only, the rest of the root goes with it."""
+    from dataclasses import replace as dataclass_replace
+    cut = {d.key for d in catalog.repository_selectors
+           if d.kind == "member" and d.family_id in families and any(_covers(s, path) for s in d.product_selectors)}
+    assert cut, path
+    return dataclass_replace(catalog, repository_selectors=tuple(
+        dataclass_replace(d, product_selectors=tuple(first if _covers(s, path) else s for s in d.product_selectors))
+        if d.key in cut else d for d in catalog.repository_selectors))
+
+
+@pytest.mark.parametrize("has_residual", [True, False])
+def test_unrun_nodes_of_a_changed_module_expand_to_the_residual_or_refuse(has_residual):
+    # R7: uncertainty expands coverage. Executing Families that run only part of the
+    # module pull in its owner's residual once; an owner without one refuses.
+    catalog, _view, _consumers = _r1_inputs()
+
+    def eligible(view, path, families, rows):
+        owner = view.owner_for_path(path)
+        residual = any(f.id.endswith(".residual_tests") and f.owner == owner for f in view.families)
+        return (residual is has_residual and not any(r.tier_b for r in rows) and len(rows) > 2
+                and all(view.family(f).owner == owner and not f.endswith(".residual_tests") for f in families)
+                and any(d.kind == "member" and d.family_id in families
+                        and any(_covers(s, path) for s in d.product_selectors) for d in catalog.repository_selectors))
+    path = _pick(eligible)
+    families, rows = _r1_modules()[path]
+    narrowed = _narrowed(catalog, path, families, sorted(r.nodeid for r in rows)[0])
+    change = changeset(narrowed, snapshot_entry(path))
+    if has_residual:
+        plan = plan_development(change, narrowed, product_root=reference().root)
+        assert plan.requested_gate is GateLevel.T1, path
+        assert {f for f in plan.family_ids if f.endswith(".residual_tests")}, path
+    else:
+        with pytest.raises(ContractError, match="CHANGED_TEST_NOT_RUN"):
+            plan_development(change, narrowed, product_root=reference().root)
+
+
+# --- BL-182 WO-8-B (PL R5, R3): stated, not selected ----------------------------
+
+def _entries(*pairs):
+    return tuple(snapshot_entry(path, kind=kind, area=SnapshotArea.UNTRACKED if kind is ChangeKind.UNTRACKED
+                                else SnapshotArea.WORKTREE) for path, kind in pairs)
+
+
+def test_a_new_production_module_no_family_binds_is_reported_and_changes_nothing():
+    from gepetto_devinfra.quality.planner import (
+        _bounds_surface,
+        unbound_new_production_files,
+    )
+    catalog, view, _consumers = _r1_inputs()
+    owner_dir = _pick(_incomplete_only).rsplit("/tests/", 1)[0]
+    new = owner_dir + "/wo8b_new_module.py"
+    assert not any(_bounds_surface(f, new) for f in view.families)
+    bound = next(t for f in view.families for t in f.triggers
+                 if t.endswith(".py") and not t.startswith("**/") and not t.rsplit("/", 1)[-1].startswith("test_"))
+    change = changeset(catalog, *_entries((new, ChangeKind.UNTRACKED), (bound, ChangeKind.ADDED),
+                                          (owner_dir + "/tests/test_wo8b_new.py", ChangeKind.UNTRACKED),
+                                          (owner_dir + "/tests/conftest.py", ChangeKind.ADDED),
+                                          (owner_dir + "/wo8b_modified_only.py", ChangeKind.MODIFIED)))
+    # In the same change, a path a Family binds, tests and modifications are not reported.
+    assert unbound_new_production_files(catalog, change) == (new,)
+
+
+def test_the_report_reaches_the_qualification_result_and_leaves_the_selection():
+    from gepetto_devinfra.quality.qualification import qualify_development
+    catalog, _view, consumers = _r1_inputs()
+    new = _pick(_incomplete_only).rsplit("/tests/", 1)[0] + "/wo8b_new_module.py"
+    reported = qualify_development(changeset(catalog, *_entries((new, ChangeKind.UNTRACKED))), catalog,
+                                   product_root=reference().root, consumers=consumers)
+    assert [n for n in reported.notes if new in n and "PL R5" in n], reported.notes
+    assert reported.to_dict()["notes"] == list(reported.notes)
+
+
+def test_a_wholly_tier_b_changed_module_is_stated():
+    from gepetto_devinfra.quality.planner import plan_notes
+    catalog, _view, consumers = _r1_inputs()
+    path = _pick(_wholly_tier_b)
+    runnable = _pick(_incomplete_only)
+    notes = plan_notes(catalog, consumers, changeset(catalog, snapshot_entry(path), snapshot_entry(runnable)),
+                       reference().root)
+    assert [n for n in notes if path in n and "tier_b" in n], notes
+    assert not [n for n in notes if runnable in n], notes

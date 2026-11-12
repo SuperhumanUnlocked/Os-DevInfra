@@ -29,6 +29,7 @@ from .catalog import (
 from .contracts import (
     SCHEMA_VERSION,
     Attestation,
+    ChangeKind,
     ChangeSet,
     EvidencePlan,
     ExecutionContext,
@@ -93,11 +94,13 @@ from .member_coverage import (
     provider_environment,
 )
 from .planner import (
+    changed_executable_tests,
     changed_surface_paths,
     committed_consumer_map,
     eligible_for_omission,
     omissible_family_ids,
     plan_development,
+    plan_notes,
     require_plan_completeness,
     supplemental_only_family_ids,
 )
@@ -430,11 +433,14 @@ def _select_integration(
         lock_deltas=architecture.lock_deltas,
     )
     # E2 again on what T3 will run: the policy rewrite above replaced batches.
+    consumers = committed_consumer_map(product_root) if consumers is None else consumers
     return require_plan_completeness(
-        selection, catalog,
-        committed_consumer_map(product_root) if consumers is None else consumers,
+        selection, catalog, consumers,
         changed_surface_paths(changeset),
         product_root=product_root,
+        # BL-182 WO-8-B (PL R3): a changed test module's own nodes run at T3 too.
+        changed_tests=changed_executable_tests(
+            catalog, consumers, (entry.path for entry in changeset.entries if entry.kind is not ChangeKind.DELETED)),
     )
 
 
@@ -1194,6 +1200,9 @@ def _cli(argv: Sequence[str] | None = None) -> int:
                     f"SERIALIZED={str(context.serialized).lower()} "
                     f"TARGET={context.target_identity or '-'}"
                 )
+            # BL-182 WO-8-B (PL R3/R5): what this plan states without changing it.
+            for line in plan_notes(catalog, committed_consumer_map(root), changeset, root):
+                print("[NOTE] " + line, file=sys.stderr)
         elif arguments.command == "execute":
             plan = EvidencePlan.from_dict(_json_object(arguments.plan))
             if actual_tool != (plan.tool_revision, plan.export_content_identity):

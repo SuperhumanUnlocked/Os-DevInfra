@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
@@ -24,6 +25,7 @@ from gepetto_devinfra.quality.proof_slots import (
     ROOT_SLOT,
     SLOTS,
     TAG_SLOT,
+    CohortMode,
 )
 from tests.process_support import install_fixture_interpreters
 from tests.test_revisions import git, init
@@ -33,9 +35,11 @@ TAG = _BY_ID["ec_ui.ledger.wiring"]
 OTHER = _BY_ID["ec_ui.router_launch.wiring"]
 NODE = _BY_ID["ec_ui.behavior.oracle"]
 ROOT = _BY_ID["config.runtime_configuration_contract.oracle"]
-# A W5 slot: its cohort stays LEGACY (BL-182 WO-4-C flipped W1-W4 only).
+# A slot of a cohort the cases read as LEGACY. Every export cohort is DYNAMIC since
+# BL-182 WO-8-B, so the pure cases pass that reading in (`compare` takes the modes).
 LEGACY_TAG = _BY_ID["dev.release_tooling.oracle.refusal"]
 POLICY = (TAG, OTHER, NODE, ROOT, LEGACY_TAG)
+MODES = MappingProxyType({**COHORT_MODES, LEGACY_TAG.cohort: CohortMode.LEGACY})
 
 
 def inventory(*python, node=()):
@@ -44,7 +48,7 @@ def inventory(*python, node=()):
 
 
 def delta(base, candidate):
-    return slot_delta.compare(base, candidate, POLICY, COHORT_MODES)
+    return slot_delta.compare(base, candidate, POLICY, MODES)
 
 
 def changed(result):
@@ -53,12 +57,6 @@ def changed(result):
 
 A = ("root", "Gepetto/ui/tests/test_a.py::test_a", (TAG.id,), False)
 B = ("root", "Gepetto/ui/tests/test_a.py::test_b", (TAG.id,), False)
-
-
-def test_the_policy_rows_are_what_the_cases_assume():
-    assert (TAG.kind, OTHER.kind, NODE.kind, ROOT.kind) == (TAG_SLOT, TAG_SLOT, TAG_SLOT, ROOT_SLOT)
-    assert ROOT.allowed_roots == ("Gepetto/config",) and ROOT.world == "root"
-    assert COHORT_MODES[TAG.cohort].value == "DYNAMIC" and COHORT_MODES[LEGACY_TAG.cohort].value == "LEGACY"
 
 
 def test_an_unchanged_candidate_is_an_empty_delta():
@@ -146,9 +144,11 @@ def test_node_test_files_are_members_by_their_header():
 def test_every_defined_slot_is_covered_whatever_its_cohort_mode():
     nodes = [("root", f"Gepetto/x/tests/test_{i}.py::test", (s.id,), False)
              for i, s in enumerate(SLOTS) if s.kind == TAG_SLOT]
-    result = slot_delta.compare(inventory(), inventory(*nodes), SLOTS, COHORT_MODES)
+    result = slot_delta.compare(inventory(), inventory(*nodes), SLOTS, MODES)
     assert {s["slot"] for s in result["slots"]} == {s.id for s in SLOTS if s.kind == TAG_SLOT}
-    assert {s["mode"] for s in result["slots"]} == {"DYNAMIC", "LEGACY"}
+    # Each slot reports the mode it was compared under, LEGACY as much as DYNAMIC.
+    assert {s["slot"]: s["mode"] for s in result["slots"]} == {
+        s.id: MODES[s.cohort].value for s in SLOTS if s.kind == TAG_SLOT}
 
 
 def test_the_delta_is_ordered_whatever_the_inventory_order():

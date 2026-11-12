@@ -116,9 +116,9 @@ class TestPolicy:
         }
 
     def test_modes_are_export_owned_and_c1_is_dynamic(self):
-        # BL-182 AP-4: every table cohort exists; its wave decides its mode (WO-4-C: W1-W4 DYNAMIC).
+        # BL-182 AP-4: every table cohort exists; its wave decides its mode (WO-8-B: all five DYNAMIC).
         from gepetto_devinfra.quality.catalog_slots import COHORT_WAVES, DYNAMIC_WAVES
-        assert DYNAMIC_WAVES == ("W1", "W2", "W3", "W4")
+        assert DYNAMIC_WAVES == ("W1", "W2", "W3", "W4", "W5")
         assert dict(proof_slots.COHORT_MODES) == {"C1": proof_slots.CohortMode.DYNAMIC, **{
             c: proof_slots.CohortMode.DYNAMIC if wave in DYNAMIC_WAVES else proof_slots.CohortMode.LEGACY
             for c, (_ap, wave) in COHORT_WAVES.items()}}
@@ -394,7 +394,7 @@ def test_the_ap4_slot_table_replaces_every_pinned_product_member_once(monkeypatc
 
     The pins are what the factories build for a LEGACY cohort, so the table is held
     against the export with every AP-4 cohort LEGACY (C1 DYNAMIC), whatever the
-    current modes (BL-182 WO-4-C flipped W1-W4).
+    current modes (BL-182: every cohort DYNAMIC since WO-8-B).
     """
     from types import MappingProxyType
 
@@ -440,5 +440,5 @@ def test_the_ap4_slot_table_replaces_every_pinned_product_member_once(monkeypatc
               if catalog.declaration(f.id, "member", m.id).world == "product-candidate"
               and catalog.declaration(f.id, "member", m.id).product_selectors}
     assert set(replaced) == pinned
-    assert {s.id for s in table if s.ruling} == {
-        "m2.component_journey.wiring.comms_harness", "m2.worker_policy_actions.wiring.comms_harness"}
+    # PL R6 (WO-8-B): the two comms-harness slots were ruled "tag"; no ruling is open.
+    assert not [s.id for s in table if s.ruling]

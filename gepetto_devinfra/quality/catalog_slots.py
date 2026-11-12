@@ -13,9 +13,10 @@ whose cohort is LEGACY is inert. Edit with the same rules; the table test in
 `tests/quality/test_proof_slots.py` holds it against the pinned LEGACY catalog.
 """
 
-#: Waves whose cohorts run DYNAMIC (BL-182 WO-4-C, PL R1: whole waves only, each proven
-#: equal to LEGACY on Product fd06900b). W5 stays LEGACY: it holds the open-ruling slots.
-DYNAMIC_WAVES = ('W1', 'W2', 'W3', 'W4')
+#: Waves whose cohorts run DYNAMIC (PL R1 of WO-4-C: whole waves only). W1-W4 were proven
+#: equal to LEGACY on Product fd06900b (WO-4-C), W5 on Product cda1eedd once its two
+#: comms-harness slots were ruled "tag" (WO-8-B, PL R6). Every cohort is DYNAMIC.
+DYNAMIC_WAVES = ('W1', 'W2', 'W3', 'W4', 'W5')
 
 #: cohort -> (AP tranche, wave).
 COHORT_WAVES = {
@@ -235,6 +236,6 @@ SLOT_ROWS = (
     ('e3_devtools.master_guard_hooks.oracle', 'C8', 'e3_devtools.master_guard_hooks', 'oracle', 'independent', 'pytest', 'root', 'tag', ('Gepetto/E3/devtools',), ('pytest:Gepetto/E3/devtools/tests/test_master_guard_hooks.py',), False),
     ('e3_devtools.repository_hygiene.oracle', 'C8', 'e3_devtools.repository_hygiene', 'oracle', 'independent', 'pytest', 'root', 'tag', ('Gepetto/E3/devtools',), ('pytest:Gepetto/E3/devtools/tests/test_eol_policy.py', 'pytest:Gepetto/E3/devtools/tests/test_import_boundaries.py'), False),
     ('e3_devtools.residual_tests.oracle', 'C8', 'e3_devtools.residual_tests', 'oracle', 'independent', 'pytest', 'root', 'root', ('Gepetto/E3/devtools',), ('pytest:Gepetto/E3/devtools',), False),
-    ('m2.component_journey.wiring.comms_harness', 'C8', 'm2.component_journey', 'wiring', 'independent', 'pytest', 'root', 'tag', ('Gepetto/E3/comms_harness',), ('pytest:Gepetto/E3/comms_harness/tests/test_comms_harness.py',), True),
-    ('m2.worker_policy_actions.wiring.comms_harness', 'C8', 'm2.worker_policy_actions', 'wiring', 'independent', 'pytest', 'root', 'tag', ('Gepetto/E3/comms_harness',), ('pytest:Gepetto/E3/comms_harness/tests/test_comms_harness.py',), True),
+    ('m2.component_journey.wiring.comms_harness', 'C8', 'm2.component_journey', 'wiring', 'independent', 'pytest', 'root', 'tag', ('Gepetto/E3/comms_harness',), ('pytest:Gepetto/E3/comms_harness/tests/test_comms_harness.py',), False),
+    ('m2.worker_policy_actions.wiring.comms_harness', 'C8', 'm2.worker_policy_actions', 'wiring', 'independent', 'pytest', 'root', 'tag', ('Gepetto/E3/comms_harness',), ('pytest:Gepetto/E3/comms_harness/tests/test_comms_harness.py',), False),
 )

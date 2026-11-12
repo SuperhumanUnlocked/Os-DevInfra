@@ -24,11 +24,12 @@ from types import MappingProxyType
 from unittest import mock
 
 from gepetto_devinfra.quality import proof_slots
-from gepetto_devinfra.quality.catalog import candidate_catalog, representative_catalog
+from gepetto_devinfra.quality.catalog import representative_catalog
 from gepetto_devinfra.quality.consumer_nodes import (
     CandidateInventory,
     InventoryNode,
     NodeTestFile,
+    collect_inventory,
 )
 from gepetto_devinfra.quality.proof_slots import (
     COHORT_MODES,
@@ -113,12 +114,28 @@ def with_ap4(inventory):
     return inventory._replace(python=tuple(sorted({*inventory.python, *ap4_fixture_nodes()})))
 
 
+def _members_of(inventory):
+    """(Family, member id) -> slot, as the export resolves `inventory`."""
+    dynamic = frozenset(c for c, m in COHORT_MODES.items() if m is CohortMode.DYNAMIC)
+    return MappingProxyType({(m.family_id, m.member_id): m.slot
+                             for r in resolve_cohorts(inventory, dynamic) for f in r.families for m in f.members})
+
+
 @cache
 def _fixture_members():
     """(Family, member id) -> slot, as the export resolves `FIXTURE_INVENTORY`."""
-    dynamic = frozenset(c for c, m in COHORT_MODES.items() if m is CohortMode.DYNAMIC)
-    return {(m.family_id, m.member_id): m.slot
-            for r in resolve_cohorts(FIXTURE_INVENTORY, dynamic) for f in r.families for m in f.members}
+    return _members_of(FIXTURE_INVENTORY)
+
+
+#: catalog digest -> the (Family, member id) -> slot map of the inventory it was built
+#: from. A DYNAMIC member id does not always name its slot (`#<slot>` only on a
+#: collision), so a catalog's slots are read from its own resolution (F182-05).
+_SLOT_MAPS: dict = {}
+
+
+def _registered(catalog, members):
+    _SLOT_MAPS.setdefault(catalog.digest, members)
+    return catalog
 
 
 def slot_member_ids(family_id, slot_id):
@@ -134,6 +151,19 @@ def slot_runs(catalog, plan, family_id, slot_id):
     runnable = {m.id for m in catalog.family(family_id).members if m.id in ids and "tier_b" not in m.deselected_markers}
     bound = {r.member_id for b in plan.batches for r in b.members if r.family_id == family_id}
     return bool(runnable) and runnable <= bound
+
+
+def slot_member_ids_in(catalog, family_id, slot_id):
+    """The member ids `catalog` itself holds for `slot_id` in `family_id`; never empty.
+
+    The slots come from the resolution of the inventory `catalog` was built from
+    (`offline_catalog`, `reference_catalog`), so this reads the
+    fixture's catalog and a real candidate's alike (F182-05).
+    """
+    members = _SLOT_MAPS[catalog.digest]
+    ids = frozenset(m.id for m in catalog.family(family_id).members if members.get((family_id, m.id)) == slot_id)
+    assert ids, (family_id, slot_id)
+    return ids
 
 
 def member_selectors(catalog, family_id, member):
@@ -172,7 +202,16 @@ FIXTURE_INVENTORY = with_ap4(_C1_INVENTORY)
 
 def offline_catalog(required_context):
     """`representative_catalog` over the test-owned C1 inventory."""
-    return representative_catalog(required_context, dynamic=candidate_cohorts(FIXTURE_INVENTORY))
+    return _registered(representative_catalog(required_context, dynamic=candidate_cohorts(FIXTURE_INVENTORY)),
+                       _fixture_members())
+
+
+@cache
+def reference_inventory():
+    """The configured reference Product's inventory, collected once per worker."""
+    from tests.product_reference import reference
+    product = reference()
+    return collect_inventory(product.root, product.python, frozenset(slot.id for slot in SLOTS))
 
 
 @cache
@@ -181,8 +220,9 @@ def reference_catalog(required_context):
 
     What `catalog_map` renders and what a production entry point builds: the
     reference candidate's real inventory, collected once per worker and context.
-    The reference must carry the C1 tags, or this refuses (R4).
+    The reference must carry the C1 tags, or this refuses (R4). Built exactly as
+    `catalog.candidate_catalog` builds it, from the shared `reference_inventory()`.
     """
-    from tests.product_reference import reference
-    product = reference()
-    return candidate_catalog(required_context, product.root, product.python)
+    inventory = reference_inventory()
+    return _registered(representative_catalog(required_context, dynamic=candidate_cohorts(inventory)),
+                       _members_of(inventory))

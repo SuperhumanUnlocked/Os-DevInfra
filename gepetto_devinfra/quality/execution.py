@@ -2635,6 +2635,16 @@ def _cli(argv: Sequence[str] | None = None) -> int:
         # BL-182 R1: the catalog is this candidate's, from one inventory collection.
         catalog = candidate_catalog(catalog_context, lane_root, canonical_python)
         plan = EvidencePlan.from_dict(_strict_json_file(arguments.plan))
+        # BL-182 WO-8-B (PL R3/R5): what the plan states, printed beside the result
+        # below. The plan was refused at planning time on a stale or unverifiable
+        # map (E1); here the statement is diagnostic, so a failure to compute it is
+        # printed, visibly, and never turns a batch result into BLOCKED.
+        from .planner import committed_consumer_map, plan_notes
+        try:
+            notes = plan_notes(catalog, committed_consumer_map(lane_root),
+                               collect_development_changeset(lane_root, catalog.digest), lane_root)
+        except ContractError as error:
+            notes = ("PL R3/R5 plan statements unavailable: " + _bounded_diagnostic(str(error)),)
         # BL-147 AP-1b. The executor always runs in the root world (checked
         # above); a world batch's provider runs its world's measured interpreter.
         actual_context = world_batch_context(
@@ -2659,7 +2669,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
         )
         _publish_receipt(output, receipt, plan, lane_root, catalog=catalog)
         # BL-182 R3: what this T1/T2 plan's catalog does not require, and why.
-        for line in catalog_notices(catalog):
+        for line in (*catalog_notices(catalog), *notes):
             print("[NOTE] " + line, file=sys.stderr)
         if receipt.state_drift:
             # BL-147 AP-3. The batch wrote live state: a refusal, not a red test,

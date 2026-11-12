@@ -108,10 +108,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
             "S1",
             (
                 "Gepetto/EC/file_service/path_resolver.py",
-                "Gepetto/EC/file_service/tests/test_path_resolver.py",
-                # BL-147 AP-2 S1 partition (census 6.1): a member that is not a
-                # trigger is evidence that never fires on an edit to itself.
-                "Gepetto/EC/file_service/tests/test_bl084_ap3_move.py",
             ),
             EdgeQuality.EXPLICIT,
             (
@@ -157,14 +153,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
             (
                 "Gepetto/EC/file_service/bounds.py",
                 "Gepetto/EC/file_service/file_ops.py",
-                "Gepetto/EC/file_service/tests/test_bounds.py",
-                "Gepetto/EC/file_service/tests/test_file_ops.py",
-                "Gepetto/EC/file_service/tests/test_mcp_search_content.py",
-                # BL-138 AP-3b WO-9/10 gap closure: the list-cap suite proves the
-                # result bound this Family claims and owned 11 of the 68 nodes
-                # under `Gepetto/EC/file_service/` that no required member
-                # claimed.
-                "Gepetto/EC/file_service/tests/test_bl077_ap6_list_cap.py",
             ),
             EdgeQuality.INCOMPLETE,
             (
@@ -181,8 +169,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
             "S1",
             (
                 "Gepetto/EC/contracts/domains/fileops.py",
-                "Gepetto/EC/contracts/tests/test_domain_fileops.py",
-                "Gepetto/EC/contracts/tests/test_runtime_alignment.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
             (
@@ -211,11 +197,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/adapters/http_adapter.py",
                 "Gepetto/EC/file_service/adapters/http_common.py",
                 "Gepetto/EC/file_service/adapters/http_endpoints_fileops.py",
-                "Gepetto/EC/file_service/tests/test_http_adapter.py",
-                # BL-147 AP-2 S1 partition (census 6.1): the two BL-084 members
-                # below, now also triggers.
-                "Gepetto/EC/file_service/tests/test_bl084_ap2_edit_result_shape.py",
-                "Gepetto/EC/file_service/tests/test_bl084_ap3_move_channels.py",
             ),
             EdgeQuality.EXPLICIT,
             (
@@ -245,39 +226,15 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
             "S1",
             (
                 "Gepetto/EC/file_service/adapters/mcp_adapter.py",
-                "Gepetto/EC/file_service/tests/test_mcp_reads.py",
-                "Gepetto/EC/file_service/tests/test_mcp_writes.py",
-                # WO-10. These three were already MEMBERS and not triggers,
-                # which is evidence that never fires on an edit to itself: the
-                # delete, multi-read and tree suites ran only when someone
-                # touched the adapter or the two suites above. Each was
-                # unmapped and therefore already GLOBAL, so mapping them here
-                # costs nothing and is what a future completeness proof needs.
-                "Gepetto/EC/file_service/tests/test_mcp_delete.py",
-                "Gepetto/EC/file_service/tests/test_mcp_read_multi.py",
-                "Gepetto/EC/file_service/tests/test_mcp_tree.py",
-                # BL-147 AP-2 S1 partition (census 6.1). WO-10 kept
-                # `test_mcp_failure_emission.py` a member only: as a trigger of
-                # this INCOMPLETE Family against an INCOMPLETE S1 boundary it
-                # dragged an edit to it from T1 (16 nodes, via the complete
-                # `cross.failure_vocabulary`) to GLOBAL. The S1 partition now
-                # needs it mapped, and with the boundary complete the same edit
-                # is S1 owner containment rather than GLOBAL. It is deliberately
-                # NOT added to `cross.tool_failure_surface`, whose GLOBAL fallback
-                # would restore exactly the GLOBAL WO-10 measured.
-                "Gepetto/EC/file_service/tests/test_mcp_failure_emission.py",
-                "Gepetto/EC/file_service/tests/test_bl084_ap2_edit_result_shape.py",
-                "Gepetto/EC/file_service/tests/test_bl084_ap3_move_channels.py",
-                # HTTP transport of the same MCP tools: auth, config, entry,
-                # the candidate provisioner, and the suites that prove them.
+                # HTTP transport of the same MCP tools: auth, config, entry and
+                # the candidate provisioner. Their suites are planned by the
+                # Families that execute them (BL-182 WO-8-B, PL R1).
                 "Gepetto/EC/file_service/adapters/mcp_http_auth.py",
                 "Gepetto/EC/file_service/adapters/mcp_http_config.py",
                 "Gepetto/EC/file_service/adapters/mcp_http_entry.py",
                 "tools/provision_mcp_http_candidate.py",
-                "Gepetto/EC/file_service/tests/test_mcp_http_auth.py",
-                "Gepetto/EC/file_service/tests/test_mcp_http_config.py",
+                # Kept (PL R2): another test imports it, so it keeps its trigger.
                 "Gepetto/EC/file_service/tests/test_mcp_http_entry.py",
-                "Gepetto/EC/file_service/tests/test_mcp_http_isolation.py",
             ),
             EdgeQuality.INCOMPLETE,
             (
@@ -318,8 +275,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
             (
                 "Gepetto/EC/file_service/access_service.py",
                 "Gepetto/EC/file_service/identity_resolver.py",
-                "Gepetto/EC/file_service/tests/test_client_settings.py",
-                "Gepetto/EC/file_service/tests/test_identity_resolver.py",
             ),
             EdgeQuality.INCOMPLETE,
             (
@@ -334,9 +289,9 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
             "M2",
             (
                 "Gepetto/EC/file_service/adapters/http_endpoints_ops_clients.py",
+                # A declared extra (BL-182 WO-8-B, PL R4): no member of this Family
+                # executes the suite, so the trigger is the only link to it.
                 "Gepetto/EC/file_service/tests/test_client_settings.py",
-                "Gepetto/EC/file_service/tests/test_denied_failure_class.py",
-                "Gepetto/EC/file_service/tests/test_ops_authz.py",
             ),
             EdgeQuality.INCOMPLETE,
             (
@@ -352,8 +307,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
             (
                 "Gepetto/EC/file_service/access_service.py",
                 "Gepetto/EC/file_service/adapters/http_endpoints_ops_sessions.py",
-                "Gepetto/EC/file_service/tests/test_mcp_governance.py",
-                "Gepetto/EC/file_service/tests/test_ops_sessions_wire.py",
             ),
             EdgeQuality.INCOMPLETE,
             (
@@ -370,11 +323,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/adapters/http_endpoints_ops_clients.py",
                 "Gepetto/EC/file_service/access_service.py",
                 "Gepetto/EC/file_service/adapters/http_deps.py",
-                "Gepetto/EC/file_service/tests/test_workspace_root_per_client.py",
-                # WO-10: the health endpoint reports the resolved root per
-                # client, so its suite proves the same isolation from the other
-                # side. 10 unclaimed nodes.
-                "Gepetto/EC/file_service/tests/test_health_workspace_root.py",
             ),
             EdgeQuality.EXPLICIT,
             (
@@ -396,19 +344,7 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/access_service.py",
                 "Gepetto/EC/file_service/adapters/http_endpoints_ops_pending.py",
                 "Gepetto/EC/file_service/pending_maintenance.py",
-                "Gepetto/EC/file_service/tests/test_mcp_edit.py",
-                "Gepetto/EC/file_service/tests/test_write_executor.py",
                 "Gepetto/EC/file_service/write_executor.py",
-                # BL-147 AP-2 S1 partition (census 6.1, PL ruling 2026-09-23).
-                # The BL-084 suites and the governance suite were members but not
-                # triggers; the pin in test_consumer_containment.TRIGGER_PINS
-                # moved with this ruling -- it was the containment decision the
-                # pin reserved for its owner.
-                "Gepetto/EC/file_service/tests/test_bl084_ap1_dispatch_and_wire.py",
-                "Gepetto/EC/file_service/tests/test_bl084_ap1_stale_safe_edit.py",
-                "Gepetto/EC/file_service/tests/test_bl084_ap3_move.py",
-                "Gepetto/EC/file_service/tests/test_bl084_ap3_move_surface.py",
-                "Gepetto/EC/file_service/tests/test_mcp_governance.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
             (
@@ -481,9 +417,8 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/migrations/004_drop_sessions_status.sql",
                 "Gepetto/EC/file_service/migrations/005_execution_results.sql",
                 "Gepetto/EC/file_service/migrations/006_pending_move.sql",
+                # A helper the tests import, not a test module (PL R2).
                 "Gepetto/EC/file_service/test_support.py",
-                "Gepetto/EC/file_service/tests/test_persistence_bootstrap.py",
-                "Gepetto/EC/file_service/tests/test_startup_maintenance.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
             (
@@ -499,15 +434,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
             (
                 "Gepetto/EC/file_service/dtos/ui/governance.py",
                 "Gepetto/EC/file_service/dtos/ui/sessions.py",
-                "Gepetto/EC/file_service/tests/test_dtos_ui.py",
-                "Gepetto/EC/file_service/tests/test_dtos_ui_governance_responses.py",
-                "Gepetto/EC/file_service/tests/test_dtos_ui_sessions_actions_responses.py",
-                # WO-10: the pending-response half of the same session DTO
-                # contract, and the single largest unclaimed suite under S1 at
-                # 34 nodes.
-                "Gepetto/EC/file_service/tests/test_dtos_ui_sessions_pending_responses.py",
-                # BL-147 AP-2 S1 partition (census 6.1).
-                "Gepetto/EC/file_service/tests/test_bl084_ap3_move_surface.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
             (
@@ -535,13 +461,7 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
             "S1",
             (
                 "Gepetto/EC/contracts/capability_manifest.py",
-                "Gepetto/EC/contracts/tests/test_adapter_parity.py",
-                "Gepetto/EC/contracts/tests/test_capability_manifest.py",
                 "Gepetto/EC/contracts/tool_catalog.py",
-                "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py",
-                "Gepetto/EC/file_service/tests/test_schema_fingerprint.py",
-                # BL-147 AP-2 S1 partition (census 6.1).
-                "Gepetto/EC/file_service/tests/test_bl084_ap3_move_channels.py",
             ),
             EdgeQuality.INCOMPLETE,
             (
@@ -605,7 +525,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/dtos/__init__.py",
                 "Gepetto/EC/file_service/dtos/ui/__init__.py",
                 "Gepetto/EC/file_service/tests/__init__.py",
-                "Gepetto/EC/file_service/tests/test_package_surface.py",
             ),
             EdgeQuality.INCOMPLETE,
             (_pytest_member("Gepetto/EC/file_service/tests/test_package_surface.py"),),
@@ -622,7 +541,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
             "S1",
             (
                 "Gepetto/EC/file_service/file_action_executor.py",
-                "Gepetto/EC/file_service/tests/test_file_action_executor.py",
             ),
             EdgeQuality.INCOMPLETE,
             (_pytest_member("Gepetto/EC/file_service/tests/test_file_action_executor.py"),),

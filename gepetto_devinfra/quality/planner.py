@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .repository_policy import product_catalog, PRODUCT, RESIDUAL_FAMILY_SUFFIX, maintained_location
+from typing import Any
 
 import functools
 import json
@@ -81,6 +82,8 @@ class _Surface:
     path: str
     kind: ChangeKind
     introduced: bool
+    #: On the old path of a rename: the path it moved to (BL-182 WO-8-B, PL R1).
+    renamed_to: str | None = None
 
     def sort_key(self) -> tuple[str, str, bool]:
         return (self.path, self.kind.value, self.introduced)
@@ -104,7 +107,7 @@ def _surfaces(changeset: ChangeSet) -> tuple[_Surface, ...]:
         )
         surfaces[current.sort_key()] = current
         if entry.old_path is not None:
-            old = _Surface(entry.old_path, ChangeKind.DELETED, False)
+            old = _Surface(entry.old_path, ChangeKind.DELETED, False, entry.path)
             surfaces[old.sort_key()] = old
     return tuple(sorted(surfaces.values(), key=lambda item: item.sort_key()))
 
@@ -883,6 +886,105 @@ def consumer_closure(
 # unowned consumers (the live smokes) and DevInfra-world modules are no gate's.
 
 
+# --- BL-182 WO-8-B (PL R1-R3): a changed executable test module ----------------
+#
+# A test module's own Families are the ones whose members execute it, read from
+# the candidate's catalog (tags for DYNAMIC cohorts, pins for the rest) -- never a
+# hand-kept trigger list. Only for a module nothing else uses (R2): a conftest, a
+# fixture provider, a helper or a test module another test imports keeps the
+# rules it had, and so does every module when the map is not available (R7).
+
+
+def _fixture_providers(consumers: ConsumerMap) -> frozenset[str]:
+    return frozenset(provider for row in consumers.modules.values() for provider in row["providers"])
+
+
+def executable_test_families(
+    catalog: Any, consumers: ConsumerMap, path: str,
+) -> frozenset[str] | None:
+    """The Families that execute the changed Product test module `path`, or None.
+
+    None: not a Product `test_*.py`, a declared-unowned module, a module anything
+    imports or a fixture provider (R2), an unavailable map, or nothing runs it --
+    the path keeps today's rules. A named Family wins over the owner residual
+    (`_named_first`); a module no named Family runs is its residual's (R1).
+    """
+    name = path.rsplit("/", 1)[-1]
+    if not (name.startswith("test_") and name.endswith(".py")) or not hasattr(catalog, "source"):
+        return None
+    if catalog.world_for_candidate_path(path) != PRODUCT or not consumers.available or path in consumers.unowned:
+        return None
+    row = consumers.modules.get(path)
+    if row is not None and any(row[key] for key in _CONSUMER_CLASSES):
+        return None
+    if path in _fixture_providers(consumers):
+        return None
+    running = _named_first({family.id for family in catalog.families if _runs(family, path)})
+    return frozenset(running) or None
+
+
+def changed_executable_tests(
+    catalog: Any, consumers: ConsumerMap, paths: Iterable[str],
+) -> frozenset[str]:
+    """The changed paths R1 plans by their executing Families (R3 checks their nodes)."""
+    view = product_catalog(catalog)
+    return frozenset(path for path in paths if executable_test_families(view, consumers, path) is not None)
+
+
+def unbound_new_production_files(catalog: Any, changeset: ChangeSet) -> tuple[str, ...]:
+    """BL-182 WO-8-B (PL R5): new Product production modules that no Family binds.
+
+    An introduced path -- added, untracked, or the new path of a rename -- of a
+    Product `.py` module that is no test module, conftest or `tests/` file, and
+    that no Family's bounding (non-`**/`) trigger names. Selection is unchanged:
+    the file plans as before. It is reported because the commit after it is where
+    its importees' closures stop at it (F184-12).
+    """
+    view: Any = product_catalog(catalog)
+    found = set()
+    for entry in changeset.entries:
+        if entry.kind not in (ChangeKind.ADDED, ChangeKind.UNTRACKED, ChangeKind.RENAMED):
+            continue
+        path = entry.path
+        name = path.rsplit("/", 1)[-1]
+        if (not path.endswith(".py") or name.startswith("test_") or name == "conftest.py"
+                or "/tests/" in "/" + path or view.world_for_candidate_path(path) != PRODUCT):
+            continue
+        if not any(_bounds_surface(family, path) for family in view.families):
+            found.add(path)
+    return tuple(sorted(found))
+
+
+def plan_notes(
+    catalog: Any, consumers: ConsumerMap, changeset: ChangeSet, product_root: Path | None,
+) -> tuple[str, ...]:
+    """What a plan over `changeset` states without changing it (BL-182 WO-8-B, PL R3/R5).
+
+    A changed test module R1 plans whose every collected node is `tier_b` runs at
+    T3 only (read from the candidate's own collection, as E2 reads it); a new
+    production module no Family binds is named for a Family before T3. Printed by
+    the batch and T3 plan commands and carried by the qualification result; never
+    a plan or receipt field. A collection refusal refuses, as in E2.
+    """
+    view = product_catalog(catalog)
+    notes = []
+    changed = (entry.path for entry in changeset.entries if entry.kind is not ChangeKind.DELETED)
+    tests = sorted(changed_executable_tests(view, consumers, changed))
+    if tests and product_root is not None:
+        from .consumer_nodes import collect_consumers
+        canonical = view.provider_context(PYTEST_PROVIDER).interpreter_identity.partition("|")[0]
+        collected = collect_consumers(product_root, canonical, set(tests))
+        for test in tests:
+            found = collected.get(test, ())
+            if found and all("tier_b" in node.markers for node in found):
+                notes.append(f"changed test module {test}: every node of it is tier_b, so it runs at T3, "
+                             "not at T1/T2 (PL R3)")
+    notes.extend(f"unbound new production file {path}: no Family binds it; the plan is unchanged, "
+                 "and a Family must name it before T3 (PL R5)"
+                 for path in unbound_new_production_files(catalog, changeset))
+    return tuple(notes)
+
+
 def _test_module_under(consumers: ConsumerMap, directory: str) -> list[str]:
     return [
         module for module in consumers.modules
@@ -981,11 +1083,19 @@ def changed_surface_paths(changeset: ChangeSet) -> frozenset[str]:
 def plan_completeness_refusals(
     plan: EvidencePlan, catalog: EvidenceCatalog, consumers: ConsumerMap,
     changed_paths: Iterable[str], *, product_root: Path | None = None,
+    changed_tests: Iterable[str] = (),
 ) -> list[str]:
-    """E2: what `plan` leaves out of the map's consumers of `changed_paths`."""
+    """E2: what `plan` leaves out of the map's consumers of `changed_paths`.
+
+    `changed_tests` (BL-182 WO-8-B, PL R3): changed test modules planned by their
+    executing Families; each of their own gate-runnable nodes must run, or the plan
+    refuses CHANGED_TEST_NOT_RUN. A tier_b node is deferred at T1/T2 as everywhere
+    in E2, so a wholly tier_b module is stated, not refused.
+    """
     if not consumers.available:
         return []
     changed_paths = tuple(changed_paths)
+    changed_tests = tuple(sorted(set(changed_tests)))
     catalog = product_catalog(catalog)
     bindings = []
     full: list[ProviderBatch] = []
@@ -1011,6 +1121,7 @@ def plan_completeness_refusals(
     ]
     tests = {test for path in set(changed_paths) for test in _consumer_tests(consumers, path)
              if test not in consumers.unowned and catalog.world_for_candidate_path(test) == PRODUCT}
+    tests |= set(changed_tests)
 
     def same_file(selector, test):
         base = selector.partition('::')[0]
@@ -1119,15 +1230,27 @@ def plan_completeness_refusals(
         for world, executed in sorted(consumers.executed.items()):
             if path in executed and world_of_selector(path) != world and world not in worlds:
                 refusals.append(f"WORLD_NOT_RUN: the {world} world executes {path}")
+    for test in changed_tests:
+        if test in inspect:
+            if collection_error:
+                refusals.append(f"CHANGED_TEST_NOT_RUN: {test}: {collection_error}")
+                continue
+            missing = [n.nodeid for n in collected.get(test, ()) if not node_deferred(n) and not node_runs(n, test)]
+            if missing:
+                refusals.append(f"CHANGED_TEST_NOT_RUN: {test} (missing {missing[0]})")
+        elif not whole(test):
+            refusals.append(f"CHANGED_TEST_NOT_RUN: {test}")
     return refusals
 
 
 def require_plan_completeness(
     plan: EvidencePlan, catalog: EvidenceCatalog, consumers: ConsumerMap,
     changed_paths: Iterable[str], *, product_root: Path | None = None,
+    changed_tests: Iterable[str] = (),
 ) -> EvidencePlan:
     """Refuse the plan with every consumer it leaves out named (E2)."""
-    refusals = plan_completeness_refusals(plan, catalog, consumers, changed_paths, product_root=product_root)
+    refusals = plan_completeness_refusals(plan, catalog, consumers, changed_paths, product_root=product_root,
+                                          changed_tests=changed_tests)
     if refusals:
         raise ContractError("PLAN_INCOMPLETE:\n  " + "\n  ".join(refusals))
     return plan
@@ -1580,6 +1703,10 @@ def _select_architecture(
         special = sorted(set(special), key=_REASON_RANK.__getitem__)
         candidates = [_Candidate(code) for code in special]
         selections: list[EvidenceFamily] = []
+        # BL-182 WO-8-B (PL R1/R2): a changed executable test module is planned by
+        # the Families that execute it, at T1 and without reading their edges.
+        executing = None if special or surface.kind is ChangeKind.DELETED else (
+            executable_test_families(catalog, consumers, path))
         closure = None if special else consumer_closure(catalog, consumers, path)
         usable = closure is not None and closure.hole is None
 
@@ -1640,6 +1767,18 @@ def _select_architecture(
                     candidates.append(found)
                     if found.bounded:
                         selections.append(family)
+
+            if executing is not None:
+                # Their members run every node of it the gate runs (R3 checks
+                # exactly that). A Family whose trigger names the module still
+                # joins (the two declared extras, PL R4); kind-of-file Families
+                # stood down above as supplements. No reason: the path asks for
+                # nothing above T1, and any other path keeps its own (R2).
+                triggered.update(executing)
+                selections.extend(family for family in catalog.families
+                                  if family.id in executing or family in bounding)
+                return candidates, selections, (
+                    frozenset() if closure is None else closure.families if usable else closure.reach)
 
             owner = catalog.owner_for_path(path)
             owner_boundary = catalog.boundary(owner) if owner is not None else None
@@ -1829,6 +1968,15 @@ def _select_architecture(
         if documentation_only(catalog, surface.path):
             continue
 
+        old_name = surface.path.rsplit("/", 1)[-1]
+        if surface.renamed_to is not None and old_name.startswith("test_") and old_name.endswith(".py") and (
+            executable_test_families(catalog, consumers, surface.renamed_to) is not None
+        ):
+            # PL R1: a test module's rename is planned like its new path, which is a
+            # surface of its own; an unpaired delete keeps the rules below (the owner
+            # sweep). A production module renamed anywhere keeps its own rules (R2).
+            continue
+
         if surface.path.endswith("/conftest.py"):
             # A kind-of-file Family (`**/<glob>`) still has something to prove
             # about a conftest the rules below contain: PL R3's consumer-map
@@ -1905,29 +2053,52 @@ def _select_architecture(
     triggered &= selected
     if lifecycle is PlanLifecycle.INTEGRATION:
         level = GateLevel.T3
-    batches = _batches(catalog, selected, triggered, full_pytest_substitution=global_fallback, gate=level)
-    if not batches and not (
-        level in (GateLevel.T1, GateLevel.T3) and selected
-        and all(_optional_diagnostic_only(catalog.family(family_id)) for family_id in selected)
-    ) and any(
-        surface.path not in catalog.irrelevant_surfaces
-        and not documentation_only(catalog, surface.path)
-        for surface in surfaces
-    ):
-        raise ContractError("non-documentation mapping selects zero executable members")
-    selection = _Selection(
-        requested_gate=level,
-        lifecycle=lifecycle,
-        source_identity=changeset.development_identity,
-        catalog_digest=catalog.digest,
-        family_ids=tuple(sorted(selected)),
-        triggered_family_ids=tuple(sorted(triggered)),
-        reasons=tuple(sorted(reasons, key=lambda item: item.sort_key())),
-        batches=batches,
-        secondary_reasons=tuple(sorted(secondary, key=lambda item: item.sort_key())),
-        lock_deltas=() if lock_deltas is None else lock_deltas.describe(changed_paths),
-    )
+
+    def select(selected: set[str], triggered: set[str]) -> _Selection:
+        batches = _batches(catalog, selected, triggered, full_pytest_substitution=global_fallback, gate=level)
+        if not batches and not (
+            level in (GateLevel.T1, GateLevel.T3) and selected
+            and all(_optional_diagnostic_only(catalog.family(family_id)) for family_id in selected)
+        ) and any(
+            surface.path not in catalog.irrelevant_surfaces
+            and not documentation_only(catalog, surface.path)
+            for surface in surfaces
+        ):
+            raise ContractError("non-documentation mapping selects zero executable members")
+        return _Selection(
+            requested_gate=level,
+            lifecycle=lifecycle,
+            source_identity=changeset.development_identity,
+            catalog_digest=catalog.digest,
+            family_ids=tuple(sorted(selected)),
+            triggered_family_ids=tuple(sorted(triggered)),
+            reasons=tuple(sorted(reasons, key=lambda item: item.sort_key())),
+            batches=batches,
+            secondary_reasons=tuple(sorted(secondary, key=lambda item: item.sort_key())),
+            lock_deltas=() if lock_deltas is None else lock_deltas.describe(changed_paths),
+        )
+
+    selection = select(selected, triggered)
+    changed_tests = changed_executable_tests(
+        catalog, consumers, (surface.path for surface in surfaces if surface.kind is not ChangeKind.DELETED))
+    if changed_tests:
+        # PL R7 (WO-8-B): a changed test module whose executing Families leave some of
+        # its own nodes unrun -- an untagged node beside tagged ones -- expands to its
+        # owner's residual, once; never a silently narrower plan. Still incomplete, or
+        # any other refusal: E2 below refuses as it always did.
+        refusals = plan_completeness_refusals(selection, catalog, consumers, changed_paths,
+                                              product_root=product_root, changed_tests=changed_tests)
+        short = {test for test in changed_tests
+                 if f"CHANGED_TEST_NOT_RUN: {test}" in refusals
+                 or any(r.startswith(f"CHANGED_TEST_NOT_RUN: {test} (missing ") for r in refusals)}
+        residuals = {family_id for test in short
+                     for family_id in residual_family_ids(catalog, catalog.owner_for_path(test) or "")}
+        if not refusals:
+            return selection
+        if len(short) == len(refusals) and residuals - selected:
+            selection = select(selected | residuals, triggered)
     # E2 at plan time, not at acceptance: an incomplete plan is refused before a
     # single batch spends time, and every entry point (T1/T2 here, T3 through
     # `plan_integration`) passes this one check.
-    return require_plan_completeness(selection, catalog, consumers, changed_paths, product_root=product_root)
+    return require_plan_completeness(selection, catalog, consumers, changed_paths, product_root=product_root,
+                                     changed_tests=changed_tests)

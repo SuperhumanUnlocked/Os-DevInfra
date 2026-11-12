@@ -505,7 +505,6 @@ def _assessment_families() -> tuple[EvidenceFamily, ...]:
             (
                 "Gepetto/E3/assessment/__init__.py",
                 "Gepetto/E3/assessment/contracts.py",
-                contract_tests,
             ),
             EdgeQuality.EXPLICIT,
             # BL-147 AP-1b: runs in the Assessment dependency world.

@@ -39,6 +39,8 @@ class QualificationResult:
 
     selection: _Selection
     engine_source_fingerprint: str
+    #: BL-182 WO-8-B (PL R3/R5): what the selection states without changing it.
+    notes: tuple[str, ...] = ()
 
     def __post_init__(self):
         if type(self.selection) is not _Selection:
@@ -63,6 +65,7 @@ class QualificationResult:
                 "secondary_reasons": [item.to_dict() for item in selection.secondary_reasons],
                 "lock_deltas": list(selection.lock_deltas),
             },
+            "notes": list(self.notes),
         }
 
 
@@ -88,23 +91,24 @@ def _inputs(product_root, consumers):
     return consumers
 
 
-def _result(selection: _Selection, before: str) -> QualificationResult:
+def _result(selection: _Selection, before: str, notes: tuple[str, ...] = ()) -> QualificationResult:
     if source_fingerprint() != before:
         raise ContractError("QUALIFICATION_SOURCE_CHANGED: engine changed during selection")
-    return QualificationResult(selection, before)
+    return QualificationResult(selection, before, notes)
 
 
 def qualify_development(changeset: ChangeSet, catalog, *, product_root=None,
                         consumers=None, lock_deltas=None, consumer_delta=None) -> QualificationResult:
     """Inspect T1/T2 selection without creating a gate plan or claiming a PASS."""
-    from .planner import _select_architecture
+    from .planner import _select_architecture, plan_notes
     before = source_fingerprint()
+    consumers = _inputs(product_root, consumers)
     selection = _select_architecture(
         changeset, catalog, product_root=product_root,
-        consumers=_inputs(product_root, consumers), lock_deltas=lock_deltas,
+        consumers=consumers, lock_deltas=lock_deltas,
         consumer_delta=consumer_delta,
     )
-    return _result(selection, before)
+    return _result(selection, before, plan_notes(catalog, consumers, changeset, product_root))
 
 
 def qualify_integration(changeset: ChangeSet, catalog, candidate_fingerprint: str, *,

@@ -526,14 +526,12 @@ class TestCrossDomainOracleSurvives:
     ]
 
     def test_the_oracle_is_owned_and_triggered(self, catalog):
-        # BL-182 WO-4-C: the oracle is the Family's ORACLE slot; editing a file that
-        # carries it must select the Family, so each carrier file is a trigger.
+        # BL-182 WO-4-C: the oracle is the Family's ORACLE slot. WO-8-B: editing a file
+        # that carries it selects the Family through its executing members (PL R1,
+        # `test_quality_planner`), so the carrier-is-a-trigger pin is retired.
         family = catalog.family(DTO_FAMILY)
         oracles = [m for m in family.members if m.id in slot_member_ids(DTO_FAMILY, DTO_ORACLE_SLOT)]
         assert oracles and all(m.role is MemberRole.ORACLE for m in oracles)
-        for member in oracles:
-            for selector in member_selectors(catalog, DTO_FAMILY, member):
-                assert selector.partition("::")[0] in family.triggers, selector
 
     @pytest.mark.parametrize("path", ROUTER_API)
     def test_a_router_api_change_still_runs_the_dto_oracle(self, catalog, path):

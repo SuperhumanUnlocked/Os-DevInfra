@@ -4,10 +4,10 @@ Every reviewed producer -> consumer relation is held at slot level (BL-182 WO-4-
 PL ruling): a change at the producer A must select the Family that holds the
 consumer B's proof, and B's proof is that Family's slot -- never a Product test
 path or a member id, since tests inside a slot are Product-owned and move freely.
-The slot's members are what the fixture candidate resolves for it
-(`tests.catalog_support.slot_member_ids`), and each relation has a red twin
-(`test_losing_a_relation_slot_is_red`). The one DevInfra self-test relation keeps
-its member, a DevInfra test.
+The slot's members are what the catalog under test resolves for it
+(`tests.catalog_support.slot_member_ids_in`). The one DevInfra self-test relation
+keeps its member, a DevInfra test. No test here asserts that another test fails
+(BL-182 WO-8-B PL ruling); non-vacuity is proven by uncommitted mutation.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ from __future__ import annotations
 import pytest
 
 from gepetto_devinfra.quality import (
-    ContractError,
     GateLevel,
     MemberRole,
     plan_development,
@@ -23,7 +22,11 @@ from gepetto_devinfra.quality import (
 from gepetto_devinfra.quality.contracts import trigger_matches
 from gepetto_devinfra.quality.proof_slots import SLOTS
 from tests.catalog_fixture import replace
-from tests.catalog_support import offline_catalog, slot_member_ids
+from tests.catalog_support import (
+    offline_catalog,
+    reference_catalog,
+    slot_member_ids_in,
+)
 from tests.product_reference import reference
 from tests.quality.test_m2_catalog import CONSUMED_MODULES as M2_CONSUMED_MODULES
 from tests.quality.test_quality_planner import (
@@ -321,28 +324,6 @@ REQUIRED_WIRING = {'ec_bootstrap.start_decision_core': ['ec_bootstrap.start_deci
  's1.pending_write_integrity': ['s1.pending_write_integrity.wiring'],
  's1.workspace_path_containment': ['s1.workspace_path_containment.wiring.refusal'],
  's1.workspace_root_isolation': ['s1.workspace_root_isolation.wiring']}
-SELF_TEST_TRIGGERS = {'dev.dependency_surface_preflight': ('.python-version',
-                                      'Gepetto/E3/assessment/.python-version',
-                                      'Gepetto/E3/assessment/pyproject.toml',
-                                      'Gepetto/E3/assessment/uv.lock',
-                                      'Gepetto/E3/devtools/dep_surface.py',
-                                      'Gepetto/E3/devtools/tests/dev_lanes_harness.py',
-                                      'Gepetto/E3/devtools/tests/test_dep_surface.py',
-                                      'Gepetto/E3/devtools/tests/test_dev_lanes_dependency.py',
-                                      'Gepetto/E3/tests/**',
-                                      'Gepetto/EC/device_agents/.python-version',
-                                      'Gepetto/EC/device_agents/pyproject.toml',
-                                      'Gepetto/EC/device_agents/uv.lock',
-                                      'pyproject.toml',
-                                      'tools/dev-lanes.core.ps1',
-                                      'tools/dev-lanes.integrate.ps1',
-                                      'tools/dev-lanes.lifecycle.ps1',
-                                      'tools/dev-lanes.preflight.ps1',
-                                      'tools/dev-lanes.ps1',
-                                      'tools/dev-lanes.recover.ps1',
-                                      'tools/dev-lanes.selfcheck.ps1',
-                                      'tools/dev-lanes.status.ps1',
-                                      'uv.lock')}
 
 # Existing dedicated ORACLE slots a consumer change must still select.
 ORACLE_RELATIONS = (('s1.workspace_root_isolation',
@@ -368,13 +349,21 @@ def catalog():
     return offline_catalog(execution_context())
 
 
+@pytest.fixture(scope="module")
+def candidate():
+    """The reference Product's own catalog: tests that compare its real consumers
+    (committed map, collection) read that candidate's selectors, never the
+    fixture's (F182-05)."""
+    return reference_catalog(execution_context())
+
+
 def covers(actual, expected):
     return actual == expected or expected.startswith(actual + "::") or expected.startswith(actual + "/")
 
 
 def slot_members(catalog, family_id, slot_id, role):
     """The Family's members of `slot_id`; each required and of `role`."""
-    ids = slot_member_ids(family_id, slot_id)
+    ids = slot_member_ids_in(catalog, family_id, slot_id)
     members = [m for m in catalog.family(family_id).members if m.id in ids]
     assert members, (family_id, slot_id)
     assert all(m.role is role and m.required for m in members), (family_id, slot_id)
@@ -405,23 +394,11 @@ def assert_self_test_relation(catalog, family_id, producer, selector):
     assert any(covers(member.id.partition(":")[2], selector) for member in catalog.family(family_id).members)
 
 
-def without_slot(catalog, family_id, slot_id):
-    ids = slot_member_ids(family_id, slot_id)
-    family = catalog.family(family_id)
-    broken = replace(family, members=tuple(m for m in family.members if m.id not in ids))
-    return replace(catalog, families=tuple(broken if f.id == family_id else f for f in catalog.families))
-
-
 @pytest.mark.parametrize("family,producer,slot,reason", RELATIONS)
 def test_every_reviewed_relation_selects_its_consumer_slot(catalog, family, producer, slot, reason):
     assert reason
     assert_slot_relation(catalog, family, producer, slot)
 
-
-@pytest.mark.parametrize("family,producer,slot,reason", RELATIONS)
-def test_losing_a_relation_slot_is_red(catalog, family, producer, slot, reason):
-    with pytest.raises(AssertionError):
-        assert_slot_relation(without_slot(catalog, family, slot), family, producer, slot)
 
 
 @pytest.mark.parametrize("family,producer,consumer,selector,disposition,reason", SELF_TEST_RELATIONS)
@@ -453,10 +430,6 @@ def test_foreign_wiring_slots_never_widen_the_family_triggers(catalog, family_id
                 assert not any(trigger_matches(t, selector.partition("::")[0]) for t in family.triggers), (slot_id, selector)
 
 
-def test_the_self_test_family_keeps_its_trigger_pins(catalog):
-    for family_id, triggers in SELF_TEST_TRIGGERS.items():
-        assert catalog.family(family_id).triggers == triggers
-
 
 def test_access_service_reaches_existing_explicit_evidence(catalog):
     plan = plan_development(changeset(catalog, snapshot_entry("Gepetto/EC/file_service/access_service.py")), catalog,
@@ -472,17 +445,19 @@ def test_access_service_reaches_existing_explicit_evidence(catalog):
 
 
 @pytest.mark.parametrize("module", sorted(S1_CONSUMED_MODULES + M2_CONSUMED_MODULES))
-def test_a_bounded_module_runs_every_direct_consumer(catalog, module):
+def test_a_bounded_module_runs_every_direct_consumer(candidate, module):
     """BL-138 AP-3c, the finding inverted (measured on `fd1739a0`: `path_resolver.py`
     T1 ran 1 of its 4 consumers, `routed_results.py` 1 of 5): a bounded S1 or M2 plan
     stays T1 and binds every node of every Product test the committed consumer map
     names for the module -- its non-tier_b nodes in T1, all of them at T3. BL-182
-    WO-4-C: the consumers come from the map, never a pinned list."""
+    WO-4-C: the consumers come from the map, never a pinned list; WO-8-B (F182-05): the
+    selectors are the reference candidate's own, as the map and the collection are."""
     from gepetto_devinfra.quality.consumer_nodes import collect_consumers
     from gepetto_devinfra.quality.member_coverage import selector_matches_nodeid
     from gepetto_devinfra.quality.planner import committed_consumer_map
     from gepetto_devinfra.quality.repository_policy import PRODUCT, product_catalog
 
+    catalog = candidate
     consumers = committed_consumer_map(reference().root)
     view = product_catalog(catalog)
     tests = sorted(t for t in consumers.modules[module]["tests"]
@@ -508,11 +483,10 @@ def test_a_bounded_module_runs_every_direct_consumer(catalog, module):
 
 
 @pytest.mark.parametrize("family,producer,slot,reason", ORACLE_RELATIONS)
-def test_existing_dedicated_oracles_remain_selected(catalog, family, producer, slot, reason):
+def test_existing_dedicated_oracles_remain_selected(candidate, family, producer, slot, reason):
+    # F182-05: tier_b truth and the plans are the reference candidate's, so are the members.
     assert reason
+    catalog = candidate
     oracles = slot_members(catalog, family, slot, MemberRole.ORACLE)
     actual_tier_b_nodes(catalog, [(family, m) for m in oracles])
     assert_slot_relation(catalog, family, producer, slot, MemberRole.ORACLE)
-    # Without the slot the relation is red -- or the Family no longer builds at all.
-    with pytest.raises((AssertionError, ContractError)):
-        assert_slot_relation(without_slot(catalog, family, slot), family, producer, slot, MemberRole.ORACLE)

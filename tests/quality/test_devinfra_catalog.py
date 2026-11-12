@@ -79,7 +79,7 @@ from tests.quality import (
     marker_exempt_members,
 )
 from gepetto_devinfra.quality.worlds import pytest_provider_for
-from tests.catalog_support import offline_catalog, reference_catalog, slot_member_ids, slot_of
+from tests.catalog_support import offline_catalog, reference_catalog, slot_member_ids, slot_member_ids_in, slot_of
 
 #: BL-147 AP-3: the eight verb-script drill Families that replaced
 #: `dev.lifecycle_drill_surface`, and the module each one binds.
@@ -562,13 +562,11 @@ class TestAssessmentContractMapping:
         family = catalog.family("assessment.contracts")
         assert family.owner == "E3"
         assert family.edge_quality.value == "EXPLICIT"
-        # BL-182 WO-4-C: its members are exactly its ORACLE slot, and each file carrying
-        # that slot is a trigger -- slots, not pinned paths or member ids.
+        # BL-182 WO-4-C: its members are exactly its ORACLE slot -- slots, not pinned
+        # paths or member ids. WO-8-B: an edit to a carrier is planned by its
+        # executing Families (PL R1), so no carrier is a trigger any more.
         oracle = slot_member_ids(family.id, "assessment.contracts.oracle")
         assert {member.id for member in family.members} == oracle
-        for member in family.members:
-            for selector in catalog.declaration(family.id, "member", member.id).product_selectors:
-                assert selector.partition("::")[0] in family.triggers, selector
         # BL-147 AP-1b: executed by the Assessment dependency world.
         assert {member.provider for member in family.members} == {"pytest_assessment"}
 
@@ -910,7 +908,9 @@ class TestSupplementalTriggers:
         )
         assert "e3_devtools.repository_hygiene" in plan.family_ids
         assert len(plan.family_ids) > 2, plan.family_ids
-        assert plan.requested_gate is GateLevel.T2
+        # BL-182 WO-8-B (PL R1): the owner's evidence is the Families that execute
+        # the module, at T1 -- still not the glob's.
+        assert plan.requested_gate is GateLevel.T1
 
 
 class TestDrillTreePartition:
@@ -1207,14 +1207,12 @@ class TestDirectoryScopedFamilies:
             assert all(slot_member_ids(persistence, s) <= present for s in wiring), 'P5: wiring declaration'
             assert all(m.required for m in members), 'P5: optional wiring'
             assert all(m.derivation is MemberDerivation.INDEPENDENT for m in members), 'P5: self-derived wiring'
-        family = catalog.family('persistence.managed_database_lifecycle')
-        target = next(m for m in family.members if m.role is MemberRole.WIRING)
-        faults = [('missing WIRING', self._catalog_family(catalog, replace(family, members=tuple(m for m in family.members if m != target))))]
-        for fault, changes in (('optional WIRING', {'required': False}),
-                               ('self-derived WIRING', {'derivation': MemberDerivation.SELF_DERIVED})):
-            faults.append((fault, self._catalog_family(catalog, replace(family, members=tuple(replace(m, **changes) if m == target else m for m in family.members)))))
-        self._prove('P5', declared, catalog, *faults)
-        # A change at each persistence module binds the consumer slots it reaches.
+        # BL-182 WO-8-B (PL ruling): the declaration is checked on the catalog; the
+        # faults that proved this check red were a test of a test and are retired.
+        declared(catalog)
+        # A change at each persistence module binds the consumer slots it reaches -- on the
+        # reference candidate's own catalog, as the consumers are its real ones (F182-05).
+        candidate = reference_catalog(context())
         reached = {
             'Gepetto/persistence/_db.py': (persistence + '.wiring',),
             'Gepetto/persistence/cli.py': (persistence + '.wiring.mk',),
@@ -1222,11 +1220,11 @@ class TestDirectoryScopedFamilies:
         }
         for module, slots in reached.items():
             required = tuple(sorted(
-                m.id.removeprefix('pytest:') for m in family.members
-                if m.id in set().union(*(slot_member_ids(persistence, s) for s in slots))
+                m.id.removeprefix('pytest:') for m in candidate.family(persistence).members
+                if m.id in set().union(*(slot_member_ids_in(candidate, persistence, s) for s in slots))
                 and 'tier_b' not in m.deselected_markers))
             assert required, module
-            plan = plan_development(changeset(catalog, entry(module)), catalog,
+            plan = plan_development(changeset(candidate, entry(module)), candidate,
                                     consumers=self._consumer_reference(), product_root=product_inputs().root)
             self._prove_plan('P5:' + module, plan, GateLevel.T1, (), required, full=False)
 

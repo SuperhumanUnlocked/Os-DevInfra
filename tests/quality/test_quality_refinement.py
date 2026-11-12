@@ -129,7 +129,9 @@ REPLAYED = {
     # Added, so R4 leaves it to STRUCTURAL_EXPANSION like any new file.
     "Gepetto/E3/quality/tests/test_state_bracket.py": ("GLOBAL", ("STRUCTURAL_EXPANSION",)),
     "Gepetto/E3/tests/test_write_boundary.py": ("T1", ()),
-    "Gepetto/EC/file_service/tests/test_package_surface.py": ("T2", ("INCOMPLETE_EDGE",)),
+    # BL-182 WO-8-B (PL R1): its executing Family plans it, at T1, edge unread
+    # (`s1.package_surface` is INCOMPLETE and swept the owner before).
+    "Gepetto/EC/file_service/tests/test_package_surface.py": ("T1", ()),
     "tools/check_import_boundaries.py": ("T1", ()),
 }
 _KINDS = {"A": ChangeKind.ADDED, "M": ChangeKind.MODIFIED, "D": ChangeKind.DELETED}

@@ -125,7 +125,7 @@ def owner_families() -> tuple[EvidenceFamily, ...]:
             evidence_category=EvidenceCategory.PRODUCT,
             observation_scope=ObservationScope.NOT_ASSESSED,
             triggers=(
-                EOL_POLICY_TESTS, IMPORT_BOUNDARY_TESTS, IMPORT_BOUNDARY_CHECKER,
+                IMPORT_BOUNDARY_CHECKER,
                 *EOL_POLICY_SURFACE,
             ),
             edge_quality=EdgeQuality.EXPLICIT,
@@ -142,7 +142,7 @@ def owner_families() -> tuple[EvidenceFamily, ...]:
             owner=DEVTOOLS_OWNER,
             evidence_category=EvidenceCategory.PRODUCT,
             observation_scope=ObservationScope.NOT_ASSESSED,
-            triggers=(".githooks/**", MASTER_GUARD_HOOK_TESTS),
+            triggers=(".githooks/**",),
             edge_quality=EdgeQuality.EXPLICIT,
             fallback=f"OWNER:{DEVTOOLS_OWNER}",
             semantic_proof_required=True,
