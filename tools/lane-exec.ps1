@@ -87,6 +87,16 @@
 .PARAMETER AttestationOutput
     Outside-worktree destination for the transient execution receipt.
 
+.PARAMETER CommittedBase
+    BL-182 OD5: base B of a committed range planned with
+    `planner.plan_committed_range`. T1/T2 only, and only with -CommittedTip.
+    Passed through unchanged; the executor re-checks the range before and after
+    the provider runs and refuses a dirty tree, a HEAD other than the tip, a base
+    that is not an ancestor and an empty range.
+
+.PARAMETER CommittedTip
+    Full commit id T of that committed range. T1/T2 only, with -CommittedBase.
+
 .PARAMETER Gate
     Execution gate: T0, T1, T2 or NoTest. Required - there is no default, because
     a defaulted gate is a silently chosen basetemp.
@@ -136,6 +146,8 @@ param(
     [string]$ExecutionOwner,
     [switch]$Serialized,
     [string]$TargetIdentity,
+    [string]$CommittedBase,
+    [string]$CommittedTip,
     [string]$BasetempRoot = 'D:\Temp'
 )
 
@@ -567,12 +579,15 @@ if ($PlanBoundExecution) {
     if (-not (Test-Path -LiteralPath $EvidencePlanPath -PathType Leaf)) {
         Block @("-EvidencePlanPath not found: $EvidencePlanPath")
     }
+    if ([bool]$CommittedBase -ne [bool]$CommittedTip) {
+        Block @("-CommittedBase and -CommittedTip go together.")
+    }
 } else {
     if (-not $Command) {
         Block @("-Command is mandatory for $GateName.")
     }
     if ($EvidencePlanPath -or $BatchId -or $AttestationOutput -or $ExecutionOwner -or
-        $Serialized -or $TargetIdentity) {
+        $Serialized -or $TargetIdentity -or $CommittedBase -or $CommittedTip) {
         Block @("Evidence parameters are forbidden for $GateName.")
     }
 }
@@ -931,6 +946,11 @@ if ($PlanBoundExecution) {
         '--run-id', $RunId
     )
     if ($TargetIdentity) { $executionArgs += @('--target-identity', $TargetIdentity) }
+    if ($CommittedBase) {
+        # BL-182 OD5 R7: the run states the range it is bound to, above the block.
+        Write-Host "[*] Source: committed range base=$CommittedBase tip=$CommittedTip" -ForegroundColor Cyan
+        $executionArgs += @('--committed-base', $CommittedBase, '--committed-tip', $CommittedTip)
+    }
     # BL-147 AP-5 (PL R5). The child's bound: this batch's provider bound as the
     # store derives it, plus the declared margin, so the executor's own timeout
     # fires first and writes its BLOCKED receipt. A query that cannot answer

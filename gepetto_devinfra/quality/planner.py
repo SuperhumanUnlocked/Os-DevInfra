@@ -20,6 +20,7 @@ from .catalog_devinfra import (
 from .contracts import (
     ChangeKind,
     ChangeSet,
+    CommittedChangeSet,
     EdgeQuality,
     EvidenceCategory,
     EvidenceFamily,
@@ -97,7 +98,7 @@ def _optional_diagnostic_only(family: EvidenceFamily) -> bool:
     )
 
 
-def _surfaces(changeset: ChangeSet) -> tuple[_Surface, ...]:
+def _surfaces(changeset: ChangeSet | CommittedChangeSet) -> tuple[_Surface, ...]:
     surfaces: dict[tuple[str, str, bool], _Surface] = {}
     for entry in changeset.entries:
         current = _Surface(
@@ -931,7 +932,7 @@ def changed_executable_tests(
     return frozenset(path for path in paths if executable_test_families(view, consumers, path) is not None)
 
 
-def unbound_new_production_files(catalog: Any, changeset: ChangeSet) -> tuple[str, ...]:
+def unbound_new_production_files(catalog: Any, changeset: ChangeSet | CommittedChangeSet) -> tuple[str, ...]:
     """BL-182 WO-8-B (PL R5): new Product production modules that no Family binds.
 
     An introduced path -- added, untracked, or the new path of a rename -- of a
@@ -956,7 +957,7 @@ def unbound_new_production_files(catalog: Any, changeset: ChangeSet) -> tuple[st
 
 
 def plan_notes(
-    catalog: Any, consumers: ConsumerMap, changeset: ChangeSet, product_root: Path | None,
+    catalog: Any, consumers: ConsumerMap, changeset: ChangeSet | CommittedChangeSet, product_root: Path | None,
 ) -> tuple[str, ...]:
     """What a plan over `changeset` states without changing it (BL-182 WO-8-B, PL R3/R5).
 
@@ -968,6 +969,9 @@ def plan_notes(
     """
     view = product_catalog(catalog)
     notes = []
+    if isinstance(changeset, CommittedChangeSet):
+        # BL-182 OD5 R7: the range is in no digest but the identity, so it is stated.
+        notes.append(committed_range_note(changeset))
     changed = (entry.path for entry in changeset.entries if entry.kind is not ChangeKind.DELETED)
     tests = sorted(changed_executable_tests(view, consumers, changed))
     if tests and product_root is not None:
@@ -983,6 +987,11 @@ def plan_notes(
                  "and a Family must name it before T3 (PL R5)"
                  for path in unbound_new_production_files(catalog, changeset))
     return tuple(notes)
+
+
+def committed_range_note(changeset: CommittedChangeSet) -> str:
+    """The one spelling of a committed range in notes, batch results and lane-exec."""
+    return f"committed range: base={changeset.base_commit} tip={changeset.tip_commit} (OD5)"
 
 
 def _test_module_under(consumers: ConsumerMap, directory: str) -> list[str]:
@@ -1029,7 +1038,7 @@ def _python_tree(raw: bytes) -> tuple[str, str] | None:
     return encoding, ast.dump(tree, include_attributes=False)
 
 
-def comment_only_paths(changeset: ChangeSet, product_root: Path | None) -> frozenset[str]:
+def comment_only_paths(changeset: ChangeSet | CommittedChangeSet, product_root: Path | None) -> frozenset[str]:
     """Changed `.py` paths whose every planned version has the base's syntax tree (F178-03).
 
     Fail-closed: anything but a plain modification (add, delete, rename, untracked,
@@ -1042,6 +1051,13 @@ def comment_only_paths(changeset: ChangeSet, product_root: Path | None) -> froze
     from .identity import digest_content
     from .source import _git
     root = Path(product_root)
+    tip_revision: str | None = None
+    if isinstance(changeset, CommittedChangeSet):
+        # BL-182 OD5 R6: the base is the range base, the planned version the tip.
+        root = Path(changeset.repository)
+        base_revision, tip_revision = changeset.base_commit, changeset.tip_commit
+    else:
+        base_revision = changeset.head_identity
     entries: dict[str, list[SnapshotEntry]] = {}
     for entry in changeset.entries:
         entries.setdefault(entry.path, []).append(entry)
@@ -1054,10 +1070,11 @@ def comment_only_paths(changeset: ChangeSet, product_root: Path | None) -> froze
         ):
             continue
         try:
-            listing = _git(root, "ls-tree", "-z", changeset.head_identity, "--", path)
-            base = _git(root, "show", f"{changeset.head_identity}:{path}")
+            listing = _git(root, "ls-tree", "-z", base_revision, "--", path)
+            base = _git(root, "show", f"{base_revision}:{path}")
             planned = [
-                _git(root, "show", f":{path}") if entry.area is SnapshotArea.INDEX
+                _git(root, "show", f"{tip_revision}:{path}") if tip_revision is not None
+                else _git(root, "show", f":{path}") if entry.area is SnapshotArea.INDEX
                 else (root / path).read_bytes()
                 for entry in versions
             ]
@@ -1075,7 +1092,7 @@ def comment_only_paths(changeset: ChangeSet, product_root: Path | None) -> froze
     return frozenset(found)
 
 
-def changed_surface_paths(changeset: ChangeSet) -> frozenset[str]:
+def changed_surface_paths(changeset: ChangeSet | CommittedChangeSet) -> frozenset[str]:
     """Every path a changeset touches, a rename's old path included."""
     return frozenset(surface.path for surface in _surfaces(changeset))
 
@@ -1257,7 +1274,7 @@ def require_plan_completeness(
 
 
 def supplemental_only_family_ids(
-    catalog: EvidenceCatalog, changeset: ChangeSet
+    catalog: EvidenceCatalog, changeset: ChangeSet | CommittedChangeSet
 ) -> frozenset[str]:
     """Families this changeset selects WITHOUT touching a surface they map.
 
@@ -1545,6 +1562,30 @@ def plan_worktree(
     )
 
 
+def plan_committed_range(
+    root: Path, catalog: EvidenceCatalog, *, base: str, tip: str,
+) -> EvidencePlan:
+    """BL-182 OD5: plan committed work B -> T straight from git (R1, R6).
+
+    The tree is clean and HEAD is `tip`, so the worktree bytes the dependency
+    and consumer-map deltas read are the tip's; their base is the range base,
+    never HEAD. The range is collected again after the deltas, so a tree that
+    moved while they were read refuses instead of planning a mixture.
+    """
+    from .source import collect_committed_changeset, committed_source_identity
+    from .worlds import production_dependency_deltas
+
+    changeset = collect_committed_changeset(root, catalog.digest, base=base, tip=tip)
+    lock_deltas = production_dependency_deltas(root, base=changeset.base_commit)
+    consumer_delta = production_consumer_map_delta(root, base=changeset.base_commit)
+    if committed_source_identity(root, catalog.digest, base=base, tip=tip) != changeset.development_identity:
+        raise ContractError("COMMITTED_RANGE_MOVED: the range changed while it was planned")
+    return plan_development(
+        changeset, catalog, lock_deltas=lock_deltas,
+        consumer_delta=consumer_delta, product_root=root,
+    )
+
+
 def package_surface(dependency_file: str, package: str) -> str:
     """The surface a moved package is reported on: `uv.lock#pydantic`."""
     return f"{dependency_file}#{package}"
@@ -1558,7 +1599,7 @@ def domain_family_ids(catalog: EvidenceCatalog, category: EvidenceCategory) -> f
 
 
 def plan_development(
-    changeset: ChangeSet,
+    changeset: ChangeSet | CommittedChangeSet,
     catalog: EvidenceCatalog,
     *,
     lock_deltas: DependencyDeltas | None = None,
@@ -1582,7 +1623,7 @@ def _bind_selection(selection: _Selection) -> EvidencePlan:
 
 
 def _plan_architecture(
-    changeset: ChangeSet,
+    changeset: ChangeSet | CommittedChangeSet,
     catalog: EvidenceCatalog,
     *,
     lock_deltas: DependencyDeltas | None = None,
@@ -1598,7 +1639,7 @@ def _plan_architecture(
 
 
 def _select_architecture(
-    changeset: ChangeSet,
+    changeset: ChangeSet | CommittedChangeSet,
     catalog: EvidenceCatalog,
     *,
     lock_deltas: DependencyDeltas | None = None,
@@ -1617,8 +1658,8 @@ def _select_architecture(
     (BL-160 AP-3, F160-01): what moved in that map; a tests-only diff plans its
     parity Family instead of CATALOG_CHANGE, and None keeps CATALOG_CHANGE.
     """
-    if not isinstance(changeset, ChangeSet):
-        raise ContractError("planner requires a ChangeSet")
+    if not isinstance(changeset, (ChangeSet, CommittedChangeSet)):
+        raise ContractError("planner requires a ChangeSet or a CommittedChangeSet")
     if not isinstance(lifecycle, PlanLifecycle):
         raise ContractError("architecture planning requires a PlanLifecycle")
     binding_gate = GateLevel.T3 if lifecycle is PlanLifecycle.INTEGRATION else GateLevel.T1

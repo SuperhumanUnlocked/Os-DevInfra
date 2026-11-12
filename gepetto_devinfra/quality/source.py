@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import stat
 import subprocess
 from pathlib import Path
@@ -10,8 +11,11 @@ from pathlib import Path
 from .contracts import (
     ChangeKind,
     ChangeSet,
+    CommittedChangeSet,
+    RangeEntry,
     SnapshotArea,
     SnapshotEntry,
+    committed_range_identity,
 )
 from .identity import ContractError, digest_content, validate_digest
 
@@ -158,4 +162,136 @@ def collect_development_changeset(
         head_identity=head,
         entries=tuple(entries),
         catalog_digest=catalog_digest,
+    )
+
+
+# --- BL-182 OD5: committed work, planned straight from git -----------------
+
+#: The full object id git prints; an abbreviated or symbolic tip would let the
+#: HEAD check below compare a name with itself.
+_OBJECT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+
+def _git_status(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    try:
+        return subprocess.run(("git", "-C", str(root), *args), capture_output=True, check=False)
+    except OSError as error:
+        raise ContractError(f"git is unavailable: {error}") from error
+
+
+def _head(root: Path) -> str:
+    return _git(root, "rev-parse", "--verify", "HEAD").decode("ascii").strip()
+
+
+def _unclean_state(root: Path) -> list[str]:
+    """Staged, unstaged and non-ignored untracked paths; empty on a clean tree."""
+    raw = _git(root, "--no-optional-locks", "status", "--porcelain=v1", "-z",
+               "--untracked-files=all", "--ignore-submodules=none")
+    tokens = [token for token in raw.split(b"\0")]
+    found: list[str] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        index += 1
+        if len(token) < 4:
+            continue
+        code, path = token[:2].decode("ascii", errors="replace"), token[3:].decode("utf-8", errors="replace")
+        if code == "??":
+            found.append(f"untracked {path}")
+            continue
+        if code[0] in "RC":
+            index += 1
+        if code[0] != " ":
+            found.append(f"staged {path}")
+        if code[1] != " ":
+            found.append(f"unstaged {path}")
+    return found
+
+
+def _committed_range(root: Path, base: str, tip: str) -> str:
+    """Every R5 precondition but emptiness; returns the resolved base commit."""
+    if not isinstance(tip, str) or not _OBJECT_ID.fullmatch(tip):
+        raise ContractError(
+            f"COMMITTED_RANGE_TIP_INVALID: the tip must be a full commit id, got {tip!r}"
+        )
+    head = _head(root)
+    if head != tip:
+        raise ContractError(f"COMMITTED_RANGE_HEAD_NOT_TIP: HEAD is {head}, the range tip is {tip}")
+    if not isinstance(base, str) or not base:
+        raise ContractError("COMMITTED_RANGE_BASE_UNRESOLVED: no base was given")
+    resolved = _git_status(root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{base}^{{commit}}")
+    base_commit = resolved.stdout.decode("ascii", errors="replace").strip()
+    if resolved.returncode != 0 or not _OBJECT_ID.fullmatch(base_commit):
+        raise ContractError(f"COMMITTED_RANGE_BASE_UNRESOLVED: {base!r} names no commit")
+    ancestor = _git_status(root, "merge-base", "--is-ancestor", base_commit, tip)
+    if ancestor.returncode == 1:
+        raise ContractError(
+            f"COMMITTED_RANGE_BASE_NOT_ANCESTOR: {base_commit} is not an ancestor of {tip}"
+        )
+    if ancestor.returncode != 0:
+        detail = ancestor.stderr.decode("utf-8", errors="replace").strip()
+        raise ContractError(f"git merge-base --is-ancestor failed: {detail}")
+    unclean = _unclean_state(root)
+    if unclean:
+        shown = "; ".join(unclean[:10]) + (f"; +{len(unclean) - 10} more" if len(unclean) > 10 else "")
+        raise ContractError(f"COMMITTED_RANGE_NOT_CLEAN: {shown}")
+    return base_commit
+
+
+def committed_source_identity(root: Path, catalog_digest: str, *, base: str, tip: str) -> str:
+    """The identity planning, every execution probe and acceptance bind to (R4).
+
+    Refuses (R5) a tip that is not a full commit id, HEAD other than the tip, an
+    unresolvable base, a base that is not an ancestor of the tip, staged,
+    unstaged or non-ignored untracked state, and an empty range.
+    """
+    root = Path(root).resolve()
+    validate_digest(catalog_digest, field="live catalog digest")
+    base_commit = _committed_range(root, base, tip)
+    differs = _git_status(root, "diff", "--quiet", "--no-ext-diff", base_commit, tip)
+    if differs.returncode == 0:
+        raise ContractError(f"COMMITTED_RANGE_EMPTY: {base_commit}..{tip} changes no path")
+    if differs.returncode != 1:
+        detail = differs.stderr.decode("utf-8", errors="replace").strip()
+        raise ContractError(f"git diff --quiet failed: {detail}")
+    if _head(root) != tip:
+        raise ContractError(f"COMMITTED_RANGE_HEAD_NOT_TIP: HEAD moved away from {tip}")
+    return committed_range_identity(base_commit, tip, catalog_digest)
+
+
+def collect_committed_changeset(
+    root: Path, catalog_digest: str, *, base: str, tip: str,
+) -> CommittedChangeSet:
+    """Git's own tree diff base -> tip of a clean tree whose HEAD is the tip (R1).
+
+    Content and modes are read from the tip commit, never from the worktree; a
+    symlink is its git blob (mode 120000), as in the dirty collector.
+    """
+    root = Path(root).resolve()
+    validate_digest(catalog_digest, field="live catalog digest")
+    base_commit = _committed_range(root, base, tip)
+    data = _git(root, "diff", "--raw", "-z", "--no-abbrev", "--find-renames", "--no-ext-diff",
+                base_commit, tip)
+    entries: list[RangeEntry] = []
+    for status_code, mode, path, old_path in parse_raw_diff(data):
+        kind = _kind(status_code)
+        content = None if kind is ChangeKind.DELETED else _git(root, "show", f"{tip}:{path}")
+        entries.append(RangeEntry(
+            path=path,
+            kind=kind,
+            content_digest=None if content is None else digest_content(content),
+            file_mode=None if content is None else mode,
+            old_path=old_path if kind is ChangeKind.RENAMED else None,
+        ))
+    if not entries:
+        raise ContractError(f"COMMITTED_RANGE_EMPTY: {base_commit}..{tip} changes no path")
+    if _head(root) != tip:
+        raise ContractError(f"COMMITTED_RANGE_HEAD_NOT_TIP: HEAD moved away from {tip}")
+    return CommittedChangeSet(
+        base_commit=base_commit,
+        tip_commit=tip,
+        entries=tuple(sorted(entries, key=lambda entry: (entry.path, entry.old_path or ""))),
+        catalog_digest=catalog_digest,
+        development_identity=committed_range_identity(base_commit, tip, catalog_digest),
+        repository=root,
     )

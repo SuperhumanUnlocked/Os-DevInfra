@@ -753,6 +753,86 @@ class ChangeSet:
         )
 
 
+def committed_range_identity(base_commit: str, tip_commit: str, catalog_digest: str) -> str:
+    """BL-182 OD5 R1: the source identity of committed work is the commit range.
+
+    Derived from the resolved base commit, the tip commit and the catalog digest
+    only: the tip commit already names every byte of the tree. Its own digest
+    domain, so it can never equal a `development-identity-v1` of a dirty tree.
+    """
+    require_text(base_commit, field="committed range base_commit")
+    require_text(tip_commit, field="committed range tip_commit")
+    validate_digest(catalog_digest, field="committed range catalog_digest")
+    return digest_payload("committed-range-identity-v1", {
+        "base_commit": base_commit,
+        "catalog_digest": catalog_digest,
+        "schema_version": SCHEMA_VERSION,
+        "tip_commit": tip_commit,
+    })
+
+
+@dataclass(frozen=True, slots=True)
+class RangeEntry:
+    """One path of git's tree diff base -> tip (BL-182 OD5). No snapshot area."""
+
+    path: str
+    kind: ChangeKind
+    content_digest: str | None
+    file_mode: str | None
+    old_path: str | None = None
+
+    def __post_init__(self) -> None:
+        _path(self.path, field="range entry path")
+        if not isinstance(self.kind, ChangeKind) or self.kind is ChangeKind.UNTRACKED:
+            raise ContractError("range entry kind must be modified, added, deleted or renamed")
+        if self.kind is ChangeKind.RENAMED:
+            _path(self.old_path, field="range entry old_path")
+            if self.old_path == self.path:
+                raise ContractError("rename old_path and path must differ")
+        elif self.old_path is not None:
+            raise ContractError("old_path is valid only for renamed entries")
+        if self.kind is ChangeKind.DELETED:
+            if self.content_digest is not None or self.file_mode is not None:
+                raise ContractError("deleted entries have no current content_digest or file_mode")
+        else:
+            validate_digest(self.content_digest, field="range entry content_digest")
+            if self.file_mode not in ("100644", "100755", "120000"):
+                raise ContractError("range entry file_mode must be 100644, 100755, or 120000")
+
+
+@dataclass(frozen=True, slots=True)
+class CommittedChangeSet:
+    """BL-182 OD5: committed work, planned straight from git.
+
+    In memory only -- it has no serialized form. What leaves it is
+    `development_identity`, into the opaque `source_identity` fields of plan,
+    receipt and attestation (R2). `repository` is where the commits are read;
+    it is not identity.
+    """
+
+    base_commit: str
+    tip_commit: str
+    entries: tuple[RangeEntry, ...]
+    catalog_digest: str
+    development_identity: str
+    repository: Any
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.entries, tuple) or not all(
+            isinstance(entry, RangeEntry) for entry in self.entries
+        ):
+            raise ContractError("committed changeset entries must be a tuple of RangeEntry")
+        if not self.entries:
+            raise ContractError("COMMITTED_RANGE_EMPTY: the range changes no path")
+        paths = [entry.path for entry in self.entries]
+        if len(paths) != len(set(paths)):
+            raise ContractError("committed changeset contains ambiguous same-path entries")
+        if self.development_identity != committed_range_identity(
+            self.base_commit, self.tip_commit, self.catalog_digest
+        ):
+            raise ContractError("committed changeset identity does not match its range")
+
+
 @dataclass(frozen=True, slots=True)
 class ExecutionContext:
     lane_id: str | None

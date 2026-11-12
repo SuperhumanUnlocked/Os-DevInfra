@@ -88,7 +88,7 @@ from .member_coverage import (
     trace_retirement_candidates,
     retire_node_trace,
 )
-from .source import collect_development_changeset
+from .source import collect_committed_changeset, collect_development_changeset, committed_source_identity
 from .node_test import (
     NODE_TEST_PROVIDER,
     node_environment,
@@ -2204,8 +2204,13 @@ def assemble_receipt(
     lane_root: Path,
     progress: Any = None,
     catalog: EvidenceCatalog | None = None,
+    source_note: str = "",
 ) -> ExecutionReceipt:
-    """Coverage, full output, short text, attestations, receipt -- one place."""
+    """Coverage, full output, short text, attestations, receipt -- one place.
+
+    `source_note` (BL-182 OD5 R7) leads the result detail: a committed range
+    names its base and tip in every batch result, inside the receipt's digest.
+    """
     with phases.phase("receipt", progress):
         enforce_bound_member_coverage(plan, batch, outcome, catalog=catalog)
         if outcome is ProviderOutcome.PASS:
@@ -2216,6 +2221,8 @@ def assemble_receipt(
         detail = _project_result(plan, batch, outcome, raw, reason=reason, output_ref=output_ref)
         if invocation.runtime_identity:
             detail = f"Node runtime={invocation.runtime_identity!r}; reporter=junit; {detail}"
+        if source_note:
+            detail = f"{source_note}; {detail}"
         result = ProviderResult(
             SCHEMA_VERSION, batch.id, batch.provider, invocation.identity, outcome, detail
         )
@@ -2314,6 +2321,7 @@ def execute_plan_batch(
     receipt_output: Path | None = None,
     provider_timeout_override: TimeoutDecision | None = None,
     started_utc: str = "",
+    source_note: str = "",
 ) -> ExecutionReceipt:
     """Execute one authorized batch and invalidate it on any source mutation.
 
@@ -2451,6 +2459,7 @@ def execute_plan_batch(
             execution_context=actual_context, outcome=outcome, raw=run.detail,
             reason=reason, state_drift=state_drift, phases=phases,
             output=output, lane_root=lane_root, progress=progress,
+            source_note=source_note,
         )
 
     # AFTER the receipt exists, and outside everything that decides it. The
@@ -2594,6 +2603,10 @@ def _cli(argv: Sequence[str] | None = None) -> int:
     # Supplied by the wrapper so both blocks of one composed run carry the same
     # identity; a direct invocation mints its own rather than reporting none.
     parser.add_argument("--run-id")
+    # BL-182 OD5 (R4): committed work. Both or neither; the probe before and
+    # after the provider then re-checks the range instead of the dirty snapshot.
+    parser.add_argument("--committed-base")
+    parser.add_argument("--committed-tip")
     try:
         arguments = parser.parse_args(argv)
     except SystemExit as usage_error:
@@ -2608,6 +2621,11 @@ def _cli(argv: Sequence[str] | None = None) -> int:
     owned_by_wrapper = bool(arguments.run_id)
     started_utc = _utc_now()
     try:
+        committed = (arguments.committed_base, arguments.committed_tip)
+        if any(item is not None for item in committed) and not all(committed):
+            raise ContractError(
+                "COMMITTED_RANGE_ARGUMENTS: --committed-base and --committed-tip go together"
+            )
         lane_root = arguments.lane_root.resolve()
         os.environ["GEPETTO_PRODUCT_ROOT"] = str(lane_root)
         canonical_python = arguments.canonical_python.resolve()
@@ -2639,12 +2657,29 @@ def _cli(argv: Sequence[str] | None = None) -> int:
         # below. The plan was refused at planning time on a stale or unverifiable
         # map (E1); here the statement is diagnostic, so a failure to compute it is
         # printed, visibly, and never turns a batch result into BLOCKED.
-        from .planner import committed_consumer_map, plan_notes
+        from .planner import committed_consumer_map, committed_range_note, plan_notes
+        source_note = ""
+        if arguments.committed_base is not None:
+            base, tip = arguments.committed_base, arguments.committed_tip
+            # Refusals (R5) are refusals here, before any provider runs.
+            changeset = collect_committed_changeset(lane_root, catalog.digest, base=base, tip=tip)
+            source_note = committed_range_note(changeset)
+
+            def source_probe() -> str:
+                return committed_source_identity(lane_root, catalog.digest, base=base, tip=tip)
+        else:
+            changeset = None
+
+            def source_probe() -> str:
+                return collect_development_changeset(lane_root, catalog.digest).development_identity
         try:
             notes = plan_notes(catalog, committed_consumer_map(lane_root),
-                               collect_development_changeset(lane_root, catalog.digest), lane_root)
+                               changeset or collect_development_changeset(lane_root, catalog.digest),
+                               lane_root)
         except ContractError as error:
             notes = ("PL R3/R5 plan statements unavailable: " + _bounded_diagnostic(str(error)),)
+            if source_note:
+                notes = (source_note, *notes)
         # BL-147 AP-1b. The executor always runs in the root world (checked
         # above); a world batch's provider runs its world's measured interpreter.
         actual_context = world_batch_context(
@@ -2660,12 +2695,11 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             lane_root=lane_root,
             canonical_python=canonical_python,
             powershell_path=arguments.powershell.resolve(),
-            source_probe=lambda: collect_development_changeset(
-                lane_root, catalog.digest
-            ).development_identity,
+            source_probe=source_probe,
             run_id=run_id,
             timing_output=output,
             started_utc=started_utc,
+            source_note=source_note,
         )
         _publish_receipt(output, receipt, plan, lane_root, catalog=catalog)
         # BL-182 R3: what this T1/T2 plan's catalog does not require, and why.

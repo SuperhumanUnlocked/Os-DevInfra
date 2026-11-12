@@ -321,12 +321,71 @@ batch also deselects `live`, §5). The ownership inventory declares those 11 nod
 
 ## 3. Entry points
 
-    representative_catalog(required_context)      catalog.py:592
-    collect_development_changeset(...)            source.py  (via __init__.py:73)
-    plan_development(changeset, catalog)          planner.py:1132
-    validate_development_plan(plan, catalog)      execution.py:555
-    execute_plan_batch(...)                       execution.py:2180
-    validate_plan_satisfaction(...)               execution.py:2353
+    candidate_catalog(context, root, python)      catalog.py:616
+    representative_catalog(required_context)      catalog.py:650
+    collect_development_changeset(...)            source.py:97  (via __init__.py:51)
+    collect_committed_changeset(root, digest, base=, tip=)   source.py:262
+    committed_source_identity(root, digest, base=, tip=)     source.py:241
+    plan_worktree(root, catalog)                  planner.py:1546
+    plan_committed_range(root, catalog, base=, tip=)         planner.py:1565
+    plan_development(changeset, catalog)          planner.py:1601
+    validate_development_plan(plan, catalog)      execution.py:569
+    execute_plan_batch(...)                       execution.py:2301
+    validate_plan_satisfaction(...)               execution.py:2481
+    execution._cli (one T1/T2 batch)              execution.py:2589
+
+**Committed-range mode (BL-182 OD5, PL ruling).** Work that is already committed is
+planned straight from git, without the scratch-branch detour. For a clean tree whose
+HEAD is the tip T and which descends from the base B, the change set is git's tree
+diff B -> T (`source.collect_committed_changeset`, a `CommittedChangeSet` of
+`RangeEntry` rows read from the tip commit). Its identity is
+`contracts.committed_range_identity(B, T, catalog digest)` (domain
+`committed-range-identity-v1`), where B is the resolved base commit. It occupies the
+existing opaque `source_identity` of plan, receipt and attestation; no schema changed,
+and a `CommittedChangeSet` has no serialized form. The dirty collector and every
+existing plan are unchanged.
+- **Over B, not HEAD.** `planner.plan_committed_range` passes B to the dependency
+  deltas and to the consumer-map delta. The comment-only check compares B with T. The
+  range is collected again after the deltas and refuses `COMMITTED_RANGE_MOVED` if it
+  changed.
+- **Same collector everywhere.** Planning, the executor's probe before and after
+  every provider run, and acceptance all go through `committed_source_identity` with
+  the same B and T. lane-exec passes `-CommittedBase`/`-CommittedTip` through as
+  `--committed-base`/`--committed-tip`; the two go together, or refuse
+  (`COMMITTED_RANGE_ARGUMENTS`).
+- **Refusals.**
+  - `COMMITTED_RANGE_TIP_INVALID`: T is not a full commit id.
+  - `COMMITTED_RANGE_HEAD_NOT_TIP`: HEAD is not T, also when HEAD moves during
+    collection or between the probes. After the provider has run, the batch becomes
+    `EXECUTION_ERROR` and is reported BLOCKED.
+  - `COMMITTED_RANGE_BASE_UNRESOLVED`: B names no commit.
+  - `COMMITTED_RANGE_BASE_NOT_ANCESTOR`: B is not an ancestor of T.
+  - `COMMITTED_RANGE_NOT_CLEAN`: staged, unstaged or non-ignored untracked state.
+    Ignored files never refuse.
+  - `COMMITTED_RANGE_EMPTY`: B = T, or the range nets to no tree change.
+- **B and T are stated.** `planner.committed_range_note` reads
+  `committed range: base=<B> tip=<T> (OD5)`. It appears:
+  - first among the plan notes (`plan_notes`);
+  - as the lead of every batch result (`ProviderResult.detail`, inside the receipt
+    digest, and printed as `Batch proof`);
+  - as lane-exec's run line `[*] Source: committed range base=<B> tip=<T>`, above
+    the result block.
+- **Executor invocation.** Run from the lane root under its canonical interpreter
+  with `PYTHONPATH=<lane>;D:\Gepetto_DevInfra`; `<B>` is the base, `<T>` the full
+  tip id. Git is not touched.
+  1. Plan:
+
+         python -c "import sys; from pathlib import Path; from gepetto_devinfra.quality.contracts import ExecutionContext, PrivilegeLevel, serialize; from gepetto_devinfra.quality.catalog import candidate_catalog; from gepetto_devinfra.quality.planner import plan_committed_range; lane = Path(sys.argv[1]).resolve(); py = Path(sys.executable).resolve(); ctx = ExecutionContext(lane_id=sys.argv[5], worktree_identity=str(lane), privilege=PrivilegeLevel.STANDARD, interpreter_identity=f'{py}|{sys.version_info.major}.{sys.version_info.minor}', execution_owner=sys.argv[6], serialized=False, target_identity=None); catalog = candidate_catalog(ctx, lane, py); Path(sys.argv[4]).write_bytes(serialize(plan_committed_range(lane, catalog, base=sys.argv[2], tip=sys.argv[3])))" <lane> <B> <T> <plan.json> <lane-id> <owner>
+
+  2. Each batch:
+
+         tools\lane-exec.ps1 -RepoRoot <lane> -Gate <T1|T2> -Lane <n> -EvidencePlanPath <plan.json> -BatchId <id> -AttestationOutput <receipt.json> -ExecutionOwner <owner> -CommittedBase <B> -CommittedTip <T>
+
+  3. Acceptance: build the catalog as in step 1, then
+
+         validate_plan_satisfaction(plan=EvidencePlan.from_dict(...), catalog=catalog, receipts=[ExecutionReceipt.from_dict(...)], fresh_source_identity=committed_source_identity(lane, catalog.digest, base=B, tip=T))
+
+  Proof: `tests/quality/test_committed_range.py`.
 
 T3 is a separate lifecycle in the same package: `integration.py::plan_integration`
 wraps `plan_development` and creates `GateLevel.T3` / `PlanLifecycle.INTEGRATION`
@@ -899,7 +958,7 @@ An up-to-date store is opened without taking the write lock, and the history rea
 
 **DevInfra self-tests.** Run directly under the DevInfra environment, never recursively through the productive gate controller. `GEPETTO_DEVINFRA_PYTEST_TEMP` may point to an absolute antivirus-excluded self-test root: `tests/conftest.py` redirects only the default basetemp, never an explicit `--basetemp`, and does not change `TEMP`/`TMP`. Child bytecode output is disabled to protect verified exports. Self-test timing files live outside basetemp: complete suite runs advance `current.xml`/`previous.xml`; partial runs update `partial.xml`. `GEPETTO_DEVINFRA_TIMING_ORDER=off` disables longest-first scheduling. Source: `tests/conftest.py`.
 
-**Admission rule (BL-182 PL ruling).** A committed self-test protects behaviour: Product behaviour or DevInfra engine behaviour, including refusals on invalid input. Not admitted: a test whose subject is another test, the test inventory, a mirror of catalog or policy data against a hand-written list, something that cannot fail, a git/OS guarantee, or rendering. No committed twin tests. Test infrastructure gets no special protection. The burden of proof lies with keeping a test. BL-182 WO-11-B retired the self-tests that failed this rule.
+**Self-test admission:** `D:\Gepetto_PM\Core\Test_Strategy.md` is the sole Product/DevInfra admission and retirement authority. It forbids permanent tests of tests and handwritten catalog mirrors; Engine refusal tests use malformed inputs to prove Engine behavior. The existing DevInfra self-test inventory is subject to the same first-fail criteria, without special protection or committed counter-tests.
 
 **Independent guards.** `consumer_nodes.collect_consumers` collects per interpreter world and verifies source identity against concurrent edits. Catalog structure is refused by the engine at build time (`EvidenceCatalog` construction, `require_structural_ownership`), not by committed tests that restate catalog content. Export completeness: `tests/devtools/test_mirror_parity.py`. State write-boundary proofs: `tests/drills/test_write_boundary.py` and `tests/quality/test_state_bracket.py`. These self-tests do not replace approved product evidence.
 
