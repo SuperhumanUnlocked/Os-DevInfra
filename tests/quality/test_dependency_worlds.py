@@ -91,8 +91,8 @@ class TestDerivation:
         )
 
     def test_lane_two_binds_the_primary_world_like_the_primary_root(self):
-        """D23: lane 2 runs the primary's root interpreter, so it derives the
-        primary's world venv -- never one inside its own worktree."""
+        """A lane-2 context derives the world beside the root interpreter it
+        was given, including when that context names another worktree."""
         lane_two = replace(
             context(), lane_id="2", worktree_identity=r"D:\Gepetto_Os_Worktrees\lane-2",
         )

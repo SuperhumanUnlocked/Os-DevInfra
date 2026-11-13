@@ -8,9 +8,8 @@ interpreter without any new field -- the ExecutionContext, ProviderBatch and
 EvidencePlan schemas are untouched.
 
 The world interpreter is derived from the ROOT interpreter's location, never
-from `worktree_identity`. Lane 2 owns no `.venv` (D23) and runs the primary's
-root interpreter; deriving from that path binds it to the primary's world venv
-the same way, instead of to a venv the lane is forbidden to own.
+from `worktree_identity`. A lane context that names another worktree still
+binds the world beside the root interpreter it was given.
 """
 
 from __future__ import annotations

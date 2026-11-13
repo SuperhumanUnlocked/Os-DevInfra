@@ -66,7 +66,7 @@ def _import_gepetto() -> ModuleType:
 def check(
     lane_root: str | os.PathLike[str],
     *,
-    is_primary: bool = True,
+    is_primary: bool | None = None,
     cwd: str | os.PathLike[str] | None = None,
     pythonpath: str | None = None,
     sys_path: Sequence[str] | None = None,
@@ -77,8 +77,10 @@ def check(
     """Prove the current (or supplied) interpreter state belongs to ``lane_root``.
 
     Every parameter defaults to live process state; tests pass synthetic values.
-    All five checks always run so a failure report is complete rather than
-    first-failure-only.
+    ``is_primary`` defaults to ``None`` (lane kind not stated). Checks 1–3 and 5
+    always run. Check 4 runs only when the kind is stated: ``True`` requires
+    ``<root>/.git`` to be a directory, ``False`` requires it to be a file.
+    Stated checks are collected together, not first-failure-only.
     """
     root = _resolve(lane_root)
     reasons: list[str] = []
@@ -118,10 +120,13 @@ def check(
             seen_foreign.add(entry)
             reasons.append(f"foreign repository root precedes the lane root on sys.path: {entry}")
 
-    # 4 — no lane-local .venv for a non-primary lane (D23: lane 2 uses the central env)
-    lane_venv = root / ".venv"
-    if not is_primary and lane_venv.exists():
-        reasons.append(f"non-primary lane owns a local .venv (forbidden by D23): {lane_venv}")
+    # 4 — worktree topology, only when the caller states the lane kind.
+    # Primary: <root>/.git is a directory. Linked worktree: it is a file.
+    git_entry = root / ".git"
+    if is_primary is True and not git_entry.is_dir():
+        reasons.append(f"primary lane .git is not a directory: {git_entry}")
+    elif is_primary is False and not git_entry.is_file():
+        reasons.append(f"non-primary lane .git is not a file: {git_entry}")
 
     # 5 — the resolved Gepetto package, attempted last
     try:
@@ -211,13 +216,22 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(
         prog="python -m gepetto_devinfra.devtools.provenance",
-        description="Fail-closed proof that this process runs in its assigned lane.",
+        description=(
+            "Fail-closed proof that this process runs in its assigned lane. "
+            "Worktree topology is checked only when --primary or --non-primary is stated."
+        ),
     )
     parser.add_argument("--lane-root", required=True, help="Assigned lane root.")
-    parser.add_argument(
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument(
+        "--primary",
+        action="store_true",
+        help="State a primary checkout: <lane-root>/.git must be a directory.",
+    )
+    kind.add_argument(
         "--non-primary",
         action="store_true",
-        help="Lane 2+: additionally assert no lane-local .venv exists (D23).",
+        help="State a linked worktree: <lane-root>/.git must be a file.",
     )
     parser.add_argument("--tool-root", required=True, help="Explicit DevInfra checkout root.")
     parser.add_argument("--expected-python")
@@ -228,10 +242,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     provider_args = (args.expected_python, args.lock_path, args.lock_sha256)
     if any(provider_args) and not all(provider_args):
         parser.error("provider provenance requires expected-python, lock-path and lock-sha256")
+    if args.primary:
+        stated = True
+    elif args.non_primary:
+        stated = False
+    else:
+        stated = None
+    # Provider proof states no lane kind: --primary and --non-primary do not apply.
     result = (check_provider(args.lane_root, args.tool_root,
         expected_python=args.expected_python, lock_path=args.lock_path,
         lock_sha256=args.lock_sha256) if all(provider_args) else
-        check(args.lane_root, is_primary=not args.non_primary, tool_root=args.tool_root))
+        check(args.lane_root, is_primary=stated, tool_root=args.tool_root))
     print(result.render())
     return 0 if result.ok else 1
 

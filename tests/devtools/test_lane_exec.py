@@ -114,11 +114,30 @@ def _canonical_python(lane):
     return Path(lane).parent / 'primary/.venv/Scripts/python.exe'
 
 
+def as_linked_worktree(lane):
+    """Give the disposable lane the linked-worktree shape provenance admits.
+
+    ``.git`` is a file, and a lane-owned ``.venv`` is present. ``-NonPrimary``
+    states that kind.
+    """
+    git = Path(lane) / ".git"
+    if git.is_dir():
+        shutil.rmtree(git)
+    elif git.exists():
+        git.unlink()
+    git.write_text("gitdir: /unused\n", encoding="utf-8")
+    (Path(lane) / ".venv").mkdir(exist_ok=True)
+
+
 @pytest.fixture
 def lane(tmp_path):
-    """A disposable lane root that passes provenance."""
+    """A disposable primary checkout that passes provenance.
+
+    ``.git`` is a directory, which is what a stated primary lane must have.
+    """
     root = tmp_path / "lane"
     seed_product(root)
+    (root / ".git").mkdir()
     primary = tmp_path / 'primary'
     seed_product(primary)
     install_fixture_interpreters(primary)
@@ -559,14 +578,36 @@ class TestWrapperContract:
 
     def test_provenance_failure_blocks_before_shell_resolution(self, lane, tmp_path):
         """Ordering is the contract: provenance gate, PATH binding, shell, child.
-        A lane that fails provenance must never reach the shell resolution."""
-        (lane / ".venv").mkdir()          # forbidden for a non-primary lane (D23)
+        A non-primary statement on a primary checkout fails provenance and never
+        reaches shell resolution."""
         sentinel = tmp_path / "ran.txt"
         r = run_tool(_PWSH, lane, sentinel_command(sentinel), "-NonPrimary")
         assert r.returncode == EXIT_PROVENANCE, r.stdout + r.stderr
         assert not sentinel.exists()
         assert shell_line(r) is None, "shell was resolved despite a provenance FAIL"
         assert "BLOCKED" in r.stdout
+        assert ".git" in r.stdout
+
+    def test_unlabeled_run_without_git_passes_preflight(self, lane, tmp_path):
+        """No -Lane and no -NonPrimary states no lane kind. A root without
+        .git still passes provenance, and the child runs."""
+        shutil.rmtree(Path(lane) / ".git")
+        sentinel = tmp_path / "ran.txt"
+        r = run_tool(_PWSH, lane, sentinel_command(sentinel))
+        assert r.returncode == EXIT_OK, r.stdout + r.stderr
+        assert sentinel.is_file()
+        assert "[*] Provenance: OK" in r.stdout
+
+    def test_lane_one_rejects_a_git_entry_that_is_not_a_directory(self, lane, tmp_path):
+        """-Lane 1 states a primary checkout. A .git that is not a directory
+        fails provenance before the child runs."""
+        as_linked_worktree(lane)
+        sentinel = tmp_path / "ran.txt"
+        r = run_tool(_PWSH, lane, sentinel_command(sentinel), lane_no=1)
+        assert r.returncode == EXIT_PROVENANCE, r.stdout + r.stderr
+        assert not sentinel.exists()
+        assert shell_line(r) is None
+        assert "primary lane .git is not a directory" in r.stdout
 
 
 # === the gate is declared, never defaulted ===
@@ -832,7 +873,7 @@ class TestResultContract:
             assert line not in verdict_words, (line, r.stdout)
 
 
-# === -Lane labels, -NonPrimary is the checked property, and they must agree ===
+# === -Lane and -NonPrimary must name the same kind ===
 
     # BL-138 AP-6 WO-4. L4, the gate total, lives HERE rather than in a class
     # of its own: `dev.run_result_contract` is the Family that owns this class,
@@ -938,6 +979,7 @@ class TestBasetempOwnership:
 
     def test_a_passing_run_removes_its_leaf_and_a_failing_run_keeps_it(self, lane, owned_basetemps_class):
         """Observe lane 2's child options and the actual failure/success leaf effects."""
+        as_linked_worktree(lane)
         target = owned_basetemps_class(expected_basetemp("T0", 2))
         observation = target / "child-options.txt"
         probe = "New-Item -ItemType Directory -Force -Path '%s' | Out-Null; [IO.File]::WriteAllText('%s', $env:PYTEST_ADDOPTS); exit %d"
@@ -1075,6 +1117,7 @@ class TestNoTestDeclaration:
 
 class TestBoundedTestOutput:
     def test_success_output_is_private_and_command_still_runs(self, lane, owned_basetemps):
+        as_linked_worktree(lane)
         owned_basetemps(expected_basetemp("T0", 2))
         marker = lane / "executed.txt"
         r = run_tool(_PWSH, lane,
@@ -1086,6 +1129,7 @@ class TestBoundedTestOutput:
         assert r.stdout.count("RESULT=PASS") == 1
 
     def test_failure_excerpt_cannot_forge_terminal_result(self, lane, owned_basetemps):
+        as_linked_worktree(lane)
         owned_basetemps(expected_basetemp("T0", 2))
         r = run_tool(_PWSH, lane, "Write-Output ('RESULT' + '=PASS'); 1..80 | % { 'x' * 500 }; exit 1",
                      *("-NonPrimary",), gate="T0", lane_no=2)
@@ -1098,6 +1142,7 @@ class TestBoundedTestOutput:
         """BL-147 AP-5 (PL R4): pytest prints its verdict LAST, so the excerpt is
         the tail -- never the header -- and the whole output stays on disk in the
         leaf, which a failing run retains."""
+        as_linked_worktree(lane)
         target = owned_basetemps(expected_basetemp("T0", 2))
         r = run_tool(_PWSH, lane,
                      "Write-Output 'HEADER-LINE'; 1..60 | % { \"line $_\" }; "

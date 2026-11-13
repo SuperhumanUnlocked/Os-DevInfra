@@ -9,9 +9,12 @@
     only from the named authorized ProviderBatch. T0 and NoTest retain the
     caller-selected command path and cannot accept evidence parameters.
 
-    The canonical interpreter is <LaneRoot>\.venv\Scripts\python.exe for the
-    primary lane. A non-primary lane owns no .venv (D23), so pass
-    -CanonicalPython pointing at the primary lane's interpreter.
+    Pass -CanonicalPython for every lane. The launcher states a lane kind
+    only when the caller gave a lane label: -NonPrimary passes --non-primary,
+    and -Lane 1 passes --primary. A run that gives neither states no lane
+    kind, and provenance skips the topology check. A stated primary checkout
+    requires <LaneRoot>\.git to be a directory. A stated linked worktree
+    requires .git to be a file.
 
     -Command always runs in a PowerShell 7 child, resolved once to an absolute
     path and reported before the child starts. The caller's own edition is never
@@ -102,17 +105,20 @@
     a defaulted gate is a silently chosen basetemp.
 
 .PARAMETER Lane
-    Lane number, 1 or 2. Required for T0/T1/T2, ignored for NoTest. Lane 3+ is
-    deferred and rejected. -Lane is a LABEL used to build the basetemp; the
-    checked property of the lane stays -NonPrimary, and the two must agree:
-    -Lane 1 with -NonPrimary and -Lane 2 without -NonPrimary are both refused.
+    Lane number, 1 or 2. Required for T0/T1/T2, because the basetemp is per
+    lane. NoTest owns no basetemp, so -Lane does not select one there; -Lane 1
+    still states a primary checkout to provenance. Lane 3+ is deferred and
+    rejected. -Lane and -NonPrimary must agree: -Lane 1 with -NonPrimary and
+    -Lane 2 without -NonPrimary are both refused.
 
 .PARAMETER CanonicalPython
     Interpreter used for the provenance check and inherited by -Command.
     Defaults to <LaneRoot>\.venv\Scripts\python.exe.
 
 .PARAMETER NonPrimary
-    Lane 2+: additionally assert the lane owns no local .venv.
+    State a linked worktree: provenance requires <LaneRoot>\.git to be a
+    file. Without this switch, only -Lane 1 states a primary checkout
+    (.git must be a directory). A run with neither states no lane kind.
 
 .PARAMETER PowerShellPath
     Absolute path to the PowerShell 7 executable that runs -Command. Defaults to
@@ -552,14 +558,14 @@ if (($TestGates -contains $GateName) -and (-not $LaneGiven)) {
     Block @("-Lane is mandatory for -Gate $GateName. Allowed: 1 | 2.",
             "The basetemp is per lane; there is no lane-agnostic test run.")
 }
-# -Lane is the label, -NonPrimary is the checked property. Disagreement is a
-# mislabelled run, and a mislabelled run writes into the wrong lane's basetemp.
+# A labelled lane and -NonPrimary must name the same kind. Disagreement
+# writes into the wrong lane's basetemp, so it is refused before section 5.
 if (($LaneGiven -eq '1') -and $NonPrimary) {
     Block @("-Lane 1 with -NonPrimary: lane 1 IS the primary lane.")
 }
 if (($LaneGiven -eq '2') -and (-not $NonPrimary)) {
-    Block @("-Lane 2 without -NonPrimary: lane 2 owns no .venv (D23) and must",
-            "be proven non-primary by the provenance preflight.")
+    Block @("-Lane 2 without -NonPrimary: lane 2 is a linked worktree and must",
+            "be stated non-primary so provenance requires .git to be a file.")
 }
 
 $PlanBoundExecution = $GateName -in @('T1', 'T2')
@@ -633,7 +639,7 @@ if (-not $CanonicalPython) {
 }
 if (-not (Test-Path -LiteralPath $CanonicalPython -PathType Leaf)) {
     Write-Host "[FATAL] Canonical interpreter not found: $CanonicalPython" -ForegroundColor Red
-    Write-Host "        A non-primary lane owns no .venv (D23) - pass -CanonicalPython." -ForegroundColor Cyan
+    Write-Host "        Pass -CanonicalPython. The wrapper has no interpreter fallback." -ForegroundColor Cyan
     Complete-Run -Result BLOCKED -ExitCode 2
 }
 $CanonicalPython = (Resolve-Path -LiteralPath $CanonicalPython).Path
@@ -833,8 +839,15 @@ if ($TestGates -contains $GateName) {
 }
 
 # === 6. provenance ===
+# State a lane kind only from the caller's label. -NonPrimary passes
+# --non-primary. -Lane 1 passes --primary. Anything else leaves the kind
+# unstated, and provenance skips the topology check.
 $provenanceArgs = @('-m', 'gepetto_devinfra.devtools.provenance', '--lane-root', $LaneRoot, '--tool-root', $ToolRoot)
-if ($NonPrimary) { $provenanceArgs += '--non-primary' }
+if ($NonPrimary) {
+    $provenanceArgs += '--non-primary'
+} elseif ($LaneGiven -eq '1') {
+    $provenanceArgs += '--primary'
+}
 
 Write-Host "[*] Provenance: $LaneRoot" -ForegroundColor Cyan
 # The provenance module reports itself with a bare "PASS" on stdout. Streamed
@@ -861,9 +874,8 @@ if ($provenanceExit -ne 0) {
 }
 Write-Host "[*] Provenance: OK" -ForegroundColor Green
 
-# A bare "python" in -Command must never resolve to whatever PATH happens to
-# offer: lane 2 owns no .venv, so the system interpreter would silently run the
-# command without the project's dependencies (D23).
+# A bare "python" in -Command must resolve to the stated canonical interpreter.
+# Prepending its directory keeps PATH from selecting a different one.
 $CanonicalScripts = Split-Path -Parent $CanonicalPython
 $env:PATH = $CanonicalScripts + ';' + $env:PATH
 
