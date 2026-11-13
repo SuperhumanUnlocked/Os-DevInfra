@@ -20,9 +20,6 @@ from .contracts import (
     EdgeQuality,
     EvidenceCategory,
     EvidenceFamily,
-    EvidenceMember,
-    MemberDerivation,
-    MemberRole,
     ObservationScope,
 )
 from .repository_policy import RESIDUAL_FAMILY_SUFFIX
@@ -36,10 +33,7 @@ COMMS_HARNESS_PREFIX = "Gepetto/E3/comms_harness/"
 UI_OWNER = "EC.UI"
 UI_ROOT = "Gepetto/EC/ui"
 
-EOL_POLICY_TESTS = "Gepetto/E3/devtools/tests/test_eol_policy.py"
-IMPORT_BOUNDARY_TESTS = "Gepetto/E3/devtools/tests/test_import_boundaries.py"
 IMPORT_BOUNDARY_CHECKER = "tools/check_import_boundaries.py"
-MASTER_GUARD_HOOK_TESTS = "Gepetto/E3/devtools/tests/test_master_guard_hooks.py"
 
 #: Every path the EOL policy declares a line ending for: the `eol=` rules of the
 #: root `.gitattributes`, the hooks folder (`.githooks/.gitattributes`:
@@ -83,12 +77,6 @@ OWNER_FAMILY_IDS: tuple[str, ...] = (
 )
 
 
-def _oracle(selector: str) -> EvidenceMember:
-    return EvidenceMember(
-        f"pytest:{selector}", "pytest", MemberRole.ORACLE, MemberDerivation.INDEPENDENT,
-    )
-
-
 def residual_family(owner: str) -> EvidenceFamily:
     family_id, root = RESIDUAL_ROOTS[owner]
     category, scope, extra = _RESIDUAL_DOMAIN[owner]
@@ -107,7 +95,7 @@ def residual_family(owner: str) -> EvidenceFamily:
         fallback=f"OWNER:{owner}",
         semantic_proof_required=True,
         non_vacuity_required=False,
-        members=(_oracle(root),),
+        members=(),
     )
 
 
@@ -131,7 +119,7 @@ def owner_families() -> tuple[EvidenceFamily, ...]:
             fallback=f"OWNER:{DEVTOOLS_OWNER}",
             semantic_proof_required=True,
             non_vacuity_required=False,
-            members=(_oracle(EOL_POLICY_TESTS), _oracle(IMPORT_BOUNDARY_TESTS)),
+            members=(),
         ),
         # The master guard in the tracked hooks, proven on their own bytes.
         EvidenceFamily(
@@ -146,7 +134,7 @@ def owner_families() -> tuple[EvidenceFamily, ...]:
             fallback=f"OWNER:{DEVTOOLS_OWNER}",
             semantic_proof_required=True,
             non_vacuity_required=False,
-            members=(_oracle(MASTER_GUARD_HOOK_TESTS),),
+            members=(),
         ),
         *(residual_family(owner) for owner in sorted(RESIDUAL_ROOTS)),
     )

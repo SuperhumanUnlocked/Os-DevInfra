@@ -890,7 +890,7 @@ def consumer_closure(
 # --- BL-182 WO-8-B (PL R1-R3): a changed executable test module ----------------
 #
 # A test module's own Families are the ones whose members execute it, read from
-# the candidate's catalog (tags for DYNAMIC cohorts, pins for the rest) -- never a
+# the candidate's catalog (tags for cohort Families, factory members for the rest) -- never a
 # hand-kept trigger list. Only for a module nothing else uses (R2): a conftest, a
 # fixture provider, a helper or a test module another test imports keeps the
 # rules it had, and so does every module when the map is not available (R7).

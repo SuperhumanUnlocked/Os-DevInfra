@@ -14,8 +14,12 @@ import pytest
 
 from gepetto_devinfra.quality import GateLevel, ProviderOutcome, plan_development
 from gepetto_devinfra.quality.catalog import UI_PREFIX, representative_catalog
-from gepetto_devinfra.quality.node_test import node_result, node_selectors, resolve_node_runtime, run_node
-from gepetto_devinfra.quality.proof_slots import candidate_cohorts
+from gepetto_devinfra.quality.node_test import (
+    node_result,
+    node_selectors,
+    resolve_node_runtime,
+    run_node,
+)
 from tests.catalog_support import SUITES, offline_catalog, reference_catalog
 from tests.product_reference import reference
 
@@ -85,7 +89,7 @@ def test_disposable_orchestration_members_execute_real_node(tmp_path):
     # the members, so the catalog is built from what was planted.
     from gepetto_devinfra.quality.member_coverage import plant_member_stubs
     carriers = plant_member_stubs(tmp_path)
-    cat = representative_catalog(execution_context(), dynamic=candidate_cohorts(carriers))
+    cat = representative_catalog(execution_context(), inventory=carriers)
     batch = ui_batch(cat)
     runtime = resolve_node_runtime()
     argv = (runtime[0], "--test", "--test-reporter=junit", "--", *node_selectors(batch, tmp_path))
@@ -107,7 +111,7 @@ def test_a_directory_member_runs_its_declared_files(tmp_path):
     extra = UI_PREFIX + "untagged-extra.test.js"
     (tmp_path / extra).write_text("require('node:test').test('untagged extra', () => {});\n", encoding="utf-8")
     inventory = carriers._replace(node=tuple(sorted((*carriers.node, NodeTestFile(extra, ())))))
-    cat = representative_catalog(execution_context(), dynamic=candidate_cohorts(inventory))
+    cat = representative_catalog(execution_context(), inventory=inventory)
     batch = ui_batch(cat)
     assert "node_test:Gepetto/EC/ui" in {m.member_id for m in batch.members}
     with pytest.raises(ContractError, match="invalid repo-relative Node test-file member"):

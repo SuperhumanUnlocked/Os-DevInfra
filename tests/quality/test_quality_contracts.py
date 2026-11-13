@@ -116,16 +116,23 @@ def make_plan(**overrides):
 
 
 class TestFamilyValidity:
-    def test_required_non_vacuity_cannot_be_omitted(self):
-        with pytest.raises(ContractError, match="non-vacuity evidence is missing"):
-            family((member("oracle", MemberRole.ORACLE),), non_vacuity_required=True)
+    @pytest.mark.parametrize(("members", "non_vacuity_required", "refusal"), (
+        ((member("oracle", MemberRole.ORACLE),), True, "required non-vacuity evidence is missing"),
+        ((member("wire", MemberRole.WIRING), member("info", MemberRole.DIAGNOSTIC, required=False)), False,
+         "semantic proof requires a required independent oracle"),
+    ), ids=("non-vacuity-omitted", "no-independent-oracle"))
+    def test_a_catalog_refuses_a_family_without_its_declared_evidence(self, members, non_vacuity_required, refusal):
+        # Factories declare Families before the proof slots resolve their members,
+        # so the catalog holding a Family is where its evidence is demanded.
+        from dataclasses import replace
 
-    def test_wiring_and_diagnostic_only_cannot_satisfy_semantic_proof(self):
-        with pytest.raises(ContractError, match="required independent oracle"):
-            family((
-                member("wire", MemberRole.WIRING),
-                member("info", MemberRole.DIAGNOSTIC, required=False),
-            ))
+        from tests.catalog_support import offline_catalog
+        from tests.quality.test_quality_planner import execution_context
+        catalog = offline_catalog(execution_context())
+        target = catalog.family("s1.file_action_executor")
+        deficient = replace(target, members=members, non_vacuity_required=non_vacuity_required)
+        with pytest.raises(ContractError, match=f"s1.file_action_executor: {refusal}"):
+            replace(catalog, families=tuple(deficient if f.id == target.id else f for f in catalog.families))
 
     def test_required_diagnostic_member_is_rejected(self):
         with pytest.raises(ContractError, match="diagnostic member cannot be required"):

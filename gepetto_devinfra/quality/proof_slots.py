@@ -6,20 +6,18 @@ else -- the slot's Families, its role, provider, world, the roots it may be
 tagged in and the gates that require it -- is policy owned by this export, so a
 candidate can move a tagged test but never re-decide what the test proves.
 
-`resolve_cohorts(inventory, dynamic)` turns one `consumer_nodes.CandidateInventory`
-into per-Family resolved members for every cohort in `dynamic`: the slot members,
+`resolve_cohorts(inventory)` turns one `consumer_nodes.CandidateInventory` into
+per-Family resolved members for every cohort of the policy: the slot members,
 the owner residual (every untagged pytest node and untagged `*.test.js` under the
 owner root), the triggers, and an explicit list of slots that bind at T3 only.
 It reads nothing but its arguments.
 
-Each cohort has one export-owned mode (`COHORT_MODES`, BL-182 R1): DYNAMIC builds
-the cohort from the candidate's inventory through this resolver. Every production
-entry point builds through `catalog.candidate_catalog(context, product_root,
-canonical_python)`, which collects the inventory once and passes it as
-`candidate_cohorts(inventory)`. LEGACY (catalog pins) is retired for C1 (BL-182
-AP-3); no cohort is LEGACY today. A candidate cannot change a mode: the mapping is
-read-only export source, and the only candidate input, the inventory, carries
-tags, never a mode.
+Every cohort is always built from the candidate's inventory through this
+resolver; the catalog factories declare Family metadata and name no Product test.
+Every production entry point builds through `catalog.candidate_catalog(context,
+product_root, canonical_python)`, which collects the inventory once and passes it
+to `catalog.representative_catalog`. The only candidate input, the inventory,
+carries tags; what a slot means is export policy a candidate cannot reach.
 
 Output is sorted at every level, so the same inventory always yields the same
 resolution, and therefore the same digest once a factory projects it.
@@ -28,9 +26,6 @@ resolution, and therefore the same digest once a factory projects it.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
-from enum import Enum
-from types import MappingProxyType
 from typing import NamedTuple
 
 from .catalog_bootstrap import CADDYFILE
@@ -62,61 +57,8 @@ T3_ONLY: tuple[GateLevel, ...] = (GateLevel.T3,)
 DEFER_ALL_TIER_B = "ALL_TIER_B"
 
 
-class CohortMode(str, Enum):
-    LEGACY = "LEGACY"
-    DYNAMIC = "DYNAMIC"
-
-
-#: R1: one export-owned mode per cohort. Read-only; a candidate never reaches it.
-def _modes() -> Mapping[str, CohortMode]:
-    from .catalog_slots import COHORT_WAVES, DYNAMIC_WAVES
-    # C1 is DYNAMIC; an AP-4 cohort is DYNAMIC once its wave is in DYNAMIC_WAVES (data only).
-    return MappingProxyType({"C1": CohortMode.DYNAMIC, **{
-        cohort: CohortMode.DYNAMIC if wave in DYNAMIC_WAVES else CohortMode.LEGACY
-        for cohort, (_tranche, wave) in COHORT_WAVES.items()}})
-
-
-COHORT_MODES: Mapping[str, CohortMode] = _modes()
-
-
-@dataclass(frozen=True)
-class DynamicCohorts:
-    """Trusted export input: resolve `cohorts` DYNAMIC from `inventory`.
-
-    Only DevInfra code constructs it: production through `candidate_cohorts` (every
-    export-DYNAMIC cohort), tests with test-owned inventories. It can make a cohort
-    DYNAMIC, never LEGACY, and names nothing outside `COHORT_MODES`.
-    """
-    cohorts: frozenset[str]
-    inventory: CandidateInventory
-
-    def __post_init__(self) -> None:
-        if (not isinstance(self.cohorts, frozenset) or not self.cohorts
-                or not all(isinstance(c, str) for c in self.cohorts)):
-            raise ContractError("COHORT_MODE_INVALID: cohorts must be a non-empty frozenset")
-        unknown = sorted(self.cohorts - set(COHORT_MODES))
-        if unknown:
-            raise ContractError("COHORT_MODE_INVALID: unknown cohorts " + ", ".join(unknown))
-        if not isinstance(self.inventory, CandidateInventory):
-            raise ContractError("COHORT_MODE_INVALID: inventory must be a CandidateInventory")
-
-
-def effective_modes(dynamic: DynamicCohorts | None) -> dict[str, CohortMode]:
-    """The export modes, with the trusted DYNAMIC override applied."""
-    if dynamic is not None and not isinstance(dynamic, DynamicCohorts):
-        raise ContractError("COHORT_MODE_UNTRUSTED: " + type(dynamic).__name__)
-    modes = dict(COHORT_MODES)
-    for cohort in (dynamic.cohorts if dynamic else ()):
-        modes[cohort] = CohortMode.DYNAMIC
-    if dynamic is None and any(m is CohortMode.DYNAMIC for m in modes.values()):
-        raise ContractError(
-            "COHORT_INVENTORY_REQUIRED: cohorts " + ", ".join(sorted(c for c, m in modes.items() if m is CohortMode.DYNAMIC))
-            + " are DYNAMIC; build the catalog from the candidate (catalog.candidate_catalog)")
-    return modes
-
-
 def policy_carriers() -> tuple[tuple[str, str, InventoryNode | NodeTestFile], ...]:
-    """One canonical carrier per DYNAMIC-cohort slot, from the policy alone.
+    """One canonical carrier per slot, from the policy alone.
 
     `(relative path, file text, inventory entry)`: a Node slot's carrier is
     `<allowed root>/fixture-<slot>.test.js` with its header tag, a pytest slot's
@@ -128,8 +70,6 @@ def policy_carriers() -> tuple[tuple[str, str, InventoryNode | NodeTestFile], ..
     """
     out = []
     for slot in SLOTS:
-        if COHORT_MODES.get(slot.cohort) is not CohortMode.DYNAMIC:
-            continue
         name = slot.id.replace(".", "_")
         if slot.kind == ROOT_SLOT:
             # A root slot reads every test under its root, untagged (R3).
@@ -158,11 +98,6 @@ def policy_inventory() -> CandidateInventory:
                               tuple(sorted(e for e in carriers if isinstance(e, NodeTestFile))))
 
 
-def candidate_cohorts(inventory: CandidateInventory) -> DynamicCohorts:
-    """The production input: every export-DYNAMIC cohort, resolved from `inventory`."""
-    return DynamicCohorts(frozenset(c for c, m in COHORT_MODES.items() if m is CohortMode.DYNAMIC), inventory)
-
-
 TAG_SLOT = "tag"
 ROOT_SLOT = "root"
 
@@ -179,9 +114,7 @@ class ProofSlot(NamedTuple):
     #: collected node of the slot's world under its one root, without tags (R3).
     kind: str = TAG_SLOT
     derivation: MemberDerivation = MemberDerivation.INDEPENDENT
-    #: The LEGACY member ids this slot's members replace while its cohort is DYNAMIC.
-    replaces: tuple[str, ...] = ()
-    #: An open PL ruling: a cohort holding such a slot cannot be built DYNAMIC.
+    #: An open PL ruling: a cohort holding such a slot cannot be built.
     ruling: bool = False
 
 
@@ -193,8 +126,6 @@ class CohortPolicy(NamedTuple):
     #: Family id -> triggers the policy owns (C1 only; elsewhere the factories own
     #: every trigger, R1). The residual is one of them.
     triggers: tuple[tuple[str, tuple[str, ...]], ...]
-    #: Families whose LEGACY members are all replaced (C1: they have no pins).
-    whole_families: tuple[str, ...] = ()
 
 
 # --- C1 (EC.UI), PL/PM rulings R1-R5 of WO-2-B --------------------------------
@@ -222,7 +153,6 @@ C1 = CohortPolicy(
         ("ec_ui.runtime", (CADDYFILE, UI_TRIGGER)),
         (UI_RESIDUAL, (UI_TRIGGER,)),
     ),
-    whole_families=UI_FAMILIES,
 )
 
 C1_SLOTS: tuple[ProofSlot, ...] = (
@@ -237,28 +167,27 @@ C1_SLOTS: tuple[ProofSlot, ...] = (
 
 def _table_policy() -> tuple[tuple[CohortPolicy, ...], tuple[ProofSlot, ...]]:
     """The AP-4 cohorts and slots, from the maintained table (`catalog_slots`)."""
-    from .catalog_slots import COHORT_WAVES, SLOT_ROWS
-    cohorts = tuple(CohortPolicy(cohort, "", "", "", ()) for cohort in COHORT_WAVES)
+    from .catalog_slots import AP4_COHORTS, SLOT_ROWS
+    cohorts = tuple(CohortPolicy(cohort, "", "", "", ()) for cohort in AP4_COHORTS)
     slots = tuple(
         ProofSlot(slot, cohort, (family,), MemberRole(role), provider, world, roots, kind,
-                  MemberDerivation(derivation), members, ruling)
-        for slot, cohort, family, role, derivation, provider, world, kind, roots, members, ruling in SLOT_ROWS)
+                  MemberDerivation(derivation), ruling)
+        for slot, cohort, family, role, derivation, provider, world, kind, roots, ruling in SLOT_ROWS)
     return cohorts, slots
 
 
-#: Every cohort the export defines slots for. A cohort's slots are known whether
-#: or not the cohort is DYNAMIC; a tag of a LEGACY cohort's slot is inert (R4).
+#: Every cohort the export defines slots for; each one is resolved at every build.
 COHORTS: tuple[CohortPolicy, ...] = (C1, *_table_policy()[0])
 SLOTS: tuple[ProofSlot, ...] = (*C1_SLOTS, *_table_policy()[1])
 
 
 def cohort_families(cohort_id: str) -> frozenset[str]:
-    """Every Family a cohort's policy touches: its slots', whole and residual Families."""
+    """Every Family a cohort's policy touches: its slots' and its residual Families."""
     cohort = next((c for c in COHORTS if c.id == cohort_id), None)
     if cohort is None:
         raise ContractError("SLOT_COHORT_UNKNOWN: " + cohort_id)
     return frozenset({f for slot in SLOTS if slot.cohort == cohort_id for f in slot.families}
-                     | set(cohort.whole_families) | ({cohort.residual_family} - {""}))
+                     | ({cohort.residual_family} - {""}))
 
 
 # --- resolved shape ------------------------------------------------------------
@@ -315,10 +244,6 @@ class CohortResolution(NamedTuple):
     #: R5: the inventory shows every node under the owner root in a slot, so the
     #: residual has no member. The one case a member-less residual is allowed.
     residual_empty_proven: bool
-    #: (Family, LEGACY member id) pairs the cohort's members replace.
-    replaced: tuple[tuple[str, str], ...] = ()
-    #: Families whose LEGACY members are all replaced.
-    whole_families: tuple[str, ...] = ()
     #: The roots this cohort's root slots read (for its inventory digest).
     slot_roots: tuple[str, ...] = ()
 
@@ -360,7 +285,6 @@ def validate_policy(cohorts: Iterable[CohortPolicy], slots: Iterable[ProofSlot])
                     for f in slot.families)
             and isinstance(slot.role, MemberRole) and isinstance(slot.derivation, MemberDerivation)
             and slot.allowed_roots and slot.kind in (TAG_SLOT, ROOT_SLOT)
-            and isinstance(slot.replaces, tuple) and all(isinstance(m, str) and m for m in slot.replaces)
             and (slot.kind == TAG_SLOT or (len(slot.allowed_roots) == 1 and slot.provider != NODE_TEST_PROVIDER))
             and ((slot.provider == NODE_TEST_PROVIDER and slot.world == NODE_WORLD
                   and all((r.rstrip("/") + "/").startswith(NODE_TEST_ROOTS) for r in slot.allowed_roots))
@@ -441,33 +365,29 @@ def _compact(selected: Iterable[str], collected_by_file: Mapping[str, frozenset[
 
 def resolve_cohorts(
     inventory: CandidateInventory,
-    dynamic: Iterable[str],
     *,
     cohorts: Iterable[CohortPolicy] = COHORTS,
     slots: Iterable[ProofSlot] = SLOTS,
 ) -> tuple[CohortResolution, ...]:
-    """Inventory + policy -> one resolution per DYNAMIC cohort, fail-closed.
+    """Inventory + policy -> one resolution per cohort of `cohorts`, fail-closed.
 
-    Refusals (all `ContractError`, checked before anything is resolved):
-    SLOT_UNKNOWN (a tag the policy does not define), SLOT_COHORT_NOT_DYNAMIC (a tag
-    of a known cohort outside `dynamic`), SLOT_PROVIDER_MISMATCH (a pytest tag on a
+    Every tag of a slot the policy defines is effective. Refusals (all
+    `ContractError`, checked before anything is resolved): SLOT_UNKNOWN (a tag the
+    policy does not define), SLOT_RULING_OPEN (a slot with an open PL ruling),
+    SLOT_NOT_TAGGABLE (a tag of a root slot), SLOT_PROVIDER_MISMATCH (a pytest tag on a
     Node slot or a Node header on a pytest slot), SLOT_OUTSIDE_WORLD (a pytest tag
     collected in another Python world than the slot's), SLOT_OUTSIDE_ROOT (a tag
-    outside every allowed root of the slot), SLOT_EMPTY (a slot of a DYNAMIC cohort
-    with no collected node at all). Tier never refuses (R2).
+    outside every allowed root of the slot), SLOT_EMPTY (a slot with no collected
+    node at all). Tier never refuses (R2).
     """
     cohorts, slots = tuple(cohorts), tuple(slots)
     validate_policy(cohorts, slots)
-    dynamic = frozenset(dynamic)
     by_cohort = {c.id: c for c in cohorts}
-    unknown_cohorts = sorted(dynamic - set(by_cohort))
-    if unknown_cohorts:
-        raise ContractError("SLOT_COHORT_UNKNOWN: " + ", ".join(unknown_cohorts))
     by_slot = {s.id: s for s in slots}
-    ruled = sorted(s.id for s in slots if s.cohort in dynamic and s.ruling)
+    ruled = sorted(s.id for s in slots if s.ruling)
     if ruled:
         raise ContractError("SLOT_RULING_OPEN: " + ", ".join(ruled) + " -- a PL ruling is open for these slots; "
-                            "their cohort cannot be built DYNAMIC before it is made")
+                            "their cohort cannot be built before it is made")
 
     # Every tag, Python and Node, as (slot, kind, world, file, nodeid, tier_b).
     tags = [(slot, PYTEST_PROVIDER, n.world, n.nodeid.partition("::")[0], n.nodeid, n.tier_b)
@@ -480,8 +400,6 @@ def resolve_cohorts(
         slot = by_slot.get(slot_id)
         if slot is None:
             raise ContractError(f"SLOT_UNKNOWN: {where} {slot_id!r}")
-        if slot.cohort not in dynamic:
-            continue  # R4: a policy-defined slot of a LEGACY cohort is inert.
         if slot.kind == ROOT_SLOT:
             raise ContractError(f"SLOT_NOT_TAGGABLE: {where} {slot_id!r} is a root slot; it reads its root untagged")
         if (kind == NODE_TEST_PROVIDER) != (slot.provider == NODE_TEST_PROVIDER):
@@ -503,7 +421,7 @@ def resolve_cohorts(
                       if n.world == slot.world and _under(n.nodeid.partition("::")[0], slot.allowed_roots[0]))
 
     result = []
-    for cohort_id in sorted(dynamic):
+    for cohort_id in sorted(by_cohort):
         cohort = by_cohort[cohort_id]
         cohort_slots = sorted((s for s in slots if s.cohort == cohort_id), key=lambda s: s.id)
         hits_of = {s.id: (root_hits(s) if s.kind == ROOT_SLOT else sorted({(t[4], t[5]) for t in tags if t[0] == s.id}))
@@ -516,8 +434,7 @@ def resolve_cohorts(
                 "required slots. The candidate must contain the Product commit that tags them "
                 "(pytest `gepetto_proof(\"<slot>\")`, Node `// @gepetto-proof <slot>`); a Product ref "
                 "without those tags cannot plan under this export.")
-        family_ids = sorted({f for f, _t in cohort.triggers} | {f for s in cohort_slots for f in s.families}
-                            | set(cohort.whole_families))
+        family_ids = sorted({f for f, _t in cohort.triggers} | {f for s in cohort_slots for f in s.families})
         members: dict[str, list[ResolvedMember]] = {f: [] for f in family_ids}
         deferred = []
         for slot in cohort_slots:
@@ -600,8 +517,6 @@ def resolve_cohorts(
         result.append(CohortResolution(
             cohort_id, inventory.source, tuple(families), cohort.residual_family, tuple(sorted(deferred)),
             cohort.owner, root, bool(cohort.residual_family) and not untagged_py and not untagged_js,
-            tuple(sorted({(f, m) for s in cohort_slots for f in s.families for m in s.replaces})),
-            tuple(sorted(cohort.whole_families)),
             tuple(sorted({s.allowed_roots[0] for s in cohort_slots if s.kind == ROOT_SLOT}))))
     return tuple(result)
 

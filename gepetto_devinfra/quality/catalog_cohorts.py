@@ -1,10 +1,10 @@
-"""BL-182 AP-2 WO-2-C: the catalog's cohort record and the DYNAMIC build checks.
+"""BL-182 AP-2 WO-2-C: the catalog's cohort record and the cohort build checks.
 
-`catalog.representative_catalog` builds a cohort DYNAMIC only through
-`resolve_dynamic`, which resolves the inventory (`proof_slots.resolve_cohorts`)
-and proves, independently of the resolver, that every node under the owner root
-is owned once (`require_cohort_census`) and that every member binds exactly at
-its resolved gates (`require_gate_binding`). `CohortRecord` binds the result into
+`catalog.representative_catalog` builds every cohort through `resolve_inventory`,
+which resolves the inventory (`proof_slots.resolve_cohorts`) and proves,
+independently of the resolver, that every node under the owner root is owned once
+(`require_cohort_census`) and that every member binds exactly at its resolved
+gates (`require_gate_binding`). `CohortRecord` binds the result into
 the catalog digest; `require_cohort_records` re-checks it on every build and load.
 """
 
@@ -31,19 +31,20 @@ from .identity import (
 )
 from .node_test import NODE_TEST_PROVIDER
 from .proof_slots import (
-    CohortMode,
     CohortResolution,
-    DynamicCohorts,
     ResolvedMember,
-    effective_modes,
     resolve_cohorts,
 )
 from .repository_policy import RESIDUAL_FAMILY_SUFFIX
 
+#: The one mode a cohort record carries. Digest-bearing; a record naming any
+#: other mode refuses (`CohortRecord`), as from a catalog built before it.
+RECORD_MODE = "DYNAMIC"
+
 
 @dataclass(frozen=True, slots=True)
 class CohortRecord:
-    """A cohort this catalog built DYNAMIC, bound into the catalog digest.
+    """A cohort this catalog resolved from the candidate, bound into the catalog digest.
 
     `inventory` is the digest of the cohort's own inventory projection
     (`cohort_inventory_digest`): every tagged node and every test under the owner
@@ -74,8 +75,8 @@ class CohortRecord:
                 bool(self.owner) != bool(self.residual_family)):
             raise ContractError("COHORT_RECORD_INVALID: owner and residual_family come together")
         validate_digest(self.inventory, field="cohort.inventory")
-        if self.mode != "DYNAMIC":
-            raise ContractError(f"COHORT_RECORD_INVALID: {self.cohort} mode {self.mode!r}; only DYNAMIC is recorded")
+        if self.mode != RECORD_MODE:
+            raise ContractError(f"COHORT_RECORD_INVALID: {self.cohort} mode {self.mode!r}; only {RECORD_MODE} is recorded")
         if type(self.residual_empty_proven) is not bool:
             raise ContractError("COHORT_RECORD_INVALID: residual_empty_proven must be a boolean")
         for field, allow_empty in (("slots", False), ("tier_b_only_slots", True)):
@@ -130,14 +131,14 @@ def cohort_inventory_digest(resolution: CohortResolution, inventory: CandidateIn
 
 
 def catalog_notices(catalog: Any) -> tuple[str, ...]:
-    """Every R3 statement of a catalog's DYNAMIC cohorts, in cohort order."""
+    """Every R3 statement of a catalog's cohorts, in cohort order."""
     return tuple(line for record in getattr(catalog, "cohorts", ()) for line in record.notices())
 
 
 def require_cohort_records(catalog: Any) -> None:
     """R5 at the catalog: a residual may be empty only where a record proves it.
 
-    Each DYNAMIC record names its owner's residual Family. Proven empty means the
+    Each record names its owner's residual Family. Proven empty means the
     catalog omits that Family; not proven means it is present and keeps the
     independent-oracle rule every Family has. A residual present despite a proof,
     a recorded residual missing without one, or any residual Family without
@@ -168,7 +169,7 @@ def require_cohort_records(catalog: Any) -> None:
         raise ContractError(f"COHORT_RESIDUAL_CLAIM_FALSE: residual Families without members {empty}")
 
 
-def dynamic_member(member: ResolvedMember) -> EvidenceMember:
+def resolved_member(member: ResolvedMember) -> EvidenceMember:
     return EvidenceMember(member.member_id, member.provider, member.role,
                           member.derivation, deselected_markers=member.deselected_markers)
 
@@ -178,7 +179,7 @@ def require_gate_binding(resolution: CohortResolution) -> None:
     for family in resolution.families:
         for member in family.members:
             bound = tuple(gate for gate in GateLevel
-                          if member_is_bound(dynamic_member(member), family_triggered=True, gate=gate))
+                          if member_is_bound(resolved_member(member), family_triggered=True, gate=gate))
             if bound != member.gates:
                 raise ContractError(
                     f"COHORT_GATE_BINDING_MISMATCH: {family.family_id} {member.member_id} binds "
@@ -233,39 +234,37 @@ def require_cohort_census(resolution: CohortResolution, inventory: CandidateInve
             f"{resolution.residual_empty_proven}, inventory has {len(untagged)} untagged")
 
 
-def resolve_dynamic(dynamic: DynamicCohorts | None) -> dict[str, CohortResolution]:
-    """Resolutions of every DYNAMIC cohort, each census- and gate-checked; {} if none."""
-    modes = effective_modes(dynamic)
-    names = sorted(c for c, mode in modes.items() if mode is CohortMode.DYNAMIC)
-    if not names:
-        return {}
-    if dynamic is None:  # effective_modes already refuses this; kept for the type checker
-        raise ContractError("COHORT_INVENTORY_REQUIRED")
-    resolutions = {r.cohort: r for r in resolve_cohorts(dynamic.inventory, names)}
+def resolve_inventory(inventory: CandidateInventory | None) -> dict[str, CohortResolution]:
+    """Resolutions of every cohort from `inventory`, each census- and gate-checked."""
+    if inventory is None:
+        raise ContractError(
+            "COHORT_INVENTORY_REQUIRED: every cohort is resolved from the candidate's inventory; "
+            "build the catalog from the candidate (catalog.candidate_catalog)")
+    if not isinstance(inventory, CandidateInventory):
+        raise ContractError("COHORT_INVENTORY_INVALID: " + type(inventory).__name__)
+    resolutions = {r.cohort: r for r in resolve_cohorts(inventory)}
     for resolution in resolutions.values():
-        require_cohort_census(resolution, dynamic.inventory)
+        require_cohort_census(resolution, inventory)
         require_gate_binding(resolution)
     return resolutions
 
 
 def cohort_record(resolution: CohortResolution, inventory: CandidateInventory) -> CohortRecord:
-    """The digest-bound record of one DYNAMIC cohort resolution."""
+    """The digest-bound record of one cohort resolution."""
     slots = tuple(sorted({m.slot for f in resolution.families for m in f.members if m.slot}))
-    return CohortRecord(resolution.cohort, CohortMode.DYNAMIC.value, resolution.owner, resolution.residual_family,
+    return CohortRecord(resolution.cohort, RECORD_MODE, resolution.owner, resolution.residual_family,
                         cohort_inventory_digest(resolution, inventory, slots), resolution.residual_empty_proven,
                         slots, tuple(sorted({d.slot for d in resolution.not_required_t1_t2})))
 
 
 def apply_cohorts(families: tuple[EvidenceFamily, ...], resolutions: dict[str, CohortResolution]):
-    """BL-182 R1: build every DYNAMIC cohort from policy data alone.
+    """BL-182 R1: every cohort's resolved members join the Families it names.
 
-    Each Family keeps its factory metadata (property, owner, evidence category,
-    edge, fallback, disposition) and its factory triggers unless the cohort's
-    policy owns them (C1). A DYNAMIC cohort removes the LEGACY members its slots
-    name (`ProofSlot.replaces`) -- all of them for a whole Family -- and adds the
-    resolved ones; members of LEGACY cohorts stay, so one Family can hold DYNAMIC
-    and LEGACY members at once. A cohort's residual is rebuilt from its resolution,
-    or omitted when proven empty. A Family no factory declares refuses.
+    A factory declares each Family's metadata (property, owner, evidence category,
+    edge, fallback, disposition), its triggers and no Product test; the cohorts
+    add their resolved members in cohort order. A cohort's policy triggers (C1)
+    replace the factory's. A cohort's residual is omitted when proven empty. A
+    Family no factory declares refuses.
     """
     from dataclasses import replace
     by_id = {f.id: f for f in families}
@@ -279,10 +278,7 @@ def apply_cohorts(families: tuple[EvidenceFamily, ...], resolutions: dict[str, C
             if resolved.family_id == resolution.residual_family and resolution.residual_empty_proven:
                 omitted.add(resolved.family_id)
                 continue
-            whole = resolved.family_id in resolution.whole_families or resolved.family_id == resolution.residual_family
-            kept = () if whole else tuple(m for m in current.members
-                                          if (resolved.family_id, m.id) not in resolution.replaced)
             touched[resolved.family_id] = replace(
-                current, members=(*kept, *(dynamic_member(m) for m in resolved.members)),
+                current, members=(*current.members, *(resolved_member(m) for m in resolved.members)),
                 triggers=resolved.triggers or current.triggers)
     return tuple(touched.get(f.id, f) for f in families if f.id not in omitted)

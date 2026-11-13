@@ -104,7 +104,6 @@ def require_honest_exclusions(families,declarations):
             raise ContractError('EXCLUSION_OUTSIDE_COMPLETE_OWNER: '+d.physical)
 
 
-COMMS_PRODUCT_CLASSES = ("TestSerializationAnchors","TestPerToolAllowance","TestBl084ToolsAreServed","TestFrameworkStructure","TestCaptureMirrorsLiveCodePaths")
 COMMS_SELF_CLASSES = ("TestFrozenMethod","TestCaptureCompleteness","TestDiffHazardRules","TestDiffVerdict","TestTokenizeIsLazy","TestCommandLine")
 BATTERY_SELF_CLASSES = ("TestBatteryFile","TestPromptsAreVerbatim","TestRootCoverage","TestSubstitution","TestScratchBuilder","TestSummaryExtraction","TestWriteGrantPrecondition")
 
@@ -148,9 +147,10 @@ def maintained_location(selector):
 def maintained_declarations(families,resolved=None):
     """Repository projection of `families`.
 
-    `resolved` (BL-182 WO-2-C) maps `(family_id, member_id)` of a DYNAMIC cohort's
+    `resolved` (BL-182 WO-2-C) maps `(family_id, member_id)` of a cohort's resolved
     members to the `RepositorySelector` its resolver produced; those members are
-    projected exactly as resolved. Without it the output is the pinned projection.
+    projected exactly as resolved. Every other member is a factory member and
+    projects from its own id.
     """
     resolved=dict(resolved or {})
     out=[]
@@ -170,8 +170,6 @@ def maintained_declarations(families,resolved=None):
             selector=member.id.partition(':')[2]
             world,physical=maintained_location(selector)
             projection=(physical,) if family.id in PRODUCT_FAMILY_IDS else ()
-            if family.id in ('m2.component_journey','m2.worker_policy_actions') and selector=='Gepetto/E3/comms_harness/tests/test_comms_harness.py':
-                projection=tuple(physical+'::'+name for name in COMMS_PRODUCT_CLASSES)
             out.append(RepositorySelector(family.id,'member',member.id,world,physical,projection))
     if 'e3.comms_harness_capture' in {f.id for f in families}:
         for module,classes in [('test_comms_harness.py',COMMS_SELF_CLASSES),('test_run_battery.py',BATTERY_SELF_CLASSES)]:

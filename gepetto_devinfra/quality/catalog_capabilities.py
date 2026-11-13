@@ -82,12 +82,8 @@ from .contracts import (
     EdgeQuality,
     EvidenceCategory,
     EvidenceFamily,
-    EvidenceMember,
-    MemberDerivation,
-    MemberRole,
     ObservationScope,
 )
-from .worlds import pytest_provider_for
 
 PYTEST_PROVIDER = "pytest"
 
@@ -152,46 +148,12 @@ CAPABILITY_PREFIXES: dict[str, str] = {
 }
 
 
-# Independently verified product markers; only these explicit WIRING selectors
-# are wholly T3-only. A directory or mixed selector must never inherit the flag.
-TIER_B_WIRING_SELECTORS = frozenset({
-    "Gepetto/E3/assessment/tests/test_method_v2_runner.py::test_canonical_or_null_quantization_projects_unchanged",
-    "Gepetto/EC/router/tests/test_api_clients.py",
-    "Gepetto/EC/router/tests/test_api_profiles.py",
-    "Gepetto/EC/router/tests/test_dto_factory.py",
-    "Gepetto/M2/tests/test_profiles_api.py",
-    "Gepetto/M2/tests/test_worker_discovery.py",
-})
+def _capability_family(family_id: str, owner: str, root: str, prop: str) -> EvidenceFamily:
+    """One capability Family: the prefix trigger over its root, owner fallback.
 
-
-def _capability_family(
-    family_id: str, owner: str, root: str, prop: str,
-    *,
-    wiring: tuple[str, ...] = (),
-) -> EvidenceFamily:
-    """One ORACLE for the partition; `wiring` for the callers outside it.
-
-    BL-138 AP-3c WO-4b, PL ruling 2026-09-03 option B. The registration contract
-    used to be "one Family, one member, the module root", and that member carries
-    the whole completeness argument: the trigger covers every tracked path under
-    the prefix, and the member covers every collected node under it. Nothing about
-    that changes here -- the ORACLE is still exactly the root, still exactly one,
-    still inside the prefix, and the partition is still proved from it alone.
-
-    What is new is that a capability may also name its CONSUMERS. WO-4 measured
-    what the old shape cost: `EC/registry/store.py` is imported by thirteen
-    production modules, eight of them outside the Registry, and a bounded plan ran
-    244 nodes while nine of its seventeen consumer suites never executed. The
-    consumers cannot be ORACLEs -- they prove the module still serves its caller,
-    not that the Registry's own property holds -- and they cannot live inside the
-    prefix, because anything inside is already covered by the root member and
-    naming it again would be a duplicate claim.
-
-    So WIRING members are permitted, must be INDEPENDENT, and must lie OUTSIDE the
-    prefix. `test_capability_catalog.py` enforces exactly that, and computes the
-    partition from ORACLE members only -- which is stricter than before, because
-    foreign coverage now provably cannot prop a partition up. The same split
-    `_m2_family` names for M2 and `catalog_scoped._family` for the scoped set.
+    Its members are the cohort's proof slots (`catalog_slots.SLOT_ROWS`): a root
+    slot reading every collected test under the root as the ORACLE, and the
+    callers outside the prefix as INDEPENDENT WIRING slots, never ORACLEs.
     """
     return EvidenceFamily(
         schema_version=SCHEMA_VERSION,
@@ -212,26 +174,7 @@ def _capability_family(
         fallback=f"OWNER:{owner}",
         semantic_proof_required=True,
         non_vacuity_required=False,
-        members=(
-            EvidenceMember(
-                f"pytest:{root}",
-                PYTEST_PROVIDER,
-                MemberRole.ORACLE,
-                MemberDerivation.INDEPENDENT,
-            ),
-            # BL-147 AP-1b: a caller suite under a world root runs in that world
-            # (`worlds.pytest_provider_for`); every other caller stays plain pytest.
-            *(
-                EvidenceMember(
-                    f"{pytest_provider_for(selector)[1]}:{selector}",
-                    pytest_provider_for(selector)[0],
-                    MemberRole.WIRING,
-                    MemberDerivation.INDEPENDENT,
-                    deselected_markers=("tier_b",) if selector in TIER_B_WIRING_SELECTORS else (),
-                )
-                for selector in wiring
-            ),
-        ),
+        members=(),
     )
 
 
@@ -246,59 +189,6 @@ def capability_families() -> tuple[EvidenceFamily, ...]:
             "identity and lifecycle status: membership, transitions, idempotency "
             "and the RUNNING endpoint invariant hold for every write, and the "
             "schema its migrations produce is the one its stores read.",
-            # Foreign consumer assertions stay file/class scoped so Registry
-            # edits retain their callers without adding foreign-root triggers.
-            # Consumers inside the prefix are already covered by the root oracle.
-            wiring=(
-                "Gepetto/E3/assessment/tests/test_method_v2_runner.py::test_canonical_or_null_quantization_projects_unchanged",
-                # BL-157 AP-3A: the Assessment->EC projection proves itself against
-                # live intake, generatability and the generated command, so an
-                # intake or generator change must re-run it.
-                "Gepetto/E3/assessment/tests/test_ec_projection.py",
-                "Gepetto/EC/profiles/tests/test_cli.py",
-                "Gepetto/EC/profiles/tests/test_provisioning.py",
-                "Gepetto/EC/profiles/tests/test_reconcile.py",
-                "Gepetto/EC/device_agents/tests/test_qualified_launch.py",
-                "Gepetto/EC/router/tests/test_control_reconciliation.py",
-                "Gepetto/EC/router/tests/test_host_shutdown.py",
-                "Gepetto/EC/router/tests/test_ollama_lifecycle.py",
-                "Gepetto/EC/router/tests/test_qualified_launch.py",
-                "Gepetto/EC/router/tests/test_readiness_evaluation.py",
-                "Gepetto/EC/router/tests/test_refresh_and_availability.py",
-                "Gepetto/EC/router/tests/test_restart_matrix.py",
-                "Gepetto/EC/router/tests/test_start_gate.py",
-                "Gepetto/EC/router/tests/test_stop_resolution.py",
-                "Gepetto/persistence/tests/test_recovery.py::TestRegistrySeedWiring",
-                "Gepetto/persistence/tests/test_semantic_export_gate.py::TestBindingCompleteness",
-                "Gepetto/persistence/tests/test_boot_semantic_emission.py::TestPreflightBoot",
-                # BL-152 AP-4 (F152-09). Three reviewed relations into the
-                # Registry, each pinned at the class that asserts the relation
-                # itself rather than at a suite that merely touches the
-                # consumer: the reconciler reads THIS store's authority check,
-                # the Router's deploy state is a comparison against THIS
-                # launch_schema's `profile_revision`, and the start gate
-                # refuses on the generator's own verdict and named field.
-                "Gepetto/EC/profiles/tests/test_reconcile_authority.py::TestReconcileAllIsBoundToTheAuthorityRule",
-                "Gepetto/EC/router/tests/test_deploy_state.py::TestTheStateReasonMatrix",
-                "Gepetto/EC/router/tests/test_deploy_gate.py::TestTheInTaskGate",
-                "Gepetto/EC/router/tests/test_api_clients.py",
-                "Gepetto/EC/router/tests/test_api_profiles.py",
-                "Gepetto/EC/router/tests/test_bootstrap.py",
-                "Gepetto/EC/router/tests/test_dto_factory.py",
-                "Gepetto/EC/router/tests/test_health.py",
-                "Gepetto/EC/router/tests/test_s2_registry.py",
-                "Gepetto/EC/workerbee/tests/test_bl077_ap3_profile_contract.py",
-                "Gepetto/M2/tests/test_ap10_m2_routing.py",
-                "Gepetto/M2/tests/test_bl077_ap2_instance_selection.py",
-                "Gepetto/M2/tests/test_bl077_ap3_bundle_contract.py",
-                "Gepetto/M2/tests/test_bl077_ap4a_max_tokens_cap.py",
-                "Gepetto/M2/tests/test_dynamic_endpoint.py",
-                "Gepetto/M2/tests/test_execution_router.py",
-                "Gepetto/M2/tests/test_governance_bundle.py",
-                "Gepetto/M2/tests/test_m2_execution_integration.py",
-                "Gepetto/M2/tests/test_profiles_api.py",
-                "Gepetto/M2/tests/test_worker_discovery.py",
-            ),
         ),
         _capability_family(
             "ec_router.runtime_orchestration",
@@ -334,17 +224,6 @@ def capability_families() -> tuple[EvidenceFamily, ...]:
             "operation: spec resolution, override validation and failure "
             "reporting are deterministic in the request and the target's "
             "declared specs, and no outcome is unexplained.",
-            wiring=(
-                "Gepetto/EC/registry/tests/test_generator_vllm.py::TestVerifySpecs",
-                "Gepetto/EC/registry/tests/test_generator_tensorrt.py",
-                "Gepetto/EC/registry/tests/test_generator_identity.py",
-                "Gepetto/EC/profiles/tests/test_cli.py",
-                "Gepetto/EC/profiles/tests/test_contracts.py::TestVocabularyStaysInStepWithTheDeployPort",
-                "Gepetto/EC/profiles/tests/test_reconcile.py::TestAggregation",
-                "Gepetto/EC/router/tests/test_runtime_observation_client.py",
-                "Gepetto/EC/router/tests/test_restart_matrix.py",
-                "Gepetto/EC/mainhost_lifecycle/tests/test_models.py::TestBl143Parity::test_device_agent_mirror_uses_the_same_presence_values",
-            ),
         ),
         _capability_family(
             "ec_profiles.desired_release_convergence",
@@ -355,21 +234,6 @@ def capability_families() -> tuple[EvidenceFamily, ...]:
             "release that does not fully generate reaches no device, a state "
             "root inside a checkout mutates nothing, and repeating a run on an "
             "unchanged world changes nothing.",
-            # These consumers prove reconcile-hook compatibility and campaign
-            # isolation, not convergence; they supplement the root oracle.
-            wiring=(
-                "Gepetto/EC/bootstrap/tests/test_campaign_reconcile.py::TestIsolation",
-                "Gepetto/EC/registry/tests/test_tooling_client_fk.py",
-                "Gepetto/EC/registry/tests/test_tooling_reconcile_hook.py",
-                # BL-152 AP-4 (F152-09). The two consumers of this package's
-                # vocabulary and of its one bundle entry. The Registry write
-                # hook must report in `ClientSyncStatus` / `ProfileSyncStatus`
-                # rather than in prose, and the Router's D6 route must carry
-                # the reconciler's verdict verbatim — it has no second deploy
-                # implementation to fall back on.
-                "Gepetto/EC/registry/tests/test_reconcile_authority.py::TestHookSelection",
-                "Gepetto/EC/router/tests/test_client_deploy.py::TestTypedOutcomes",
-            ),
         ),
         _capability_family(
             "mk.governance_authority",
@@ -396,13 +260,5 @@ def capability_families() -> tuple[EvidenceFamily, ...]:
             "as separate axes, serializes mutating operations through one "
             "reclaimable guard, and never mutates on a stale, foreign, or "
             "unverifiable holder.",
-            # START still constructs CampaignLock via the bootstrap cutover
-            # facade. The lock suite lives outside this prefix and is the
-            # evidenced consumer of the promoted guard.
-            wiring=(
-                "Gepetto/EC/bootstrap/tests/test_campaign.py::TestCampaignLockLifecycle",
-                "Gepetto/EC/bootstrap/tests/test_main.py",
-                "Gepetto/EC/bootstrap/tests/test_lock.py",
-            ),
         ),
     )

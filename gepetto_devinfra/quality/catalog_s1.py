@@ -14,9 +14,6 @@ from .contracts import (
     EdgeQuality,
     EvidenceCategory,
     EvidenceFamily,
-    EvidenceMember,
-    MemberDerivation,
-    MemberRole,
     ObservationScope,
 )
 
@@ -42,35 +39,12 @@ S1_FAMILY_IDS: tuple[str, ...] = (
 )
 
 
-# Product-source-verified B-only selectors (BL-178 WO-1a-A, product 9b104dab:
-# 0 nodes under -m "not tier_b"); mixed suites remain unmarked. Untagged, each
-# collected nothing at T1/T2 and refused the batch after its tests had passed.
-TIER_B_S1_SELECTORS = frozenset({
-    'Gepetto/EC/file_service/tests/test_bl084_ap2_edit_result_shape.py',
-    'Gepetto/EC/file_service/tests/test_dtos_ui.py',
-    'Gepetto/EC/file_service/tests/test_dtos_ui_governance_responses.py',
-    'Gepetto/EC/file_service/tests/test_mcp_failure_emission.py',
-    'Gepetto/EC/file_service/tests/test_schema_fingerprint.py',
-})
-
-
-def _pytest_member(
-    selector: str,
-    role: MemberRole = MemberRole.ORACLE,
-    derivation: MemberDerivation = MemberDerivation.INDEPENDENT,
-) -> EvidenceMember:
-    return EvidenceMember(f"pytest:{selector}", PYTEST_PROVIDER, role, derivation,
-        deselected_markers=("tier_b",) if selector in TIER_B_S1_SELECTORS else ())
-
-
-
 def _family(
     family_id: str,
     property: str,
     owner: str,
     triggers: tuple[str, ...],
     edge_quality: EdgeQuality,
-    members: tuple[EvidenceMember, ...],
     *,
     fallback: str,
     non_vacuity_required: bool = False,
@@ -94,7 +68,7 @@ def _family(
         fallback=fallback,
         semantic_proof_required=True,
         non_vacuity_required=non_vacuity_required,
-        members=members,
+        members=(),
     )
 
 
@@ -110,40 +84,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/path_resolver.py",
             ),
             EdgeQuality.EXPLICIT,
-            (
-                _pytest_member("Gepetto/EC/file_service/tests/test_write_executor.py::test_path_resolution_failure_domain_error", MemberRole.WIRING),
-                _pytest_member("Gepetto/EC/file_service/tests/test_path_resolver.py"),
-                # BL-138 AP-3c WO-4. `path_resolver.py` is imported by S1's own
-                # `file_ops.py` and `write_executor.py` and by M2's
-                # `flow/operation_router.py`, which resolves every routed path
-                # through it. Measured on `fd1739a0`: T1 over 19 nodes -- the
-                # smallest bounded plan in S1 -- running 1 of its 4 direct
-                # consumers, so a containment change landed green while the
-                # three suites that exercise it never ran. WIRING, not ORACLE:
-                # they prove the resolver still serves its callers, not that
-                # containment holds.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bl077_ap6_list_cap.py",
-                    MemberRole.WIRING,
-                ),
-                _pytest_member(
-                    "Gepetto/M2/flow/tests/test_operation_router_read.py",
-                    MemberRole.WIRING,
-                ),
-                _pytest_member(
-                    "Gepetto/M2/flow/tests/test_operation_router_write.py",
-                    MemberRole.WIRING,
-                ),
-                # BL-084 AP-3. ORACLE: containment for a TWO-endpoint operation
-                # is this Family's property applied to a case it had no evidence
-                # for -- both Move endpoints jailed in ONE workspace, and the
-                # link-leaf rule that has to run BEFORE resolution because
-                # following the leaf is what erases the distinction the rule
-                # exists to draw.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bl084_ap3_move.py"
-                ),
-            ),
             fallback="OWNER:S1",
         ),
         _family(
@@ -155,12 +95,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/file_ops.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _pytest_member("Gepetto/EC/file_service/tests/test_file_ops.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_bounds.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_search_content.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_bl077_ap6_list_cap.py"),
-            ),
             fallback="OWNER:S1",
         ),
         _family(
@@ -171,22 +105,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/contracts/domains/fileops.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
-            (
-                _pytest_member("Gepetto/EC/contracts/tests/test_domain_fileops.py"),
-                _pytest_member("Gepetto/EC/contracts/tests/test_runtime_alignment.py"),
-                # BL-138 AP-3b WO-10, closing discovery R3. The property is
-                # *parity* between the canonical declaration and the runtime
-                # seam, and both members above stand on the declaration side:
-                # measured, an edit to `contracts/domains/fileops.py` planned T1
-                # over 87 nodes and ran neither `bounds.py` nor anything that
-                # reads it, so a bound could move in the declaration and the S1
-                # consumer would never be asked whether it still agreed. This is
-                # the runtime half of the same parity, and it is an ORACLE
-                # because it decides the property rather than wiring it.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bounds.py::TestBoundsParity"
-                ),
-            ),
             fallback="GLOBAL",
         ),
         _family(
@@ -199,25 +117,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/adapters/http_endpoints_fileops.py",
             ),
             EdgeQuality.EXPLICIT,
-            (
-                _pytest_member("Gepetto/EC/file_service/tests/test_http_adapter.py"),
-                # BL-084 AP-2. The canonical edit-result shape is a RESPONSE
-                # semantic, which is this Family's property: it asserts what an
-                # HTTP edit body carries (diff, diff_truncated, diff_bytes) and
-                # what it must not (content_after). A trigger too since BL-147
-                # AP-2 (S1 partition).
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bl084_ap2_edit_result_shape.py"
-                ),
-                # BL-084 AP-3 WO-3-C. The new /access_move route, asserted as
-                # this Family's property reads: the request model, the response
-                # body, and the failure semantics -- the last of which is
-                # checked AGAINST the MCP body, so "preserve" means the same
-                # thing on both transports rather than each one separately.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bl084_ap3_move_channels.py"
-                ),
-            ),
             fallback="OWNER:S1",
         ),
         _family(
@@ -237,35 +136,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/tests/test_mcp_http_entry.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_reads.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_writes.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_delete.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_read_multi.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_tree.py"),
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_mcp_failure_emission.py"
-                ),
-                # BL-084 AP-2. "outputs" and "errors" in this Family's property
-                # are exactly what the suite pins: the shaped edit body on the
-                # MCP wire (including the dry run, which used to carry the whole
-                # post-edit file) and the remediation the three stale-safe edit
-                # tokens now project. A trigger too since BL-147 AP-2.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bl084_ap2_edit_result_shape.py"
-                ),
-                # BL-084 AP-3 WO-3-C. "inputs, outputs, errors, and write
-                # dispatch" in this Family's property, for the tool the BL
-                # adds: the handler and its dispatch row, the success body,
-                # and two typed refusals with the remediation each projects.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bl084_ap3_move_channels.py"
-                ),
-                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_http_auth.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_http_config.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_http_entry.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_http_isolation.py"),
-            ),
             fallback="OWNER:S1",
         ),
         _family(
@@ -277,10 +147,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/identity_resolver.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _pytest_member("Gepetto/EC/file_service/tests/test_identity_resolver.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_client_settings.py"),
-            ),
             fallback="GLOBAL",
         ),
         _family(
@@ -294,10 +160,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/tests/test_client_settings.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _pytest_member("Gepetto/EC/file_service/tests/test_ops_authz.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_denied_failure_class.py"),
-            ),
             fallback="GLOBAL",
         ),
         _family(
@@ -309,10 +171,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/adapters/http_endpoints_ops_sessions.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _pytest_member("Gepetto/EC/file_service/tests/test_ops_sessions_wire.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_governance.py"),
-            ),
             fallback="GLOBAL",
         ),
         _family(
@@ -325,15 +183,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/adapters/http_deps.py",
             ),
             EdgeQuality.EXPLICIT,
-            (
-                _pytest_member("Gepetto/EC/file_service/tests/test_http_adapter.py::TestHTTPAdapter", MemberRole.WIRING),
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_workspace_root_per_client.py"
-                ),
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_health_workspace_root.py"
-                ),
-            ),
             fallback="OWNER:S1",
         ),
         _family(
@@ -347,59 +196,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/write_executor.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
-            (
-                _pytest_member("Gepetto/EC/file_service/tests/test_http_adapter.py::TestOpsReadEndpoints", MemberRole.WIRING),
-                _pytest_member("Gepetto/EC/file_service/tests/test_write_executor.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_mcp_edit.py"),
-                # BL-084 AP-1. ORACLE, not WIRING: these two do not merely
-                # exercise the pending/write surfaces, they assert this
-                # Family's property directly -- that a write is applied only to
-                # the bytes it was computed from (pre-hash), that what the
-                # operator approved is what reaches disk (staged content), and
-                # that the file's own line endings survive the round trip
-                # (final-file integrity). The first covers the file_ops half,
-                # the second the router/Hub/adapter half.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bl084_ap1_stale_safe_edit.py"
-                ),
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bl084_ap1_dispatch_and_wire.py"
-                ),
-                # BL-138 AP-3c WO-4. The three suites that read the pending and
-                # write surfaces without naming either oracle above. Measured on
-                # `fd1739a0`: `write_executor.py` planned T1 over 35 nodes and
-                # ran 1 of its 3 direct consumers, `pending_maintenance.py` 0 of
-                # 1 -- the startup path that reconciles stale pending rows had
-                # no evidence bound to it at all.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_startup_maintenance.py",
-                    MemberRole.WIRING,
-                ),
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_mcp_governance.py",
-                    MemberRole.WIRING,
-                ),
-                _pytest_member(
-                    "Gepetto/M2/flow/tests/test_confirmation_hub.py",
-                    MemberRole.WIRING,
-                ),
-                # BL-084 AP-3. ORACLE: this Family's property in Move's terms --
-                # a move is carried out only on the objects it was authorized
-                # for. The guard is a pair of endpoint fingerprints rather than
-                # a content pre-hash, and the suite asserts that every way
-                # either endpoint can drift is refused BEFORE the primitive
-                # runs, with nothing overwritten.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bl084_ap3_move.py"
-                ),
-                # BL-084 AP-3 WO-3-B. The same property one layer out: an
-                # approval arriving through the Ops surface applies the move
-                # only to the endpoints it was approved for, and a drifted one
-                # is refused with nothing moved.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bl084_ap3_move_surface.py"
-                ),
-            ),
             fallback="OWNER:S1",
         ),
         _family(
@@ -421,10 +217,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/test_support.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
-            (
-                _pytest_member("Gepetto/EC/file_service/tests/test_persistence_bootstrap.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_startup_maintenance.py"),
-            ),
             fallback="OWNER:S1",
         ),
         _family(
@@ -436,21 +228,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/dtos/ui/sessions.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
-            (
-                _pytest_member("Gepetto/EC/file_service/tests/test_dtos_ui.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_dtos_ui_governance_responses.py"),
-                _pytest_member("Gepetto/EC/file_service/tests/test_dtos_ui_sessions_actions_responses.py"),
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_dtos_ui_sessions_pending_responses.py"
-                ),
-                # BL-084 AP-3. ORACLE: the DTO change this AP makes is only
-                # worth anything if the shape survives to the body an operator
-                # screen reads, and this suite asserts it there -- through the
-                # real app, on a Move row and a write row side by side.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bl084_ap3_move_surface.py"
-                ),
-            ),
             fallback="OWNER:S1",
         ),
         _family(
@@ -464,43 +241,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/contracts/tool_catalog.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _pytest_member("Gepetto/EC/contracts/tests/test_capability_manifest.py"),
-                _pytest_member(
-                    "Gepetto/EC/contracts/tests/test_adapter_parity.py",
-                    MemberRole.WIRING,
-                    MemberDerivation.SELF_DERIVED,
-                ),
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_schema_fingerprint.py",
-                    MemberRole.WIRING,
-                    MemberDerivation.SELF_DERIVED,
-                ),
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py",
-                    MemberRole.NON_VACUITY,
-                ),
-                # BL-147 AP-2 MERGE of `cross.capability_manifest` (same owner,
-                # edge and fallback; its four triggers are a subset of the six
-                # above). Its two behavioural ORACLE nodes are carried over by
-                # name: the whole-file member above is NON_VACUITY, so without
-                # them the merge would demote them from oracle to guard.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py"
-                    "::test_access_read_behavioral_parity_success_and_error"
-                ),
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py::TestWriteApproveThroughSeam"
-                ),
-                # BL-084 AP-3 WO-3-C. "dispatch surfaces agree with canonical
-                # tool declarations" is precisely the defect this suite closes:
-                # registration walked the whole manifest, so `channels` was a
-                # declaration nothing enforced. The suite asserts the seam
-                # honours it, in both directions.
-                _pytest_member(
-                    "Gepetto/EC/file_service/tests/test_bl084_ap3_move_channels.py"
-                ),
-            ),
             fallback="GLOBAL",
             non_vacuity_required=True,
         ),
@@ -527,7 +267,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/tests/__init__.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (_pytest_member("Gepetto/EC/file_service/tests/test_package_surface.py"),),
             fallback="OWNER:S1",
         ),
         # BL-165 AP-3 WO-3-C: the EC execution seam for the file_access cluster.
@@ -543,7 +282,6 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/file_action_executor.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (_pytest_member("Gepetto/EC/file_service/tests/test_file_action_executor.py"),),
             fallback="OWNER:S1",
         ),
     )

@@ -17,7 +17,7 @@ collect in the candidate's interpreter worlds, so every world lock of the base
 must equal the candidate's (`worlds.resolve_product_world`); `--base-python`
 names another interpreter for a base whose locks differ.
 
-Every defined slot of every cohort is covered, whatever its cohort mode. A tag
+Every defined slot of every cohort is covered. A tag
 slot's members are the nodes tagged with it; a root slot's members are every
 collected node of its world under its root, as `proof_slots` resolves them.
 
@@ -105,8 +105,10 @@ def _state(members):
     return TIER_B_ONLY if all(members.values()) else RUNNABLE
 
 
-def compare(base, candidate, slots, modes):
+def compare(base, candidate, slots):
     """The delta of two inventories over `slots`; deterministic, JSON-ready."""
+    from .catalog_cohorts import RECORD_MODE
+
     defined = {s.id: s for s in slots}
     base_members, base_tags = _members(base, slots)
     cand_members, cand_tags = _members(candidate, slots)
@@ -125,7 +127,7 @@ def compare(base, candidate, slots, modes):
         if removed or added or flags:
             slot = defined[slot_id]
             changed.append({
-                "slot": slot_id, "cohort": slot.cohort, "mode": modes[slot.cohort].value, "kind": slot.kind,
+                "slot": slot_id, "cohort": slot.cohort, "mode": RECORD_MODE, "kind": slot.kind,
                 "removed": removed, "added": added, "flags": flags,
                 "base": {"nodes": len(was), "state": before},
                 "candidate": {"nodes": len(now), "state": after},
@@ -145,7 +147,7 @@ def compare(base, candidate, slots, modes):
 def report(product_root, canonical_python, base, *, base_python=None, scratch=None):
     """Collect both inventories and compare them; the full JSON document."""
     from .consumer_nodes import collect_inventory
-    from .proof_slots import COHORT_MODES, SLOTS
+    from .proof_slots import SLOTS
     root = Path(product_root).resolve()
     commit = resolve_base(root, base)
     ids = frozenset(s.id for s in SLOTS)
@@ -156,7 +158,7 @@ def report(product_root, canonical_python, base, *, base_python=None, scratch=No
         base_inventory = collect_inventory(tree, base_python or canonical_python, ids, admit_undefined=True)
     finally:
         _remove(work)
-    delta = compare(base_inventory, candidate, SLOTS, COHORT_MODES)
+    delta = compare(base_inventory, candidate, SLOTS)
     flags = [f for s in delta["slots"] for f in s["flags"]]
     return {
         "schema": SCHEMA,

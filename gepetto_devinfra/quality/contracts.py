@@ -100,6 +100,24 @@ def selector_path(member_id: str) -> str:
     return member_id.partition(":")[2].partition("::")[0].replace("\\", "/")
 
 
+def require_family_evidence(family: "EvidenceFamily") -> None:
+    """A catalog Family carries the evidence its declaration demands.
+
+    Checked by `EvidenceCatalog` for every Family it holds, built or loaded. A
+    factory defines a Family before the proof slots resolve its members
+    (`catalog_cohorts.apply_cohorts`), so the check belongs to the catalog, not
+    to the Family's construction.
+    """
+    required = tuple(member for member in family.members if member.required)
+    if family.semantic_proof_required and not any(
+        member.role is MemberRole.ORACLE and member.derivation is MemberDerivation.INDEPENDENT
+        for member in required
+    ):
+        raise ContractError(f"{family.id}: semantic proof requires a required independent oracle")
+    if family.non_vacuity_required and not any(member.role is MemberRole.NON_VACUITY for member in required):
+        raise ContractError(f"{family.id}: required non-vacuity evidence is missing")
+
+
 def require_reachable_marker_exempt_evidence(families: "Sequence[EvidenceFamily]") -> None:
     """D26 honesty condition, catalog half: no marker-exempt evidence may be
     unreachable from every trigger that could bind it.
@@ -487,16 +505,6 @@ class EvidenceFamily:
         ids = tuple(member.id for member in self.members)
         _unique(ids, field="family member ids")
         required = tuple(member for member in self.members if member.required)
-        if self.semantic_proof_required and not any(
-            member.role is MemberRole.ORACLE
-            and member.derivation is MemberDerivation.INDEPENDENT
-            for member in required
-        ):
-            raise ContractError("semantic proof requires a required independent oracle")
-        if self.non_vacuity_required and not any(
-            member.role is MemberRole.NON_VACUITY for member in required
-        ):
-            raise ContractError("required non-vacuity evidence is missing")
         # D26 honesty condition, enforced rather than assumed. Marker-exempt
         # evidence is gated on Family triggers, so it may only sit on a Family
         # whose edge is provably complete: gating an INCOMPLETE edge on its own

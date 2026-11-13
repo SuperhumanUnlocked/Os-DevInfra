@@ -130,7 +130,6 @@ _DRILL_PROPERTY_TAIL = (
     "lane root, observing nothing outside that mirror and never touching live lane state."
 )
 
-_PERSISTENCE_TESTS = "Gepetto/persistence/tests"
 
 # BL-147 AP-2 (R-A). The product modules the comms harness imports
 # (`check_import_boundaries` E3->EC/M2/MK edges), as exact reach triggers for the
@@ -147,7 +146,6 @@ COMMS_HARNESS_PRODUCT_IMPORTS: tuple[str, ...] = (
 )
 
 _REPORTING_ROOT = "Gepetto/Epoptis/dependency_reporting"
-_REPORTING_TESTS = f"{_REPORTING_ROOT}/tests"
 # BL-138 AP-7b. The modules in this package that read the live host, named one by
 # one. `probes` resolves argv[0] through PATH/PATHEXT and spawns it, `worlds`
 # reads `*.dist-info/METADATA` straight off an environment, `runtimes` locates a
@@ -362,9 +360,6 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             # attests exactly what it executes, which is what forced
             # `epoptis.dependency_reporting` to enumerate instead.
             (),
-            # BL-147 AP-1b. The whole tree runs in the Assessment dependency world:
-            # its modules import packages the root venv no longer carries.
-            assessment_selectors=("Gepetto/E3/assessment",),
             # BL-147 AP-4 WO-4-C (design §5.4). The blanket root `uv.lock` trigger
             # and the nine hand-kept product reach triggers are gone. A lock move
             # reaches this Family through the package rule -- only when a moved
@@ -465,7 +460,7 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             # live one. `live_tests/` beside it is triggered by this Family (the
             # trigger is the whole package root) and claimed by no member, which
             # is the honest statement: its nodes never run in a gate.
-            (_REPORTING_TESTS,),
+            (),
             # The lockfiles, exactly — one per uv world, not the whole dependency-
             # contract set. This Family answers "do the worlds still read consistently", and a
             # lock is the file that decides that: `test_world_state.py` checks lock
@@ -501,23 +496,7 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             "persistence.managed_database_lifecycle",
             "The managed-database lifecycle stays contract-bound end to end: migrations apply linearly, one transaction per file, and never below the SQLite version floor; bootstrap, identity and classification read a DB without mutating it; seed and baseline round-trip only through the export gate; snapshot and recovery restore a verified DB under the MK resilience policy; and every framework connection carries the floor, the FK pragma and the WAL journal mode that the single-file copy paths depend on.",
             "Gepetto/persistence",
-            (_PERSISTENCE_TESTS,),
-            # BL-138 AP-3c WO-4. `cross.persistence_library_surface` (WO-2) put
-            # the eight modules consumed outside the package back on the full
-            # run. These four are the direct consumers of the three that stayed
-            # bounded -- `_db.py`, `cli.py` and `resilience_policy.py`. Measured
-            # on `fd1739a0` with WO-2 in the tree: `_db.py` T1 382n running 0 of
-            # its 1 direct consumer, `resilience_policy.py` 7 of 9, `cli.py` 8
-            # of 9. WIRING: they read the framework, they do not prove the
-            # lifecycle property.
-            wiring=(
-                "Gepetto/EC/device_agents/tests/test_binding.py::test_both_entry_points_default_to_the_state_root",
-                "Gepetto/EC/profiles/tests/test_reconcile.py::TestRootGuard",
-                "Gepetto/EC/registry/tests/test_import_baseline.py",
-                "Gepetto/Epoptis/dependency_reporting/tests/test_runtime_context.py",
-                "Gepetto/MK/governance/tests/test_baseline_export.py",
-                "Gepetto/MK/governance/tests/test_persistence_integration.py",
-            ),
+            (),
             # BL-178 WO-1h-A (F180-06): `setup.ps1` creates the dev store layout, and
             # `test_state_root.py` pins its `$DevStoreRoles` to `STORE_ROLES` and runs it
             # (`-ConfigOnly`). Without this trigger an edit to it planned UNMAPPED (GLOBAL).
@@ -560,43 +539,7 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             fallback="OWNER:E3",
             semantic_proof_required=True,
             non_vacuity_required=True,
-            members=(
-                _member(f"{_REPORTING_TESTS}/test_probes.py::TestArgvTransportIsReal"),
-                _member(
-                    f"{_REPORTING_TESTS}/test_probes.py::TestArgvResolutionLive",
-                    MemberRole.NON_VACUITY,
-                ),
-                _member(
-                    f"{_REPORTING_TESTS}/test_host_observation_cache.py"
-                    "::TestObservationCacheIsACacheNotAFake"
-                ),
-                _member(
-                    f"{_REPORTING_TESTS}/test_host_observation_cache.py"
-                    "::TestObservationCacheTakesALiveObservation",
-                    MemberRole.NON_VACUITY,
-                ),
-                # BL-138 AP-X-3-FIX (F138-11). These two moved with S13 from
-                # `test_declarations.py` to `test_world_state.py`: they exercise
-                # `worlds.installed_distributions` and `worlds.site_packages`,
-                # which is that module's subject. They sat beside the
-                # upstream-declaration tests only because the AP that wrote them
-                # happened to be working in that file.
-                _member(
-                    f"{_REPORTING_TESTS}/test_world_state.py::TestInstalledMetadataIsRead"
-                ),
-                _member(
-                    f"{_REPORTING_TESTS}/test_world_state.py::TestInstalledMetadataLive",
-                    MemberRole.NON_VACUITY,
-                ),
-                _member(
-                    f"{_REPORTING_TESTS}/test_runtime_context.py"
-                    "::TestHostInventoryResolvesItsProbeBinary"
-                ),
-                _member(
-                    f"{_REPORTING_TESTS}/test_runtime_context.py::TestHostInventoryLive",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
+            members=(),
         ),
         # BL-168 F168-21. The ENV-registration scan reads every production `.py`
         # (`config/tests/test_env_architecture.py::_production_python`), but its
@@ -624,11 +567,6 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             fallback="OWNER:E3",
             semantic_proof_required=True,
             non_vacuity_required=False,
-            members=(
-                _member(
-                    "Gepetto/config/tests/test_env_architecture.py"
-                    "::test_every_direct_production_env_read_is_registered"
-                ),
-            ),
+            members=(),
         ),
     )

@@ -43,9 +43,6 @@ from .contracts import (
     EdgeQuality,
     EvidenceCategory,
     EvidenceFamily,
-    EvidenceMember,
-    MemberDerivation,
-    MemberRole,
     ObservationScope,
 )
 
@@ -136,24 +133,6 @@ REAL_OBSERVATION_PROPERTY = (
 )
 
 
-def _real_observation_members() -> tuple[EvidenceMember, ...]:
-    members: list[EvidenceMember] = []
-    for module, oracle, non_vacuity in REAL_OBSERVATION_SEAMS:
-        for selector, role in (
-            (oracle, MemberRole.ORACLE),
-            (non_vacuity, MemberRole.NON_VACUITY),
-        ):
-            members.append(
-                EvidenceMember(
-                    f"{PYTEST_PROVIDER}:{BOOTSTRAP_TESTS}/{module}::{selector}",
-                    PYTEST_PROVIDER,
-                    role,
-                    MemberDerivation.INDEPENDENT,
-                )
-            )
-    return tuple(members)
-
-
 def bootstrap_families() -> tuple[EvidenceFamily, ...]:
     """The EC.Bootstrap-owned Family set: the start decision, and how it looks.
 
@@ -216,25 +195,7 @@ def bootstrap_families() -> tuple[EvidenceFamily, ...]:
             fallback=f"OWNER:{BOOTSTRAP_OWNER}",
             semantic_proof_required=True,
             non_vacuity_required=False,
-            members=(
-                EvidenceMember(
-                    f"pytest:{BOOTSTRAP_ROOT}",
-                    PYTEST_PROVIDER,
-                    MemberRole.ORACLE,
-                    MemberDerivation.INDEPENDENT,
-                ),
-                # Consumer assertions belong to the producer, not its directory.
-                *(
-                    EvidenceMember(f"pytest:{selector}", PYTEST_PROVIDER,
-                        MemberRole.WIRING, MemberDerivation.INDEPENDENT)
-                    for selector in (
-                        "Gepetto/EC/mainhost_lifecycle/tests/test_controller.py",
-                        "Gepetto/EC/mainhost_lifecycle/tests/test_inventory.py",
-                        "Gepetto/EC/mainhost_lifecycle/tests/test_operations.py",
-                        "Gepetto/EC/mainhost_lifecycle/tests/test_win_process.py",
-                    )
-                ),
-            ),
+            members=(),
         ),
         EvidenceFamily(
             schema_version=SCHEMA_VERSION,
@@ -251,6 +212,6 @@ def bootstrap_families() -> tuple[EvidenceFamily, ...]:
             fallback=f"OWNER:{BOOTSTRAP_OWNER}",
             semantic_proof_required=True,
             non_vacuity_required=True,
-            members=_real_observation_members(),
+            members=(),
         ),
     )

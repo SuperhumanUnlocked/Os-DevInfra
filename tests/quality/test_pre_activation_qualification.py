@@ -128,7 +128,9 @@ from gepetto_devinfra.quality.planner import plan_development
 from gepetto_devinfra.quality.integration import candidate_fingerprint, plan_integration
 from gepetto_devinfra.quality.qualification import qualify_development, qualify_integration
 from tests.catalog_support import offline_catalog
+from tests.product_reference import configure
 root=Path(sys.argv[1])
+configure(root,sys.argv[2])
 context=ExecutionContext(lane_id='9',worktree_identity=str(root),privilege=PrivilegeLevel.STANDARD,interpreter_identity=sys.argv[2]+'|3.14',execution_owner='EX2',serialized=False)
 catalog=offline_catalog(context)
 binding_before=revisions.selected_binding(root,binary_names=())['binding']
@@ -155,7 +157,7 @@ print(json.dumps({'development':development.to_dict(),'integration':integration.
                PYTHONPATH=str(Path(__file__).resolve().parents[2]))
     completed = subprocess.run([sys.executable, '-B', '-c', script, str(product_reference.root),
                                 str(product_reference.python)], env=env, capture_output=True,
-                               text=True, timeout=45)
+                               text=True, timeout=150)
     assert completed.returncode == 0, completed.stdout + completed.stderr
     result = json.loads(completed.stdout)
     assert result['development']['qualification_only'] and result['integration']['qualification_only']

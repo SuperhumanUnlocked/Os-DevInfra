@@ -7,9 +7,6 @@ from .contracts import (
     EdgeQuality,
     EvidenceCategory,
     EvidenceFamily,
-    EvidenceMember,
-    MemberDerivation,
-    MemberRole,
     ObservationScope,
 )
 
@@ -33,42 +30,12 @@ CROSS_DOMAIN_FAMILY_IDS: tuple[str, ...] = (
 )
 
 
-# Product-source-verified B-only selectors; mixed suites remain unmarked.
-TIER_B_SHARED_SELECTORS = frozenset({
-    'Gepetto/EC/file_service/tests/test_dtos_ui.py',
-    'Gepetto/EC/file_service/tests/test_mcp_failure_emission.py::test_denied_body_carries_class_code_and_remediation',
-    'Gepetto/EC/file_service/tests/test_mcp_failure_emission.py::test_mcp_emits_remediation_for_every_class',
-    'Gepetto/EC/file_service/tests/test_mcp_failure_emission.py::test_success_body_is_untouched',
-    'Gepetto/EC/file_service/tests/test_mcp_governance.py::TestMCPGovernanceInit',
-    'Gepetto/EC/file_service/tests/test_mcp_governance.py::TestMCPResponseDiagnostics',
-    'Gepetto/EC/router/tests/test_dto_factory.py::TestFullMapping',
-    'Gepetto/EC/router/tests/test_dtos_ui.py',
-    'Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_construction_with_all_fields_succeeds',
-    'Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_missing_required_field_raises',
-    'Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_model_dump_contains_all_keys',
-    'Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_optional_fields_accept_none',
-    'Gepetto/M2/tests/test_dtos_ui_profiles.py::TestWorkerModelDTOConstruction',
-})
-
-
-def _member(
-    selector: str,
-    role: MemberRole,
-    derivation: MemberDerivation = MemberDerivation.INDEPENDENT,
-) -> EvidenceMember:
-    return EvidenceMember(
-        f"pytest:{selector}", PYTEST_PROVIDER, role, derivation,
-        deselected_markers=("tier_b",) if selector in TIER_B_SHARED_SELECTORS else (),
-    )
-
-
 def _family(
     family_id: str,
     property: str,
     owner: str,
     triggers: tuple[str, ...],
     edge_quality: EdgeQuality,
-    members: tuple[EvidenceMember, ...],
     *,
     semantic_proof_required: bool = True,
     non_vacuity_required: bool = False,
@@ -92,7 +59,7 @@ def _family(
         fallback=("GLOBAL" if edge_quality is EdgeQuality.INCOMPLETE else f"OWNER:{owner}"),
         semantic_proof_required=semantic_proof_required,
         non_vacuity_required=non_vacuity_required,
-        members=members,
+        members=(),
     )
 
 
@@ -107,26 +74,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/contracts/tool_catalog.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _member(
-                    "Gepetto/EC/contracts/tests/test_tool_catalog.py::TestChannelMembership",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/contracts/tests/test_tool_catalog.py::TestWorkerProjection",
-                    MemberRole.WIRING,
-                    MemberDerivation.SELF_DERIVED,
-                ),
-                _member(
-                    "Gepetto/EC/workerbee/tests/test_tool_schema.py::TestAllToolNames",
-                    MemberRole.WIRING,
-                    MemberDerivation.SELF_DERIVED,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py::test_dispatch_map_covers_every_manifest_tool",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
         ),
         _family(
@@ -137,26 +84,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/contracts/facet_model.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
-            (
-                _member(
-                    "Gepetto/EC/workerbee/tests/test_tool_schema.py::TestToolSchemaEndpointContract",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/contracts/tests/test_conformance_matrix.py",
-                    MemberRole.WIRING,
-                    MemberDerivation.SELF_DERIVED,
-                ),
-                _member(
-                    "Gepetto/EC/contracts/tests/test_runtime_alignment.py",
-                    MemberRole.WIRING,
-                    MemberDerivation.SELF_DERIVED,
-                ),
-                _member(
-                    "Gepetto/EC/contracts/tests/test_conformance_matrix.py::test_matrix_is_non_trivial",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
         ),
         _family(
@@ -180,34 +107,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/file_service/adapters/http_common.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _member(
-                    "Gepetto/EC/contracts/tests/test_adapter_parity.py",
-                    MemberRole.WIRING,
-                    MemberDerivation.SELF_DERIVED,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py",
-                    MemberRole.WIRING,
-                    MemberDerivation.SELF_DERIVED,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_http_adapter.py::TestHTTPAdapter",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_mcp_reads.py::TestMCPReads",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/workerbee/tests/test_tool_schema.py::TestToolSchemaEndpointContract",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py::test_dispatch_map_covers_every_manifest_tool",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
         ),
         _family(
@@ -218,30 +117,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/contracts/tool_failure_contract.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
-            (
-                _member(
-                    "Gepetto/EC/contracts/tests/test_tool_failure_contract.py::test_issue_code_and_class_pins_rulings",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_mcp_failure_emission.py::test_denied_body_carries_class_code_and_remediation",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/contracts/tests/test_tool_failure_contract.py::test_issue_code_and_class_total_over_enum",
-                    MemberRole.WIRING,
-                    MemberDerivation.SELF_DERIVED,
-                ),
-                _member(
-                    "Gepetto/EC/workerbee/tests/test_tool_result_projection.py::TestLeanErrorMessageAndRetryable",
-                    MemberRole.WIRING,
-                    MemberDerivation.SELF_DERIVED,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_mcp_failure_emission.py::test_success_body_is_untouched",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
         ),
         _family(
@@ -255,25 +130,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/workerbee/tests/test_tool_result_projection.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _member(
-                    "Gepetto/EC/contracts/tests/test_governance_diagnostics.py::TestFieldSetMembership",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_mcp_governance.py::TestMCPResponseDiagnostics",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/contracts/tests/test_governance_diagnostics.py::TestSSoTConsumersUseTheDto",
-                    MemberRole.WIRING,
-                    MemberDerivation.SELF_DERIVED,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_mcp_governance.py::TestMCPGovernanceInit",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
         ),
         _family(
@@ -292,36 +148,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/router/dtos/ui/runtime.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _member(
-                    "Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_construction_with_all_fields_succeeds",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_optional_fields_accept_none",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_model_dump_contains_all_keys",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/M2/tests/test_dtos_ui_profiles.py::TestWorkerModelDTOConstruction",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/router/tests/test_dtos_ui.py",
-                    MemberRole.WIRING,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_dtos_ui.py",
-                    MemberRole.WIRING,
-                ),
-                _member(
-                    "Gepetto/M2/tests/test_dtos_ui_profiles.py::TestUnifiedProfileDTOConstruction::test_missing_required_field_raises",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
         ),
         _family(
@@ -349,42 +175,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/M2/service.py",
             ),
             EdgeQuality.DERIVABLE_COMPLETE,
-            (
-                _member(
-                    "Gepetto/tests/test_dto_discipline.py::test_dto_discipline",
-                    MemberRole.ORACLE,
-                ),
-                # The wiring half. The oracle proves each endpoint NAMES a DTO
-                # in an allowed `dtos.ui` module; these prove those modules
-                # actually construct the DTOs they are named for. Both are
-                # already peers of `cross.ui_dto_discipline` -- shared members
-                # are how this catalog expresses one piece of evidence serving
-                # two properties.
-                _member(
-                    "Gepetto/EC/router/tests/test_dtos_ui.py",
-                    MemberRole.WIRING,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_dtos_ui.py",
-                    MemberRole.WIRING,
-                ),
-                # AP-3c WO-3. The adapter inventory suite is the one consumer
-                # that imports the ops endpoint modules directly, and it was the
-                # only direct consumer this Family dropped: measured on
-                # `fd1739a0`, `http_endpoints_ops_clients.py` planned T1 over 78
-                # nodes and ran 0 of its 1 direct consumer.
-                _member(
-                    "Gepetto/EC/contracts/tests/test_adapter_parity.py",
-                    MemberRole.WIRING,
-                ),
-                # `UI_STABLE_ENDPOINTS` is opt-in: the oracle above proves only
-                # what the table lists, so it passes vacuously for an endpoint
-                # nobody added. This member is the guard on the table itself.
-                _member(
-                    "Gepetto/tests/test_dto_discipline.py::test_allowlist_count_matches_expected",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
             # BL-147 AP-2 (R-A). Was fail-closed CROSS only because the oracle
             # file sits directly under the mixed `Gepetto/` (BL-138 AP-10 WO-A).
@@ -411,20 +201,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/workerbee/tool_schema.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _member(
-                    "Gepetto/EC/contracts/tests/test_tool_catalog.py::TestChannelMembership",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/workerbee/tests/test_tool_schema.py::TestWorkerProjectionByteIdentical",
-                    MemberRole.WIRING,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py::test_dispatch_map_covers_every_manifest_tool",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
         ),
         _family(
@@ -455,20 +231,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/MK/governance/tooling.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _member(
-                    "Gepetto/EC/file_service/tests/test_identity_resolver.py::TestLifecycleAndIdentity",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/router/tests/test_dto_factory.py::TestFullMapping",
-                    MemberRole.WIRING,
-                ),
-                _member(
-                    "Gepetto/persistence/tests/test_semantic_export_gate.py::TestBindingCompleteness",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
         ),
         _family(
@@ -502,24 +264,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/EC/contracts/governance_vocab.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                _member(
-                    "Gepetto/EC/file_service/tests/test_bounds.py::TestBoundsParity",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/EC/file_service/tests/test_workspace_root_per_client.py::TestAccessDecisionDiagnostics",
-                    MemberRole.WIRING,
-                ),
-                # `domains/__init__.py` re-exports the domain vocabulary and
-                # `__init__.py` the package surface, so both pass vacuously for
-                # a tool nobody wired. This member walks the manifest and is the
-                # guard on the declaration actually reaching a dispatch entry.
-                _member(
-                    "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py::test_dispatch_map_covers_every_manifest_tool",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
         ),
         _family(
@@ -551,27 +295,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
             # lives outside the prefix.
             ("Gepetto/EC/contracts/tool_failure_contract.py",),
             EdgeQuality.INCOMPLETE,
-            (
-                # The SSOT parity assertion: the body-less code path and the wire
-                # path must type the same class identically. It is the consumer
-                # reading the declaration, not the declaration reading itself.
-                _member(
-                    "Gepetto/EC/workerbee/tests/test_tool_decode.py::test_decoded_from_class_parity_with_wire",
-                    MemberRole.ORACLE,
-                ),
-                # The second projection of the same vocabulary, one boundary over.
-                _member(
-                    "Gepetto/M2/flow/tests/test_wire_renderers.py::test_read_issue_mapping_is_lossless",
-                    MemberRole.WIRING,
-                ),
-                # A class that stopped reaching the wire, or a vocabulary that
-                # shrank, would leave the two above passing over less. This walks
-                # the whole `FailureClass` enum and pins the emitted count.
-                _member(
-                    "Gepetto/EC/file_service/tests/test_mcp_failure_emission.py::test_mcp_emits_remediation_for_every_class",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
         ),
         _family(
@@ -600,36 +323,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/config/models.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                # Canonical loader proves env > local > base, including service
-                # key mapping; consumers below independently read that result.
-                _member(
-                    "Gepetto/config/tests/test_loader.py::TestLoadConfig",
-                    MemberRole.ORACLE,
-                ),
-                _member(
-                    "Gepetto/config/tests/test_loader.py::TestServiceEnvOverrides",
-                    MemberRole.ORACLE,
-                ),
-                # The same precedence chain read by a second service.
-                _member(
-                    "Gepetto/M2/tests/test_service_config.py::TestEnvOverride",
-                    MemberRole.WIRING,
-                ),
-                # And the Router, whose own YAML layer sits above it: the bind
-                # host must still come from the Gepetto bundle.
-                _member(
-                    "Gepetto/EC/router/tests/test_config_loader.py::test_router_bind_host_comes_from_gepetto_config",
-                    MemberRole.WIRING,
-                ),
-                # A resolution that silently fell back to defaults would leave
-                # every member above green. This is the guard that an unreachable
-                # config layer is a named failure and not an omission.
-                _member(
-                    "Gepetto/EC/router/tests/test_config_loader.py::test_unreachable_config_layer_is_a_named_failure",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
         ),
         _family(
@@ -671,33 +364,6 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/persistence/seed_validation.py",
             ),
             EdgeQuality.INCOMPLETE,
-            (
-                # The managed-database lifecycle as its largest consumer reads
-                # it: migrations apply linearly and produce the declared schema.
-                _member(
-                    "Gepetto/MK/governance/tests/test_persistence_integration.py::TestGovernanceMigration",
-                    MemberRole.ORACLE,
-                ),
-                # The same lifecycle driven by S1, which bootstraps its own
-                # access database through it.
-                _member(
-                    "Gepetto/EC/file_service/tests/test_persistence_bootstrap.py",
-                    MemberRole.WIRING,
-                ),
-                # And the Registry, which reads the baseline, classification and
-                # identity contracts rather than the migration one.
-                _member(
-                    "Gepetto/EC/registry/tests/test_import_baseline.py::TestGuards",
-                    MemberRole.WIRING,
-                ),
-                # Every member above resolves its database through the registry.
-                # A registry that lost the entry would make them fixtures over
-                # nothing; this is the guard that the declaration is really there.
-                _member(
-                    "Gepetto/MK/governance/tests/test_persistence_integration.py::TestGovernanceDbSpec::test_governance_is_in_default_registry",
-                    MemberRole.NON_VACUITY,
-                ),
-            ),
             non_vacuity_required=True,
         ),
         # BL-147 AP-3 RETIRE: `cross.target_smoke` (the optional diagnostic

@@ -751,7 +751,7 @@ def plant_member_stubs(lane_root: Path):
     node for every bound selector or coverage refuses PASS. These stubs are
     orchestration fixtures, not product evidence. Existing files stay untouched.
 
-    DYNAMIC cohorts (BL-182) have no pinned members: their members are the
+    Cohort Families (BL-182) have no factory members: their members are the
     candidate's tagged tests. So one tagged carrier per slot is planted first
     (`plant_cohort_carriers`), and the catalog the remaining stubs come from is
     built from exactly those carriers; the cohort's own members need no stub.
@@ -759,7 +759,6 @@ def plant_member_stubs(lane_root: Path):
     """
     from .catalog import representative_catalog
     from .contracts import ExecutionContext, PrivilegeLevel
-    from .proof_slots import candidate_cohorts
 
     context = ExecutionContext(
         lane_id="fixture",
@@ -772,7 +771,7 @@ def plant_member_stubs(lane_root: Path):
     planted: dict[str, tuple[set[str], dict[str, set[str]]]] = {}
     root = lane_root.resolve()
     carriers = plant_cohort_carriers(root)
-    catalog = representative_catalog(context, dynamic=candidate_cohorts(carriers))
+    catalog = representative_catalog(context, inventory=carriers)
     from .catalog import dynamic_family_ids
     dynamic_families = dynamic_family_ids(catalog)
     for family in catalog.families:

@@ -116,7 +116,7 @@ def _disposition(family) -> str:
 
 
 def _members(catalog, family, dynamic_families) -> str:
-    """Candidate members of a pinned Family; the slot count of a DYNAMIC one."""
+    """The member count of a factory Family; the slot count of a cohort one."""
     if family.id in dynamic_families:
         from .proof_slots import SLOTS
         recorded = {record.cohort for record in catalog.cohorts}

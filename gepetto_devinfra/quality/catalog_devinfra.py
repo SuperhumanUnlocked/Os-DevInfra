@@ -130,10 +130,6 @@ DEV_BINARY_TESTS = "Gepetto/E3/devtools/tests/test_fetch_dev_binaries.py"
 # whole directory is the surface, so the trigger is the prefix and every file
 # that joins it (activate, switch-back, caddy.lock) is claimed by construction.
 RELEASE_TOOLING = "tools/release/**"
-RELEASE_TOOLING_TESTS = "Gepetto/E3/devtools/tests/test_release_materialize.py"
-# BL-162 AP-3 WO-3-C1: the cut-over tools' oracle, and the scratch-repository
-# fixtures both oracles build their releases with.
-RELEASE_ACTIVATION_TESTS = "Gepetto/E3/devtools/tests/test_release_activate.py"
 RELEASE_FIXTURES = "Gepetto/E3/devtools/tests/release_fixtures.py"
 
 # BL-138 AP-3b wave 2. The AP-4 mirror guard: three hand-maintained lists name
@@ -308,7 +304,6 @@ _DEP_SURFACE_CLASSES: tuple[str, ...] = tuple(
     f"{DEP_SURFACE_TESTS}::{name}"
     for name in ("TestClassify", "TestScan", "TestChangedFiles", "TestRender")
 )
-WORLD_LOCK_PARITY = f"{DEP_SURFACE_TESTS}::TestWorldLockParity"
 #: The only `cross` Families, each with the reason its ONE oracle necessarily
 #: protects more than one domain (P6). `tests/test_evidence_category.py` derives
 #: `cross` from this table and refutes an entry whose triggers do not reach two
@@ -642,7 +637,7 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
                 "Gepetto/E3/assessment/uv.lock",
             ),
             EdgeQuality.EXPLICIT,
-            (_member(WORLD_LOCK_PARITY),),
+            (),
             # BL-147 AP-3. The one P6-valid `cross` (census 4): see
             # `P6_CROSS_FAMILIES`. Not scope-assessed -- `cross` is never omitted.
             evidence_category=EvidenceCategory.CROSS,
@@ -817,25 +812,7 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
             # pin. Without this trigger an edit to it planned UNMAPPED_CHANGED_PATH (GLOBAL).
             (RELEASE_TOOLING, RELEASE_FIXTURES, ".python-version"),
             EdgeQuality.DERIVABLE_COMPLETE,
-            (
-                _member(f"{RELEASE_TOOLING_TESTS}::TestDigestsRecompute"),
-                _member(f"{RELEASE_TOOLING_TESTS}::TestRefusals"),
-                _member(f"{RELEASE_TOOLING_TESTS}::TestAbortCleansUp"),
-                _member(f"{RELEASE_ACTIVATION_TESTS}::TestInterruptedCutover"),
-                _member(f"{RELEASE_ACTIVATION_TESTS}::TestCutoverRefusals"),
-                # Every other member asserts a refusal, a recompute or a
-                # recovery of what these two made; tools that refused
-                # everything would satisfy the refusals. These prove a release
-                # is made and a cut-over happens.
-                _member(
-                    f"{RELEASE_TOOLING_TESTS}::TestHappyPath",
-                    role=MemberRole.NON_VACUITY,
-                ),
-                _member(
-                    f"{RELEASE_ACTIVATION_TESTS}::TestActivationCycle",
-                    role=MemberRole.NON_VACUITY,
-                ),
-            ),
+            (),
             non_vacuity_required=True,
             evidence_category=EvidenceCategory.PRODUCT,
             observation_scope=ObservationScope.NOT_ASSESSED,
