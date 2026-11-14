@@ -511,7 +511,7 @@ git commit --no-edit
 git push origin master
 git tag -a <tag> -m "<message>"
 git push origin <tag>
-& D:\Gepetto_DevInfra\tools\dev-lanes.ps1 release -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe
+& D:\Gepetto_Os\tools\dev-lanes.ps1 release -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe
 ```
 
 Tag **before** `release`: until then `HEAD` is the merge commit on `master`. `release`
