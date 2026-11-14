@@ -715,7 +715,7 @@ runs in its own uv world; one exists: `Gepetto/E3/assessment` (own
 (`pytest_assessment`, member prefix `pytest-assessment:`) whose catalog context is the
 root context with `interpreter_identity` derived from the root interpreter's location
 (`<X>\.venv\Scripts\python.exe` â†’ `<X>\Gepetto\E3\assessment\.venv\Scripts\python.exe`;
-lane 2 therefore binds the primary's world venv). The executor always runs in the root
+each lane therefore binds its own world venv). The executor always runs in the root
 world; a world batch's interpreter is **measured**
 (`execution.py::measure_world_identity`, via `world_batch_context`) and must equal the
 batch context exactly, so a missing or foreign world venv is BLOCKED. The identity is
