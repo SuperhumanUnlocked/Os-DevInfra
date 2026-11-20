@@ -429,6 +429,15 @@ Real limits, so nobody discovers them at 2 a.m.
   shared-package move MX is the lock-parity tripwire
   (`test_dep_surface.py::TestWorldLockParity`): a shared package moved in either lock
   alone is red until both worlds agree.
+  Rust provisioning also requires the exact `Maintenance` branch type token:
+  any file named `rust-toolchain.toml` in any directory (including the root),
+  every descendant of `tools/rust/seed/`, `tools/rust/tool-pins.toml` and
+  `tools/Invoke-RustProvision.ps1`. The selfcheck oracle declares these rules
+  independently. Observer `Cargo.toml`, `Cargo.lock` and Rust sources outside
+  the seed tree stay CLEAN unless another guarded rule matches. Similar names
+  do not match. Hits retain diff order; a path matching two rules is listed once.
+  This is a branch-authority guard, not a Cargo provider or bounded Rust impact
+  declaration; Rust paths retain GLOBAL planning.
 - **The controller never commits or pushes on the integration path.** The merge commit,
   the master push and `release` stay human â€” that is the accountability point.
 

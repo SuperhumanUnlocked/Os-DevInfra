@@ -22,9 +22,16 @@ pytestmark = [
 
 class TestReturnBranchFreshness:
 
-    def test_declared_dependency_maintenance_is_allowed(self, lanes):
+    @pytest.mark.parametrize("contract", [
+        "uv.lock",
+        "future/rust-toolchain.toml",
+        "tools/rust/seed/future/file.rs",
+        "tools/rust/tool-pins.toml",
+        "tools/Invoke-RustProvision.ps1",
+    ])
+    def test_declared_dependency_maintenance_is_allowed(self, lanes, contract):
         lanes.rename_branch("Lane1_Maintenance_BL120_Dependency_Refresh")
-        lanes.write("uv.lock", "version = 1\n")
+        lanes.write(contract, "# maintenance provisioning edit\n")
         lanes.commit("touch the dependency contract")
         _git(lanes.repo, "push")
         r = lanes.run("preflight")

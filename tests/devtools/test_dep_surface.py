@@ -50,6 +50,18 @@ class TestClassify:
     def test_device_agent_world_counts_too(self):
         assert classify(["Gepetto/EC/device_agents/uv.lock"])[0] == UNDECLARED
 
+    @pytest.mark.parametrize("path", [
+        "rust-toolchain.toml",
+        "Gepetto/Epoptis/observer/rust-toolchain.toml",
+        "future/nested/rust-toolchain.toml",
+        "tools/rust/seed/Cargo.toml",
+        "tools/rust/seed/future/nested/file.rs",
+        "tools/rust/tool-pins.toml",
+        "tools/Invoke-RustProvision.ps1",
+    ])
+    def test_rust_provisioning_requires_maintenance(self, path):
+        assert classify([path]) == (UNDECLARED, (path,))
+
     def test_assessment_world_is_tracked_but_not_a_verdict(self):
         """BL-147 AP-X WO-X-B (PL R1): the Assessment world is exempt from the
         Maintenance requirement; its files are still reported as touched."""
@@ -63,16 +75,31 @@ class TestClassify:
         assert classify(paths) == (UNDECLARED, ("uv.lock",))
         assert exempt_contract_files(paths) == ("Gepetto/E3/assessment/uv.lock",)
 
-    def test_similarly_named_files_do_not_trip(self):
-        assert classify([
-            "Gepetto/E3/devtools/pyproject.toml.template",
-            "docs/uv.lock.md",
-            "Spike/pyproject.toml",
-        ])[0] == CLEAN
+    @pytest.mark.parametrize("path", [
+        "Gepetto/E3/devtools/pyproject.toml.template",
+        "docs/uv.lock.md",
+        "Spike/pyproject.toml",
+        "Gepetto/Epoptis/observer/Cargo.toml",
+        "Gepetto/Epoptis/observer/Cargo.lock",
+        "Gepetto/Epoptis/observer/src/main.rs",
+        "tools/rust/seedling/src/lib.rs",
+        "tools/rust/seed",
+        "tools/rust/tool-pins.toml.bak",
+        "tools/Invoke-RustProvision.ps1.template",
+        "nested/rust-toolchain.toml.bak",
+        "nested/rust-toolchain.toml/other.toml",
+    ])
+    def test_similarly_named_files_do_not_trip(self, path):
+        assert classify([path]) == (CLEAN, ())
 
-    def test_multiple_hits_preserve_input_order(self):
-        paths = ["uv.lock", "Gepetto/M2/service.py", "pyproject.toml"]
-        assert classify(paths)[1] == ("uv.lock", "pyproject.toml")
+    @pytest.mark.parametrize("paths,hits", [
+        (["uv.lock", "Gepetto/M2/service.py", "pyproject.toml"], ("uv.lock", "pyproject.toml")),
+        (["uv.lock", "tools/rust/seed/rust-toolchain.toml", "Gepetto/M2/service.py",
+          "pyproject.toml", "rust-toolchain.toml"],
+         ("uv.lock", "tools/rust/seed/rust-toolchain.toml", "pyproject.toml", "rust-toolchain.toml")),
+    ])
+    def test_multiple_hits_preserve_input_order(self, paths, hits):
+        assert classify(paths)[1] == hits
 
 
 class TestScan:

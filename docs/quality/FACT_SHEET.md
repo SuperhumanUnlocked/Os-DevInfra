@@ -737,6 +737,18 @@ does not require `Maintenance` for the Assessment world's contract files
 tripwire is what keeps a shared-package move MX. The Assessment side of this contract:
 `Gepetto/E3/assessment/FACT_SHEET.md` §12.
 
+**Rust provisioning guard.** `dep_surface` requires the exact `Maintenance`
+branch type token for any file named `rust-toolchain.toml` anywhere (root included),
+all descendants of `tools/rust/seed/`, `tools/rust/tool-pins.toml` and
+`tools/Invoke-RustProvision.ps1`. `Get-OracleDepSurface` restates the rules
+independently. Observer `Cargo.toml`, `Cargo.lock` and Rust sources outside the
+seed tree remain CLEAN unless another guarded rule matches; Python-world
+classification and the Assessment exemption are unchanged. The dependency-guard
+self-test Family derives filename, prefix and exact-file triggers from those
+Rust rules. It has no product-evidence projection: this adds neither bounded
+Rust selection nor a Cargo provider. Rust paths retain GLOBAL planning;
+`LOCKFILES`, `cross.world_lock_parity` and `WORLD_DEPENDENCY_FILES` remain Python-only.
+
 **Execution authority belongs to the batch, not the gate number.** The context is checked
 three times — batch vs. live provider context at plan validation (`execution.py:593`),
 actual vs. required before running (`execution.py:2238`, diagnosed field-by-field by

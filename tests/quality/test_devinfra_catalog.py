@@ -269,6 +269,33 @@ class TestDependencyContractMapping:
         ),
     }
 
+    @pytest.mark.parametrize("path,guarded", [
+        ("rust-toolchain.toml", True),
+        ("Gepetto/Epoptis/observer/rust-toolchain.toml", True),
+        ("future/nested/rust-toolchain.toml", True),
+        ("tools/rust/seed/Cargo.toml", True),
+        ("tools/rust/seed/future/src/lib.rs", True),
+        ("tools/rust/tool-pins.toml", True),
+        ("tools/Invoke-RustProvision.ps1", True),
+        ("Gepetto/Epoptis/observer/Cargo.toml", False),
+        ("Gepetto/Epoptis/observer/Cargo.lock", False),
+        ("Gepetto/Epoptis/observer/src/main.rs", False),
+        ("tools/rust/seedling/src/lib.rs", False),
+        ("future/rust-toolchain.toml.bak", False),
+        ("tools/rust/tool-pins.toml.bak", False),
+    ])
+    def test_rust_guard_reach_does_not_claim_bounded_product_impact(self, catalog, path, guarded):
+        """Guard wiring must reach future provisioning files without letting a
+        self-test stand in for missing Cargo consumer-impact evidence."""
+        guard = catalog.family("dev.dependency_surface_preflight")
+        assert any(trigger_matches(trigger, path) for trigger in guard.triggers) is guarded
+        plan = plan_development(
+            changeset(catalog, entry(path)), catalog, product_root=product_inputs().root,
+        )
+        assert plan.requested_gate is GateLevel.T2
+        assert_global_substitution_shape(catalog, plan)
+        assert "dev.dependency_surface_preflight" not in plan.family_ids
+
     @pytest.mark.parametrize("path", LOCKFILES)
     @pytest.mark.parametrize("kind", [ChangeKind.MODIFIED, ChangeKind.UNTRACKED])
     def test_a_lockfile_change_is_bounded_to_its_declared_families(

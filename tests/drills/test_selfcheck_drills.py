@@ -180,12 +180,19 @@ def test_undeclared_dependency_surface_agrees(lane: DrillRepo) -> None:
     _assert_read_only(lane, baseline)
 
 
-def test_declared_maintenance_dependency_surface_agrees(tmp_path: Path) -> None:
+@pytest.mark.parametrize("contract", [
+    "pyproject.toml",
+    "future/rust-toolchain.toml",
+    "tools/rust/seed/future/src/lib.rs",
+    "tools/rust/tool-pins.toml",
+    "tools/Invoke-RustProvision.ps1",
+])
+def test_declared_maintenance_dependency_surface_agrees(tmp_path: Path, contract: str) -> None:
     repo = build_drill_repo(tmp_path, commits=2)
     repo.mirror_lane_root()
     repo.lane_branch(MAINT)
     repo.write(
-        "pyproject.toml",
+        contract,
         '[project]\nname = "drill-lane-root"\nversion = "2"\n',
     )
     repo.git(repo.root, "add", "-A")

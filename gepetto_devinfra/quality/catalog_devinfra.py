@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..devtools.dep_surface import DEPENDENCY_CONTRACT_FILES
+from ..devtools.dep_surface import DEPENDENCY_CONTRACT_FILES, RUST_MAINTENANCE_TRIGGERS
 from .contracts import (
     SCHEMA_VERSION,
     EdgeQuality,
@@ -14,12 +14,12 @@ from .contracts import (
     ObservationScope,
 )
 
-# The nine dependency-contract artifacts (three per uv world since BL-147
-# AP-1b), imported rather than restated. A second copy of this list is how the catalog and the preflight guard would come to
-# disagree about what a dependency contract is, so `dep_surface` stays the one
-# definition and the catalog reads it. Sorted here only because
-# `EvidenceFamily.triggers` is order-normalised anyway.
-DEPENDENCY_CONTRACT_TRIGGERS: tuple[str, ...] = tuple(sorted(DEPENDENCY_CONTRACT_FILES))
+# Python contracts and Rust provisioning rules share the guard's declarations.
+# These triggers re-prove the control surface, not bounded Cargo impact; this
+# self-test Family has no candidate-evidence projection.
+DEPENDENCY_CONTRACT_TRIGGERS: tuple[str, ...] = tuple(sorted(
+    (*DEPENDENCY_CONTRACT_FILES, *RUST_MAINTENANCE_TRIGGERS)
+))
 
 PYTEST_PROVIDER = "pytest"
 ELEVATED_PYTEST_PROVIDER = "pytest_elevated"

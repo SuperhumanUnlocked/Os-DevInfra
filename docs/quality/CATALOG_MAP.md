@@ -44,9 +44,9 @@ that catalog's digest; a planning catalog is the candidate's (`candidate_catalog
 
 115 Families over 304 members and 16 owner boundaries.
 
-Catalog policy digest (map context): `sha256:55a915c5ad34c4b3751ecd0e6a56ab7081eb6e3c62cd5a66bc2817dcb6e34508`
+Catalog policy digest (map context): `sha256:b0cd8aa1ee0c4dec1b9e894f3f5f4d02b126ee1133d4a36ee4a13bf7ac3100d2`
 
-Catalog schema: 2; digest-bound repository addresses: 738.
+Catalog schema: 2; digest-bound repository addresses: 742.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -404,7 +404,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `dev.basetemp_privilege_isolation` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | Gate basetemps are isolated by lane and privilege and cannot be caller-selected or reused dirty. | devinfra | 0 |
 | `dev.bound_export_execution` | devinfra | **repo_wide** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | Hooks, recovery and candidate oracles execute only the verified export their run is bound to, or the activated one when no run exists: tool discovery, configuration overrides, a later activation and a missing or tampered binding cannot redirect them, and a catalog member is attested only by a live node of its declared world. | devinfra | 0 |
 | `dev.catalog_map_consistency` | devinfra | **repo_wide** | KEEP | EXPLICIT | GLOBAL | 3 exact | The generated catalog map matches the live catalog and preserves its validated-document declarations. | devinfra | 0 |
-| `dev.dependency_surface_preflight` | devinfra | **repo_wide** | **SPLIT** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/E3/tests/**` · 20 exact | Dependency-contract changes are detected from the intended branch and require declared maintenance authority; a dependency-contract artifact re-proves that control surface, never the consumer impact of the change it carries. | devinfra, product-candidate | 0 |
+| `dev.dependency_surface_preflight` | devinfra | **repo_wide** | **SPLIT** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/E3/tests/**` · `tools/rust/seed/**` · `**/rust-toolchain.toml` · 22 exact | Dependency-contract changes are detected from the intended branch and require declared maintenance authority; a dependency-contract artifact re-proves that control surface, never the consumer impact of the change it carries. | devinfra, product-candidate | 0 |
 | `dev.dev_binary_channel` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 3 exact | Every pinned development binary is the artifact its manifest digest names: a single-file entry extracts and verifies its one member, a bundle entry verifies every member's own digest before writing any of them and writes nothing at all if one fails, the entry point must resolve to a member that verified, and --check reports 0/1/2 naming the member at fault without ever repairing it. | devinfra | 0 |
 | `dev.drill_assign_sync` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 9 exact | Assign and sync (prepare and finalize) move a lane only from a guarded branch state to its declared successor, and refuse every other, in disposable repositories built under tmp_path from a partial mirror of the lane root, observing nothing outside that mirror and never touching live lane state. | devinfra | 0 |
 | `dev.drill_control_state` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 10 exact | The lane control state is acquired, bound, aborted, recovered and reported only through its declared discriminated states, in disposable repositories built under tmp_path from a partial mirror of the lane root, observing nothing outside that mirror and never touching live lane state. | devinfra | 0 |

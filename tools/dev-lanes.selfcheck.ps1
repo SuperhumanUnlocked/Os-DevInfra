@@ -138,10 +138,20 @@ function Get-OracleDepSurface([string]$branch, [string]$base) {
             'Gepetto/E3/assessment/uv.lock',
             'Gepetto/E3/assessment/.python-version') }
     )
+    # Independent Rust provisioning declarations, never imported from Python.
+    $rustFiles = @('tools/rust/tool-pins.toml', 'tools/Invoke-RustProvision.ps1')
+    $rustPrefixes = @('tools/rust/seed/')
+    $rustNames = @('rust-toolchain.toml')
     $hit = $false
     foreach ($line in ($raw -split "`n")) {
         $path = $line.Trim()
         if (-not $path) { continue }
+        if ($rustFiles -ccontains $path -or $rustNames -ccontains ($path -split '/')[-1]) {
+            $hit = $true
+        }
+        foreach ($prefix in $rustPrefixes) {
+            if ($path.StartsWith($prefix, [System.StringComparison]::Ordinal)) { $hit = $true }
+        }
         foreach ($world in $worlds) {
             if (-not $world.MaintenanceRequired) { continue }
             foreach ($contract in $world.Files) {
