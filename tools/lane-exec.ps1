@@ -175,6 +175,7 @@ $Basetemp = ''
 # it also covers provenance, shell resolution and basetemp removal, which no
 # batch owns.
 $PlanBoundExecution = $false
+$TimingClosureEligible = $false
 $RunStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
 # D8: one identity per run, minted here so it exists on every terminal path -
@@ -486,7 +487,7 @@ function Complete-Run {
         $RunStopwatch.Stop()
         $GateSeconds = [math]::Round($RunStopwatch.Elapsed.TotalSeconds, 2)
         Write-Host "[*] Gate total: $GateSeconds s"
-        if ($PlanBoundExecution -and $CanonicalPython -and
+        if ($TimingClosureEligible -and $CanonicalPython -and
             (Test-Path -LiteralPath $CanonicalPython -PathType Leaf)) {
             # BL-147 AP-5 (PL R3): the batch's closure is written beside its
             # receipt and printed here, at gate close, above the block.
@@ -981,6 +982,8 @@ if ($PlanBoundExecution) {
     Write-Host "[*] Running authorized ProviderBatch: $BatchId (bound $childTimeout s)" -ForegroundColor Cyan
     $child = Invoke-BoundedChild -FilePath $CanonicalPython -Arguments $executionArgs `
         -TimeoutSeconds $childTimeout
+    # A returned execution child permits diagnostic closure, regardless of verdict.
+    $TimingClosureEligible = $true
     $ChildExit = $child.ExitCode
     if ($child.TimedOut) {
         Write-Host "[BLOCKED] execution child exceeded $childTimeout s; process tree killed" -ForegroundColor Red

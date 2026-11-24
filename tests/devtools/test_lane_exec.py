@@ -701,10 +701,27 @@ class TestEvidencePlanCutover:
         ]
         env = dict(os.environ)
         env.pop("PYTEST_ADDOPTS", None)
+        # Make a premature close observable, rather than relying on an import error.
+        env["PYTHONPATH"] = str(_TOOL.parent.parent)
+        imported = subprocess.run(
+            [sys.executable, "-B", "-c", "import gepetto_devinfra.quality.gate_timing"],
+            capture_output=True, text=True, env=env, check=True,
+        )
+        assert not imported.stderr, imported.stderr
         r = subprocess.run(args, capture_output=True, text=True, env=env)
         assert r.returncode == EXIT_FATAL, r.stdout + r.stderr
         assert "-EvidencePlanPath is mandatory" in r.stdout
         assert not provenance_ran(r)
+        block = result_block(r)
+        assert block["RUN_ID"].startswith("run:")
+        assert block == {
+            "RESULT": "BLOCKED", "EXIT_CODE": "2",
+            "RUN_ID": block["RUN_ID"], "RECEIPT_PATH": "",
+        }
+        assert r.stdout.count("[*] Gate total:") == 1, r.stdout
+        assert "ModuleNotFoundError" not in r.stdout + r.stderr
+        assert "ImportError" not in r.stdout + r.stderr
+        assert not (Path(tempfile.gettempdir()) / "gepetto-gate-timing").exists()
 
     @pytest.mark.parametrize("gate", ["T1", "T2"])
     def test_free_form_command_is_forbidden_for_t1_t2(self, lane, tmp_path, gate):
@@ -1077,6 +1094,30 @@ class TestT0ParallelPolicy:
             assert result.returncode == EXIT_OK, result.stdout + result.stderr
             receipt = ExecutionReceipt.from_dict(json.loads(output.read_text(encoding="utf-8")))
             assert receipt.provider_result.passed
+            # The real dispatch must still close its own run and receipt sidecars.
+            import sqlite3
+            from gepetto_devinfra.quality.gate_timing import store_path
+
+            block = result_block(result)
+            assert block["RESULT"] == "PASS"
+            assert Path(block["RECEIPT_PATH"]) == output.resolve()
+            total = re.findall(r"^\[\*\] Gate total: (\d+(?:\.\d+)?) s$", result.stdout, re.MULTILINE)
+            assert len(total) == 1, result.stdout
+            seconds = float(total[0])
+            with contextlib.closing(sqlite3.connect(store_path().as_uri() + "?mode=ro", uri=True)) as connection:
+                row = connection.execute(
+                    "SELECT r.gate_seconds, b.receipt_digest FROM run r JOIN batch_run b"
+                    " ON b.run_id=r.run_id WHERE r.run_id=? AND b.batch_id=?",
+                    (block["RUN_ID"], receipt.batch_id),
+                ).fetchone()
+            assert row == (seconds, receipt.receipt_digest)
+            sidecar = json.loads(output.with_suffix(".timing.json").read_text(encoding="utf-8"))
+            assert sidecar["run_id"] == block["RUN_ID"]
+            assert sidecar["receipt_digest"] == receipt.receipt_digest
+            assert sidecar["gate_us"] == round(seconds * 1_000_000)
+            closure = json.loads(output.with_suffix(".closure.json").read_text(encoding="utf-8"))
+            assert closure["totals"]["gate_us"] == sidecar["gate_us"]
+            assert [batch["batch_id"] for batch in closure["batches"]] == [receipt.batch_id]
             validate_plan_satisfaction(plan=plan, catalog=wrapper_dispatch_catalog(plan.batches[0].required_context),
                                       receipts=(receipt,), fresh_source_identity=collect_development_changeset(lane, plan.catalog_digest).development_identity)
 
