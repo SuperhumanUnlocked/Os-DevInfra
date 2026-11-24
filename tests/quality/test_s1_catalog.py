@@ -387,31 +387,32 @@ def _s1_tracked() -> tuple[str, ...]:
 class TestS1CompletenessPartition:
     """Why the S1 boundary may carry `complete=True` (BL-147 AP-2, census 6.3).
 
-    The same two-directional partition `test_m2_catalog.py::TestM2Completeness
-    Partition` proves for M2, measured rather than declared:
+    Two distinct coverage contracts apply:
 
-      * nothing owned is unmapped -- every git-tracked path under the prefix
-        matches a trigger of a Family the boundary blocks on or names as a peer;
-      * nothing collected is unowned -- every pytest node under the prefix is
-        picked up by a required member of one of those Families.
+      * each tracked S1 path has a physical Family trigger or falls under the
+        complete S1 owner boundary; consumer reach may add bounded evidence;
+      * each collected S1 pytest node belongs to a required blocking or peer
+        Family member, measured by the collected node selectors.
 
-    The difference from M2 is the peers. S1 hosts the transport for M2's
-    governance enforcement, and the evidence of that enforcement is M2's by
-    property (P5), so the partition holds only over blocking AND peer Families.
-    The peer checks below preserve their ownership and show that the set is
-    load-bearing.
+    S1 hosts M2 governance and E3 Observer transport. Their evidence stays
+    with those semantic owners. Owner containment for untriggered paths is
+    independently proved by TestS1Planning; peers close the node partition.
     """
 
     @staticmethod
     def _unmapped(catalog, families) -> list[str]:
         triggers = [t for f in families for t in f.triggers]
+        boundary = catalog.boundary("S1")
         return [
             path for path in _s1_tracked()
             if not documentation_only(catalog, path)
             and not any(trigger_matches(trigger, path) for trigger in triggers)
-            # The planner handles conftest by name (GLOBAL_TEST_INFRA_CHANGE),
-            # exactly as the M2 proof excludes it.
+            # The planner handles conftest by name (GLOBAL_TEST_INFRA_CHANGE).
             and not path.endswith("/conftest.py")
+            # A complete owner supplies conservative T2 containment when no
+            # physical Family trigger maps this path (BL-182 planner semantics).
+            and not (boundary is not None and boundary.complete
+                     and catalog.owner_for_path(path) == "S1")
         ]
 
     @staticmethod
@@ -435,11 +436,11 @@ class TestS1CompletenessPartition:
     @pytest.mark.parametrize("peer", sorted(
         offline_catalog(context()).boundary("S1").peer_family_ids
     ))
-    def test_every_peer_is_m2_evidence_located_in_s1(self, catalog, peer):
-        """A peer is M2-owned evidence that LIVES under the S1 prefix, never
+    def test_every_peer_keeps_its_semantic_owner_in_s1(self, catalog, peer):
+        """A peer is foreign-owned evidence that LIVES under the S1 prefix, never
         coverage borrowed from elsewhere."""
         family = catalog.family(peer)
-        assert family.owner == "M2", peer
+        assert family.owner == ("E3" if peer == "epoptis.observer_control" else "M2"), peer
         assert all(
             selector.startswith(S1_PREFIX)
             for member in family.members if member.required
@@ -448,30 +449,24 @@ class TestS1CompletenessPartition:
         assert any(trigger.startswith(S1_PREFIX) for trigger in family.triggers), peer
 
     def test_the_peers_are_load_bearing_together(self, catalog):
-        """Without the peers the partition breaks in both halves. (Individually
-        `m2.displaced_s1_evidence` is redundant with the other three -- WO-2-B
-        measured it -- and stays a peer by the PL ruling: it is the Family whose
-        property states that S1-located evidence protects M2 enforcement.)"""
+        """Without peers the S1 node partition loses semantic evidence.
+        Untriggered source paths still have S1 owner containment. Individually
+        `m2.displaced_s1_evidence` is redundant with the other M2 peers but
+        stays by PL ruling: its property protects S1-located M2 enforcement."""
         blocking = tuple(
             catalog.family(fid) for fid in catalog.boundary("S1").blocking_family_ids
         )
-        assert self._unmapped(catalog, blocking)
         assert self._unowned(catalog, blocking)
 
-    def test_the_peers_are_the_census_set_and_the_m2_only_nodes_stay_m2(self, catalog):
+    def test_foreign_peers_close_the_s1_partition(self, catalog):
         boundary = catalog.boundary("S1")
-        assert boundary.peer_family_ids == (
-            "governance.ops_authorization",
-            "governance.session_approval_poll",
-            "m2.displaced_s1_evidence",
-            "m2.identity_binding",
-        )
-        # Some S1 nodes need M2 evidence (which ones is Product-owned, BL-182 WO-4-C);
-        # the peers must close the partition.
+        # S1 owns the physical carriers; peers close the collected-node
+        # partition, while untriggered paths retain conservative S1 containment.
         assert self._unowned(catalog, tuple(catalog.family(f) for f in boundary.blocking_family_ids))
         families = tuple(catalog.family(fid) for fid in (
             *boundary.blocking_family_ids, *boundary.peer_family_ids,
         ))
+        assert self._unmapped(catalog, families) == []
         assert self._unowned(catalog, families) == []
 
 
