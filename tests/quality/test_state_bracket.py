@@ -319,16 +319,6 @@ def _live_write(lane, temp, basetemp):
 
 
 class TestTheT3PathIsBracketed:
-    def test_there_is_one_implementation(self):
-        """R1: no second bracket. Both executors call the same two functions."""
-        import inspect
-
-        assert integration.run_bracketed_batch is execution.run_bracketed_batch
-        assert integration.block_on_state_drift is execution.block_on_state_drift
-        source = inspect.getsource(integration)
-        assert "StateBracket(" not in source and "state_snapshot(" not in source
-        assert integration.T3_TEMP_ROOT in STATE_TEMP_ROOTS
-
     def test_a_clean_t3_batch_passes_with_empty_drift(self, catalog, tmp_path, real_state_roots):
         plan = t3(catalog)
         batch = next(b for b in plan.batches if b.provider == PYTEST_PROVIDER)

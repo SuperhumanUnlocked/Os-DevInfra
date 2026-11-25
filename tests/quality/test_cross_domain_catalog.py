@@ -304,4 +304,3 @@ class TestCrossDomainCatalogInvariants:
                 catalog.irrelevant_surfaces,
                 catalog.machine_consumed_documents,
             )
-

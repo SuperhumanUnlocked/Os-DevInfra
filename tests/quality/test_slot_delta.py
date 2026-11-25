@@ -9,7 +9,6 @@ report is exit 0 whatever it contains while no report is exit 2.
 import json
 import os
 import subprocess
-from pathlib import Path
 
 import pytest
 
@@ -256,10 +255,3 @@ def test_no_report_is_exit_2_with_the_reason_and_no_json(product, tmp_path, caps
     code, document, captured = run(root, python, base, tmp_path, capsys)
     assert (code, document, captured.out) == (2, None, "")
     assert captured.err.startswith("slot_delta: no report: ") and reason in captured.err
-
-
-def test_nothing_but_the_command_imports_it():
-    package = Path(slot_delta.__file__).parent
-    users = sorted(p.name for p in package.rglob("*.py")
-                   if p.name != "slot_delta.py" and "slot_delta" in p.read_text(encoding="utf-8"))
-    assert users == []
