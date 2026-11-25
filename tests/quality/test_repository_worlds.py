@@ -40,11 +40,29 @@ def change(catalog,path):
 def plan(catalog,path): return plan_development(change(catalog,path),catalog,consumers=ConsumerMap.unavailable())
 
 
-@pytest.mark.parametrize('path',['Gepetto/M2/service.py','Gepetto/EC/workerbee/tool_schema.py','alien/unmapped.bin'])
+@pytest.mark.parametrize('path',[
+    'Gepetto/M2/service.py',
+    'Gepetto/EC/workerbee/tool_schema.py',
+    'alien/unmapped.bin',
+    'unregistered/unknown.bin',
+])
 def test_product_plans_never_select_self_tests(catalog,path):
+    family = catalog.family('dev.quality_engine_core')
+    assert family.id in SELF_TEST_FAMILY_IDS
+    row = catalog.declaration(family.id, 'member', 'pytest:Gepetto/E3/quality/tests')
+    assert row.world == DEVINFRA and row.physical == 'tests/quality'
+    assert not row.product_selectors
+    node = 'tests/quality/test_gate_timing.py::TestClosure'
     result=plan(catalog,path)
     assert not set(result.family_ids)&set(SELF_TEST_FAMILY_IDS)
     assert all(not set(m.family_id for m in batch.members)&set(SELF_TEST_FAMILY_IDS) for batch in result.batches)
+    assert family.id not in result.family_ids
+    for batch in result.batches:
+        for ref in batch.members:
+            declaration = catalog.declaration(ref.family_id, 'member', ref.member_id)
+            if declaration.world == DEVINFRA:
+                assert not any(selector_matches_nodeid(selector, node)
+                    for selector in declaration.product_selectors)
 
 
 @pytest.mark.parametrize('path,family',[('.githooks/pre-push','e3_devtools.master_guard_hooks')])
@@ -59,24 +77,6 @@ def test_unknown_product_path_keeps_global_fail_closed(catalog):
     assert result.requested_gate.value=='T2'
     assert any(reason.code.value=='UNMAPPED_CHANGED_PATH' for reason in result.reasons)
     assert set(result.family_ids)=={f.id for f in product_catalog(catalog).families}
-
-
-def test_fixture_regressions_are_self_test_only(catalog):
-    family = catalog.family('dev.quality_engine_core')
-    assert family.id in SELF_TEST_FAMILY_IDS
-    row = catalog.declaration(family.id, 'member', 'pytest:Gepetto/E3/quality/tests')
-    assert row.world == DEVINFRA and row.physical == 'tests/quality'
-    assert not row.product_selectors
-    node = 'tests/quality/test_gate_timing.py::TestClosure'
-    for path in ('Gepetto/M2/service.py', 'unregistered/unknown.bin'):
-        result = plan(catalog, path)
-        assert family.id not in result.family_ids
-        for batch in result.batches:
-            for ref in batch.members:
-                declaration = catalog.declaration(ref.family_id, 'member', ref.member_id)
-                if declaration.world == DEVINFRA:
-                    assert not any(selector_matches_nodeid(selector, node)
-                        for selector in declaration.product_selectors)
 
 
 def test_product_runtime_has_no_devinfra_import(product_reference):
@@ -122,8 +122,9 @@ def test_repository_world_contract_fails_closed(catalog,damage):
 
 
 def test_catalog_roundtrip_world_identity_and_distinct_fact_sheets(catalog):
-    assert EvidenceCatalog.from_dict(catalog.to_dict()).to_dict()==catalog.to_dict()
-    assert EvidenceCatalog.from_dict(catalog.to_dict()).digest==catalog.digest
+    restored = EvidenceCatalog.from_dict(catalog.to_dict())
+    assert restored.to_dict()==catalog.to_dict()
+    assert restored.digest==catalog.digest
     declaration=catalog.declaration('dev.lanes_fact_sheet_consistency','trigger','tools/dev-lanes.FACT_SHEET.md')
     assert declaration.world==DEVINFRA
     assert (TOOL_ROOT/declaration.physical).is_file()
@@ -132,6 +133,13 @@ def test_catalog_roundtrip_world_identity_and_distinct_fact_sheets(catalog):
     altered=replace(declaration,world=PRODUCT)
     changed=replace(catalog,repository_selectors=tuple(altered if r==declaration else r for r in catalog.repository_selectors))
     assert changed.digest!=catalog.digest
+    rows=catalog.repository_selectors
+    exclusions=[row for row in rows if row.kind=='full_pytest_exclusion']
+    assert exclusions and all(row.world==PRODUCT for row in exclusions)
+    item=exclusions[0]
+    changed=replace(catalog,repository_selectors=tuple(row for row in rows if row!=item))
+    assert changed.digest!=catalog.digest
+    assert all('::' in row.physical for row in exclusions if 'comms_harness' in row.physical)
 
 
 def test_batches_are_homogeneous_and_tool_oracles_never_substitute_full(catalog):
@@ -140,16 +148,6 @@ def test_batches_are_homogeneous_and_tool_oracles_never_substitute_full(catalog)
         worlds={catalog.declaration(ref.family_id,'member',ref.member_id).world for ref in batch.members}
         assert len(worlds)==1
         if batch.provider=='full_pytest':assert worlds=={PRODUCT}
-
-
-def test_exclusion_policy_is_digest_bound_and_contains_no_comms_file_deselect(catalog):
-    rows=catalog.repository_selectors
-    exclusions=[row for row in rows if row.kind=='full_pytest_exclusion']
-    assert exclusions and all(row.world==PRODUCT for row in exclusions)
-    item=exclusions[0]
-    changed=replace(catalog,repository_selectors=tuple(row for row in rows if row!=item))
-    assert changed.digest!=catalog.digest
-    assert all('::' in row.physical for row in exclusions if 'comms_harness' in row.physical)
 
 
 def test_no_devinfra_evidence_is_projected_into_product_plans(catalog):

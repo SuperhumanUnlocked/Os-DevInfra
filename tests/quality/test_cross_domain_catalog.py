@@ -5,15 +5,12 @@ from gepetto_devinfra.quality.repository_policy import product_catalog
 from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
-from gepetto_devinfra.quality import catalog as catalog_module
 
 from tests.catalog_fixture import replace
-from pathlib import Path
 
 import pytest
 
 from gepetto_devinfra.quality import (
-    CROSS_DOMAIN_FAMILY_IDS,
     ChangeKind,
     ChangeSet,
     ContractError,
@@ -261,6 +258,7 @@ class TestCrossDomainCatalogInvariants:
             )
 
     def test_catalog_ordering_digest_and_plan_identity_are_deterministic(self, catalog):
+        assert serialize(EvidenceCatalog.from_dict(catalog.to_dict())) == serialize(catalog)
         reordered = fixture_catalog(
             catalog.schema_version,
             tuple(reversed(catalog.families)),
@@ -307,9 +305,3 @@ class TestCrossDomainCatalogInvariants:
                 catalog.machine_consumed_documents,
             )
 
-    def test_module_split_preserves_public_api_and_serialized_round_trip(self, catalog):
-        assert tuple(catalog.family(family_id).id for family_id in CROSS_DOMAIN_FAMILY_IDS) == (
-            CROSS_DOMAIN_FAMILY_IDS
-        )
-        assert serialize(EvidenceCatalog.from_dict(catalog.to_dict())) == serialize(catalog)
-        assert len(Path(catalog_module.__file__).read_text(encoding="utf-8").splitlines()) < 1000

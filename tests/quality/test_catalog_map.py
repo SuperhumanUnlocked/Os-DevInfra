@@ -60,6 +60,8 @@ class TestCatalogMapParity:
     def test_the_committed_map_is_what_the_generator_produces(self, catalog, map_document):
         """The whole guard. A catalog change that is not re-rendered fails here,
         and so does a hand-edit of the rendered section."""
+        pinned = catalog.digest
+        assert f"Catalog policy digest (map context): `{pinned}`" in map_document
         assert splice(map_document, render(catalog)) == map_document, (
             "the catalog map is stale; regenerate with "
             "`python -m gepetto_devinfra.quality.catalog_map --write`"
@@ -72,10 +74,6 @@ class TestCatalogMapContent:
         for family in catalog.families:
             assert section.count(f"| `{family.id}` |") == 1, family.id
 
-    def test_every_owner_is_a_group_with_its_boundary_completeness(
-        self, catalog, map_document
-    ):
-        section = map_document.partition(BEGIN)[2].partition(END)[0]
         for owner in {family.owner for family in catalog.families}:
             boundary = catalog.boundary(owner)
             state = (

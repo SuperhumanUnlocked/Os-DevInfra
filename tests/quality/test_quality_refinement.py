@@ -10,7 +10,6 @@ rule, which is the table the WO asked for.
 
 from __future__ import annotations
 
-from gepetto_devinfra.quality.catalog_map import CATALOG_MAP, context
 from tests.product_reference import reference
 
 from pathlib import Path
@@ -41,7 +40,6 @@ from tests.quality.test_quality_planner import (
     execution_context,
     snapshot_entry,
 )
-from gepetto_devinfra.quality.catalog import policy_catalog
 from tests.catalog_support import offline_catalog
 
 ROOT = reference().root
@@ -282,11 +280,6 @@ class TestWorldsIsBoundedWhileTheDigestHolds:
         assert [reason.code for reason in reasons] == [ReasonCode.CATALOG_CHANGE]
         assert not families
 
-
-
-    def test_the_map_pins_the_digest_it_was_rendered_from(self):
-        pinned = policy_catalog(context()).digest
-        assert f"Catalog policy digest (map context): `{pinned}`" in CATALOG_MAP.read_text(encoding="utf-8")
 
 
 class TestTheApTwoApThreeReplay:
