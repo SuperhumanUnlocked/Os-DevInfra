@@ -42,11 +42,11 @@ is rendered from `catalog.policy_catalog` (one canonical carrier per slot) and p
 that catalog's digest; a planning catalog is the candidate's (`candidate_catalog`).
 
 
-115 Families over 304 members and 16 owner boundaries.
+116 Families over 305 members and 16 owner boundaries.
 
-Catalog policy digest (map context): `sha256:b0cd8aa1ee0c4dec1b9e894f3f5f4d02b126ee1133d4a36ee4a13bf7ac3100d2`
+Catalog policy digest (map context): `sha256:87cdf8e3ddd171cd8ec2603c6fa521f951e89bff719816c184afcb97aaa49f2f`
 
-Catalog schema: 2; digest-bound repository addresses: 742.
+Catalog schema: 2; digest-bound repository addresses: 746.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -350,6 +350,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | slot | provider / world | Families | role | allowed roots |
 |---|---|---|---|---|
 | `epoptis.dependency_reporting.oracle` | pytest / root | epoptis.dependency_reporting | oracle | `Gepetto/Epoptis/dependency_reporting/tests` |
+| `epoptis.observer_control.oracle` | pytest / root | epoptis.observer_control | oracle | `Gepetto/EC/file_service/tests` |
 | `epoptis.real_observation_contract.non_vacuity.argv_path_resolution` | pytest / root | epoptis.real_observation_contract | non_vacuity | `Gepetto/Epoptis` |
 | `epoptis.real_observation_contract.non_vacuity.declared_interpreter` | pytest / root | epoptis.real_observation_contract | non_vacuity | `Gepetto/Epoptis` |
 | `epoptis.real_observation_contract.non_vacuity.dist_info_metadata` | pytest / root | epoptis.real_observation_contract | non_vacuity | `Gepetto/Epoptis` |
@@ -435,6 +436,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `dev.worktree_mode_observation` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 2 exact | The development snapshot translates live inode state into Git's mode vocabulary exactly as this host reports it: an untracked regular file is 100644, an untracked executable is 100755, a tracked path keeps the mode Git recorded, a deletion carries no mode at all, and an ignored path is not observed. | devinfra | 0 |
 | `e3.comms_harness_capture` | devinfra | **repo_wide** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3.CommsHarness | `Gepetto/E3/comms_harness/**` · 7 exact | The comms harness captures, tokenizes and diffs a real S1/M2/worker exchange without changing what it observes. | product-candidate | 0 |
 | `epoptis.dependency_reporting` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/Epoptis/dependency_reporting/**` · 3 exact | Dependency observation, declaration loading, world state, and rendering stay contract-bound and free of observation interference; a lockfile change re-proves declaration truth, lock currency, environment population and interpreter conformity in every uv world, and proves nothing about the consumer impact of the versions it moved. | product-candidate | DYNAMIC: 1 slots |
+| `epoptis.observer_control` | product | — | KEEP | INCOMPLETE | GLOBAL | 3 exact | Governed Observer actions preserve target binding, request integrity, bounded execution and refusal/result semantics. | product-candidate | DYNAMIC: 1 slots |
 | `epoptis.real_observation_contract` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | 3 exact | The reporter's readings of the live host are proved against it rather than against a transcript: argv is resolved through the real PATH before it is spawned, a process that never started is typed apart from one that exited non-zero, installed metadata is parsed from the environment's own `*.dist-info` and agrees with an independent reader, a declared interpreter is located on the real filesystem, and the cache three offline suites replay is a cache of a real observation and not a fake. | product-candidate | DYNAMIC: 8 slots |
 | `persistence.managed_database_lifecycle` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/persistence/**` · `Gepetto/setup.ps1` | The managed-database lifecycle stays contract-bound end to end: migrations apply linearly, one transaction per file, and never below the SQLite version floor; bootstrap, identity and classification read a DB without mutating it; seed and baseline round-trip only through the export gate; snapshot and recovery restore a verified DB under the MK resilience policy; and every framework connection carries the floor, the FK pragma and the WAL journal mode that the single-file copy paths depend on. | product-candidate | DYNAMIC: 6 slots |
 

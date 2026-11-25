@@ -66,11 +66,12 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
   - Self-tests: `tests/catalog_support.offline_catalog` resolves C1 from test-owned carriers and every other cohort from the configured reference Product's own inventory, so DevInfra names no Product test for them; `reference_catalog` is that candidate's catalog unchanged. Pure resolver cases and disposable repositories use the export's policy carriers (`with_ap4`, `ap4_carriers`).
   - `representative_catalog(context)` without the inventory refuses (`COHORT_INVENTORY_REQUIRED`). The test-justification reporter reads no Product by design (`test_justification/eligibility.py`, `load`), so its current eligibility refuses that way. `member_coverage.plant_member_stubs` (disposable T3 fixture repos) plants one tagged carrier per slot and builds its catalog from exactly those carriers.
   - `representative_catalog` accepts only a `CandidateInventory`; anything else refuses (`COHORT_INVENTORY_INVALID`). Self-tests pass test-owned inventories (`tests/catalog_support.py`).
-- **A Product ref without the slot tags cannot plan** under this export. Its slots are then empty, and the build refuses `SLOT_EMPTY: <slots> -- ... The candidate must contain the Product commit that tags them (pytest gepetto_proof("<slot>"), Node // @gepetto-proof <slot>); a Product ref without those tags cannot plan under this export.` The remedy is a candidate that contains the tag commits: Product `cda1eedd` (BL-182, every slot-table carrier tagged, the five comms-harness classes included) or a descendant. `fd06900b` (no comms-harness tags), `c4849bb6` (C1 tags only) and Product `master` at `0b2f2ef8` do not.
+- **A Product ref without the slot tags cannot plan** under this export. Empty mandatory slots refuse `SLOT_EMPTY`; unknown tags refuse under an older export that does not define them. BL-192 adds `epoptis.observer_control.oracle`: the historical BL-182 tag commits alone no longer suffice. PM1 must mark the compatible Observer Control evidence before qualification with this export. Older incompatible candidates require their previous compatible export, explicitly coordinated by PL; retained exports are not automatically selected by Product revision.
+- **Observer Control (BL-192).** `epoptis.observer_control` is E3-owned PRODUCT evidence with INCOMPLETE edges and GLOBAL fallback. Its three exact production triggers are the Observer HTTP adapter, UI DTO and control executor under `Gepetto/EC/file_service/` (`catalog_scoped.scoped_families`). Mandatory C6 slot `epoptis.observer_control.oracle` resolves independent pytest/Root oracle members from Product markers under `Gepetto/EC/file_service/tests`; no Product test paths are pinned. S1 keeps physical ownership and names the Family as a peer. Governance Families and slots are unchanged. `Gepetto/Epoptis/observer/FACT_SHEET.md` alone is positively declared prose; Rust sources and Cargo contracts retain their existing classification.
 - **Cost.** One inventory collection per catalog build: about 25–53 s measured on the Product (WO-1-D, WO-2-C), inside `INVENTORY_TIMEOUT` (110 s). A plan pays it once; each batch command pays it once more, because the executor rebuilds the plan's catalog.
 - **Policy.** Export-owned source; a tag declares membership only.
   - `COHORTS` and `SLOTS` hold, per slot: Families, role, provider, world, allowed roots, `kind`, `derivation` and `ruling` (an open PL ruling).
-  - C1's six slots are in `proof_slots.C1_SLOTS`. The 197 AP-4 slots are maintained policy data in `catalog_slots.SLOT_ROWS`. `D:/Gepetto_PM/BL-182_Slot_Table.csv` lists their carriers (one row per carrier; several carriers may share a slot).
+  - C1's six slots are in `proof_slots.C1_SLOTS`. The 198 AP-4 slots are maintained policy data in `catalog_slots.SLOT_ROWS`. `D:/Gepetto_PM/BL-182_Slot_Table.csv` is the historical BL-182 carrier ledger (one row per carrier; several carriers may share a slot). Current membership, including the later BL-192 Observer slot, resolves from Product markers under the export's policy.
   - There are no policy gates (R3).
   - `validate_policy` refuses a malformed entry (`SLOT_POLICY_INVALID`) before any use.
 - **Generic mechanism (BL-182 AP-4 R1).** A cohort is policy data alone: its slots, and for C1 its owner root and triggers. There is no per-cohort builder.
@@ -151,7 +152,7 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
   `.venv/Scripts/python.exe -m gepetto_devinfra.quality.slot_delta --product-root <root> --python <root>/.venv/Scripts/python.exe --base <commit> --json <out.json> [--base-python <python>] [--scratch <dir>]`
   - Prints the human summary on stdout and writes the JSON (`gepetto.slot_delta/1`, sorted keys and lists, byte-identical on a rerun) atomically to `--json`.
   - Exit 0 for every completed report, whatever it contains. Exit 2, with `slot_delta: no report: <reason>` on stderr and no JSON written, when either inventory or the base checkout cannot be produced.
-- **What it compares.** The candidate is the Product root as it stands: HEAD, index and worktree, collected by `consumer_nodes.collect_inventory`. The base is the `--base` commit. Both are full inventories, collected with `admit_undefined=True` so that an undefined but well-formed slot id is reported rather than refused. Every one of the defined slots (`proof_slots.SLOTS`: 6 C1 + 197 AP-4 = 203) is covered, whatever its cohort mode. A tag slot's members are the nodes tagged with it. A root slot's members are every collected node of its world under its root, as `proof_slots` resolves them. Node test files are members by their header (`node:<path>`). Python nodes are `<world>:<node id>`.
+- **What it compares.** The candidate is the Product root as it stands: HEAD, index and worktree, collected by `consumer_nodes.collect_inventory`. The base is the `--base` commit. Both are full inventories, collected with `admit_undefined=True` so that an undefined but well-formed slot id is reported rather than refused. Every one of the defined slots (`proof_slots.SLOTS`: 6 C1 + 198 AP-4 = 204) is covered, whatever its cohort mode. A tag slot's members are the nodes tagged with it. A root slot's members are every collected node of its world under its root, as `proof_slots` resolves them. Node test files are members by their header (`node:<path>`). Python nodes are `<world>:<node id>`.
 - **Per slot** (a slot is listed only if something changed): nodes removed, nodes added, and the state on each side (`empty`, `tier_b_only` or `runnable`), with these flags:
   - `became_empty` / `became_non_empty`;
   - `tier_changed`: wholly `tier_b` on one side and has runnable nodes on the other.
@@ -262,7 +263,7 @@ its record, a dissolved parent leaves the catalog with it and its successors are
 `MERGE` / `RETIRE` leave the catalog, so no live Family carries them. One declaration,
 `catalog.py::FAMILY_DISPOSITIONS` (`catalog.py:541`); an id there naming no live Family
 refuses the catalog. It is catalog identity (it moves the digest) and **not a planner
-input**. Live: KEEP 96 · RECLASSIFY 11 · NARROW 2 · SPLIT 1.
+input**. Live: KEEP 97 · RECLASSIFY 11 · NARROW 2 · SPLIT 1.
 
 **Split evidence and ownership.** Current Family IDs, physical selectors and repository-world projections are owned by the catalog, generated map and `REPOSITORY_WORLDS.md`. Retired Families `dev.ownership_ratchet` and `dev.consumer_map_parity` must never be requested as new WO evidence. The active planner, T3 ownership census and direct DevInfra tests now own the relevant checks; `tools/check_import_boundaries.py` remains a separately authorized T0/quality probe.
 
@@ -279,9 +280,9 @@ them does not load.
 `complete=False`: `E3` (`catalog.py::representative_catalog`). Only a
 `complete=True` boundary can contain a T2; under an incomplete boundary a surface falls
 through to domain-GLOBAL (the matching Family's domain) or GLOBAL (§4). `S1` is complete
-over its blocking Families **and** four M2 peers (`catalog.py:573`, `S1_BOUNDARY_PEERS`):
-the S1-located evidence of M2 governance enforcement stays M2's by property, so the S1
-partition holds only with it.
+over its blocking Families **and** four M2 peers plus the E3 Observer Control peer
+(`catalog.S1_BOUNDARY_PEERS`). S1 hosts their transports; semantic ownership stays with
+M2 governance and E3 Observer Control, so the S1 partition includes their evidence.
 
 **Exact triggers outside a boundary.** `Gepetto/EC/caddy/Caddyfile` lies under no
 boundary prefix and is mapped by exact trigger in two Families, one per thing its bytes
@@ -1031,7 +1032,7 @@ holds it.
 - **T0 makes no completeness claim and no plan.** It is a wrapper label with a basetemp
   and a heuristic, nothing more. It cannot satisfy T1/T2.
 - **`peer_family_ids` is populated for `S1` only.** `planner.py:1531` unions a contained
-  owner's peers into the selection. The S1 boundary names four M2 Families whose evidence
+  owner's peers into the selection. The S1 boundary names M2 and E3 Families whose evidence
   lives under its prefix (`catalog.py:573`, `S1_BOUNDARY_PEERS`); every other
   `OwnerBoundary` passes `()` (`catalog.py:617-626` for the nine capability boundaries,
   `:683`, `:719`, `:729`, `:732-734`). A peer is evidence located in the owner, never

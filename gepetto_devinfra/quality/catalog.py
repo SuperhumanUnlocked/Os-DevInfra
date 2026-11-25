@@ -574,11 +574,11 @@ FAMILY_DISPOSITIONS: dict[str, Disposition] = {
     "dev.session_write_boundary": Disposition.NARROW,
 }
 
-# BL-147 AP-2 S1 partition (census 6.2). The S1-located evidence of M2 governance
-# enforcement stays M2-owned (P5: the oracle protects M2 policy that S1 only
-# hosts); these four M2 Families are the minimal set claiming its seven paths and
-# all 102 of its nodes, so the S1 boundary names them as peers.
+# S1 hosts M2 governance enforcement and E3 Observer control transport. Semantic
+# ownership stays with those domains; S1's complete partition includes their
+# evidence as peers rather than claiming it as S1-owned.
 S1_BOUNDARY_PEERS: tuple[str, ...] = (
+    "epoptis.observer_control",
     "governance.ops_authorization",
     "governance.session_approval_poll",
     "m2.displaced_s1_evidence",

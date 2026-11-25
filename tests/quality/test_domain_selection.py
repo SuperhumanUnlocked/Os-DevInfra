@@ -5,7 +5,8 @@ design keeps has a fixture that makes it fire. `TestBoundedRules`: every new
 bounded rule, each beside the edge where it must still fail closed.
 `TestPackageRule` / `TestDependencyDeltas`: a lock move resolves package ->
 Family per world (PL R4, F-A). `TestExpectedShapes`: the design's §7 table,
-pinned at the values measured -- a drift is a visible diff, never a tuning.
+pinned to the measured baselines plus explicit catalog ownership changes -- a
+drift is a visible diff, never a tuning.
 """
 
 from __future__ import annotations
@@ -372,8 +373,11 @@ def _bl159_paths() -> tuple[str, ...]:
 
 
 class TestExpectedShapes:
-    """Design §7, pinned at the measured values (actual vs expected in the WO-4-C
-    report). A change here is a planner change and must be reported as one."""
+    """Design §7 baselines plus explicitly declared catalog ownership changes.
+
+    The original measurements are in WO-4-C. Later expected deltas require
+    qualification against the final candidate; a changed pin is reported.
+    """
 
     def test_bl159(self, catalog):
         paths = _bl159_paths()
@@ -391,7 +395,9 @@ class TestExpectedShapes:
         # -1 the retired capability guard of the swept owner.
         # -1 BL-163 AP-4: the retired declaration-honesty guard (`dev.quality_catalog.s1`/`.reporting`/`.persistence`) of the swept owner.
         # -4 BL-163 AP-5: map parity, the catalog guard and its two scoped guards (E1/E2).
-        assert len(result.family_ids) == 65
+        # BL-192: S1 containment also carries the E3 Observer Control peer.
+        assert "epoptis.observer_control" in result.family_ids
+        assert len(result.family_ids) == 66
 
     def test_f150_02(self, catalog):
         result = plan(
@@ -410,7 +416,9 @@ class TestExpectedShapes:
         # +1 s1.residual_tests: the S1 owner sweep runs its whole folder.
         # -1 BL-163 AP-4: the retired declaration-honesty guard (`dev.quality_catalog.s1`/`.reporting`/`.persistence`) of the swept owner.
         # -3 BL-163 AP-5: map parity, the catalog guard and the inventory guard (E1/E2).
-        assert len(result.family_ids) == 42
+        # BL-192: S1 containment also carries the E3 Observer Control peer.
+        assert "epoptis.observer_control" in result.family_ids
+        assert len(result.family_ids) == 43
 
     def test_dev_lanes_core_is_unchanged(self,catalog):
         from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
@@ -444,7 +452,9 @@ class TestExpectedShapes:
         # -6 the retired capability guards of the importers' owners.
         # -1 BL-163 AP-4: the retired declaration-honesty guard (`dev.quality_catalog.s1`/`.reporting`/`.persistence`) of the swept owner.
         # -4 BL-163 AP-5: map parity, the catalog guard and its two scoped guards (E1/E2).
-        assert len(result.family_ids) == 74
+        # BL-192: the swept S1 owner also carries its E3 Observer Control peer.
+        assert "epoptis.observer_control" in result.family_ids
+        assert len(result.family_ids) == 75
 
 
 class TestTransitiveMovesThroughAMovedParent:

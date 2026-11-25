@@ -474,6 +474,24 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             evidence_category=EvidenceCategory.PRODUCT,
             observation_scope=ObservationScope.NOT_ASSESSED,
         ),
+        EvidenceFamily(
+            schema_version=SCHEMA_VERSION,
+            id="epoptis.observer_control",
+            property="Governed Observer actions preserve target binding, request integrity, bounded execution and refusal/result semantics.",
+            owner="E3",
+            evidence_category=EvidenceCategory.PRODUCT,
+            observation_scope=ObservationScope.NOT_ASSESSED,
+            triggers=(
+                "Gepetto/EC/file_service/adapters/http_endpoints_ops_observer.py",
+                "Gepetto/EC/file_service/dtos/ui/observer.py",
+                "Gepetto/EC/file_service/observer_control_executor.py",
+            ),
+            edge_quality=EdgeQuality.INCOMPLETE,
+            fallback="GLOBAL",
+            semantic_proof_required=True,
+            non_vacuity_required=False,
+            members=(),
+        ),
         # BL-133 AP-4.5 WO-3. The shared persistence framework — the one engine
         # over all three managed DBs (registry, governance, access) — owned no
         # Family at all. Every change under it planned `UNMAPPED_CHANGED_PATH`
