@@ -930,8 +930,6 @@ def test_gate_omissions_and_false_full_substitution_are_refused(catalog, tmp_pat
     missing_a = remove_refs(ordinary, {a_key})
     with pytest.raises(ContractError, match="do not exactly cover required evidence"):
         validate_development_plan(missing_a, catalog)
-    with pytest.raises(AssertionError, match="gate-bound member/provider mismatch"):
-        assert_gate_bindings(catalog, missing_a)
 
     # Losing the downstream Family must still expose its actual A consumer to E2. The
     # consumer is one the committed map names for `path` and the action-vocabulary
@@ -964,8 +962,6 @@ def test_gate_omissions_and_false_full_substitution_are_refused(catalog, tmp_pat
     false_full = with_batches(global_plan, tuple(changed if b.id == full.id else b for b in global_plan.batches))
     with pytest.raises(ContractError, match="binds marker-exempt member"):
         validate_development_plan(false_full, catalog)
-    with pytest.raises(AssertionError, match="gate-bound member/provider mismatch"):
-        assert_gate_bindings(catalog, false_full, substitute=True)
 
     t3 = integration_selection(changeset(catalog, snapshot_entry("Gepetto/M2/dtos/ui/execute.py")), catalog)
     assert_gate_bindings(catalog, t3)

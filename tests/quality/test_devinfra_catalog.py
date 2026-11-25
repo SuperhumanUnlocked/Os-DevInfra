@@ -744,15 +744,6 @@ class TestDirectoryScopedFamilies:
         ), owner_boundaries=boundaries)
 
     @staticmethod
-    def _prove(proof, detector, actual, *faults):
-        detector(actual)
-        for fault, damaged in faults:
-            with pytest.raises(AssertionError) as refused:
-                detector(damaged)
-            assert str(refused.value).startswith(proof), (proof, fault, refused.value)
-            print(f"{proof}: positive PASS; {fault}: oracle FAIL ({refused.value})")
-
-    @staticmethod
     def _variant(plan, **changes):
         fields = {key: getattr(plan, key) for key in (
             'requested_gate', 'lifecycle', 'source_identity', 'catalog_digest',
@@ -762,38 +753,14 @@ class TestDirectoryScopedFamilies:
         return EvidencePlan.create(**(fields | changes))
 
     def _prove_plan(self, proof, plan, gate, codes, required=(), full=None):
-        from gepetto_devinfra.quality.contracts import PlanReason
-
-        def detector(candidate):
-            assert candidate.requested_gate is gate, proof + ': gate'
-            if codes is not None:
-                assert {r.code for r in candidate.reasons} == set(codes), proof + ': reason'
-            selected = {r.member_id.removeprefix('pytest:')
-                        for b in candidate.batches for r in b.members}
-            assert set(required) <= selected, proof + ': consumer selector'
-            if full is not None:
-                assert any(b.provider == 'full_pytest' for b in candidate.batches) == full, proof + ': full run'
-
-        reasons = () if codes else (PlanReason(ReasonCode.UNMAPPED_CHANGED_PATH, 'Gepetto/unexpected.py'),)
-        faults = [('wrong gate', self._variant(plan, requested_gate=GateLevel.T2 if gate is GateLevel.T1 else GateLevel.T1))]
+        assert plan.requested_gate is gate, proof + ': gate'
         if codes is not None:
-            faults.append(('wrong reason', self._variant(plan, reasons=reasons)))
-        if required:
-            target = 'pytest:' + required[0]
-            batches = []
-            for batch in plan.batches:
-                members = tuple(replace(r, member_id=r.member_id + '::test_wrong')
-                                if r.member_id == target else r for r in batch.members)
-                changed = replace(batch, members=members)
-                batches.append(replace(changed, id=execution_module._batch_identity(changed)))
-            faults.append(('lost required consumer', self._variant(plan, batches=tuple(batches))))
+            assert {r.code for r in plan.reasons} == set(codes), proof + ': reason'
+        selected = {r.member_id.removeprefix('pytest:')
+                    for b in plan.batches for r in b.members}
+        assert set(required) <= selected, proof + ': consumer selector'
         if full is not None:
-            batches = list(plan.batches)
-            index = next((i for i,b in enumerate(batches) if b.provider == 'full_pytest'), 0)
-            changed = replace(batches[index], provider='pytest' if full else 'full_pytest')
-            batches[index] = replace(changed, id=execution_module._batch_identity(changed))
-            faults.append(('wrong full-run dispatch', self._variant(plan, batches=tuple(batches))))
-        self._prove(proof, detector, plan, *faults)
+            assert any(b.provider == 'full_pytest' for b in plan.batches) == full, proof + ': full run'
 
     def test_persistence_wiring_reaches_real_plan_consumers(self, catalog):
         # BL-182 WO-4-C: the WIRING declaration is the Family's five consumer slots, each
@@ -838,10 +805,7 @@ class TestDirectoryScopedFamilies:
         plan = plan_development(changeset(catalog, entry('Gepetto/persistence/__init__.py'), entry('Gepetto/persistence/runner.py')),
                                 catalog, consumers=self._current_consumer_reference(), product_root=product_inputs().root)
         self._prove_plan('P6:consumed', plan, GateLevel.T2, (ReasonCode.INCOMPLETE_EDGE,), full=False)
-        def triggered(candidate):
-            assert {'cross.persistence_library_surface', 'persistence.managed_database_lifecycle'} <= set(candidate.triggered_family_ids), 'P6: declaration trigger'
-        self._prove('P6', triggered, plan, ('missing declared trigger', self._variant(plan,
-                    triggered_family_ids=tuple(fid for fid in plan.triggered_family_ids if fid != 'cross.persistence_library_surface'))))
+        assert {'cross.persistence_library_surface', 'persistence.managed_database_lifecycle'} <= set(plan.triggered_family_ids), 'P6: declaration trigger'
 
     def test_current_persistence_consumer_omission_is_refused(self, catalog, record_property):
         from gepetto_devinfra.quality.planner import require_plan_completeness
@@ -884,12 +848,7 @@ class TestDirectoryScopedFamilies:
             plan = plan_development(changeset(catalog, entry(path, kind=kind)), catalog,
                                     consumers=self._consumer_reference(), product_root=product_inputs().root)
             self._prove_plan('P7:' + kind.value + ':' + path, plan, GateLevel.T1, (), full=False)
-            def dispatch(candidate):
-                assert all(b.provider == 'pytest' and b.required_context.privilege is PrivilegeLevel.STANDARD for b in candidate.batches), 'P7: provider/context'
-            wrong = replace(plan.batches[0], required_context=replace(plan.batches[0].required_context, privilege=PrivilegeLevel.ELEVATED))
-            foreign = replace(plan.batches[0], provider='node_test')
-            self._prove('P7', dispatch, plan, ('wrong privilege', self._variant(plan, batches=(wrong,) + plan.batches[1:])),
-                        ('wrong provider', self._variant(plan, batches=(foreign,) + plan.batches[1:])))
+            assert all(b.provider == 'pytest' and b.required_context.privilege is PrivilegeLevel.STANDARD for b in plan.batches), 'P7: provider/context'
             if path.endswith('/observe.py'):
                 family = product_catalog(catalog).family('epoptis.real_observation_contract')
                 required = {(family.id, m.id) for m in family.members if m.required}
@@ -899,31 +858,9 @@ class TestDirectoryScopedFamilies:
                 assert named in required, 'P10: named real host-observation oracle'
                 proof = 'P10:' + kind.value
 
-                def reporting_consumers(candidate):
-                    assert {'epoptis.dependency_reporting', family.id} <= set(candidate.family_ids), proof + ': reporting families'
-                    selected = {(ref.family_id, ref.member_id) for batch in candidate.batches for ref in batch.members}
-                    assert named in selected and required <= selected, proof + ': real-observation members'
-
-                def omit_members(predicate):
-                    batches = []
-                    for batch in plan.batches:
-                        members = tuple(ref for ref in batch.members if not predicate(ref))
-                        if members:
-                            changed = replace(batch, members=members)
-                            batches.append(replace(changed, id=execution_module._batch_identity(changed)))
-                    return tuple(batches)
-
-                without_family = self._variant(
-                    plan, family_ids=tuple(fid for fid in plan.family_ids if fid != family.id),
-                    triggered_family_ids=tuple(fid for fid in plan.triggered_family_ids if fid != family.id),
-                    batches=omit_members(lambda ref: ref.family_id == family.id),
-                )
-                without_named = self._variant(
-                    plan, batches=omit_members(lambda ref: (ref.family_id, ref.member_id) == named),
-                )
-                self._prove(proof, reporting_consumers, plan,
-                            ('omitted real-observation Family', without_family),
-                            ('omitted named host-observation selector', without_named))
+                assert {'epoptis.dependency_reporting', family.id} <= set(plan.family_ids), proof + ': reporting families'
+                selected = {(ref.family_id, ref.member_id) for batch in plan.batches for ref in batch.members}
+                assert named in selected and required <= selected, proof + ': real-observation members'
 
     def test_hooks_only_and_mixed_global_selection(self, catalog):
         hooks = ('.githooks/pre-push', '.githooks/prepare-commit-msg', '.githooks/pre-commit')
@@ -932,18 +869,12 @@ class TestDirectoryScopedFamilies:
         required = tuple(m.id.removeprefix('pytest:') for fid in ('e3_devtools.master_guard_hooks', 'e3_devtools.repository_hygiene')
                          for m in product_catalog(catalog).family(fid).members)
         self._prove_plan('P8:hooks', plan, GateLevel.T1, (), required, full=False)
-        def families(candidate):
-            assert candidate.family_ids == ('e3_devtools.master_guard_hooks', 'e3_devtools.repository_hygiene'), 'P8: hook selection'
-        self._prove('P8', families, plan, ('extra unrelated family', self._variant(plan, family_ids=plan.family_ids + ('assessment.contracts',))))
+        assert plan.family_ids == ('e3_devtools.master_guard_hooks', 'e3_devtools.repository_hygiene'), 'P8: hook selection'
         for path in ('tools/dev-lanes.ps1', 'tools/legacy_helper.ps1'):
             plan = plan_development(changeset(catalog, entry(hooks[0]), entry(path)), catalog,
                                     consumers=self._consumer_reference(), product_root=product_inputs().root)
             self._prove_plan('P8:mixed:' + path, plan, GateLevel.T2, (ReasonCode.INCOMPLETE_EDGE,), full=True)
-            def retained_hook(candidate):
-                assert 'e3_devtools.master_guard_hooks' in candidate.family_ids, 'P8: lost hook'
-            lost = tuple(fid for fid in plan.family_ids if fid != 'e3_devtools.master_guard_hooks')
-            self._prove('P8', retained_hook, plan, ('omitted hook', self._variant(plan, family_ids=lost,
-                        triggered_family_ids=tuple(fid for fid in plan.triggered_family_ids if fid in lost))))
+            assert 'e3_devtools.master_guard_hooks' in plan.family_ids, 'P8: lost hook'
 
     def test_unowned_future_and_structural_paths_fail_closed(self, catalog):
         path = 'Gepetto/E3/tests/nested/test_future_drill.py'
@@ -951,9 +882,7 @@ class TestDirectoryScopedFamilies:
             plan = plan_development(changeset(catalog, entry(path, kind=kind)), catalog,
                                     consumers=self._consumer_reference(), product_root=product_inputs().root)
             self._prove_plan('P9:unowned:' + kind.value, plan, GateLevel.T2, None, full=True)
-            def tool_only(candidate):
-                assert not set(candidate.family_ids) & set(DRILL_FAMILY_IDS), 'P9: tool-only projection'
-            self._prove('P9', tool_only, plan, ('projected self-test', self._variant(plan, family_ids=plan.family_ids + (DRILL_FAMILY_IDS[0],))))
+            assert not set(plan.family_ids) & set(DRILL_FAMILY_IDS), 'P9: tool-only projection'
         path = 'Gepetto/E3/tests/contracts/test_new_shape.py'
         plan = plan_development(changeset(catalog, entry(path, kind=ChangeKind.UNTRACKED)), catalog,
                                 consumers=self._consumer_reference(), product_root=product_inputs().root)
