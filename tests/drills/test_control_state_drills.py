@@ -507,16 +507,6 @@ def _driver_timeouts() -> dict[str, int]:
     return {key: int(value) for key, value in re.findall(r"'([a-z0-9-]+)'\s*=\s*(\d+)", block.group(1))}
 
 
-def test_the_driver_timeout_table_declares_a_floor_for_every_site() -> None:
-    table = _driver_timeouts()
-    assert set(table) == {"git", "git-network", "python", "python-t3-batch"}
-    assert all(value > 0 for value in table.values())
-    # One T3 batch runs its own provider bound (3600 s floor) inside the child;
-    # the driver's bound sits above it, so the inner one always fires first.
-    assert table["python-t3-batch"] > 3600
-    assert table["git-network"] >= table["git"]
-
-
 def test_a_hung_child_is_killed_with_its_tree_and_the_run_keeps_its_phase(
     lane: DrillRepo,
 ) -> None:
@@ -529,6 +519,13 @@ def test_a_hung_child_is_killed_with_its_tree_and_the_run_keeps_its_phase(
     import sys
 
     from tests.drills.drill_harness import LANE_ROOT, PWSH, process_gone
+
+    table = _driver_timeouts()
+    assert set(table) == {"git", "git-network", "python", "python-t3-batch"}
+    assert all(value > 0 for value in table.values())
+    # The driver's bound must leave room for the provider's own 3600 s floor.
+    assert table["python-t3-batch"] > 3600
+    assert table["git-network"] >= table["git"]
 
     lane.write_integrate_state(branch=TARGET, return_branch=RETURN_BRANCH, phase="VERIFIED")
     state_before = lane.control_state_path().read_bytes()

@@ -489,8 +489,10 @@ class TestConcurrency:
             connection.close()
 
     def test_a_reader_is_not_blocked_by_an_open_write_transaction(self, db):
-        """The property WAL is chosen for: the report a gate is about to print
-        must not wait on another lane's write."""
+        """A report can read committed data while another lane holds a write.
+
+        This checks concurrency behavior, not which journal mode supplies it.
+        """
         record_batch_unguarded(timing(5.0), path=db)
         writer = connect(db)
         reader = connect(db)

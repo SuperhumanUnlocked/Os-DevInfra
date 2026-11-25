@@ -6,9 +6,7 @@ from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
 
-import sys
 from tests.catalog_fixture import replace
-from pathlib import Path
 
 import pytest
 
@@ -36,7 +34,7 @@ from tests.quality import (
     assert_global_substitution_shape,
     planned_with_additions,
 )
-from tests.catalog_support import offline_catalog, slot_member_ids, slot_runs
+from tests.catalog_support import offline_catalog, slot_runs
 
 #: BL-147 AP-4 WO-4-C (F-B): a module the Assessment world executes adds that
 #: world's batch; nothing else may join a bounded plan.
@@ -200,6 +198,8 @@ class TestM2ConsumerMembers:
             "Gepetto/M2/service.py",
         ))
         assert {batch.provider for batch in plan.batches} <= BOUNDED_PROVIDERS
+        assert slot_runs(catalog, plan, "m2.config_dynamic_endpoint",
+                         "m2.config_dynamic_endpoint.oracle")
 
 
 class TestPortsIsNoLongerAnM2Surface:
@@ -213,8 +213,8 @@ class TestPortsIsNoLongerAnM2Surface:
     members it paid for included no M2 evidence that the Family's own oracles
     did not already carry.
 
-    Both directions are asserted. A future edit that re-adds the claim fails the
-    first; one that quietly drops the M2 property's real coverage fails the last.
+    Bootstrap selection stays bounded here; the service plan's M2 oracle is
+    checked by TestM2ConsumerMembers.
     """
 
     PORTS = "Gepetto/EC/bootstrap/tests/test_ports.py"
@@ -231,24 +231,6 @@ class TestPortsIsNoLongerAnM2Surface:
         assert sum(len(batch.members) for batch in ports.batches) == sum(
             len(batch.members) for batch in sibling.batches
         )
-
-    def test_the_m2_half_of_the_port_contract_is_still_proven(self, catalog):
-        """What the removal must not have cost.
-
-        The property is `GEPETTO_M2_PORT` precedence, and it is proven on the M2
-        side by an ORACLE of this very Family -- which is why the bootstrap
-        claim was removable rather than merely expensive.
-        """
-        # BL-182 WO-4-C: that ORACLE is the Family's oracle slot, not a pinned file.
-        family_id, slot_id = "m2.config_dynamic_endpoint", "m2.config_dynamic_endpoint.oracle"
-        oracles = [m for m in catalog.family(family_id).members if m.id in slot_member_ids(family_id, slot_id)]
-        assert oracles and all(m.role is MemberRole.ORACLE and m.required for m in oracles)
-        plan = plan_development(
-            changeset(catalog, entry("Gepetto/M2/service.py")), catalog,
-            product_root=reference().root,
-        )
-        assert slot_runs(catalog, plan, family_id, slot_id)
-
 
 class TestM2Planning:
     def test_bounded_complete_change_selects_exact_family(self, catalog):

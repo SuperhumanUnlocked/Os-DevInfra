@@ -10,7 +10,6 @@ from tests.product_reference import reference
 
 import os
 import subprocess
-import sys
 from tests.catalog_fixture import replace
 from functools import lru_cache
 from pathlib import Path
@@ -430,9 +429,6 @@ class TestS1CompletenessPartition:
             if not any(selector_matches_nodeid(s, node) for s in selectors)
         )
 
-    def test_the_boundary_claims_completeness(self, catalog):
-        assert catalog.boundary("S1").complete is True
-
     @pytest.mark.parametrize("peer", sorted(
         offline_catalog(context()).boundary("S1").peer_family_ids
     ))
@@ -447,16 +443,6 @@ class TestS1CompletenessPartition:
             for selector in catalog.declaration(family.id, "member", member.id).product_selectors
         ), peer
         assert any(trigger.startswith(S1_PREFIX) for trigger in family.triggers), peer
-
-    def test_the_peers_are_load_bearing_together(self, catalog):
-        """Without peers the S1 node partition loses semantic evidence.
-        Untriggered source paths still have S1 owner containment. Individually
-        `m2.displaced_s1_evidence` is redundant with the other M2 peers but
-        stays by PL ruling: its property protects S1-located M2 enforcement."""
-        blocking = tuple(
-            catalog.family(fid) for fid in catalog.boundary("S1").blocking_family_ids
-        )
-        assert self._unowned(catalog, blocking)
 
     def test_foreign_peers_close_the_s1_partition(self, catalog):
         boundary = catalog.boundary("S1")

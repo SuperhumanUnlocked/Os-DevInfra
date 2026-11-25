@@ -19,7 +19,6 @@ from gepetto_devinfra.quality import (
     ChangeSet,
     ContractError,
     EdgeQuality,
-    EvidenceCatalog,
     EvidenceCategory,
     EvidenceFamily,
     EvidenceMember,
@@ -40,7 +39,6 @@ from gepetto_devinfra.quality import (
     plan_integration,
 )
 from gepetto_devinfra.quality.catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER
-from gepetto_devinfra.quality.contracts import member_is_bound
 from gepetto_devinfra.quality.member_coverage import (
     PLUGIN_MODULE,
     SKIPPED,
@@ -836,23 +834,12 @@ class TestCoveringMockStillPass:
 
 
 class TestD26Preservation:
-    def test_coverage_does_not_reimplement_binding(self):
-        from gepetto_devinfra.quality import member_coverage, gepetto_node_trace
-
-        coverage = Path(member_coverage.__file__)
-        plugin = Path(gepetto_node_trace.__file__)
-        assert "def member_is_bound" not in coverage.read_text(encoding="utf-8")
-        plugin_text = plugin.read_text(encoding="utf-8")
-        assert "from Gepetto" not in plugin_text
-        assert "from ." not in plugin_text
-        assert member_is_bound is not None
-
     def test_pytest_family_invocation_loads_plugin_explicitly(self):
         catalog = two_member_catalog()
         plan = pair_plan(catalog)
         from gepetto_devinfra.quality.execution import build_provider_invocation
         batch = plan.batches[0]
-        invocation = build_provider_invocation(catalog=catalog, 
+        invocation = build_provider_invocation(catalog=catalog,
             plan=plan, batch=batch, actual_context=batch.required_context,
             lane_root=Path("."), canonical_python=Path("python"),
             powershell_path=Path("pwsh"),

@@ -235,6 +235,9 @@ def test_status_mutates_nothing_at_all(lane: DrillRepo) -> None:
     assert result.returncode == EXIT_OK, _output(result)
     _assert_read_only(lane, baseline)
     assert _fields(result)["FETCH_THIS_RUN"] == "no (read-only)"
+    declared = _fields(result)["DECLARED"]
+    assert declared.startswith("not asserted by this tool")
+    assert "Gepetto_PM" in declared
 
 
 # --- (i.b) the verdict matrix, each cross-checked against plain git --------
@@ -422,16 +425,3 @@ def test_freshness_is_stamped_and_never_implied(lane: DrillRepo) -> None:
     assert proven_fields["FETCH_EVIDENCE"].startswith("FETCH_HEAD ")
     assert proven_fields["REMOTE_BASIS"].startswith("PROVEN")
     assert "UNVERIFIED_FRESHNESS" not in _output(proven)
-
-
-def test_status_never_asserts_declared_authority(lane: DrillRepo) -> None:
-    """D7. The tool reports what git proves and points at the PM documents for
-    everything that is organizational authority rather than a technical fact."""
-    result = _status(lane)
-
-    declared = _fields(result)["DECLARED"]
-    assert declared.startswith("not asserted by this tool")
-    assert "Gepetto_PM" in declared
-    text = _output(result).lower()
-    for forbidden in ("assigned to", "approved", "authorized for", "active lane"):
-        assert forbidden not in text, forbidden

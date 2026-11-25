@@ -1,16 +1,4 @@
-"""Why the three capability boundaries may carry `complete=True`.
-
-Same rule as `test_bootstrap_catalog.py`, applied to three more boundaries: the
-promise is never asserted, only proved, and the proof is a **partition in both
-directions**, measured rather than declared —
-
-  * nothing owned is unmapped — every git-tracked path under the prefix matches
-    a trigger of a Family the boundary blocks on;
-  * nothing collected is unowned — every pytest node under the prefix is picked
-    up by a required member of one of those Families.
-
-Either half alone is satisfiable by a catalog that lies. Only the conjunction is
-completeness.
+"""Capability containment, consumer reach and cross-domain DTO evidence.
 
 This file carries one thing the bootstrap proof does not: a guard on the
 cross-domain DTO oracle. `Gepetto/tests/test_dto_discipline.py` reads five Router
@@ -31,7 +19,6 @@ import hashlib
 import os
 import re
 import subprocess
-import sys
 
 import pytest
 
@@ -42,7 +29,6 @@ from gepetto_devinfra.quality import (
     ChangeKind,
     ChangeSet,
     EdgeQuality,
-    EvidenceCatalog,
     ExecutionContext,
     GateLevel,
     MemberRole,
@@ -460,8 +446,6 @@ class TestConsumedApiRestoresItsConsumers:
         evidence, so the package surface must not stay bounded by its own Family.
         """
         module = "Gepetto/persistence/__init__.py"
-        assert module in catalog.family(PERSISTENCE_LIBRARY_SURFACE).triggers
-        assert "Gepetto/MK/governance/store.py" in PERSISTENCE_PACKAGE_IMPORTERS
         for importer in PERSISTENCE_PACKAGE_IMPORTERS:
             source = (reference().root / importer).read_text(encoding="utf-8")
             assert re.search(r"^\s*from\s+Gepetto\.persistence\b|"

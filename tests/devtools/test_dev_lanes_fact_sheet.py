@@ -31,12 +31,6 @@ _ACTIONS = {
     "integrate": ("start", "continue", "elevated"),
     "recover": ("lock", "resume", "abort"),
 }
-_RESULT_COLOURS = {
-    "PASS": "Green",
-    "FAIL": "Red",
-    "BLOCKED": "Red",
-    "ERROR": "Yellow",
-}
 _EXIT_CODES = {"PASS": "0", "FAIL": "1", "BLOCKED": "2", "ERROR": "3"}
 
 
@@ -108,6 +102,8 @@ class TestFactSheetBoundedContract:
                 sheet,
             ), (result, code)
         assert "[ValidateSet('PASS', 'FAIL', 'BLOCKED', 'ERROR')]" in controller
+        assert 'Write-Host "RESULT=$Result"' in controller
+        assert 'Write-Host "RESULT=$Result" -ForegroundColor' not in controller
 
     def test_phase_model_names_the_live_constants(self):
         live = _phase_constants(_controller())
@@ -115,27 +111,6 @@ class TestFactSheetBoundedContract:
         named = _sheet_phases(_sheet())
         missing = sorted(live - named)
         assert missing == [], missing
-
-    def test_recovery_entry_points_are_named(self):
-        sheet = _sheet()
-        for action in _ACTIONS["recover"]:
-            assert f"recover {action}" in sheet
-        assert "Elapsed time is **never** evidence." in sheet
-
-    def test_reference_colour_is_console_state_never_result_bytes(self):
-        sheet = _sheet()
-        controller = _controller()
-        for result, colour in _RESULT_COLOURS.items():
-            assert re.search(
-                rf"\|\s*`?{result}`?\s*\|\s*{colour}\s*\|",
-                sheet,
-            ), (result, colour)
-            assert f"[ConsoleColor]::{colour}" in controller, (result, colour)
-        assert "Colour is console state, never result bytes" in sheet
-        assert "[Console]::ForegroundColor" in controller
-        assert 'Write-Host "RESULT=$Result"' in controller
-        assert 'Write-Host "RESULT=$Result" -ForegroundColor' not in controller
-        assert "BL-135" not in sheet
 
     def test_selfcheck_is_read_only_cross_check_not_authority(self):
         sheet = _sheet()

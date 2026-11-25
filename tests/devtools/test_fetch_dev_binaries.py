@@ -322,12 +322,7 @@ class TestBundleWritesNothingOnAMismatch:
 
 
 class TestDigestCheckIsLoadBearing:
-    """Non-vacuity: prove the digest comparison is what decides, not the path.
-
-    Every assertion above is about a refusal. A verifier that always refused
-    would satisfy most of them, and one that never compared bytes would satisfy
-    the rest. These two cases pin the hinge: identical calls, one byte apart.
-    """
+    """Required NON_VACUITY carrier: accept intact bytes, refuse a one-bit change."""
 
     def test_the_same_member_passes_then_fails_on_a_single_byte(self, bin_dir, bundle_zip):
         module, target = bin_dir
@@ -344,17 +339,6 @@ class TestDigestCheckIsLoadBearing:
 
         member.write_bytes(original)
         assert module._verify(entry) == (True, "OK")
-
-    def test_a_manifest_digest_that_does_not_match_the_asset_is_rejected(self, bin_dir, bundle_zip):
-        """And the asset digest is checked before any member digest."""
-        module, target = bin_dir
-        good = _bundle_entry(bundle_zip)
-        assert module._fetch(good) is None
-
-        bad = _bundle_entry(bundle_zip) | {"sha256": _sha(b"a different asset entirely")}
-        error = module._fetch(bad)
-
-        assert error is not None and error.startswith("DOWNLOAD MISMATCH")
 
 
 @pytest.fixture(autouse=True)

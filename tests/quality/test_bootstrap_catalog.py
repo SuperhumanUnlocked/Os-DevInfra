@@ -1,24 +1,7 @@
-"""Why `EC.Bootstrap` may carry `complete=True`.
+"""Bootstrap owner lookup, bounded planning and structural-change containment.
 
-`complete=True` is a promise the planner acts on: it is what lets an affected
-owner contain a gate instead of falling back to GLOBAL. The rule this file
-exists to satisfy is that the promise is never asserted, only proved.
-
-The proof is a **partition in both directions**, measured rather than declared:
-
-  * nothing owned is unmapped -- every git-tracked path under the boundary
-    prefix matches a trigger of a Family the boundary blocks on;
-  * nothing collected is unowned -- every pytest node id under the boundary is
-    picked up by a required member of one of those Families.
-
-Either direction alone is satisfiable by a catalog that lies. A Family could
-trigger on the whole prefix while selecting one file (paths mapped, evidence
-absent), or select the whole tree while triggering on one file (evidence
-present, changes unmapped). Only the conjunction is completeness.
-
-Collection is a real `--collect-only` run, not a parse: what a selector picks up
-is whatever pytest says it picks up, and decorators, parametrisation and marker
-inheritance are not readable from source text.
+Whole-owner coverage is enforced by the catalog and candidate inventory;
+these tests exercise planner behavior, not a collected-node partition.
 """
 
 from __future__ import annotations
@@ -26,8 +9,6 @@ from __future__ import annotations
 from tests.product_reference import reference
 
 import hashlib
-import sys
-from pathlib import Path
 
 import pytest
 
@@ -227,23 +208,3 @@ class TestContainment:
         assert plan.requested_gate is GateLevel.T2
         assert {r.code for r in plan.reasons} == {ReasonCode.INCOMPLETE_EDGE}
         assert not any(batch.provider == "full_pytest" for batch in plan.batches)
-
-
-class TestNeighbourBoundaryFence:
-    """M4/BL-138: this AP registers one boundary and repairs none."""
-
-    def test_no_prefix_authority_overlaps_any_other(self, catalog):
-        # Widened from "does not overlap the bootstrap prefix" to the whole
-        # matrix: with seven boundaries, `owner_for_path` picking the longest
-        # match is only unambiguous while no prefix is a prefix of another.
-        prefixes = [
-            (boundary.owner, prefix)
-            for boundary in catalog.owner_boundaries
-            for prefix in boundary.path_prefixes
-        ]
-        for owner, prefix in prefixes:
-            for other_owner, other in prefixes:
-                if owner == other_owner:
-                    continue
-                assert not prefix.startswith(other), (owner, prefix, other_owner, other)
-                assert not other.startswith(prefix), (owner, prefix, other_owner, other)

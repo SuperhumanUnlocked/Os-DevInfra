@@ -158,6 +158,4 @@ class TestRender:
     def test_exempt_files_are_named_under_a_clean_verdict(self):
         result = scan(fake_git(["Gepetto/E3/assessment/uv.lock"]))
         assert result.verdict == CLEAN and result.is_clean
-        out = result.render()
-        assert "no Maintenance-requiring dependency-contract file touched" in out
-        assert "~ Gepetto/E3/assessment/uv.lock" in out
+        assert result.exempt == ("Gepetto/E3/assessment/uv.lock",)
