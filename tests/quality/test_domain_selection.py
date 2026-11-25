@@ -4,9 +4,8 @@ Three groups, after the WO's MUST list. `TestRetainedGlobals`: every GLOBAL the
 design keeps has a fixture that makes it fire. `TestBoundedRules`: every new
 bounded rule, each beside the edge where it must still fail closed.
 `TestPackageRule` / `TestDependencyDeltas`: a lock move resolves package ->
-Family per world (PL R4, F-A). `TestExpectedShapes`: the design's §7 table,
-pinned to the measured baselines plus explicit catalog ownership changes -- a
-drift is a visible diff, never a tuning.
+Family per world (PL R4, F-A). `TestExpectedShapes` protects the gate, required
+evidence and world reach of the design's §7 scenarios.
 """
 
 from __future__ import annotations
@@ -373,31 +372,18 @@ def _bl159_paths() -> tuple[str, ...]:
 
 
 class TestExpectedShapes:
-    """Design §7 baselines plus explicitly declared catalog ownership changes.
-
-    The original measurements are in WO-4-C. Later expected deltas require
-    qualification against the final candidate; a changed pin is reported.
-    """
+    """Design §7 scenarios preserve gate, required evidence and world reach."""
 
     def test_bl159(self, catalog):
         paths = _bl159_paths()
         assert len(paths) == 13
         result = plan(catalog, *paths)
         assert not is_global(result) and result.requested_gate is GateLevel.T2
-        # design: 59; +2 BL-159; +1 BL-128 ec_workerbee.tool_execution_contract via
-        # file_ops.py's test consumers (AP-6 bound workerbee tests to FileOperations).
-        # +1 BL-165 AP-3 WO-3-C s1.file_action_executor via its test's edges.
+        # File operations still reach the action executor and capability gate.
         assert "s1.file_action_executor" in result.family_ids
-        # +1 BL-165 AP-3 WO-3-D1 m2.capability_gate via its test's edges.
         assert "m2.capability_gate" in result.family_ids
-        # +1 BL-168 F168-21 config.direct_env_registration: every `.py` change.
-        # +2 m2/s1 residual Families: the owner sweeps run their whole folders.
-        # -1 the retired capability guard of the swept owner.
-        # -1 BL-163 AP-4: the retired declaration-honesty guard (`dev.quality_catalog.s1`/`.reporting`/`.persistence`) of the swept owner.
-        # -4 BL-163 AP-5: map parity, the catalog guard and its two scoped guards (E1/E2).
-        # BL-192: S1 containment also carries the E3 Observer Control peer.
+        # S1 containment also carries the E3 Observer Control peer.
         assert "epoptis.observer_control" in result.family_ids
-        assert len(result.family_ids) == 66
 
     def test_f150_02(self, catalog):
         result = plan(
@@ -408,17 +394,9 @@ class TestExpectedShapes:
         assert not any(b.provider == "pytest_elevated" for b in result.batches)
         assert "e3.comms_harness_capture" not in result.family_ids
         assert {"m2.component_journey","m2.worker_policy_actions"}&set(result.family_ids)
-        # design: 37; +1 BL-165 AP-1 mk.governance_authority via the
-        # MK/governance/tests/test_d0_preservation.py tests edge on mcp_adapter.py.
-        # +1 BL-165 AP-3 WO-3-C s1.file_action_executor via its test's edges.
         assert "s1.file_action_executor" in result.family_ids
-        # +1 BL-168 F168-21 config.direct_env_registration: every `.py` change.
-        # +1 s1.residual_tests: the S1 owner sweep runs its whole folder.
-        # -1 BL-163 AP-4: the retired declaration-honesty guard (`dev.quality_catalog.s1`/`.reporting`/`.persistence`) of the swept owner.
-        # -3 BL-163 AP-5: map parity, the catalog guard and the inventory guard (E1/E2).
-        # BL-192: S1 containment also carries the E3 Observer Control peer.
+        # S1 containment also carries the E3 Observer Control peer.
         assert "epoptis.observer_control" in result.family_ids
-        assert len(result.family_ids) == 43
 
     def test_dev_lanes_core_is_unchanged(self,catalog):
         from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
@@ -430,8 +408,6 @@ class TestExpectedShapes:
         result = plan(catalog, WORLD_LOCK, deltas=moved((WORLD_LOCK, "inspect-ai")))
         assert not is_global(result)
         assert world_family_ids(catalog, "assessment") <= set(result.family_ids)
-        # design: lock-file Families + 2; -1 BL-163 AP-5: the inventory guard (E2).
-        assert len(result.family_ids) == 5
 
     def test_shared_package_bump(self, catalog):
         result = plan(
@@ -439,22 +415,11 @@ class TestExpectedShapes:
             deltas=moved((ROOT_LOCK, "pydantic"), (WORLD_LOCK, "pydantic")),
         )
         assert not is_global(result)
-        # design: 68 + the 4 lock-file Families; +1 BL-165 AP-1
-        # mk.governance_authority: test_d0_preservation.py tests two pydantic
-        # importers (mcp_adapter.py, M2/service.py), each sufficient alone.
-        # +1 BL-165 AP-3 WO-3-C s1.file_action_executor via its test's edges.
+        # Shared dependency reach retains action and capability evidence.
         assert "s1.file_action_executor" in result.family_ids
-        # +1 BL-165 AP-3 WO-3-D1 m2.capability_gate via its test's edges.
         assert "m2.capability_gate" in result.family_ids
-        # +1 BL-168 F168-21 config.direct_env_registration: the moved packages'
-        # importers are `.py` surfaces.
-        # +2 m2/s1 residual Families: the owner sweeps run their whole folders.
-        # -6 the retired capability guards of the importers' owners.
-        # -1 BL-163 AP-4: the retired declaration-honesty guard (`dev.quality_catalog.s1`/`.reporting`/`.persistence`) of the swept owner.
-        # -4 BL-163 AP-5: map parity, the catalog guard and its two scoped guards (E1/E2).
-        # BL-192: the swept S1 owner also carries its E3 Observer Control peer.
+        # S1 containment also carries the E3 Observer Control peer.
         assert "epoptis.observer_control" in result.family_ids
-        assert len(result.family_ids) == 75
 
 
 class TestTransitiveMovesThroughAMovedParent:

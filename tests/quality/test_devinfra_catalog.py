@@ -807,7 +807,7 @@ class TestDirectoryScopedFamilies:
         self._prove_plan('P6:consumed', plan, GateLevel.T2, (ReasonCode.INCOMPLETE_EDGE,), full=False)
         assert {'cross.persistence_library_surface', 'persistence.managed_database_lifecycle'} <= set(plan.triggered_family_ids), 'P6: declaration trigger'
 
-    def test_current_persistence_consumer_omission_is_refused(self, catalog, record_property):
+    def test_current_persistence_consumer_omission_is_refused(self, catalog):
         from gepetto_devinfra.quality.planner import require_plan_completeness
 
         consumers = self._current_consumer_reference()
@@ -836,10 +836,9 @@ class TestDirectoryScopedFamilies:
                 batches.append(replace(changed, id=execution_module._batch_identity(changed)))
         assert removed, "consumer omission mutation was vacuous"
         damaged = self._variant(plan, batches=tuple(batches))
-        with pytest.raises(ContractError, match="CONSUMER_NOT_RUN: " + consumer) as refused:
+        with pytest.raises(ContractError, match="CONSUMER_NOT_RUN: " + consumer):
             require_plan_completeness(damaged, catalog, consumers, paths,
                                       product_root=product_inputs().root)
-        record_property("e2_consumer_omission_refused", str(refused.value))
 
     @pytest.mark.parametrize('kind', [ChangeKind.MODIFIED, ChangeKind.UNTRACKED])
     def test_hooks_and_reporting_are_bounded(self, catalog, kind):
