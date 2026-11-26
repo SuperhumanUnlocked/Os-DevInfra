@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from tests.process_support import TOOL_ROOT, product_pythonpath, verified_product_pythonpath, seed_product, hook_source, copy_product_hook, install_fixture_interpreters
 from tests.product_reference import reference
-from tests.process_support import install_tool_export, fixture_binding, fixture_binary, copy_fixture_universe
+from tests.process_support import install_tool_export, fixture_binding, fixture_binary, copy_fixture_universe, fixture_git_env
 
 import ctypes
 import json
@@ -123,10 +123,11 @@ def _elevated():
 _ELEVATED = _elevated()
 
 
-def _git(cwd, *args, check=True):
+def _git(cwd, *args, check=True, config_home=None):
     return subprocess.run(
         ["git", "-C", str(cwd), *args],
         capture_output=True, text=True, check=check,
+        env=fixture_git_env(config_home or Path(cwd).resolve().parent / "git-config"),
     )
 
 
@@ -141,7 +142,7 @@ def _posix_sh(product_root=None):
 
 def _posix_sh_env(product_root=None):
     """MinGit needs its verified utilities on PATH; it has no launcher to add them."""
-    env = dict(os.environ)
+    env = fixture_git_env(Path(product_root).resolve().parent / "git-config" if product_root else None)
     env["PATH"] = str(_pinned_sh_bin(product_root)) + os.pathsep + env.get("PATH", "")
     return env
 
@@ -156,8 +157,10 @@ class Lanes:
         self.shell = shell
 
     def build(self, *, bounded_candidate=False, orchestration=False):
-        _git(".", "init", "--bare", "-b", "master", str(self.origin))
-        _git(".", "clone", str(self.origin), str(self.repo))
+        _git(self.origin.parent, "init", "--bare", "-b", "master", str(self.origin),
+             config_home=self.origin.parent / "git-config")
+        _git(self.origin.parent, "clone", str(self.origin), str(self.repo),
+             config_home=self.origin.parent / "git-config")
         _git(self.repo, "config", "user.email", "test@example.invalid")
         _git(self.repo, "config", "user.name", "Disposable Test")
         _git(self.repo, "config", "--local", "gepetto.devinfraRoot", str(TOOL_ROOT))
@@ -238,7 +241,8 @@ class Lanes:
         """Add a commit directly on origin's master (simulates another lane)."""
         side = self.repo.parent / "side"
         if not side.exists():
-            _git(".", "clone", str(self.origin), str(side))
+            _git(self.repo.parent, "clone", str(self.origin), str(side),
+                 config_home=self.repo.parent / "git-config")
             _git(side, "config", "user.email", "side@example.invalid")
             _git(side, "config", "user.name", "Side Lane")
         (side / rel).write_text(text, encoding="utf-8")
@@ -258,7 +262,8 @@ class Lanes:
         from gepetto_devinfra import revisions
         selected = revisions.selected_binding(self.repo)
         source = self.repo.parent / (command + '-tool-source')
-        _git(self.repo.parent, 'clone', selected['binding']['source_root'], str(source))
+        _git(self.repo.parent, 'clone', selected['binding']['source_root'], str(source),
+             config_home=self.repo.parent / "git-config")
         _git(source, 'config', 'user.name', 'Synthetic tested fault')
         _git(source, 'config', 'user.email', 'fault@example.invalid')
         path = source / 'gepetto_devinfra/quality/integration.py'
@@ -273,7 +278,7 @@ class Lanes:
         return self.canonical_python
 
     def canonical_candidate_fingerprint(self):
-        env = dict(os.environ)
+        env = fixture_git_env(self.repo.parent / "git-config")
         env["PYTHONPATH"] = verified_product_pythonpath(self.repo)
         result = subprocess.run(
             [
@@ -362,7 +367,7 @@ class Lanes:
         ]
         script = self.repo.parent / "drive-controller.ps1"
         script.write_text("\n".join(preamble) + "\n" + body, encoding="utf-8")
-        env = dict(os.environ)
+        env = fixture_git_env(self.repo.parent / "git-config")
         env["PYTHONPATH"] = product_pythonpath(self.repo)
         return subprocess.run(
             [self.shell.path, "-NoProfile", "-ExecutionPolicy", "Bypass",
@@ -389,7 +394,7 @@ class Lanes:
 
     # --- driver ---
     def raw_run(self, command, *extra):
-        env = dict(os.environ)
+        env = fixture_git_env(self.repo.parent / "git-config")
         env["PYTHONPATH"] = product_pythonpath(self.repo)
         return subprocess.run(
             [self.shell.path, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_TOOL),
@@ -398,7 +403,7 @@ class Lanes:
         )
 
     def run_git(self, *args, env=None, check=False):
-        effective = dict(os.environ)
+        effective = fixture_git_env(self.repo.parent / "git-config")
         effective.pop("GEPETTO_MASTER_GUARD", None)
         effective.pop("GEPETTO_MASTER_GUARD_REASON", None)
         effective["PYTHONPATH"] = product_pythonpath(self.repo)

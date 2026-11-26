@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from tests.process_support import TOOL_ROOT, product_pythonpath, seed_product, hook_source, copy_product_hook, install_fixture_interpreters
 from tests.product_reference import reference
-from tests.process_support import install_tool_export, fixture_binding, catalog_for_fixture, copy_fixture_universe
+from tests.process_support import install_tool_export, fixture_binding, catalog_for_fixture, copy_fixture_universe, fixture_git_env
 
 import json
 import os
@@ -302,18 +302,11 @@ class DrillRepo:
         ambient GIT_* state -- both are real Windows non-determinism sources (a
         global ``core.autocrlf`` or ``core.hooksPath`` would otherwise leak in).
         """
-        self._config_home.mkdir(parents=True, exist_ok=True)
-        global_config = self._config_home / "gitconfig"
-        if not global_config.exists():
-            global_config.write_text("", encoding="utf-8")
-        env = {
+        env = fixture_git_env(self._config_home, environ={
             key: value for key, value in os.environ.items()
-            if not key.startswith(("GIT_", "GEPETTO_"))
-        }
+            if not key.upper().startswith("GEPETTO_")
+        })
         env.update({
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": str(global_config),
-            "GIT_TERMINAL_PROMPT": "0",
             "GIT_AUTHOR_NAME": _AUTHOR_NAME,
             "GIT_AUTHOR_EMAIL": _AUTHOR_EMAIL,
             "GIT_COMMITTER_NAME": _AUTHOR_NAME,

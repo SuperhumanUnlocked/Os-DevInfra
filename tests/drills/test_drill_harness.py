@@ -17,6 +17,7 @@ from tests.drills.drill_harness import (
 from tests.process_support import (
     copy_fixture_universe,
     fixture_binding,
+    fixture_git_env,
 )
 
 # Fixture isolation uses real Git children; keep the module process-bound.
@@ -53,7 +54,8 @@ _COPY_RETURN = "Lane1_Feature_BL997_Drill_Return"
 
 def _git_out(root: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(root), *args],
-                          capture_output=True, text=True, check=True).stdout
+                          capture_output=True, text=True, check=True,
+                          env=fixture_git_env(root.parent / "git-config")).stdout
 
 
 def _assert_names_only_itself(copy: Path, template: Path, work: Path) -> None:

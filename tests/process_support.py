@@ -5,6 +5,22 @@ from tests.product_reference import reference
 
 TOOL_ROOT = Path(__file__).resolve().parents[1]
 
+
+def fixture_git_env(config_home, *, environ=None):
+    """Strip ambient Git overrides; keep local config and use an owned global file."""
+    config_home = Path(config_home if config_home is not None else _FIXTURE_DEFAULT.parent / 'git-config').resolve()
+    config_home.mkdir(parents=True, exist_ok=True)
+    global_config = config_home / 'gitconfig'
+    if not global_config.exists():
+        global_config.write_text('', encoding='utf-8')
+    env = {key: value for key, value in
+           (os.environ if environ is None else environ).items()
+           if not key.upper().startswith('GIT_')}
+    env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=str(global_config),
+               GIT_TERMINAL_PROMPT='0')
+    return env
+
+
 def product_pythonpath(product_root):
     return str(product_root) + os.pathsep + str(TOOL_ROOT)
 
@@ -94,7 +110,8 @@ def initialize_revision_fixture(base, *, binary_store=None):
     shutil.copyfile(TOOL_ROOT / 'tools/bin/manifest.toml', manifest)
     (source / '.gitattributes').write_text('* text=auto eol=lf\n*.ps1 text eol=lf\n', encoding='utf-8')
     def git(root, *args):
-        result = subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True)
+        result = subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True,
+                                env=fixture_git_env(base / 'git-config'))
         assert result.returncode == 0, result.stdout + result.stderr
         return result.stdout.strip()
     git(source, 'init', '-b', 'master')
@@ -184,7 +201,8 @@ def copy_fixture_universe(template, destination, work_roots):
         config.write_bytes(raw)
         # Copied index stat data never matches the new files; refresh it once here
         # so the first status a test takes is not also an index rewrite.
-        subprocess.run(['git', '-C', str(root), 'update-index', '-q', '--refresh'], capture_output=True, check=False)
+        subprocess.run(['git', '-C', str(root), 'update-index', '-q', '--refresh'], capture_output=True, check=False,
+                       env=fixture_git_env(destination / 'git-config'))
         install_tool_export(root, copied=True)
     return destination
 
@@ -214,7 +232,8 @@ def install_dispatch_export(product_root, source_root):
     from gepetto_devinfra import revisions
     source=Path(source_root).resolve()
     def git(*args):
-        result=subprocess.run(['git','-C',str(source),*args],capture_output=True,text=True,check=True)
+        result=subprocess.run(['git','-C',str(source),*args],capture_output=True,text=True,check=True,
+                              env=fixture_git_env(source.parent / 'git-config'))
         return result.stdout.strip()
     (source/'.gitignore').write_text('tools/bin/*\n!tools/bin/manifest.toml\n__pycache__/\n*.pyc\n',encoding='utf-8')
     (source/'.gitattributes').write_text('* text=auto eol=lf\n*.ps1 text eol=lf\n',encoding='utf-8')
@@ -239,7 +258,8 @@ def install_orchestration_export(product_root):
     from gepetto_devinfra import revisions
     global _ORCHESTRATION_SOURCE, _ORCHESTRATION_SHA
     def git(root, *args):
-        result=subprocess.run(['git','-C',str(root),*args],capture_output=True,text=True)
+        result=subprocess.run(['git','-C',str(root),*args],capture_output=True,text=True,
+                              env=fixture_git_env(_FIXTURE_SOURCE.parent / 'git-config'))
         assert result.returncode==0,result.stdout+result.stderr
         return result.stdout.strip()
     if _ORCHESTRATION_SOURCE is None:
