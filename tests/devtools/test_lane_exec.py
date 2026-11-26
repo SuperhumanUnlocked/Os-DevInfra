@@ -1,5 +1,4 @@
-from tests.process_support import install_fixture_interpreters, install_tool_export, TOOL_ROOT, product_pythonpath, seed_product, hook_source
-from tests.product_reference import reference
+from tests.process_support import install_fixture_interpreters, install_tool_export, TOOL_ROOT, seed_product
 """Shell-resolution and execution-context guards for the lane executor wrapper."""
 
 import contextlib
@@ -22,7 +21,6 @@ from gepetto_devinfra.quality import (
     PrivilegeLevel,
     collect_development_changeset,
     plan_development,
-    representative_catalog,
 )
 from gepetto_devinfra.quality.planner import ConsumerMap
 
@@ -33,10 +31,8 @@ DIRECT_ENV_REGISTRATION = "config.direct_env_registration"
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _TOOL = _REPO_ROOT / "tools" / "lane-exec.ps1"
 
-# PowerShell 7 is the only supported interpreter, for the wrapper and for the
-# child alike (PL SYSTEM DECISION 2026-08-24, BL-133 AP-4.7). The wrapper used to
-# be proven runnable from Windows PowerShell 5.1 as well; that dual-launcher axis
-# is retired, and `_PWSH` is now both the launcher and the asserted child.
+# PowerShell 7 is the only supported interpreter; _PWSH is both the wrapper
+# launcher and the asserted child.
 
 
 def _which(name):
@@ -1197,4 +1193,3 @@ class TestBoundedTestOutput:
         assert log.is_file(), r.stdout
         text = log.read_text(encoding="utf-8")
         assert "HEADER-LINE" in text and "LAST-LINE" in text
-

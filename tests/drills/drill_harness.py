@@ -15,7 +15,6 @@ is a genuine lane root. It copies out only; nothing is ever written back.
 from __future__ import annotations
 
 from tests.process_support import TOOL_ROOT, product_pythonpath, seed_product, hook_source, copy_product_hook, install_fixture_interpreters
-from tests.product_reference import reference
 from tests.process_support import install_tool_export, fixture_binding, catalog_for_fixture, copy_fixture_universe, fixture_git_env
 
 import json
@@ -1051,13 +1050,11 @@ class DrillRepo:
         # exact ExecutionContext the plan's batch requires or it is not evidence.
         from dataclasses import replace as _replace
 
-        from gepetto_devinfra.quality import representative_catalog
         from gepetto_devinfra.quality.contracts import EvidencePlan, PrivilegeLevel
         from gepetto_devinfra.quality.identity import canonical_json
         from gepetto_devinfra.quality.integration import (
             IntegrationPolicy,
             _actual_context,
-            _catalog,
             _json_object,
             candidate_fingerprint,
             execute_integration_batch,

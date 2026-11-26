@@ -35,22 +35,9 @@ from tests.catalog_support import offline_catalog, slot_runs
 
 REPO_ROOT = reference().root
 
-# The boundaries this AP must leave alone (BL-138 fence). Their repair is BL-138
-# scope; pinned here so a well-meant edit to one of them fails in the AP that
-# introduced the fence rather than silently later.
-#
-# M2 left the fence in BL-138 AP-3d (PL ruling E4): it was repaired, not edited
-# around. AP-3b WO-9 closed its ownership gap, AP-3c closed the consumer losses
-# the containment audit found, and AP-3d added the last five members and earned
-# `complete=True` with a measured two-directional partition -- the proof was
-# `test_m2_catalog.py::TestM2CompletenessPartition` (retired at BL-182 WO-11-B).
-# Leaving it in this dict as
-# `False` would now assert the opposite of what was proved.
-#: The fence is on `complete`, which is the containment claim. BL-138
-#: AP-X-3-FIX (F138-08) widened E3's prefix list -- the map of what the owner is
-#: named for -- while leaving `complete=False` untouched, which is exactly the
-#: distinction this table exists to hold: a boundary may learn which trees it
-#: owns without claiming to have proven them.
+# Pin containment completeness independently of ownership prefixes: learning which
+# trees an owner covers does not establish complete evidence for those trees.
+# M2 is excluded because its boundary is already complete.
 FENCED_BOUNDARIES = {
     "E3": (
         (

@@ -10,7 +10,6 @@ from tests.product_reference import reference as product_inputs
 
 import os
 import subprocess
-import sys
 from tests.catalog_fixture import replace
 
 import pytest
@@ -43,11 +42,6 @@ from gepetto_devinfra.quality import (
 from gepetto_devinfra.quality import execution as execution_module
 from gepetto_devinfra.quality.catalog_devinfra import (
     DEV_LANES_CONTROLLER,
-    DEV_LANES_DEPENDENCY,
-    DEV_LANES_FACT_SHEET_TESTS,
-    DEV_LANES_FORBIDDEN,
-    DEV_LANES_GATE,
-    DEV_LANES_STATE,
 )
 from gepetto_devinfra.quality.catalog_scoped import DRILL_FAMILIES
 from gepetto_devinfra.quality.contracts import trigger_matches
@@ -58,7 +52,6 @@ from tests.quality import (
     assert_global_substitution_shape,
     marker_exempt_members,
 )
-from gepetto_devinfra.quality.worlds import pytest_provider_for
 from tests.catalog_support import offline_catalog, reference_catalog, slot_member_ids, slot_member_ids_in, slot_of
 
 #: BL-147 AP-3: the eight verb-script drill Families that replaced

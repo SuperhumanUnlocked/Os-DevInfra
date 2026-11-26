@@ -203,8 +203,7 @@ class TestBoundedSelection:
                 key=lambda item: item.id,
             )
         )
-        # BL-182 WO-4-C: the hand count of members (6 LEGACY files) is retired; how
-        # many members the Product's slots resolve to is Product-owned.
+        # Slot membership is candidate-owned; no fixed catalog-size assertion belongs here.
 
     def test_multiple_bounded_families_form_complete_union_without_duplicates(self, catalog):
         paths=('Gepetto/EC/file_service/path_resolver.py','Gepetto/EC/bootstrap/plan.py','Gepetto/EC/file_service/tests/test_path_resolver.py')

@@ -522,11 +522,5 @@ class TestConsumedApiRestoresItsConsumers:
             CAPABILITY_FAMILY_IDS
         )
 
-
-# BL-182 WO-4-C (R2): `TestBOnlyCapabilityWiring` retired. Its pinned tier_b caller
-# suites are the Product's tags now; the mechanism -- a wholly tier_b carrier binds
-# at T3 only and leaves T1/T2 -- is proven by test_proof_slots.py
-# ::test_one_slot_over_several_carriers_keeps_each_carriers_gate and
-# test_quality_planner.py::test_wholly_b_member_leaves_development_batches_and_stays_at_t3,
-# and effective tier_b from real collection by test_candidate_inventory.py. (The
-# world-prefix pin in test_consumer_containment.py was retired at BL-182 WO-11-B.)
+# Tier-B carrier gates are covered by test_proof_slots.py and test_quality_planner.py;
+# test_candidate_inventory.py verifies Tier-B classification from real collection.

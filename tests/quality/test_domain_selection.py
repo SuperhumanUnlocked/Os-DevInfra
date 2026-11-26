@@ -15,8 +15,6 @@ from tests.catalog_fixture import fixture_catalog
 from tests.product_reference import reference
 
 import subprocess
-from tests.catalog_fixture import replace
-from pathlib import Path
 
 import pytest
 

@@ -1,30 +1,24 @@
 """D-14 candidate selection, explicit worlds and verified-export execution."""
 from dataclasses import replace
 import ast
-import json
 from pathlib import Path
 import subprocess
-import tomllib
 
 import pytest
 
-from gepetto_devinfra.quality import (ExecutionContext, PrivilegeLevel,
+from gepetto_devinfra.quality import (
     ChangeSet, SnapshotEntry, SnapshotArea, ChangeKind, digest_content, plan_development,
     plan_integration, IntegrationPolicy, EvidenceCatalog, ContractError)
 from gepetto_devinfra.quality.catalog_map import context
-from gepetto_devinfra.quality.execution import build_provider_invocation
 from gepetto_devinfra.quality.repository_policy import (
     PRODUCT,
     DEVINFRA,
     SELF_TEST_FAMILY_IDS,
-    RepositorySelector,
     product_catalog,
 )
 from gepetto_devinfra.quality.planner import ConsumerMap
-from gepetto_devinfra.quality.member_coverage import selector_matches_nodeid, node_trace_path, load_reported_nodeids
-from tests.process_support import TOOL_ROOT, seed_product, install_fixture_interpreters, install_tool_export
-from tests.test_run_bindings import state
-from gepetto_devinfra import revisions
+from gepetto_devinfra.quality.member_coverage import selector_matches_nodeid
+from tests.process_support import TOOL_ROOT
 from tests.catalog_support import offline_catalog
 
 

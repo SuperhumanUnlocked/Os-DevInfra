@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from tests.process_support import TOOL_ROOT, product_pythonpath, verified_product_pythonpath, seed_product, hook_source, copy_product_hook, install_fixture_interpreters
-from tests.product_reference import reference
 from tests.process_support import install_tool_export, fixture_binding, fixture_binary, copy_fixture_universe, fixture_git_env
 
 import ctypes
@@ -25,7 +24,6 @@ from gepetto_devinfra.quality import (
     IntegrationPolicy,
     PrivilegeLevel,
     execute_integration_batch,
-    representative_catalog,
 )
 from gepetto_devinfra.quality.node_test import run_node
 from gepetto_devinfra.quality.worlds import WORLD_PROVIDERS
@@ -48,12 +46,8 @@ _MESSAGE_LINE = re.compile(
     r"Write-(Host|Ok|Bad|Warn|Step|Field|Verdict|GitDetail|PlannedCommands)\b"
 )
 
-# PowerShell 7 is the canonical automation shell and the only supported one
-# (PL SYSTEM DECISION 2026-08-24, BL-133 AP-4.7). Windows PowerShell 5.1 was a
-# tested compatibility platform under the 2026-08-06 operator ruling; that ruling
-# is superseded and the dual-edition matrix it required is retired. Resolved by
-# name and never scanned, so a future preview install cannot quietly become a
-# mandatory platform.
+# PowerShell 7 is the only supported shell. Resolve by name without scanning
+# preview installs into the mandatory platform matrix.
 
 
 class Shell(NamedTuple):
@@ -104,9 +98,7 @@ def controller_source() -> str:
     return "\n".join(path.read_text(encoding="utf-8") for path in controller_paths())
 
 
-# The guard shells out to `python -m gepetto_devinfra.devtools.*`; a disposable repo
-# therefore needs a real (tiny) copy of that package to be a genuine lane root.
-# External tool import-closure manifest; no entry is copied into a product candidate.
+# Fixture candidates carry synthetic Product facts; engine children use the verified export.
 
 # One code per D8 verdict: 0 PASS / 2 BLOCKED / 3 ERROR, 1 FAIL reserved.
 # The three refusal names are call-site intent; the controller has one code.
