@@ -244,6 +244,9 @@ The current catalog, `docs/quality/REPOSITORY_WORLDS.md` and `docs/quality/FACT_
 ## Direct self-proof isolation
 
 Disposable tool revisions and product candidates in `tests/process_support.py` and `tests/orchestration_catalog.py` must remain test-owned. There is no productive arbitrary-catalog override; exported controller, provider, receipt, identity and recovery guards remain active. Qualification and PL activation are separate.
+
+Disposable revision/copy, dispatch/orchestration and drill/lane fixture Git helpers share `tests/process_support.py::fixture_git_env`: copy the environment, remove ambient `GIT_*` keys case-insensitively, select a fixture-owned global config, disable system config and terminal prompts. Copies select their own config; repository-local config/hooks and explicit trusted test overrides remain effective. Indirect in-process engine Git calls still inherit the pytest process environment. Run mutation-based self-proof in controlled ordinary PowerShell with no redirecting ambient Git variables, isolated applicable Git config and owned temp roots; fixture isolation is not a universal sandbox.
+
 Frozen recovery-route equivalence is maintained in `tests/fixtures/RECOVERY_ROUTES.md`; current routing guards and catalog-v2 world/schema constraints are proved by the live catalog and DevInfra tests, not a historical migration report.
 ## Canonical export transport
 

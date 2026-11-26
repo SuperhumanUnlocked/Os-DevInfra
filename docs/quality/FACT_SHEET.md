@@ -862,7 +862,11 @@ phases) and `record_timing`. The source checks stay per executor.
   summing to exactly 10 000 (largest remainder; all 0 when there is no node work). Only
   owned nodes are allocated, so 100 % is of attributed work. (`allocated_seconds` is the
   store column, not a closure field.) The closure is written at the close of a
-  **development** gate by `tools\lane-exec.ps1`. A T3 batch writes its receipt,
+  **development** gate by `tools\lane-exec.ps1`: timing closure becomes eligible
+  only after the authorized provider child returns, including non-PASS results.
+  Early admission refusals still print the gate total and original verdict without
+  launching the timing-close child. Closure failure does not change the verdict.
+  A T3 batch writes its receipt,
   `<receipt>.output.txt` and the timing sidecar, but no closure report
   (`integration.py` calls `record_timing` and `close_run` only).
 
