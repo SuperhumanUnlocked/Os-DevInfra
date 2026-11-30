@@ -165,9 +165,9 @@ def _capability_family(family_id: str, owner: str, root: str, prop: str) -> Evid
         # evidence: each one's triggers and member evidence lie wholly inside the
         # import closure of the launchers in `Gepetto/bin/` and the service table
         # in `EC/bootstrap/facts.py`. Constant rather than a parameter because a
-        # per-call value here would be 7 copies of one fact -- and it is not
+        # per-call value here would be one copy of one fact per Family -- and it is not
         # trusted: `tests/test_evidence_category.py` re-derives the category of
-        # all 88 Families structurally and fails on any difference.
+        # every Family structurally and fails on any difference.
         observation_scope=ObservationScope.NOT_ASSESSED,
         triggers=(f"{root}/**",),
         edge_quality=EdgeQuality.DERIVABLE_COMPLETE,

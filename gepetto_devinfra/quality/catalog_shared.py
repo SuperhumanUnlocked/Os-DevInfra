@@ -39,10 +39,10 @@ def _family(
     *,
     semantic_proof_required: bool = True,
     non_vacuity_required: bool = False,
-    # BL-138 AP-10 WO-A. Thirteen of the fifteen Families here are shipped-runtime
-    # evidence despite the `cross.` id prefix -- that prefix means "spans two
-    # owners", which is a different axis from 6.7's evidence category. The two
-    # that are not override it. Re-derived and checked for all 88 Families by
+    # BL-138 AP-10 WO-A. The Families here are shipped-runtime evidence despite
+    # the `cross.` id prefix -- that prefix means "spans two owners", which is a
+    # different axis from 6.7's evidence category. One that is not overrides
+    # it. Re-derived and checked for every Family by
     # `tests/test_evidence_category.py`; the default is a convenience, never the
     # authority.
     evidence_category: EvidenceCategory = EvidenceCategory.PRODUCT,
@@ -154,7 +154,7 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
             "cross.ui_endpoint_dto_discipline",
             "Every UI-stable endpoint across S1, the Router and M2 declares a response_model resolving to an allowed dtos.ui DTO.",
             "M2",
-            # BL-138. The oracle is one AST hook that reads NINE producer
+            # BL-138. The oracle is one AST hook that reads the producer
             # modules across three domains and was, until this AP, a member of
             # nothing and a trigger of nothing: a GLOBAL run executed it and no
             # plan ever claimed it. Registering the EC.Router boundary without
@@ -165,6 +165,10 @@ def cross_domain_families() -> tuple[EvidenceFamily, ...]:
             # editing any producer fires the Family that proves it.
             (
                 "Gepetto/EC/file_service/adapters/http_endpoints_ops_clients.py",
+                # BL-194 WO-L9-1-A (PM1 amendment): Product commit 243b4ad4 (BL-192)
+                # made the hook parse the Observer endpoints too; without this
+                # trigger an edit there did not run the oracle that proves it.
+                "Gepetto/EC/file_service/adapters/http_endpoints_ops_observer.py",
                 "Gepetto/EC/file_service/adapters/http_endpoints_ops_pending.py",
                 "Gepetto/EC/file_service/adapters/http_endpoints_ops_sessions.py",
                 "Gepetto/EC/router/api/clients.py",

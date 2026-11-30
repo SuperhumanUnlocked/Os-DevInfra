@@ -77,9 +77,9 @@ def _family(
     # or the lane tooling itself; since AP-2 derives the domain from the oracle,
     # `dev.dependency_surface_preflight` no longer overrides to CROSS.
     evidence_category: EvidenceCategory = EvidenceCategory.DEVINFRA,
-    # Declared, and refutable. BOUNDED is the default because thirteen of the
-    # sixteen devinfra Families here observe only a `tmp_path` mirror or their
-    # own package; the three whose oracles read the live repository say so.
+    # Declared, and refutable. BOUNDED is the default because most devinfra
+    # Families here observe only a `tmp_path` mirror or their own package;
+    # those whose oracles read the live repository say so.
     # `tests/test_evidence_category.py` runs the detector against every BOUNDED
     # claim and goes red on one it can refute -- it can never grant one.
     observation_scope: ObservationScope = ObservationScope.BOUNDED,
@@ -189,6 +189,7 @@ DECLARED_DOCUMENTATION = frozenset({
     "Gepetto/EC/router/FACT_SHEET.md",
     "Gepetto/EC/ui/FACT_SHEET.md",
     "Gepetto/EC/workerbee/FACT_SHEET.md",
+    "Gepetto/Epoptis/database_reporting/FACT_SHEET.md",
     "Gepetto/Epoptis/dependency_reporting/FACT_SHEET.md",
     "Gepetto/Epoptis/observer/FACT_SHEET.md",
     "Gepetto/M2/FACT_SHEET.md",
@@ -231,7 +232,7 @@ QUALITY_TESTS = "Gepetto/E3/quality/tests"
 QUALITY_EXECUTION = "Gepetto/E3/quality/execution.py"
 QUALITY_INTEGRATION = "Gepetto/E3/quality/integration.py"
 
-# BL-147 AP-3: `dev.quality_engine_surface` split into five module-aligned
+# BL-147 AP-3: `dev.quality_engine_surface` split into module-aligned
 # Families (census 5.2). Today every path under the package is GLOBAL by
 # `planner._special_global_reason` whatever triggers it, so the split changes
 # attribution, not selection; it is the shape AP-4's bounded-tests rule needs.

@@ -205,6 +205,7 @@ SLOT_ROWS = (
     ('assessment.contracts.oracle', 'C7', 'assessment.contracts', 'oracle', 'independent', 'pytest_assessment', 'assessment', 'tag', ('Gepetto/E3/assessment',), False),
     ('assessment.evaluation_pipeline.oracle', 'C7', 'assessment.evaluation_pipeline', 'oracle', 'independent', 'pytest_assessment', 'assessment', 'root', ('Gepetto/E3/assessment',), False),
     ('ec_registry.instance_lifecycle_authority.wiring.assessment', 'C7', 'ec_registry.instance_lifecycle_authority', 'wiring', 'independent', 'pytest_assessment', 'assessment', 'tag', ('Gepetto/E3/assessment',), False),
+    ('epoptis.database_reporting.oracle', 'C6', 'epoptis.database_reporting', 'oracle', 'independent', 'pytest', 'root', 'root', ('Gepetto/Epoptis/database_reporting/tests',), False),
     ('epoptis.dependency_reporting.oracle', 'C6', 'epoptis.dependency_reporting', 'oracle', 'independent', 'pytest', 'root', 'root', ('Gepetto/Epoptis/dependency_reporting/tests',), False),
     ('epoptis.observer_control.oracle', 'C6', 'epoptis.observer_control', 'oracle', 'independent', 'pytest', 'root', 'tag', ('Gepetto/EC/file_service/tests',), False),
     ('epoptis.real_observation_contract.non_vacuity.argv_path_resolution', 'C6', 'epoptis.real_observation_contract', 'non_vacuity', 'independent', 'pytest', 'root', 'tag', ('Gepetto/Epoptis',), False),

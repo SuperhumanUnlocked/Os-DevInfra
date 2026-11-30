@@ -452,6 +452,29 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             evidence_category=EvidenceCategory.DEVINFRA,
             observation_scope=ObservationScope.BOUNDED,
         ),
+        # BL-194 AP B1-L9. The Database Guard package (inventory, read-only
+        # acquisition, schema and reference conformity, backup evidence) owned no
+        # Family: every edit there planned INCOMPLETE_EDGE through the incomplete
+        # `Gepetto/Epoptis/` boundary -> GLOBAL, and the planner noted each new
+        # production file as unbound. Prefix trigger and a C6 root slot over its one
+        # test directory (`catalog_slots`), the shape `persistence.*` and
+        # `epoptis.dependency_reporting` use: a test written later is a member the
+        # day it lands, with no catalog edit. Measured before choosing the root
+        # slot: the package's tests carry no `live`, `process` or `tier_b` marker,
+        # so the member attests exactly what it executes. A new module still
+        # plans CATALOG_CHANGE (a prefix trigger never satisfies the introduced-
+        # completeness check); an import edge into another tree reaches through
+        # the consumer map as before.
+        _family(
+            "epoptis.database_reporting",
+            "The Database Guard reads only the own instance's declared stores, strictly read-only and bounded: the inventory binds the own target and opens nothing; an acquisition re-applies the binding, holds one read transaction and discards facts on any change; schema, reference and backup evidence never read as conformity when they could not be established.",
+            "Gepetto/Epoptis/database_reporting",
+            (),
+            # The package protects product observation truth over the persistence
+            # stores; its reach into `Gepetto/persistence` is the consumer map's.
+            evidence_category=EvidenceCategory.PRODUCT,
+            observation_scope=ObservationScope.NOT_ASSESSED,
+        ),
         _family(
             "epoptis.dependency_reporting",
             "Dependency observation, declaration loading, world state, and rendering stay contract-bound and free of observation interference; a lockfile change re-proves declaration truth, lock currency, environment population and interpreter conformity in every uv world, and proves nothing about the consumer impact of the versions it moved.",

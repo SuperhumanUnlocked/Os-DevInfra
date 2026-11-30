@@ -42,11 +42,11 @@ is rendered from `catalog.policy_catalog` (one canonical carrier per slot) and p
 that catalog's digest; a planning catalog is the candidate's (`candidate_catalog`).
 
 
-116 Families over 305 members and 16 owner boundaries.
+117 Families over 306 members and 16 owner boundaries.
 
-Catalog policy digest (map context): `sha256:87cdf8e3ddd171cd8ec2603c6fa521f951e89bff719816c184afcb97aaa49f2f`
+Catalog policy digest (map context): `sha256:b7fd2e65fc02c0ae07fbcbf62f363e5d1a61d7087267a40768dff9873519aa56`
 
-Catalog schema: 2; digest-bound repository addresses: 746.
+Catalog schema: 2; digest-bound repository addresses: 749.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -349,6 +349,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 
 | slot | provider / world | Families | role | allowed roots |
 |---|---|---|---|---|
+| `epoptis.database_reporting.oracle` | pytest / root | epoptis.database_reporting | oracle | `Gepetto/Epoptis/database_reporting/tests` |
 | `epoptis.dependency_reporting.oracle` | pytest / root | epoptis.dependency_reporting | oracle | `Gepetto/Epoptis/dependency_reporting/tests` |
 | `epoptis.observer_control.oracle` | pytest / root | epoptis.observer_control | oracle | `Gepetto/EC/file_service/tests` |
 | `epoptis.real_observation_contract.non_vacuity.argv_path_resolution` | pytest / root | epoptis.real_observation_contract | non_vacuity | `Gepetto/Epoptis` |
@@ -435,6 +436,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `dev.t0_parallel_policy` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 2 exact | The wrapper owns PYTEST_ADDOPTS for T0: it decides parallel or serial from the command it is given, states the reason, emits exactly the tokens that decision implies, and never rewrites the caller's command. | devinfra | 0 |
 | `dev.worktree_mode_observation` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 2 exact | The development snapshot translates live inode state into Git's mode vocabulary exactly as this host reports it: an untracked regular file is 100644, an untracked executable is 100755, a tracked path keeps the mode Git recorded, a deletion carries no mode at all, and an ignored path is not observed. | devinfra | 0 |
 | `e3.comms_harness_capture` | devinfra | **repo_wide** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3.CommsHarness | `Gepetto/E3/comms_harness/**` · 7 exact | The comms harness captures, tokenizes and diffs a real S1/M2/worker exchange without changing what it observes. | product-candidate | 0 |
+| `epoptis.database_reporting` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/Epoptis/database_reporting/**` | The Database Guard reads only the own instance's declared stores, strictly read-only and bounded: the inventory binds the own target and opens nothing; an acquisition re-applies the binding, holds one read transaction and discards facts on any change; schema, reference and backup evidence never read as conformity when they could not be established. | product-candidate | DYNAMIC: 1 slots |
 | `epoptis.dependency_reporting` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `Gepetto/Epoptis/dependency_reporting/**` · 3 exact | Dependency observation, declaration loading, world state, and rendering stay contract-bound and free of observation interference; a lockfile change re-proves declaration truth, lock currency, environment population and interpreter conformity in every uv world, and proves nothing about the consumer impact of the versions it moved. | product-candidate | DYNAMIC: 1 slots |
 | `epoptis.observer_control` | product | — | KEEP | INCOMPLETE | GLOBAL | 3 exact | Governed Observer actions preserve target binding, request integrity, bounded execution and refusal/result semantics. | product-candidate | DYNAMIC: 1 slots |
 | `epoptis.real_observation_contract` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | 3 exact | The reporter's readings of the live host are proved against it rather than against a transcript: argv is resolved through the real PATH before it is spawned, a process that never started is typed apart from one that exited non-zero, installed metadata is parsed from the environment's own `*.dist-info` and agrees with an independent reader, a declared interpreter is located on the real filesystem, and the cache three offline suites replay is a cache of a real observation and not a fake. | product-candidate | DYNAMIC: 8 slots |
@@ -527,7 +529,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `cross.governance_diagnostics` | product | — | KEEP | INCOMPLETE | GLOBAL | 2 exact | M2 governance diagnostics are retained for audit/debug seams and excluded from default model-facing payloads. | product-candidate | DYNAMIC: 4 slots |
 | `cross.governance_library_surface` | product | — | KEEP | INCOMPLETE | GLOBAL | 7 exact | The MK governance modules consumed across S1, M2, the Router, persistence and E3 keep the identity, binding and reconstruction contract those consumers read. | product-candidate | DYNAMIC: 3 slots |
 | `cross.ui_dto_discipline` | product | — | KEEP | INCOMPLETE | GLOBAL | 3 exact | M2 orchestration-facing UI DTOs preserve required fields, types, examples, and domain separation across producer peers. | product-candidate | DYNAMIC: 4 slots |
-| `cross.ui_endpoint_dto_discipline` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:M2 | 9 exact | Every UI-stable endpoint across S1, the Router and M2 declares a response_model resolving to an allowed dtos.ui DTO. | product-candidate | DYNAMIC: 5 slots |
+| `cross.ui_endpoint_dto_discipline` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:M2 | 10 exact | Every UI-stable endpoint across S1, the Router and M2 declares a response_model resolving to an allowed dtos.ui DTO. | product-candidate | DYNAMIC: 5 slots |
 | `governance.ops_authorization` | product | — | KEEP | INCOMPLETE | GLOBAL | 2 exact | Governance settings and operations authorize S1 actions and preserve denial semantics. | product-candidate | DYNAMIC: 2 slots |
 | `governance.session_approval_poll` | product | — | KEEP | INCOMPLETE | GLOBAL | 2 exact | Session requests, approvals, denials, revocation, and poll outcomes form one governed lifecycle. | product-candidate | DYNAMIC: 1 slots |
 | `m2.action_vocabulary` | product | — | KEEP | EXPLICIT | OWNER:M2 | `Gepetto/M2/flow/action_registry.py` | M2 maintains one closed action vocabulary and classification for routable file operations. | product-candidate | DYNAMIC: 3 slots |

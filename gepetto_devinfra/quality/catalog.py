@@ -566,7 +566,7 @@ FAMILY_DISPOSITIONS: dict[str, Disposition] = {
     # Applied in BL-147 AP-3. A SPLIT whose parent survives keeps the record
     # (`cross.world_lock_parity` left this one); a parent that was dissolved --
     # `dev.lifecycle_drill_surface` into the eight `dev.drill_*` Families,
-    # `dev.quality_engine_surface` into the five `dev.quality_*` ones -- leaves
+    # `dev.quality_engine_surface` into the `dev.quality_*` ones -- leaves
     # the catalog with its record, and its successors are KEEP. RETIRE likewise:
     # `cross.target_smoke` is gone.
     "dev.dependency_surface_preflight": Disposition.SPLIT,
@@ -718,14 +718,14 @@ def representative_catalog(
             ),
             # BL-138 AP-3d, PL ruling E4: the first non-bootstrap, non-capability
             # boundary to earn `complete=True`. It is earned on the same footing
-            # as EC.Bootstrap and the seven capabilities -- a two-directional
+            # as EC.Bootstrap and the capability boundaries -- a two-directional
             # partition, measured rather than declared. BL-182 WO-11-B retired
             # its committed proof (`TestM2CompletenessPartition`, a catalog-vs-
             # inventory mirror); no committed test re-measures it now.
             #
             # The difference from those boundaries is that M2 does not get there
-            # with one prefix trigger and one module-root member: it is
-            # thirty-three Families over a tree that S1, the WorkerBee suite and
+            # with one prefix trigger and one module-root member: it is the
+            # M2 Families of `CATALOG_MAP.md` over a tree that S1, the WorkerBee suite and
             # the comms harness all consume. AP-3b WO-9 closed the ownership gap
             # (119 of 634 collected nodes claimed by nothing), AP-3c closed the
             # consumer losses the audit found, and five further WIRING members --
