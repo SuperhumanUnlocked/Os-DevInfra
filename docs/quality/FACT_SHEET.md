@@ -194,7 +194,7 @@ The planner emits `T1` or `T2` and **cannot emit a development T3** — `GateLev
 exactly `T1`/`T2`/`T3` (`contracts.py:289`), `plan_development` sets only the first two
 (`planner.py:1516-1536`), and `validate_development_plan` refuses anything else
 (`execution.py:563-564`). T0 is not a planner concept at all: it appears nowhere in
-`GateLevel`, and is a wrapper-only label (`tools/lane-exec.ps1:144-145`).
+`GateLevel`, and is a wrapper-only label (`tools/lane-exec.ps1:191-192`).
 
 ---
 
@@ -914,8 +914,8 @@ offline verification: append `--check`. Payload names, hashes and layout are unc
 **The one temp root (BL-203).** The gate and support data DevInfra keeps — the wrapper's
 basetemps, node traces, the T3 archive, the timing store — live under one root, resolved by one rule in one place — `gepetto_devinfra/quality/temp_root.py`
 `resolve_temp_root` (`:103`) — and restated for the wrapper, which runs before any
-interpreter is proven, as `Resolve-DevInfraTempRoot` (`tools/lane-exec.ps1:612`, admission
-twin `Test-DevInfraTempRootValue` `:566`, link walk `Resolve-PhysicalPath` `:537`). In this
+interpreter is proven, as `Resolve-DevInfraTempRoot` (`tools/lane-exec.ps1:619`, admission
+twin `Test-DevInfraTempRootValue` `:573`, link walk `Resolve-PhysicalPath` `:544`). In this
 order: an **explicit call argument** (`lane-exec -BasetempRoot`, an executor's
 `state_temp_base`), else the environment variable **`GEPETTO_DEVINFRA_TEMP_ROOT`**, else the
 **system temp directory**. A configured value — argument or variable — is admitted only
@@ -923,7 +923,7 @@ when it is non-empty, absolute, an existing directory, and outside the DevInfra 
 every `.git` directory and every Git checkout (a lane is a worktree), judged on the
 spelling given and on the link-resolved path, so a junction cannot smuggle a worktree past
 it; anything else is refused with one `TEMP_ROOT_REFUSED: …` line before any write or
-delete (`temp_root.py:81`, `tools/lane-exec.ps1:791`). No `~` expansion on either side. The
+delete (`temp_root.py:81`, `tools/lane-exec.ps1:798`). No `~` expansion on either side. The
 variable is checked even when an explicit argument wins, because the children a call
 starts inherit the environment and resolve from it. The system temp fallback is taken as
 is (Python `tempfile.gettempdir()`: the first writable of `TMPDIR`, `TEMP`, `TMP`; the
@@ -967,25 +967,25 @@ a basetemp and is never removed recursively; only the producers' own leaves belo
 | `NoTest` | none; `PYTEST_ADDOPTS` untouched |
 
 An elevated caller gets the same name with `-elevated` appended
-(`tools/lane-exec.ps1:642`). The wrapper **deletes the leaf before the run**
-(`tools/lane-exec.ps1:653-668`), which is why T1 and T2 must not share one.
+(`tools/lane-exec.ps1:947`). The wrapper **deletes the leaf before the run**
+(`tools/lane-exec.ps1:960-975`), which is why T1 and T2 must not share one.
 
 **xdist.** T1/T2 get `-n auto` from the wrapper unless `-Serialized`
-(`tools/lane-exec.ps1:578-579`, `:674`). T0 is caller-selected, so its policy is the
-heuristic `Get-T0ParallelDecision` (`tools/lane-exec.ps1:284`) and the wrapper **says
-which way it went** on a line of its own (`tools/lane-exec.ps1:680-685`):
+(`tools/lane-exec.ps1:743-744`, `:981`). T0 is caller-selected, so its policy is the
+heuristic `Get-T0ParallelDecision` (`tools/lane-exec.ps1:332`) and the wrapper **says
+which way it went** on a line of its own (`tools/lane-exec.ps1:987-992`):
 
 | `-Command` targets | `-n auto`? |
 |---|---|
-| no path at all — pytest collects the whole rootdir | yes (`:346`) |
-| more than one path | yes (`:349`) |
+| no path at all — pytest collects the whole rootdir | yes (`:393`) |
+| more than one path | yes (`:396`) |
 | a directory | yes |
 | a single file or node id | no |
-| an explicit `-n` / `--numprocesses` / `--dist` / `-p no:xdist` | no (`:322-326`) |
-| not a pytest command | no (`:311-314`) |
+| an explicit `-n` / `--numprocesses` / `--dist` / `-p no:xdist` | no (`:370-374`) |
+| not a pytest command | no (`:359-362`) |
 
 `-Command` is never rewritten; the wrapper only appends to a variable it already owns
-(`tools/lane-exec.ps1:294-297`).
+(`tools/lane-exec.ps1:342-345`).
 
 **Child environment.** `provider_environment` (`member_coverage.py:638`) drops
 `PYTEST_ADDOPTS` unless inherited deliberately and sweeps every `PYTEST_XDIST_*` key, so a
@@ -1026,9 +1026,9 @@ pinned tooling. The Assessment world declares its own
 
 **The result block.** Every terminal path emits four lines —
 `RESULT=` / `EXIT_CODE=` / `RUN_ID=` / `RECEIPT_PATH=` (`execution.py:405-470`,
-`tools/lane-exec.ps1:415`, `:489`). `EXIT_ERROR = 3` exists so a crash is never mistaken
+`tools/lane-exec.ps1:463`, `:537`). `EXIT_ERROR = 3` exists so a crash is never mistaken
 for a red batch (`execution.py:422`). The gate total is printed **above** the block,
-never inside it (`tools/lane-exec.ps1:469`).
+never inside it (`tools/lane-exec.ps1:517`).
 
 | Symptom | What it means | What to do |
 |---|---|---|
@@ -1037,7 +1037,7 @@ never inside it (`tools/lane-exec.ps1:469`).
 | catalog digest mismatch | Either an argument differs or the catalog content moved. `catalog_digest_causes` (`execution.py:506`) separates the two; `DEVELOPMENT_CONTEXT_ARGUMENTS` (`execution.py:428`) names the CLI flag behind each context field. | Read the named cause before re-planning. |
 | `T3 plan is stale before provider execution` | The candidate fingerprint moved between planning and execution (`integration.py:709`). | Re-prepare; never re-point an old plan. |
 | `provider … has no owned basetemp` | Run outside the wrapper (`execution.py:938-943`). | Run through `tools\lane-exec.ps1`, or pass `pytest_basetemp` explicitly. |
-| `Basetemp removal failed` | Something still holds the leaf open. Names are privilege- and lane-separated, so this is **not** a foreign owner (`tools/lane-exec.ps1:660-667`). | Close the holder. The command is not executed. |
+| `Basetemp removal failed` | Something still holds the leaf open. Names are privilege- and lane-separated, so this is **not** a foreign owner (`tools/lane-exec.ps1:967-974`). | Close the holder. The command is not executed. |
 | `PYTEST_ADDOPTS is not parseable` | Inherited garbage in the variable (`execution.py:863-889`). | Clear it and re-run through the wrapper. |
 
 **Locked or corrupt timing store.** A lock is not corruption: `database is locked` is

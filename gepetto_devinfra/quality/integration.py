@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import shutil
+import stat
 import subprocess  # noqa: F401 - the tests' git seam (`integration.subprocess.run`)
 import sys
 import time
@@ -146,10 +147,41 @@ def prune_retained_basetemps(directory: Path, keep: int = RETAINED_FAIL_BASETEMP
     ]
     removed = []
     for path in sorted(owned, key=lambda item: item.stat().st_mtime, reverse=True)[max(keep, 0):]:
-        shutil.rmtree(path, ignore_errors=True)
+        _remove_basetemp(path)
         if not path.exists():
             removed.append(path)
     return tuple(removed)
+
+
+def _clear_readonly_and_retry(func: Any, path: str, exc: BaseException) -> None:
+    """`rmtree` `onexc`: Git writes its object files read-only on Windows (BL-203).
+
+    Only a refused `unlink`/`rmdir` of an entry rmtree itself reached inside the
+    tree is retried, after clearing that entry's own read-only bit; the chmod
+    never follows a link, so a link's target is never altered. A file with
+    more than one hard link is skipped: NTFS keeps the read-only bit per file,
+    not per name, so clearing it would alter the other names, which may lie
+    outside the tree (a local `git clone` hard-links its objects). Anything
+    else stays best effort, as `ignore_errors=True` was.
+    """
+    if func not in (os.unlink, os.rmdir) or not isinstance(exc, PermissionError):
+        return
+    try:
+        if os.lstat(path).st_nlink > 1:
+            return
+        os.chmod(path, stat.S_IWRITE, follow_symlinks=False)
+        func(path)
+    except OSError:
+        pass
+
+
+def _remove_basetemp(target: Path) -> None:
+    """Remove one basetemp tree, read-only entries included.
+
+    rmtree removes a symlink or junction inside the tree as a link and never
+    descends into it, and refuses a `target` that is itself a link.
+    """
+    shutil.rmtree(target, onexc=_clear_readonly_and_retry)
 
 
 def retire_t3_basetemp(plan: EvidencePlan, receipt: ExecutionReceipt) -> None:
@@ -160,7 +192,7 @@ def retire_t3_basetemp(plan: EvidencePlan, receipt: ExecutionReceipt) -> None:
     if batch is None:
         return
     target = t3_basetemp(plan, batch)
-    shutil.rmtree(target, ignore_errors=True)
+    _remove_basetemp(target)
     if target.exists():
         print(f"[WARN] T3 basetemp retained (not removable): {target}", file=sys.stderr)
 

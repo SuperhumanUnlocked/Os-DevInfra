@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 import tempfile
 import time
 from pathlib import Path
@@ -119,6 +120,44 @@ class TestAC11:
         assert {k: v for k, v in after.items() if v != "dir"} == {
             k: v for k, v in before.items() if v != "dir"
         }
+
+    def test_a_passing_t3_basetemp_with_read_only_files_is_removed(self, catalog, tmp_path):
+        """BL-203: Git writes its loose objects read-only on Windows; rmtree
+        alone left 76,501 of them behind in passing batches' basetemps."""
+        plan = t3(catalog)
+        batch = pytest_batch(plan)
+        objects = t3_basetemp(plan, batch) / "gw0" / "repo" / ".git" / "objects" / "ab"
+        objects.mkdir(parents=True)
+        loose = objects / "cdef"
+        loose.write_bytes(b"blob")
+        loose.chmod(stat.S_IREAD)
+        run_t3(plan, catalog, batch, tmp_path, code=0)
+        assert not t3_basetemp(plan, batch).exists()
+
+    def test_a_link_inside_the_basetemp_is_removed_without_touching_its_target(
+        self, catalog, tmp_path,
+    ):
+        plan = t3(catalog)
+        batch = pytest_batch(plan)
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        kept = outside / "kept"
+        kept.write_bytes(b"not the basetemp's")
+        kept.chmod(stat.S_IREAD)
+        basetemp = t3_basetemp(plan, batch)
+        basetemp.mkdir(parents=True)
+        link = basetemp / "link"
+        if os.name == "nt":
+            import _winapi  # a junction needs no symlink privilege
+
+            _winapi.CreateJunction(str(outside), str(link))
+        else:
+            link.symlink_to(outside, target_is_directory=True)
+        run_t3(plan, catalog, batch, tmp_path, code=0)
+        assert not basetemp.exists()
+        assert kept.read_bytes() == b"not the basetemp's"
+        assert not os.access(kept, os.W_OK), "the target's read-only bit is untouched"
+        kept.chmod(stat.S_IWRITE)
 
     def test_a_failing_t3_batch_retains_exactly_its_declared_retention(self, catalog, tmp_path):
         plan = t3(catalog)

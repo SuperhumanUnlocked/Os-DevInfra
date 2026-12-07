@@ -105,6 +105,13 @@
 .PARAMETER AttestationOutput
     Outside-worktree destination for the transient execution receipt.
 
+.PARAMETER Serialized
+    T1/T2 only. Runs the batch's pytest without xdist (no `-n auto`) and states
+    `serialized=true` in the execution context passed to the executor; without
+    it the context states `serialized=false`. A plan-bound run must match the
+    plan's `serialized` value: the executor refuses a context that differs from
+    the batch's required context.
+
 .PARAMETER CommittedBase
     BL-182 OD5: base B of a committed range planned with
     `planner.plan_committed_range`. T1/T2 only, and only with -CommittedTip.
