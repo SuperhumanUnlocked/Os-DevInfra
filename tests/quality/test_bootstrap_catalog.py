@@ -33,7 +33,6 @@ from gepetto_devinfra.quality.catalog_bootstrap import (
 )
 from tests.catalog_support import offline_catalog, slot_runs
 
-REPO_ROOT = reference().root
 
 # Pin containment completeness independently of ownership prefixes: learning which
 # trees an owner covers does not establish complete evidence for those trees.

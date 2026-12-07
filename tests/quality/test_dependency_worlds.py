@@ -47,9 +47,14 @@ from gepetto_devinfra.quality.worlds import (
 )
 from tests.catalog_support import offline_catalog
 
-REPO_ROOT = reference().root
-ROOT_PYTHON = str(reference().python)
-WORLD_PYTHON = str(reference().python.parents[2] / "Gepetto/E3/assessment/.venv/Scripts/python.exe")
+def _root_python():
+    return str(reference().python)
+
+
+def _world_python():
+    return str(reference().python.parents[2] / "Gepetto/E3/assessment/.venv/Scripts/python.exe")
+
+
 
 
 def context() -> ExecutionContext:
@@ -57,7 +62,7 @@ def context() -> ExecutionContext:
         lane_id="1",
         worktree_identity=str(reference().root),
         privilege=PrivilegeLevel.STANDARD,
-        interpreter_identity=f"{ROOT_PYTHON}|3.14",
+        interpreter_identity=f"{_root_python()}|3.14",
         execution_owner="EX1/ClaudeCode",
         serialized=False,
     )
@@ -85,9 +90,9 @@ def plan(catalog: EvidenceCatalog, *paths: str, lock_deltas=None):
 
 class TestDerivation:
     def test_the_world_interpreter_sits_beside_the_root_venv(self):
-        assert str(world_interpreter(Path(ROOT_PYTHON), "assessment")) == WORLD_PYTHON
-        assert world_interpreter_identity(f"{ROOT_PYTHON}|3.14", "assessment") == (
-            f"{WORLD_PYTHON}|3.14"
+        assert str(world_interpreter(Path(_root_python()), "assessment")) == _world_python()
+        assert world_interpreter_identity(f"{_root_python()}|3.14", "assessment") == (
+            f"{_world_python()}|3.14"
         )
 
     def test_lane_two_binds_the_primary_world_like_the_primary_root(self):
@@ -97,7 +102,7 @@ class TestDerivation:
             context(), lane_id="2", worktree_identity=r"D:\Gepetto_Os_Worktrees\lane-2",
         )
         world = offline_catalog(lane_two).provider_context(ASSESSMENT_PYTEST_PROVIDER)
-        assert world.interpreter_identity == f"{WORLD_PYTHON}|3.14"
+        assert world.interpreter_identity == f"{_world_python()}|3.14"
 
     @pytest.mark.parametrize("identity", ("py", "python:3.14", r"D:\python.exe|3.14"))
     def test_a_free_text_identity_yields_an_unbindable_world_context(self, identity):
@@ -109,7 +114,7 @@ class TestDerivation:
 
     def test_an_unknown_world_is_refused(self):
         with pytest.raises(ContractError, match="unknown dependency world"):
-            world_interpreter_identity(f"{ROOT_PYTHON}|3.14", "nowhere")
+            world_interpreter_identity(f"{_root_python()}|3.14", "nowhere")
 
     def test_placement_is_decided_by_path(self):
         assert pytest_provider_for("Gepetto/E3/assessment/tests/test_x.py::t") == (
@@ -122,7 +127,7 @@ class TestCatalogPlacement:
     def test_the_world_context_differs_from_the_root_one_only_in_its_interpreter(self, catalog):
         root = catalog.provider_context("pytest")
         world = catalog.provider_context(ASSESSMENT_PYTEST_PROVIDER)
-        assert world.interpreter_identity == f"{WORLD_PYTHON}|3.14"
+        assert world.interpreter_identity == f"{_world_python()}|3.14"
         assert replace(world, interpreter_identity=root.interpreter_identity) == root
 
     @pytest.mark.parametrize("member", (
@@ -158,7 +163,7 @@ class TestMeasuredBinding:
 
     def test_a_root_provider_is_not_a_world(self):
         with pytest.raises(ContractError, match="not a dependency-world provider"):
-            execution_module.measure_world_identity(Path(ROOT_PYTHON), "pytest")
+            execution_module.measure_world_identity(Path(_root_python()), "pytest")
 
     @pytest.mark.parametrize("stdout,rc,ok", (
         ("3 14\n", 0, True), ("", 0, False), ("3.14\n", 0, False), ("3 14\n", 1, False),
@@ -190,7 +195,7 @@ class TestMeasuredBinding:
             execute_plan_batch(
                 plan=result, catalog=catalog, invocation_gate="T1", batch_id=batch.id,
                 actual_context=context(),  # the ROOT interpreter, not the world's
-                lane_root=reference().root, canonical_python=Path(ROOT_PYTHON),
+                lane_root=reference().root, canonical_python=Path(_root_python()),
                 powershell_path=Path("pwsh.exe"), source_probe=lambda: result.source_identity,
             )
 
@@ -201,10 +206,10 @@ class TestMeasuredBinding:
         batch = next(b for b in result.batches if b.provider == ASSESSMENT_PYTEST_PROVIDER)
         invocation = execution_module.build_provider_invocation(catalog=catalog, 
             plan=result, batch=batch, actual_context=batch.required_context,
-            lane_root=reference().root, canonical_python=Path(ROOT_PYTHON),
+            lane_root=reference().root, canonical_python=Path(_root_python()),
             powershell_path=Path("pwsh.exe"),
         )
-        assert invocation.argv[0] == WORLD_PYTHON
+        assert invocation.argv[0] == _world_python()
         assert WORLD_ROOTS["assessment"] in invocation.argv
 
 
@@ -228,7 +233,7 @@ class TestPlanningAcrossWorlds:
             for reference in batch.members:
                 if reference.family_id.startswith("assessment."):
                     assert batch.provider == ASSESSMENT_PYTEST_PROVIDER
-                    assert batch.required_context.interpreter_identity == f"{WORLD_PYTHON}|3.14"
+                    assert batch.required_context.interpreter_identity == f"{_world_python()}|3.14"
 
     def test_a_root_lock_change_still_reaches_the_assessment_world(self, catalog):
         """PL R3, as resolved by BL-147 AP-4 WO-4-C (design §5.4): no longer a

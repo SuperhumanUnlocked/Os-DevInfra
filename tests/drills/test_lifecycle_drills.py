@@ -237,7 +237,6 @@ def test_status_mutates_nothing_at_all(lane: DrillRepo) -> None:
     assert _fields(result)["FETCH_THIS_RUN"] == "no (read-only)"
     declared = _fields(result)["DECLARED"]
     assert declared.startswith("not asserted by this tool")
-    assert "Gepetto_PM" in declared
 
 
 # --- (i.b) the verdict matrix, each cross-checked against plain git --------

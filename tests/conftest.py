@@ -148,8 +148,9 @@ def pytest_collection_modifyitems(config, items):
 def pytest_addoption(parser):
     group = parser.getgroup("product-reference")
     group.addoption("--gepetto-product-oracle",action="store_true",default=False)
-    group.addoption("--product-root", default=r"D:\Gepetto_Os")
-    group.addoption("--product-python", default=r"D:\Gepetto_Os\.venv\Scripts\python.exe")
+    # No defaults (BL-203): a real Product binding is always named by the caller.
+    group.addoption("--product-root", default=None)
+    group.addoption("--product-python", default=None)
 
 
 # tryfirst: the tmpdir plugin freezes basetemp in its own pytest_configure, and
@@ -163,7 +164,18 @@ def pytest_configure(config):
     # shells set this ambiently, a plain operator shell does not (BL-178 WO-1f-C2);
     # xdist workers and every other child inherit it from here.
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
-    configure(config.getoption("--product-root"), config.getoption("--product-python"))
+    product_root, product_python = config.getoption("--product-root"), config.getoption("--product-python")
+    if any(value is not None and not value.strip() for value in (product_root, product_python)):
+        raise pytest.UsageError(
+            "PRODUCT_BINDING_INCOMPLETE: --product-root and --product-python must not be empty"
+        )
+    if (product_root is None) != (product_python is None):
+        raise pytest.UsageError(
+            "PRODUCT_BINDING_INCOMPLETE: --product-root and --product-python are given together; "
+            "there is no default for either"
+        )
+    # Neither given: unbound, and every test that needs the Product skips with its reason.
+    configure(product_root, product_python)
     if config.getoption('--gepetto-product-oracle'):
         if not any(arg=='--product-root' or arg.startswith('--product-root=') for arg in config.invocation_params.args):
             raise pytest.UsageError('PRODUCT_ROOT_REQUIRED: oracle invocation must name its candidate')
@@ -176,6 +188,25 @@ def pytest_configure(config):
         if Path(__file__).resolve().parents[1]!=Path(selected['export']).resolve():
             raise pytest.UsageError('ORACLE_EXPORT_MISMATCH')
         revisions.executing_identity(reference().root)
+
+
+@pytest.fixture(autouse=True)
+def no_configured_temp_root(request, monkeypatch):
+    """BL-203 (MUST 3): no self-test resolves the operator's DevInfra temp root.
+
+    `GEPETTO_DEVINFRA_TEMP_ROOT` outranks the system temp in
+    `temp_root.resolve_temp_root`, so it is removed for every test in every
+    package -- and, through the environment, for every child a test starts.
+    The packages under `tests/quality`, `tests/devtools` and `tests/drills`
+    additionally redirect the system temp itself (`isolated_temp_root`); the
+    top-level modules keep their former system-temp behaviour. Requesting
+    `real_temp_root` opts out, as it does from the redirect.
+    """
+    if "real_temp_root" in request.fixturenames:
+        return
+    from gepetto_devinfra.quality.temp_root import TEMP_ROOT_ENV
+
+    monkeypatch.delenv(TEMP_ROOT_ENV, raising=False)
 
 
 @pytest.fixture(scope="session")

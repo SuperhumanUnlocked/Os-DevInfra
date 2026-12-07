@@ -45,7 +45,6 @@ from gepetto_devinfra.quality.contracts import selector_path
 from gepetto_devinfra.quality.worlds import WORLD_ROOTS
 from tests.catalog_support import offline_catalog
 
-REPO_ROOT = reference().root
 
 # --------------------------------------------------------------------------- #
 # Step 0 -- entry roots, read out of the repository's own declarations.
@@ -95,7 +94,7 @@ _APP_REF = re.compile(r"""((?:Gepetto|gepetto_devinfra)\.[A-Za-z0-9_.]+):app""")
 
 def _git(*arguments: str) -> list[str]:
     completed = subprocess.run(
-        ["git", *arguments], cwd=str(REPO_ROOT),
+        ["git", *arguments], cwd=str(reference().root),
         capture_output=True, text=True, check=True,
     )
     return [
@@ -106,7 +105,7 @@ def _git(*arguments: str) -> list[str]:
 
 def _read(path: str) -> str:
     try:
-        source = (Path(__file__).resolve().parents[2] / path[len("devinfra/"):]) if path.startswith("devinfra/") else REPO_ROOT / path
+        source = (Path(__file__).resolve().parents[2] / path[len("devinfra/"):]) if path.startswith("devinfra/") else reference().root / path
         return source.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
@@ -118,7 +117,7 @@ def tracked() -> tuple[str, ...]:
     # (`source.collect_development_changeset`), so a Family whose evidence is a
     # new, not yet committed module is judged on that module (BL-147 AP-4 WO-4-C).
     listed = set(_git("ls-files")) | set(_git("ls-files", "--others", "--exclude-standard"))
-    return tuple(sorted(path for path in listed if (REPO_ROOT / path).is_file()))
+    return tuple(sorted(path for path in listed if (reference().root / path).is_file()))
 
 
 @pytest.fixture(scope="module")
@@ -331,7 +330,7 @@ def oracle_role(tracked, graph: _Graph, regions, role_of):
             return 'D'
         if path in PROTECTED_SUBJECTS:
             domain, subjects = PROTECTED_SUBJECTS[path]
-            assert all((REPO_ROOT / subject).is_file() for subject in subjects), subjects
+            assert all((reference().root / subject).is_file() for subject in subjects), subjects
             return domain
         for root in WORLD_ROOTS.values():
             if path == root or path.startswith(root + "/"):
@@ -388,7 +387,7 @@ def _oracle_paths(family, tracked: tuple[str, ...], *, all_members=False) -> set
             elif path.is_dir(): found.update('devinfra/'+p.relative_to(tool).as_posix() for p in path.rglob('*.py'))
             continue
         for target in targets:
-            if target in tracked or (REPO_ROOT/target).is_file(): found.add(target)
+            if target in tracked or (reference().root/target).is_file(): found.add(target)
             else: found.update(path for path in tracked if path.startswith(target+'/'))
     return found
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 from gepetto_devinfra.quality.repository_policy import product_catalog
 from tests.catalog_fixture import fixture_catalog
 
-from tests.product_reference import reference
+from tests.product_reference import interpreter_identity, reference
 
 from tests.catalog_fixture import replace
 
@@ -47,7 +47,7 @@ def execution_context() -> ExecutionContext:
         lane_id="2",
         worktree_identity=r"D:\Gepetto_Os_Worktrees\lane-2",
         privilege=PrivilegeLevel.STANDARD,
-        interpreter_identity=r"D:\Gepetto_Os\.venv\Scripts\python.exe|3.14",
+        interpreter_identity=interpreter_identity(r"D:\Gepetto_Os\.venv\Scripts\python.exe|3.14"),
         execution_owner="EX2/Codex",
         serialized=False,
         target_identity=None,

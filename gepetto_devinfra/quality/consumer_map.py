@@ -20,7 +20,7 @@
 
 """The consumer map is generated, never written (BL-147 AP-4 WO-4-C, PL R3).
 
-    python -m gepetto_devinfra.quality.consumer_map --product-root D:/Gepetto_Os --product-python D:/Gepetto_Os/.venv/Scripts/python.exe --check
+    python -m gepetto_devinfra.quality.consumer_map --product-root <LaneRoot> --product-python <LaneRoot>/.venv/Scripts/python.exe --check
 
 The planner reads `catalog_consumers.json` to answer "who else runs this file":
 a Family bounds the surface it names, but not the modules that import it, and

@@ -96,6 +96,7 @@ from .node_test import (
     node_selectors,
     resolve_node_runtime,
 )
+from .temp_root import binds_temp_root, resolve_temp_root
 from .worlds import (
     WORLD_MEMBER_PREFIXES,
     WORLD_PROVIDERS,
@@ -958,13 +959,16 @@ def _inherited_basetemp() -> Path | None:
 def _validate_isolated_basetemp(basetemp: Path, *, origin: str) -> Path:
     """An owned basetemp is absolute and is not a shared rotation root.
 
-    Two directories are refused and only two: the system temp root, and a
-    `<tmp>/pytest-of-<user>` directory under it. Those are the trees pytest
-    rotates -- they carry the numbered `pytest-N` runs and the `pytest-current`
-    symlink whose last writer owns it. Anything BELOW them is private to one
-    run and perfectly safe, which is why the check names the roots rather than
-    banning the subtree: a per-test `tmp_path / "basetemp"` is legitimate
-    isolation and must keep working.
+    Per shared root -- the system temp root and the resolved DevInfra temp root
+    (`temp_root.resolve_temp_root()`, BL-203), the same directory unless one is
+    configured -- two directories are refused and only two: the root itself (or
+    one of its parents), and a `<root>/pytest-of-<user>` directory under it.
+    Those are the trees pytest rotates -- they carry the numbered `pytest-N`
+    runs and the `pytest-current` symlink whose last writer owns it -- and the
+    configured root is never a basetemp, because pytest wipes its basetemp.
+    Anything BELOW them is private to one run and perfectly safe, which is why
+    the check names the roots rather than banning the subtree: a per-test
+    `tmp_path / "basetemp"` is legitimate isolation and must keep working.
     """
     resolved = Path(basetemp).expanduser()
     if not resolved.is_absolute():
@@ -972,16 +976,17 @@ def _validate_isolated_basetemp(basetemp: Path, *, origin: str) -> Path:
             f"{origin} basetemp {str(basetemp)!r} is not absolute"
         )
     resolved = Path(os.path.abspath(resolved))
-    default_root = Path(os.path.abspath(Path(tempfile.gettempdir())))
-    if resolved == default_root or resolved in default_root.parents:
-        raise ContractError(
-            f"{origin} basetemp {str(resolved)!r} is the shared temp root itself"
-        )
-    if resolved.parent == default_root and resolved.name.startswith("pytest-of-"):
-        raise ContractError(
-            f"{origin} basetemp {str(resolved)!r} is pytest's shared default root; "
-            "that tree owns the rotating pytest-current symlink"
-        )
+    roots = {Path(os.path.abspath(Path(tempfile.gettempdir()))), resolve_temp_root()}
+    for root in sorted(roots):
+        if resolved == root or resolved in root.parents:
+            raise ContractError(
+                f"{origin} basetemp {str(resolved)!r} is the shared temp root itself"
+            )
+        if resolved.parent == root and resolved.name.startswith("pytest-of-"):
+            raise ContractError(
+                f"{origin} basetemp {str(resolved)!r} is pytest's shared default root; "
+                "that tree owns the rotating pytest-current symlink"
+            )
     return resolved
 
 
@@ -1029,8 +1034,9 @@ def resolve_provider_basetemp(
 #: day it lands), minus dependency environments.
 STATE_DATA_DIR_NAME = "data"
 _STATE_PRUNE = frozenset({".venv", ".git", "__pycache__", "node_modules"})
-#: Part two: the machine-global roots the quality machinery derives from
-#: `tempfile.gettempdir()` (BL-138 AP-X-3-FIX, F138-06). Observed by entry name.
+#: Part two: the machine-global roots the quality machinery derives from the
+#: one DevInfra temp root, `temp_root.resolve_temp_root()` (BL-138 AP-X-3-FIX,
+#: F138-06; BL-203). Observed by entry name.
 STATE_TEMP_ROOTS: tuple[str, ...] = ("gepetto-node-trace", "gepetto-t3", "gepetto-gate-timing")
 _SQLITE_SUFFIX = ".db"
 _WAL_SUFFIXES = ("-wal", ".wal")
@@ -2298,6 +2304,7 @@ def record_timing(
         _note_timing_failure(stream, "gate timing", error)
 
 
+@binds_temp_root
 def execute_plan_batch(
     *,
     plan: EvidencePlan,
@@ -2336,7 +2343,8 @@ def execute_plan_batch(
 
     Every batch runs inside a `StateBracket` over the declared state roots --
     `state_lane_root` (default: `lane_root`) for `Gepetto/**/data`,
-    `state_temp_base` (default: `tempfile.gettempdir()`) for the temp roots. Any
+    `state_temp_base` (default: `temp_root.resolve_temp_root()`) for the temp
+    roots; an invalid configured root is refused before anything is written. Any
     drift, or a snapshot that could not be taken, turns the outcome into
     EXECUTION_ERROR and is recorded in `receipt.state_drift`; the CLI reports the
     batch BLOCKED. Not switchable: the bracket has no off position.
@@ -2376,6 +2384,10 @@ def execute_plan_batch(
         if before != plan.source_identity:
             raise ContractError("EvidencePlan source identity is stale before execution")
 
+    # BL-203: the one temp root of this call, resolved at entry by
+    # @binds_temp_root (which refused an invalid one before anything ran) and
+    # pinned, so the trace, basetemp, store and refusal below all agree.
+    temp_base = resolve_temp_root()
     # Resolved BEFORE the run, not left to the child's environment: the argv
     # this receipt attests must itself carry the isolation it claims.
     basetemp = resolve_provider_basetemp(batch.provider, pytest_basetemp)
@@ -2427,7 +2439,7 @@ def execute_plan_batch(
             ),
             progress=progress,
             state_lane_root=state_lane_root or lane_root,
-            state_temp_base=state_temp_base or Path(tempfile.gettempdir()),
+            state_temp_base=temp_base,
             own=(node_trace_path(plan, batch).name,),
             lane=lane_key(batch.required_context),
             phases=phases,

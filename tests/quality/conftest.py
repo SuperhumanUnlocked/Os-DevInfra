@@ -26,6 +26,14 @@ the same plan digest, and `gate_timing` puts its store under
 test writing to a shared location outside its `tmp_path` -- and all three follow
 `tempfile.gettempdir()`, which is read at call time. Redirecting the root closes
 the class in one place instead of chasing each derivation as it is added.
+
+BL-203. All three now derive from `temp_root.resolve_temp_root()`, whose rule
+ranks `GEPETTO_DEVINFRA_TEMP_ROOT` ABOVE `tempfile.gettempdir()`. An operator
+who sets the variable would therefore pull every self-test back onto the real
+configured root, its timing store and its node traces. The redirect removes the
+variable for the test and for every child it spawns, so resolution falls through
+to the redirected system temp -- the one rule, exercised as it is, with nothing
+in production patched.
 """
 
 from __future__ import annotations
@@ -34,21 +42,21 @@ import tempfile
 
 import pytest
 
-#: The real system temp root, captured before any test redirects it. A test that
-#: needs to assert something about the true location asks for `real_temp_root`,
-#: which also opts it out of the redirect below.
-REAL_TEMP_ROOT = tempfile.gettempdir()
-
 
 @pytest.fixture
 def real_temp_root() -> str:
-    """The unredirected system temp root; requesting it disables the redirect.
+    """The unredirected DevInfra temp root; requesting it disables the redirect.
 
     For a test whose subject IS the absolute location -- "the store is outside
     every worktree", say -- where asserting against a redirected root would
-    prove only that the fixture ran.
+    prove only that the fixture ran. Resolved by the production rule
+    (`GEPETTO_DEVINFRA_TEMP_ROOT`, else the system temp), so it names what a
+    real gate would use. A test taking it computes paths there; it must not
+    write there.
     """
-    return REAL_TEMP_ROOT
+    from gepetto_devinfra.quality.temp_root import resolve_temp_root
+
+    return str(resolve_temp_root())
 
 
 #: The environment variables `tempfile.gettempdir()` consults in a FRESH
@@ -75,9 +83,14 @@ def isolated_temp_root(request, tmp_path_factory, monkeypatch):
     store keeps a window of three per basis, and one of those bases is shared
     with real elevated gate runs -- so a mocked 0.0027 s batch sat in the same
     three-row window as two genuine 7 s ones, displacing a real measurement.
-    Setting the variables the child reads closes that half. The basetemp roots
-    the wrapper owns are hard-coded literals, never `%TEMP%`, so nothing that
-    asserts on those moves.
+    Setting the variables the child reads closes that half. The wrapper's
+    basetemps are rooted at its explicit `-BasetempRoot`, which every wrapper
+    case passes, so nothing that asserts on those moves.
+
+    BL-203 (MUST 3): `GEPETTO_DEVINFRA_TEMP_ROOT` outranks the system temp in
+    `temp_root.resolve_temp_root`, so it is REMOVED here, in this process and
+    -- through the environment -- in every child. `GEPETTO_DEVINFRA_PYTEST_TEMP`
+    is untouched: it only places the session basetemp this root is cut from.
     """
     if "real_temp_root" in request.fixturenames:
         return None
@@ -88,8 +101,11 @@ def isolated_temp_root(request, tmp_path_factory, monkeypatch):
     # to do with what they check. The factory hands out a sibling under the
     # session basetemp instead, so the redirect is invisible to every test that
     # is not asking for it.
+    from gepetto_devinfra.quality.temp_root import TEMP_ROOT_ENV
+
     root = tmp_path_factory.mktemp("systemp")
     monkeypatch.setattr(tempfile, "tempdir", str(root))
+    monkeypatch.delenv(TEMP_ROOT_ENV, raising=False)
     for variable in _TEMPDIR_VARIABLES:
         monkeypatch.setenv(variable, str(root))
     return root

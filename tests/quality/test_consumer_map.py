@@ -75,8 +75,10 @@ from tests.quality.test_quality_planner import (
 )
 from tests.catalog_support import offline_catalog
 
-REPO_ROOT = reference().root
-CONSUMER_MAP = REPO_ROOT / CONSUMER_MAP_RELATIVE
+def _consumer_map():
+    return reference().root / CONSUMER_MAP_RELATIVE
+
+
 
 TOOL_CATALOG = "Gepetto/EC/contracts/tool_catalog.py"
 #: A root-world module the Assessment world executes.
@@ -90,7 +92,7 @@ def catalog() -> EvidenceCatalog:
 
 @pytest.fixture(scope="module")
 def committed_text() -> str:
-    return CONSUMER_MAP.read_text(encoding="utf-8")
+    return _consumer_map().read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="module")

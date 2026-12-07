@@ -26,7 +26,6 @@ from tests.product_reference import reference
 from .test_node_test import xml
 from .test_quality_planner import changeset, execution_context, snapshot_entry
 
-ROOT = reference().root
 TOOL_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -39,7 +38,7 @@ def test_a_ui_change_plans_the_four_node_suites_at_t1(relative):
     # Any path under the prefix -- a file no pin ever named included -- selects
     # all four Families, so every Node oracle runs.
     cat = catalog()
-    plan = plan_development(changeset(cat, snapshot_entry(UI_PREFIX + relative)), cat, product_root=ROOT)
+    plan = plan_development(changeset(cat, snapshot_entry(UI_PREFIX + relative)), cat, product_root=reference().root)
     assert plan.requested_gate is GateLevel.T1
     selected = {m.member_id for b in plan.batches if b.provider == "node_test" for m in b.members}
     assert selected == {"node_test:" + path for path in SUITES.values()}
@@ -47,7 +46,7 @@ def test_a_ui_change_plans_the_four_node_suites_at_t1(relative):
 
 def ui_batch(cat=None):
     cat = cat or catalog()
-    plan = plan_development(changeset(cat, snapshot_entry(UI_PREFIX + "index.html")), cat, product_root=ROOT)
+    plan = plan_development(changeset(cat, snapshot_entry(UI_PREFIX + "index.html")), cat, product_root=reference().root)
     return next(b for b in plan.batches if b.provider == "node_test")
 
 
@@ -63,19 +62,19 @@ def reference_ui_batch():
 @pytest.mark.parametrize("damage", ["missing", "empty", "skipped", "unknown"])
 def test_ui_batch_member_evidence_cannot_be_vacuous(damage):
     batch = reference_ui_batch()
-    files = node_selectors(batch, ROOT)
-    output = "".join(xml(ROOT, file=f).removeprefix("<testsuites>").removesuffix("</testsuites>") for f in files[1:])
+    files = node_selectors(batch, reference().root)
+    output = "".join(xml(reference().root, file=f).removeprefix("<testsuites>").removesuffix("</testsuites>") for f in files[1:])
     if damage != "missing":
         status = '<skipped type="skipped" message="control"/>' if damage == "skipped" else '<unknown/>' if damage == "unknown" else ''
-        first = xml(ROOT, name=files[0] if damage == "empty" else "control", file=files[0], status=status)
+        first = xml(reference().root, name=files[0] if damage == "empty" else "control", file=files[0], status=status)
         output += first.removeprefix("<testsuites>").removesuffix("</testsuites>")
-    outcome, detail = node_result(SimpleNamespace(returncode=0, stdout="<testsuites>" + output + "</testsuites>"), batch, ROOT)
+    outcome, detail = node_result(SimpleNamespace(returncode=0, stdout="<testsuites>" + output + "</testsuites>"), batch, reference().root)
     assert outcome is ProviderOutcome.EXECUTION_ERROR, detail
 
 
 def test_global_full_pytest_never_substitutes_node():
     cat = catalog()
-    plan = plan_development(changeset(cat, snapshot_entry("Gepetto/E3/quality/catalog.py")), cat, product_root=ROOT)
+    plan = plan_development(changeset(cat, snapshot_entry("Gepetto/E3/quality/catalog.py")), cat, product_root=reference().root)
     assert plan.requested_gate is GateLevel.T2
     assert any(b.provider == "full_pytest" for b in plan.batches)
     assert {m.member_id for b in plan.batches if b.provider == "node_test" for m in b.members} == {

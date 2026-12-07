@@ -10,7 +10,6 @@ import hashlib
 import json
 import os
 import re
-import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -31,6 +30,7 @@ from .gepetto_node_trace import (
     progress_path,
 )
 from .identity import ContractError
+from .temp_root import resolve_temp_root
 from .worlds import WORLD_MEMBER_PREFIXES, WORLD_PROVIDERS
 
 TOOL_ROOT = Path(__file__).resolve().parents[2]
@@ -81,7 +81,7 @@ def node_trace_path(plan: EvidencePlan, batch: ProviderBatch) -> Path:
     if not token:
         raise ContractError(f"provider batch {batch.id!r} has no deterministic identity token")
     return (
-        Path(tempfile.gettempdir())
+        resolve_temp_root()
         / NODE_TRACE_ROOT
         / lane_key(batch.required_context)
         / f"{plan.plan_digest[-16:]}-{token}.nodeids"

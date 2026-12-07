@@ -30,7 +30,7 @@ So there is a generator and a parity guard, after `test_mirror_parity.py`: the
 guard regenerates the section and refuses any difference, and the only way to
 change the map is to change the catalog and re-run the generator.
 
-    python -m gepetto_devinfra.quality.catalog_map --product-root D:/Gepetto_Os --product-python D:/Gepetto_Os/.venv/Scripts/python.exe --write
+    python -m gepetto_devinfra.quality.catalog_map --product-root <LaneRoot> --product-python <LaneRoot>/.venv/Scripts/python.exe --write
 
 What the map does NOT do is vouch for the property texts. They are declarations
 by their authors; AP-10 WO-1 measured all 88 as substantive but found 32 that

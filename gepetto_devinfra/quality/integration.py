@@ -12,7 +12,6 @@ import re
 import shutil
 import subprocess  # noqa: F401 - the tests' git seam (`integration.subprocess.run`)
 import sys
-import tempfile
 import time
 import traceback
 from dataclasses import dataclass, replace
@@ -105,6 +104,7 @@ from .planner import (
     supplemental_only_family_ids,
 )
 from .source import collect_development_changeset
+from .temp_root import binds_temp_root, resolve_temp_root
 from .worlds import WORLD_PROVIDERS, DependencyDeltas, production_dependency_deltas
 
 #: The per-batch basetemp root, one of `execution.STATE_TEMP_ROOTS`.
@@ -117,9 +117,12 @@ RETAINED_FAIL_BASETEMPS = 3
 
 
 def t3_basetemp(plan: EvidencePlan, batch: ProviderBatch) -> Path:
-    """`%TEMP%/gepetto-t3/lane-<id>[-elevated]/<plan16>-<batch token>` (PL R4)."""
+    """`<temp root>/gepetto-t3/lane-<id>[-elevated]/<plan16>-<batch token>` (PL R4).
+
+    `<temp root>` is `temp_root.resolve_temp_root()` (BL-203).
+    """
     return (
-        Path(tempfile.gettempdir())
+        resolve_temp_root()
         / T3_TEMP_ROOT
         / lane_key(batch.required_context)
         / f"{plan.plan_digest[-16:]}-{batch.id.partition(':')[2]}"
@@ -698,6 +701,7 @@ class IntegrationBundle:
         )
 
 
+@binds_temp_root
 def execute_integration_batch(
     *,
     plan: EvidencePlan,
@@ -730,7 +734,8 @@ def execute_integration_batch(
 
     Every batch runs inside the development executor's `StateBracket`
     (`execution.run_bracketed_batch`) over `state_lane_root` (default:
-    `lane_root`) and `state_temp_base` (default: `tempfile.gettempdir()`). Drift
+    `lane_root`) and `state_temp_base` (default: `temp_root.resolve_temp_root()`,
+    which also refuses an invalid configured root before anything is written). Drift
     or a failed snapshot is EXECUTION_ERROR, recorded in `receipt.state_drift`,
     and the CLI reports the batch BLOCKED. Not switchable.
     """
@@ -761,6 +766,10 @@ def execute_integration_batch(
         before = _candidate(probe())
         if integration_identity(before, catalog.digest) != plan.source_identity:
             raise ContractError("T3 plan is stale before provider execution")
+    # BL-203: the one temp root of this call, resolved at entry by
+    # @binds_temp_root (which refused an invalid one before anything ran) and
+    # pinned, so the trace, basetemp, store and refusal below all agree.
+    temp_base = resolve_temp_root()
     pytest_basetemp = t3_basetemp(plan, batch)
     pytest_basetemp.parent.mkdir(parents=True, exist_ok=True)
     # RETAINED_ON_FAIL (WO-4-D): the next T3 batch of this lane key bounds what
@@ -815,7 +824,7 @@ def execute_integration_batch(
             ),
             progress=progress,
             state_lane_root=state_lane_root or lane_root,
-            state_temp_base=state_temp_base or Path(tempfile.gettempdir()),
+            state_temp_base=temp_base,
             own=(node_trace_path(plan, batch).name,),
             own_entries=(f"{T3_TEMP_ROOT}/{pytest_basetemp.parent.name}/{pytest_basetemp.name}",),
             lane=lane_key(batch.required_context),

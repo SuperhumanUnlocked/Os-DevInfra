@@ -2,9 +2,9 @@
 
 ## Scope, authority and entry point
 
-This sheet describes executable **behaviour**, not authorization policy. `D:\Gepetto_PM\master.md` governs who may operate and what constitutes acceptable evidence; the controller's live run state, selected immutable export and Git facts determine the technical outcome. `status` is only a projection.
+This sheet describes executable **behaviour**, not authorization policy. `<GEPETTO_PM_HOME>\master.md` governs who may operate and what constitutes acceptable evidence; the controller's live run state, selected immutable export and Git facts determine the technical outcome. `status` is only a projection.
 
-**Product operator entry:** `D:\Gepetto_Os\tools\dev-lanes.ps1` verifies and delegates to the activated or run-bound DevInfra export. Never execute the mutable DevInfra checkout as the product controller. `-RepoRoot` binds the product repository and `-CanonicalPython` its interpreter; product-root-first, DevInfra-root-second imports are verified against the selected export. PL-controlled activation and cleanup are specified by the DevInfra root `FACT_SHEET.md`.
+**Product operator entry:** `<LaneRoot>\tools\dev-lanes.ps1` verifies and delegates to the activated or run-bound DevInfra export. Never execute the mutable DevInfra checkout as the product controller. `-RepoRoot` binds the product repository and `-CanonicalPython` its interpreter; product-root-first, DevInfra-root-second imports are verified against the selected export. PL-controlled activation and cleanup are specified by the DevInfra root `FACT_SHEET.md`.
 
 Read the task-relevant controller sections (§1–9); §9 owns the T3 operator path. Actual selected-revision command syntax is available from the controller help.
 
@@ -12,7 +12,7 @@ Read the task-relevant controller sections (§1–9); §9 owns the T3 operator p
 
 ## 1. Command surface
 
-    & D:\Gepetto_Os\tools\dev-lanes.ps1 <command> [<action>] -RepoRoot <product> -CanonicalPython <canonical-product-python> [...]
+    & <LaneRoot>\tools\dev-lanes.ps1 <command> [<action>] -RepoRoot <product> -CanonicalPython <canonical-product-python> [...]
 
 `-RepoRoot` is explicit and required. `-Branch` defaults to the branch checked
 out in `-RepoRoot`; a parked worktree defaults to the branch it returns to, and any other
@@ -352,14 +352,21 @@ Real limits, so nobody discovers them at 2 a.m.
 
   | gate | basetemp |
   |---|---|
-  | `T0` | `D:\Temp\pytest-scoped-lane-<Lane>` |
-  | `T1` | `D:\Temp\pytest-exec-t1-lane-<Lane>` |
-  | `T2` | `D:\Temp\pytest-exec-t2-lane-<Lane>` |
+  | `T0` | `<TempRoot>\pytest-scoped-lane-<Lane>` |
+  | `T1` | `<TempRoot>\pytest-exec-t1-lane-<Lane>` |
+  | `T2` | `<TempRoot>\pytest-exec-t2-lane-<Lane>` |
   | `NoTest` | none; `PYTEST_ADDOPTS` untouched |
 
   An **elevated** caller gets the same name with `-elevated` appended. T1 and T2 have
   separate leaves because the wrapper *deletes* the leaf before the run: a shared name
   would let a T1 child delete the tmp tree of a suite running under T2.
+  `<TempRoot>` is the one DevInfra temp root (BL-203): `-BasetempRoot` when given, else
+  `GEPETTO_DEVINFRA_TEMP_ROOT`, else the system temp directory. A configured value that is
+  empty, relative, not an existing directory, or inside a Git checkout or the DevInfra tool
+  root is refused with one `TEMP_ROOT_REFUSED` line before anything is written or deleted;
+  the variable is checked even beside `-BasetempRoot`, junctions are followed, and the
+  root itself is never a basetemp and never removed. Details:
+  `docs/quality/FACT_SHEET.md`, *The one temp root*.
 - **T0 gets `-n auto` when the command targets a whole tree.** A serial T0 over a whole
   tree measures several times the gate's parallel wall, and no receipt records a T0.
   T0 is caller-selected, so its policy is a heuristic over `-Command` and the wrapper
@@ -445,7 +452,7 @@ Real limits, so nobody discovers them at 2 a.m.
 
 ## 9. Candidate-bound integration, end to end
 
-Operators invoke the **product launcher** `D:\Gepetto_Os\tools\dev-lanes.ps1`; it verifies and delegates to the activated (or run-bound) DevInfra export. Never run the controller from the mutable `D:\Gepetto_DevInfra` checkout for product integration.
+Operators invoke the **product launcher** `<LaneRoot>\tools\dev-lanes.ps1`; it verifies and delegates to the activated (or run-bound) DevInfra export. Never run the controller from the mutable `<DevInfraRoot>` checkout for product integration.
 
 The order matters: **after `integrate start` no file may change, of any kind.** The
 candidate is a fingerprint of the staged tree, and every receipt is bound to it.
@@ -453,7 +460,7 @@ candidate is a fingerprint of the staged tree, and every receipt is bound to it.
 **1 â€” commit and push the last change**
 
 ```powershell
-cd D:\Gepetto_Os
+cd <LaneRoot>
 git add -A
 git commit -m "<type>(<scope>): <subject>"
 git push
@@ -462,8 +469,8 @@ git push
 **2 â€” confirm `status` projection: clean, level, idle**
 
 ```powershell
-cd D:\Gepetto_Os
-& D:\Gepetto_Os\tools\dev-lanes.ps1 status -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe
+cd <LaneRoot>
+& <LaneRoot>\tools\dev-lanes.ps1 status -RepoRoot <LaneRoot> -CanonicalPython <LaneRoot>\.venv\Scripts\python.exe
 ```
 
 On the lane branch's block: `WORKTREE_STATE: CLEAN`, `UPSTREAM_STATE: LEVEL` (with
@@ -480,10 +487,10 @@ restores caller cwd/environment afterwards. The DevInfra root follows the produc
 **3 â€” start the run**
 
 ```powershell
-cd D:\Gepetto_Os
-& D:\Gepetto_Os\tools\dev-lanes.ps1 integrate start -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe `
+cd <LaneRoot>
+& <LaneRoot>\tools\dev-lanes.ps1 integrate start -RepoRoot <LaneRoot> -CanonicalPython <LaneRoot>\.venv\Scripts\python.exe `
     -Branch <lane branch> `
-    -OutputRoot D:\Temp\gepetto-t3 `
+    -OutputRoot <TempRoot>\gepetto-integrate `
     -ExecutionOwner "PL/Operator"
 ```
 
@@ -498,7 +505,7 @@ verbatim. Its only value is the run id; the resolved arguments printed beneath i
 display-only.
 
 ```powershell
-& D:\Gepetto_Os\tools\dev-lanes.ps1 integrate elevated -RepoRoot 'D:\Gepetto_Os' -RunId run:<id> -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe
+& <LaneRoot>\tools\dev-lanes.ps1 integrate elevated -RepoRoot '<LaneRoot>' -RunId run:<id> -CanonicalPython <LaneRoot>\.venv\Scripts\python.exe
 ```
 
 Read the verdict from `RESULT=` / `EXIT_CODE=`, not from the shell (Â§3). `integrate elevated`
@@ -508,19 +515,19 @@ awaiting a receipt.
 **5 â€” finish, back in the standard shell**
 
 ```powershell
-cd D:\Gepetto_Os
-& D:\Gepetto_Os\tools\dev-lanes.ps1 integrate continue -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe
+cd <LaneRoot>
+& <LaneRoot>\tools\dev-lanes.ps1 integrate continue -RepoRoot <LaneRoot> -CanonicalPython <LaneRoot>\.venv\Scripts\python.exe
 ```
 
 **6 â€” `phase: VERIFIED`, then the human tail**
 
 ```powershell
-cd D:\Gepetto_Os
+cd <LaneRoot>
 git commit --no-edit
 git push origin master
 git tag -a <tag> -m "<message>"
 git push origin <tag>
-& D:\Gepetto_Os\tools\dev-lanes.ps1 release -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe
+& <LaneRoot>\tools\dev-lanes.ps1 release -RepoRoot <LaneRoot> -CanonicalPython <LaneRoot>\.venv\Scripts\python.exe
 ```
 
 Tag **before** `release`: until then `HEAD` is the merge commit on `master`. `release`

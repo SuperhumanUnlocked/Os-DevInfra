@@ -813,6 +813,70 @@ class TestDevelopmentBasetempIsolation:
         with pytest.raises(ContractError, match="not absolute"):
             execute(plan, catalog, basetemp=Path("relative-basetemp"))
 
+    def test_the_configured_temp_root_follows_one_rule_and_refuses_when_unsafe(
+        self, catalog, tmp_path, monkeypatch
+    ):
+        """BL-203: explicit argument, else GEPETTO_DEVINFRA_TEMP_ROOT, else system temp.
+
+        A configured value that is empty, relative, missing, or inside a Git
+        checkout or the DevInfra tool root -- also through a junction -- is
+        refused, naming its origin. That is also how the order is proved: the
+        explicit argument is judged first, a valid one still refuses a bad
+        variable (its children would resolve from it), and a bad variable is
+        refused instead of falling back. The resolved root itself is never
+        accepted as a basetemp: pytest wipes its basetemp, and the root holds
+        every lane's data.
+        """
+        import _winapi
+
+        from gepetto_devinfra.quality import temp_root
+
+        env = temp_root.TEMP_ROOT_ENV
+        assert temp_root.resolve_temp_root() == Path(tempfile.gettempdir()).absolute()
+        checkout = tmp_path / "lane"
+        (checkout / ".git").mkdir(parents=True)
+        (checkout / "tmp").mkdir()
+        link = tmp_path / "link"
+        _winapi.CreateJunction(str(checkout / "tmp"), str(link))
+        # The default self-test basetemp lies inside this checkout; there the
+        # tool-root check speaks first, wherever the fake checkout is.
+        inside_tool = temp_root.TOOL_ROOT in tmp_path.resolve().parents
+        in_checkout = "lies inside the " + (
+            "DevInfra tool root" if inside_tool else "Git checkout"
+        )
+        for value, reason in (
+            ("  ", "is empty"),
+            ("relative-root", "is not an absolute path"),
+            (str(tmp_path / "missing"), "is not an existing directory"),
+            (str(checkout / "tmp"), in_checkout),
+            (str(link), in_checkout),
+            (str(temp_root.TOOL_ROOT / "docs"), "lies inside the DevInfra tool root"),
+        ):
+            monkeypatch.setenv(env, value)
+            with pytest.raises(ContractError, match=f"^TEMP_ROOT_REFUSED: {env} .* {reason}"):
+                temp_root.resolve_temp_root()
+            monkeypatch.delenv(env)
+            with pytest.raises(ContractError, match=f"^TEMP_ROOT_REFUSED: explicit temp root .* {reason}"):
+                temp_root.resolve_temp_root(value)
+        monkeypatch.setenv(env, "relative-root")
+        with pytest.raises(ContractError, match="explicit temp root .* is not an existing directory"):
+            temp_root.resolve_temp_root(tmp_path / "missing")
+        explicit = tmp_path / "explicit"
+        explicit.mkdir()
+        with pytest.raises(ContractError, match=f"^TEMP_ROOT_REFUSED: {env} .* is not an absolute path"):
+            temp_root.resolve_temp_root(explicit)
+
+        configured = tmp_path / "configured"
+        configured.mkdir()
+        monkeypatch.delenv(env)
+        monkeypatch.setattr(execution_module, "resolve_temp_root", lambda explicit=None: configured)
+        plan = plan_for(catalog)
+        for basetemp in (configured, tmp_path):
+            with pytest.raises(ContractError, match="shared temp root itself"):
+                execute(plan, catalog, basetemp=basetemp)
+        with pytest.raises(ContractError, match="shared default root"):
+            execute(plan, catalog, basetemp=configured / "pytest-of-someone")
+
     def test_a_run_below_the_shared_root_stays_legitimate(self, catalog, tmp_path):
         """Only the rotation roots are refused, not everything beneath them.
 

@@ -35,7 +35,6 @@ from gepetto_devinfra.quality import (
 from gepetto_devinfra.quality.source import collect_development_changeset
 from tests.catalog_support import offline_catalog
 
-REPO_ROOT = reference().root
 
 UNTRACKED_TEST = "Gepetto/M2/tests/test_untracked_probe.py"
 UNTRACKED_BUNDLE = "Gepetto/EC/device_agents/dist/agent-bundle.bin"

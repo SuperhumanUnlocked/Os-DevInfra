@@ -8,7 +8,7 @@ refusals, the decision procedure and everything else about the Test Center live 
 catalog itself and `tests/quality/test_catalog_map.py` regenerates it and refuses any
 difference, so the only way to move the map is to move the catalog:
 
-    python -m gepetto_devinfra.quality.catalog_map --product-root D:\Gepetto_Os --product-python D:\Gepetto_Os\.venv\Scripts\python.exe --write
+    python -m gepetto_devinfra.quality.catalog_map --product-root <LaneRoot> --product-python <LaneRoot>\.venv\Scripts\python.exe --write
 
 That guard is what makes this file **machine-consumed** in the sense `master.md` §6.1
 means, so an edit to it is gated. It lived inside the FACT_SHEET until BL-138 AP-X-4 and
@@ -44,9 +44,9 @@ that catalog's digest; a planning catalog is the candidate's (`candidate_catalog
 
 117 Families over 306 members and 16 owner boundaries.
 
-Catalog policy digest (map context): `sha256:b7fd2e65fc02c0ae07fbcbf62f363e5d1a61d7087267a40768dff9873519aa56`
+Catalog policy digest (map context): `sha256:0001967f04aaf5b898bb5148f70dc765aae335787cd6cffcd64090dfb2bb768c`
 
-Catalog schema: 2; digest-bound repository addresses: 749.
+Catalog schema: 2; digest-bound repository addresses: 750.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -426,7 +426,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `dev.mirror_parity` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 4 exact | Disposable DevInfra tool exports include the maintained engine modules, import only from their verified export, and refuse missing required dependencies or damaged export contents. | devinfra | 0 |
 | `dev.mutation_sentinel` | devinfra | **bounded** | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | 11 exact | Tracked, untracked, staged-candidate, and upstream-master mutation after evidence invalidates verification. | devinfra | 0 |
 | `dev.quality_catalog` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | 19 exact | A change to the catalog modules is attested by the catalog proofs: frozen Family sets, owner partitions, consumer containment, the domain derivation and the conftest rule. | devinfra | 0 |
-| `dev.quality_engine_core` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | `Gepetto/E3/quality/tests/**` · 9 exact | A change to the evidence engine's core -- contracts, identity, planner, execution, integration, worlds, the source snapshot and the consumer-map generator -- or to the engine's own tests, fixtures and test helpers is attested by the whole engine suite that proves catalog, planner, execution and integration behaviour. | devinfra | 0 |
+| `dev.quality_engine_core` | devinfra | **repo_wide** | KEEP | INCOMPLETE | GLOBAL | `Gepetto/E3/quality/tests/**` · 10 exact | A change to the evidence engine's core -- contracts, identity, planner, execution, integration, worlds, the source snapshot and the consumer-map generator -- or to the engine's own tests, fixtures and test helpers is attested by the whole engine suite that proves catalog, planner, execution and integration behaviour. | devinfra | 0 |
 | `dev.quality_gate_timing` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 2 exact | Gate timing is recorded per batch, family and member into a diagnostic store that never decides a verdict, keeps a window of three per basis and survives its own corruption. | devinfra | 0 |
 | `dev.quality_node_trace` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 5 exact | Every pytest-family member is bound to the node ids its invocation really reported, a node_test member to its structured result, and a member that ran nothing cannot be attested. | devinfra | 0 |
 | `dev.release_tooling` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `tools/release/**` · 2 exact | A release root is materialized only from a tag, only into a release directory that did not exist, and only as a whole: its release.json is exactly the manifest v1 the production reader accepts, naming the tag's full commit and the materializer's own tree; it carries exactly the Caddy binary caddy.lock pins (archive and executable hashes verified, a mismatching cache discarded, one download), was built on the uv-managed interpreter its .python-version pins, and is sealed against writes yet still runs; its file list and venv listing recompute to the recorded tree and venv digests; every refusal happens before anything is created, and a step that fails is named and leaves no partial release behind. A release becomes current only through the activation journal: activate and switch-back re-point previous then current by remove and create, refuse before any change when the journal is unparsable, the target fails full verification (naming the first mismatching path), is a rehearsal on the default ProdRoot, lacks an instance configuration, finds services running or a lifecycle lock held, or fails the interpreter check; every tool start finishes an interrupted cut-over from the journal alone; and no tool starts a service. | product-candidate | DYNAMIC: 4 slots |

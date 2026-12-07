@@ -6,11 +6,11 @@ optional current eligibility reads the same checkout's existing catalog APIs.
 Epoptis token counts and AST suspicion logic were adapted
 from product revision `cb2ab0c8`; no runtime imports between the reporters.
 
-From `D:\Gepetto_DevInfra`:
+From `<DevInfraRoot>`:
 
 ```powershell
 & .\.venv\Scripts\python.exe -B -m gepetto_devinfra.test_justification.report `
-    --reports-dir D:\Temp\devinfra-justification
+    --reports-dir <TempRoot>\devinfra-justification
 ```
 
 Produces `latest.json` and `latest.md`, each atomically replaced, plus create-only
@@ -28,7 +28,7 @@ Collection is **off by default**. To observe actual cases:
 
 ```powershell
 & .\.venv\Scripts\python.exe -B -m gepetto_devinfra.test_justification.report `
-    --reports-dir D:\Temp\devinfra-justification-collected `
+    --reports-dir <TempRoot>\devinfra-justification-collected `
     --collect --collect-timeout 90
 ```
 
@@ -93,8 +93,8 @@ For the declared frozen baseline and reproducible source-volume comparison:
 
 ```powershell
 & .\.venv\Scripts\python.exe -B -m gepetto_devinfra.test_justification.report `
-    --reports-dir D:\Temp\devinfra-justification-history `
-    --ap2-census D:\Temp\bl176-ap2\census.json --collect --collect-timeout 90
+    --reports-dir <TempRoot>\devinfra-justification-history `
+    --ap2-census <TempRoot>\bl176-ap2\census.json --collect --collect-timeout 90
 ```
 
 `historical.ap2` reads the census and Git objects at exact `4940b937b52a5c0ab03bb6353df9668024317429`.
@@ -128,9 +128,9 @@ Run this reporter from the observed DevInfra checkout, in a fresh process:
 
 ```powershell
 & .\.venv\Scripts\python.exe -B -m gepetto_devinfra.test_justification.report `
-    --reports-dir D:\Temp\devinfra-eligibility `
+    --reports-dir <TempRoot>\devinfra-eligibility `
     --collect --current-eligibility --collect-timeout 90 `
-    --ap2-census D:\Temp\bl176-ap2\census.json
+    --ap2-census <TempRoot>\bl176-ap2\census.json
 ```
 
 `eligibility.load` builds `catalog.policy_catalog` with a diagnostic process context:

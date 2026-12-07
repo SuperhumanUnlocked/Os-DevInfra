@@ -12,7 +12,7 @@ DevInfra catalog authority; it does not replace it.
 [Technical reference](../../docs/TEST_JUSTIFICATION.md) owns detailed methodology.
 Implementation owns executable behavior; discrepancies require investigation, not
 a weakened check. [Repository overview](../../FACT_SHEET.md) owns environment and
-tool entry points; `D:/Gepetto_PM/master.md` owns PL/PM/EX authority.
+tool entry points; `<GEPETTO_PM_HOME>/master.md` owns PL/PM/EX authority.
 
 | Component | Source of truth / responsibility |
 |---|---|
@@ -29,9 +29,9 @@ PowerShell 7, existing locked DevInfra environment. Commands are usage entry poi
 not authorization to run collection or acceptance outside the current WO.
 
 ```powershell
-Set-Location -LiteralPath D:\Gepetto_DevInfra
+Set-Location -LiteralPath <DevInfraRoot>
 & .\.venv\Scripts\python.exe -B -m gepetto_devinfra.test_justification.report `
-    --reports-dir D:\Temp\devinfra-justification
+    --reports-dir <TempRoot>\devinfra-justification
 ```
 
 | Argument | Contract |
@@ -50,9 +50,9 @@ For current eligibility plus the historical comparison:
 
 ```powershell
 & .\.venv\Scripts\python.exe -B -m gepetto_devinfra.test_justification.report `
-    --reports-dir D:\Temp\devinfra-eligibility `
+    --reports-dir <TempRoot>\devinfra-eligibility `
     --collect --current-eligibility --collect-timeout 90 `
-    --ap2-census D:\Temp\bl176-ap2\census.json
+    --ap2-census <TempRoot>\bl176-ap2\census.json
 ```
 
 ## Modes and inputs

@@ -6,7 +6,7 @@ from tests.catalog_fixture import fixture_catalog
 
 from functools import cache
 
-from tests.product_reference import reference
+from tests.product_reference import interpreter_identity, reference
 
 import os
 import subprocess
@@ -69,7 +69,6 @@ EXPECTED_OWNERS = {
     "s1.file_action_executor": "S1",
 }
 
-REPO_ROOT = reference().root
 S1_PREFIX = "Gepetto/EC/file_service/"
 S1_ROOT = "Gepetto/EC/file_service"
 
@@ -79,7 +78,7 @@ def context() -> ExecutionContext:
         lane_id="2",
         worktree_identity=r"D:\Gepetto_Os_Worktrees\lane-2",
         privilege=PrivilegeLevel.STANDARD,
-        interpreter_identity=r"D:\Gepetto_Os\.venv\Scripts\python.exe|3.14",
+        interpreter_identity=interpreter_identity(r"D:\Gepetto_Os\.venv\Scripts\python.exe|3.14"),
         execution_owner="EX2/Codex",
         serialized=False,
     )
@@ -360,8 +359,8 @@ def _s1_collected() -> frozenset[str]:
     completed = subprocess.run(
         [str(reference().python), "-m", "pytest", "--collect-only", "-q",
          "-p", "no:cacheprovider", S1_ROOT],
-        cwd=str(REPO_ROOT), capture_output=True, text=True, check=False,
-        env={**os.environ, "PYTHONPATH": str(REPO_ROOT)},
+        cwd=str(reference().root), capture_output=True, text=True, check=False,
+        env={**os.environ, "PYTHONPATH": str(reference().root)},
     )
     nodes = frozenset(
         line.strip().replace("\\", "/")
@@ -375,7 +374,7 @@ def _s1_collected() -> frozenset[str]:
 def _s1_tracked() -> tuple[str, ...]:
     completed = subprocess.run(
         ["git", "ls-files", "--", S1_PREFIX],
-        cwd=str(REPO_ROOT), capture_output=True, text=True, check=True,
+        cwd=str(reference().root), capture_output=True, text=True, check=True,
     )
     return tuple(
         line.strip().replace("\\", "/")

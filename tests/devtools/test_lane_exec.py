@@ -1055,7 +1055,67 @@ class TestBasetempCollisions:
                 with contextlib.suppress(OSError):
                     target.rmdir()
 
+    @pytest.mark.parametrize(
+        "case", ["relative", "missing", "checkout", "junction", "tool_root", "bad_variable_beside_parameter"]
+    )
+    def test_an_unsafe_temp_root_refuses_before_any_write(self, lane, tmp_path, case):
+        """BL-203: the wrapper's restatement of the one temp-root rule.
 
+        The rule lives twice -- `temp_root.resolve_temp_root` and the wrapper's
+        `Resolve-DevInfraTempRoot` -- so the wrapper half is driven for real: an
+        explicit `-BasetempRoot` and, without it, `GEPETTO_DEVINFRA_TEMP_ROOT`
+        are both honoured, a junction into a Git checkout is followed, and a bad
+        variable refuses even beside a valid parameter (the children resolve
+        from it). An unsafe value stops the run with one line before
+        provenance, before the basetemp is named or removed, before the
+        command. Values come from tmp_path only; no real root is touched.
+        """
+        import _winapi
+
+        child = tmp_path / "ran.txt"
+        args, env = _tool_invocation(_PWSH, lane, sentinel_command(child), gate="T0", lane_no=1)
+        at = args.index("-BasetempRoot")
+        checkout = tmp_path / "checkout"
+        (checkout / ".git").mkdir(parents=True)
+        (checkout / "tmp").mkdir()
+        # The default self-test basetemp lies inside this checkout; there the
+        # tool-root check speaks first, wherever the fake checkout is.
+        in_checkout = "lies inside the " + (
+            "DevInfra tool root" if TOOL_ROOT in tmp_path.resolve().parents
+            else f"Git checkout '{checkout}'"
+        )
+        missing = tmp_path / "missing"
+        variable = "GEPETTO_DEVINFRA_TEMP_ROOT"
+        if case == "relative":
+            args[at + 1] = "relative-temp-root"
+            reason = "-BasetempRoot 'relative-temp-root' is not an absolute path"
+        elif case == "missing":
+            del args[at:at + 2]
+            env[variable] = str(missing)
+            reason = f"{variable} '{missing}' is not an existing directory"
+        elif case == "checkout":
+            args[at + 1] = str(checkout / "tmp")
+            reason = f"-BasetempRoot '{checkout / 'tmp'}' {in_checkout}"
+        elif case == "junction":
+            link = tmp_path / "link"
+            _winapi.CreateJunction(str(checkout / "tmp"), str(link))
+            del args[at:at + 2]
+            env[variable] = str(link)
+            reason = f"{variable} '{link}' {in_checkout}"
+        elif case == "tool_root":
+            args[at + 1] = str(TOOL_ROOT / "docs")
+            reason = f"-BasetempRoot '{TOOL_ROOT / 'docs'}' lies inside the DevInfra tool root"
+        else:
+            env[variable] = "relative-variable"
+            reason = f"{variable} 'relative-variable' is not an absolute path"
+        result = subprocess.run(args, capture_output=True, text=True, env=env)
+        assert result.returncode == EXIT_FATAL, result.stdout + result.stderr
+        assert f"[BLOCKED] TEMP_ROOT_REFUSED: {reason}" in result.stdout, result.stdout
+        assert basetemp_reported(result) is None
+        assert not provenance_ran(result)
+        assert not child.exists()
+        assert not missing.exists()
+        assert sorted(entry.name for entry in (checkout / "tmp").iterdir()) == []
 
 
 # === the T0 parallel policy: the wrapper owns PYTEST_ADDOPTS ===

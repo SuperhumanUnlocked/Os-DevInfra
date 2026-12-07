@@ -63,7 +63,6 @@ from gepetto_devinfra.quality.catalog_capabilities import (
 )
 from tests.catalog_support import member_selectors, offline_catalog, slot_member_ids, slot_runs
 
-REPO_ROOT = reference().root
 
 # owner -> (prefix, module root, a sibling directory that must NOT be claimed)
 CAPABILITIES = {
@@ -117,8 +116,8 @@ def collect(root: str) -> set[str]:
     completed = subprocess.run(
         [str(reference().python), "-m", "pytest", "--collect-only", "-q",
          "-p", "no:cacheprovider", root],
-        cwd=str(REPO_ROOT), capture_output=True, text=True, check=False,
-        env={**os.environ, "PYTHONPATH": str(REPO_ROOT)},
+        cwd=str(reference().root), capture_output=True, text=True, check=False,
+        env={**os.environ, "PYTHONPATH": str(reference().root)},
     )
     nodes = {
         line.strip().replace("\\", "/")
@@ -147,7 +146,7 @@ def tracked(prefix: str) -> tuple[str, ...]:
     """
     completed = subprocess.run(
         ["git", "ls-files", "--", prefix],
-        cwd=str(REPO_ROOT), capture_output=True, text=True, check=True,
+        cwd=str(reference().root), capture_output=True, text=True, check=True,
     )
     paths = tuple(
         line.strip().replace("\\", "/")
@@ -155,7 +154,7 @@ def tracked(prefix: str) -> tuple[str, ...]:
     )
     if paths:
         return paths
-    root = REPO_ROOT / prefix
+    root = reference().root / prefix
     if not root.exists():
         return ()
     found: list[str] = []
@@ -164,7 +163,7 @@ def tracked(prefix: str) -> tuple[str, ...]:
             continue
         if "__pycache__" in path.parts or path.suffix == ".pyc":
             continue
-        found.append(path.relative_to(REPO_ROOT).as_posix())
+        found.append(path.relative_to(reference().root).as_posix())
     return tuple(sorted(found))
 
 
@@ -349,7 +348,7 @@ class TestCrossDomainOracleSurvives:
         files = sorted({s.partition("::")[0] for m in family.members if m.id in slot_member_ids(DTO_FAMILY, DTO_ORACLE_SLOT)
                         for s in member_selectors(catalog, DTO_FAMILY, m)})
         assert files, "the oracle slot has no carrier"
-        source = "".join((REPO_ROOT / f).read_text(encoding="utf-8") for f in files)
+        source = "".join((reference().root / f).read_text(encoding="utf-8") for f in files)
         read = set(re.findall(r'"(Gepetto/[A-Za-z0-9_/.\-]+\.py)"', source))
         assert len(read) >= 9, f"only found {sorted(read)}; the guard would be vacuous"
         triggers = set(catalog.family("cross.ui_endpoint_dto_discipline").triggers)

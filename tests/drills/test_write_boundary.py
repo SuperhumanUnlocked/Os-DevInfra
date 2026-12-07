@@ -152,7 +152,8 @@ def _run(tmp_path: Path, write) -> object:
         runner=provider,
         pytest_basetemp=tmp_path / "basetemp",
         timing=False,
-        state_temp_base=temp_base,
+        # No `state_temp_base`: the executor resolves the one temp root itself
+        # (BL-203), which under the redirect is exactly `temp_base`.
     )
 
 

@@ -5,8 +5,8 @@ untracked non-ignored files and `execute_plan_batch` probes the source identity
 before and after the provider runs, so a database written inside a lane root
 would change that identity mid-run and turn every gate into an
 EXECUTION_ERROR. The root is the sibling of the T3 archive root that
-`integration.py` already derives, so there is one temp convention and no new
-configuration surface.
+`integration.py` already derives, under the one DevInfra temp root
+(`temp_root.resolve_temp_root`, BL-203): one temp convention, one setting.
 
 Attribution and reports are diagnostic. PASS walls are operational timeout
 inputs. `record_batch` and `read_report` are TOTAL -- they answer, or
@@ -21,7 +21,6 @@ import json
 import os
 import sqlite3
 import sys
-import tempfile
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -31,6 +30,7 @@ from typing import Any
 
 from .identity import ContractError, digest_payload
 from .member_coverage import member_selector, selector_matches_nodeid
+from .temp_root import resolve_temp_root
 
 SCHEMA_ID = "gepetto-gate-timing-v1"
 WINDOW = 3
@@ -68,8 +68,11 @@ def _is_busy(error: BaseException) -> bool:
 
 
 def store_root() -> Path:
-    """Sibling of `integration.py`'s `gepetto-t3` archive root, by construction."""
-    return Path(tempfile.gettempdir()) / "gepetto-gate-timing"
+    """Sibling of `integration.py`'s `gepetto-t3` archive root, by construction.
+
+    Under the one DevInfra temp root (`temp_root.resolve_temp_root`, BL-203).
+    """
+    return resolve_temp_root() / "gepetto-gate-timing"
 
 
 def store_path() -> Path:
@@ -1185,8 +1188,11 @@ def _cli(argv: Sequence[str] | None = None) -> int:
         print(f"{wrapper_child_timeout(arguments.plan, arguments.batch, arguments.gate, path=arguments.db):.0f}")
         return 0
     if arguments.report:
-        payload: dict[str, Any] = {"schema": SCHEMA_ID, "path": str(arguments.db or store_path())}
+        payload: dict[str, Any] = {"schema": SCHEMA_ID, "path": str(arguments.db or "")}
         try:
+            # Inside the guard: an invalid configured temp root (BL-203) is
+            # this command's one-line error, like any other unopenable store.
+            payload["path"] = str(arguments.db or store_path())
             connection = _open_or_rebuild(arguments.db)
         except Exception as error:  # noqa: BLE001
             payload["error"] = f"{type(error).__name__}: {error}"

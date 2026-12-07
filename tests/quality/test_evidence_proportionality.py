@@ -36,7 +36,6 @@ from gepetto_devinfra.quality.integration import IntegrationPolicy, plan_integra
 from gepetto_devinfra.quality.planner import omissible_family_ids
 from tests.catalog_support import offline_catalog
 
-REPO_ROOT = reference().root
 FINGERPRINT = hashlib.sha256(b"bl138-ap10-wo-b").hexdigest()
 
 PRODUCT_CANDIDATE = (
@@ -104,7 +103,7 @@ def argv_of(catalog, plan):
     return build_provider_invocation(catalog=catalog, 
         plan=plan, batch=batch,
         actual_context=catalog.provider_context("full_pytest"),
-        lane_root=REPO_ROOT, canonical_python=Path("python"),
+        lane_root=reference().root, canonical_python=Path("python"),
         powershell_path=Path("pwsh"), parallel_pytest=True,
     ).argv
 
@@ -370,7 +369,7 @@ class TestBatchIdentityCarriesTheNarrowing:
             build_provider_invocation(catalog=catalog, 
                 plan=plan, batch=batch,
                 actual_context=catalog.provider_context("full_pytest"),
-                lane_root=REPO_ROOT, canonical_python=Path("python"),
+                lane_root=reference().root, canonical_python=Path("python"),
                 powershell_path=Path("pwsh"),
             )
 

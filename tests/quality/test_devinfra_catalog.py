@@ -6,6 +6,7 @@ from tests.catalog_fixture import fixture_catalog
 
 from functools import cache
 
+from tests.product_reference import interpreter_identity
 from tests.product_reference import reference as product_inputs
 
 import os
@@ -97,7 +98,7 @@ def context() -> ExecutionContext:
         lane_id="2",
         worktree_identity=r"D:\Gepetto_Os_Worktrees\lane-2",
         privilege=PrivilegeLevel.STANDARD,
-        interpreter_identity=r"D:\Gepetto_Os\.venv\Scripts\python.exe|3.14",
+        interpreter_identity=interpreter_identity(r"D:\Gepetto_Os\.venv\Scripts\python.exe|3.14"),
         execution_owner="EX2/Codex",
         serialized=False,
     )
@@ -596,9 +597,6 @@ class TestDevInfraCatalogInvariants:
                 catalog.irrelevant_surfaces,
                 catalog.machine_consumed_documents,
             )
-
-
-REPO_ROOT = product_inputs().root
 
 
 @cache

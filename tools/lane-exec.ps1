@@ -29,14 +29,29 @@
     `-n auto` xdist default from this same wrapper-owned variable; T0 does not.
     A plan-authorized batch is serial only when its validated execution context
     sets `serialized=true`. The basetemp map below is
-    executable policy carried in this file - it is never parsed out of master.md,
-    and there is no parameter, no environment variable and no test hook that can
-    redirect it.
+    executable policy carried in this file - it is never parsed out of master.md.
+    Only its ROOT is configurable, and only through the one DevInfra temp-root
+    rule (BL-203): -BasetempRoot when given, else GEPETTO_DEVINFRA_TEMP_ROOT,
+    else the system temp directory. The leaf names cannot be redirected.
 
-        -Gate T0     -> D:\Temp\pytest-scoped-lane-<Lane>
-        -Gate T1     -> D:\Temp\pytest-exec-t1-lane-<Lane>
-        -Gate T2     -> D:\Temp\pytest-exec-t2-lane-<Lane>
+        -Gate T0     -> <TempRoot>\pytest-scoped-lane-<Lane>
+        -Gate T1     -> <TempRoot>\pytest-exec-t1-lane-<Lane>
+        -Gate T2     -> <TempRoot>\pytest-exec-t2-lane-<Lane>
         -Gate NoTest -> no basetemp, PYTEST_ADDOPTS left untouched
+
+    TEMP ROOT (BL-203). The same rule, in the same order, as
+    gepetto_devinfra.quality.temp_root.resolve_temp_root, restated here because
+    this script runs before any interpreter is proven. The Python children
+    resolve the root themselves from the environment they inherit, so node
+    traces, the T3 archive and the gate-timing store follow the variable;
+    -BasetempRoot moves only this script's own leaves and is not exported.
+    A configured value (the parameter or the variable) must be non-empty,
+    absolute, an existing directory, and outside every Git checkout and the
+    DevInfra tool root, also after following junctions; the variable is
+    checked even beside -BasetempRoot. Anything else is refused with one line
+    before any write or delete. The root itself is never a basetemp and is
+    never removed: only the leaves above are. Windows TEMP/TMP are never
+    changed.
 
     T1 and T2 have SEPARATE leaves (BL-138). They shared `pytest-exec-lane-<Lane>`
     until this AP, and section 5 below deletes the leaf it is given: a T1 child
@@ -124,18 +139,24 @@
     Absolute path to the PowerShell 7 executable that runs -Command. Defaults to
     the resolved `pwsh`. Anything reporting a major version below 7 is refused.
 
+.PARAMETER BasetempRoot
+    Explicit temp root for the owned basetemps of T0/T1/T2. Optional: without
+    it GEPETTO_DEVINFRA_TEMP_ROOT applies, else the system temp directory (see
+    TEMP ROOT above). Refused when empty, relative, not an existing directory,
+    or inside a Git checkout or the DevInfra tool root.
+
 .EXAMPLE
-    & D:\Gepetto_DevInfra\tools\lane-exec.ps1 -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe -Gate T0 -Lane 1 `
+    & <DevInfraRoot>\tools\lane-exec.ps1 -RepoRoot <LaneRoot> -CanonicalPython <LaneRoot>\.venv\Scripts\python.exe -Gate T0 -Lane 1 `
         -Command "python -m pytest Gepetto\M2\tests\test_profiles.py -q"
 
 .EXAMPLE
-    & D:\Gepetto_DevInfra\tools\lane-exec.ps1 -RepoRoot D:\Gepetto_Os_Worktrees\lane-2 -NonPrimary `
-        -Gate T1 -Lane 2 -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe `
-        -EvidencePlanPath D:\Temp\t1-plan.json -BatchId batch:abc `
-        -AttestationOutput D:\Temp\t1-receipt.json -ExecutionOwner EX2
+    & <DevInfraRoot>\tools\lane-exec.ps1 -RepoRoot <LaneRoot> -NonPrimary `
+        -Gate T1 -Lane 2 -CanonicalPython <LaneRoot>\.venv\Scripts\python.exe `
+        -EvidencePlanPath <TempRoot>\t1-plan.json -BatchId batch:abc `
+        -AttestationOutput <TempRoot>\t1-receipt.json -ExecutionOwner EX2
 
 .EXAMPLE
-    & D:\Gepetto_DevInfra\tools\lane-exec.ps1 -RepoRoot D:\Gepetto_Os -CanonicalPython D:\Gepetto_Os\.venv\Scripts\python.exe -Gate NoTest -Command "python -V"
+    & <DevInfraRoot>\tools\lane-exec.ps1 -RepoRoot <LaneRoot> -CanonicalPython <LaneRoot>\.venv\Scripts\python.exe -Gate NoTest -Command "python -V"
 #>
 
 param(
@@ -154,7 +175,7 @@ param(
     [string]$TargetIdentity,
     [string]$CommittedBase,
     [string]$CommittedTip,
-    [string]$BasetempRoot = 'D:\Temp'
+    [string]$BasetempRoot
 )
 
 Set-StrictMode -Version 2.0
@@ -513,6 +534,120 @@ function Complete-Run {
     exit $ExitCode
 }
 
+function Resolve-PhysicalPath {
+    <#
+        The path with every junction or symbolic link along it replaced by its
+        target - what Python's Path.resolve() answers - so a link cannot smuggle
+        a worktree past the checkout test. Reads only; bounded hops.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Path, [int]$Depth = 0)
+    $full = [IO.Path]::GetFullPath($Path)
+    if ($Depth -gt 32) { return $full }
+    $root = [IO.Path]::GetPathRoot($full)
+    $rest = @($full.Substring($root.Length).Split([char[]]@('\', '/'), [StringSplitOptions]::RemoveEmptyEntries))
+    $current = $root
+    for ($i = 0; $i -lt $rest.Count; $i++) {
+        $next = Join-Path $current $rest[$i]
+        $item = Get-Item -LiteralPath $next -Force -ErrorAction SilentlyContinue
+        if ($item -and $item.LinkType) {
+            $target = [string](@($item.Target) | Select-Object -First 1)
+            if ($target) {
+                $target = $target -replace '^\\\\\?\\|^\\\?\?\\', ''
+                if (-not [IO.Path]::IsPathRooted($target)) { $target = Join-Path $current $target }
+                for ($j = $i + 1; $j -lt $rest.Count; $j++) { $target = Join-Path $target $rest[$j] }
+                return Resolve-PhysicalPath -Path $target -Depth ($Depth + 1)
+            }
+        }
+        $current = $next
+    }
+    return $current
+}
+
+function Test-DevInfraTempRootValue {
+    <#
+        Admission of one CONFIGURED temp root, the twin of
+        gepetto_devinfra.quality.temp_root.admit_temp_root: non-empty, absolute,
+        an existing directory, and - both as spelled and with links resolved -
+        outside the DevInfra tool root, every .git directory and every Git
+        checkout. Returns Root and Error; Error is one line, or ''.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Origin, [string]$Value, [Parameter(Mandatory = $true)][string]$Tool)
+    $text = ([string]$Value).Trim()
+    $why = ''
+    $full = ''
+    if (-not $text) {
+        $why = 'is empty'
+    } elseif ($text -notmatch '^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/])') {
+        $why = 'is not an absolute path'
+    } elseif (-not (Test-Path -LiteralPath $text -PathType Container)) {
+        $why = 'is not an existing directory'
+    } else {
+        $full = [IO.Path]::GetFullPath($text)
+        $toolRoot = [IO.Path]::GetFullPath($Tool).TrimEnd('\', '/')
+        foreach ($candidate in @($full, (Resolve-PhysicalPath -Path $full)) | Select-Object -Unique) {
+            $bare = $candidate.TrimEnd('\', '/')
+            if (($bare -ieq $toolRoot) -or $bare.StartsWith($toolRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                $why = 'lies inside the DevInfra tool root'
+            } elseif (($candidate -split '[\\/]') -contains '.git') {
+                $why = 'lies inside a .git directory'
+            } else {
+                $cursor = $candidate
+                while ($cursor) {
+                    if (Test-Path -LiteralPath (Join-Path $cursor '.git')) {
+                        $why = "lies inside the Git checkout '$($cursor.TrimEnd('\', '/'))'"
+                        break
+                    }
+                    $parent = Split-Path -Parent $cursor
+                    if ((-not $parent) -or ($parent -eq $cursor)) { break }
+                    $cursor = $parent
+                }
+            }
+            if ($why) { break }
+        }
+    }
+    if ($why) { return [pscustomobject]@{ Root = ''; Error = "TEMP_ROOT_REFUSED: $Origin '$text' $why" } }
+    return [pscustomobject]@{ Root = $full; Error = '' }
+}
+
+function Resolve-DevInfraTempRoot {
+    <#
+        BL-203. The one DevInfra temp root: -BasetempRoot when given, else
+        GEPETTO_DEVINFRA_TEMP_ROOT, else the system temp directory - the rule of
+        gepetto_devinfra.quality.temp_root.resolve_temp_root, restated because
+        this script runs before any interpreter is proven. The system temp is
+        Python's: the first of TMPDIR, TEMP, TMP naming an existing directory,
+        else the platform's answer. A configured variable is admitted even when
+        -BasetempRoot overrides it here, because the Python children resolve it
+        from the environment they inherit: an invalid one refuses this run
+        before anything is written or deleted, not halfway through. Returns
+        Root, Origin and Error; Error is one line, or ''. Reads only.
+    #>
+    param([bool]$ExplicitGiven, [string]$Explicit, [Parameter(Mandatory = $true)][string]$Tool)
+    $variable = $null
+    if (Test-Path -LiteralPath 'env:GEPETTO_DEVINFRA_TEMP_ROOT') {
+        $variable = Test-DevInfraTempRootValue -Origin 'GEPETTO_DEVINFRA_TEMP_ROOT' `
+            -Value ([string]$env:GEPETTO_DEVINFRA_TEMP_ROOT) -Tool $Tool
+    }
+    if ($ExplicitGiven) {
+        $explicitRoot = Test-DevInfraTempRootValue -Origin '-BasetempRoot' -Value $Explicit -Tool $Tool
+        if ($explicitRoot.Error) { return [pscustomobject]@{ Root = ''; Origin = '-BasetempRoot'; Error = $explicitRoot.Error } }
+        if ($variable -and $variable.Error) {
+            return [pscustomobject]@{ Root = ''; Origin = 'GEPETTO_DEVINFRA_TEMP_ROOT'; Error = $variable.Error }
+        }
+        return [pscustomobject]@{ Root = $explicitRoot.Root; Origin = '-BasetempRoot'; Error = '' }
+    }
+    if ($variable) {
+        return [pscustomobject]@{ Root = $variable.Root; Origin = 'GEPETTO_DEVINFRA_TEMP_ROOT'; Error = $variable.Error }
+    }
+    foreach ($name in 'TMPDIR', 'TEMP', 'TMP') {
+        $candidate = [Environment]::GetEnvironmentVariable($name)
+        if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Container)) {
+            return [pscustomobject]@{ Root = [IO.Path]::GetFullPath($candidate); Origin = "system temp ($name)"; Error = '' }
+        }
+    }
+    return [pscustomobject]@{ Root = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()); Origin = 'system temp'; Error = '' }
+}
+
 function Block {
     param([Parameter(Mandatory = $true)][string[]]$Reason)
     Write-Host "[BLOCKED] $($Reason[0])" -ForegroundColor Red
@@ -644,6 +779,19 @@ if (-not (Test-Path -LiteralPath $CanonicalPython -PathType Leaf)) {
     Complete-Run -Result BLOCKED -ExitCode 2
 }
 $CanonicalPython = (Resolve-Path -LiteralPath $CanonicalPython).Path
+
+# === 4a. the one temp root (BL-203) ===
+# Resolved and admitted before anything is written or deleted. NoTest owns no
+# basetemp and resolves nothing here; plan-bound children resolve the same rule
+# themselves from the environment they inherit, which this script leaves as is.
+$TempRoot = ''
+if ($TestGates -contains $GateName) {
+    $resolution = Resolve-DevInfraTempRoot -ExplicitGiven $PSBoundParameters.ContainsKey('BasetempRoot') `
+        -Explicit $BasetempRoot -Tool $ToolRoot
+    if ($resolution.Error) { Block @($resolution.Error) }
+    $TempRoot = $resolution.Root
+    Write-Host "[*] Temp root: $TempRoot ($($resolution.Origin))" -ForegroundColor Cyan
+}
 
 function Invoke-BindingProbe {
     param([string]$FilePath, [string[]]$Arguments, [int]$Seconds = 120)
@@ -790,7 +938,9 @@ if ($TestGates -contains $GateName) {
     # run from ever leaving a directory in the executor's path (F31). Nothing
     # downstream has to check privilege again.
     if ($IsElevated) { $leaf = $leaf + '-elevated' }
-    $Basetemp = Join-Path $BasetempRoot $leaf
+    # Always a leaf BELOW the root: the root itself is never the basetemp, so
+    # the removal below and the one at gate close can never reach it.
+    $Basetemp = Join-Path $TempRoot $leaf
 
     Write-Host "[*] Gate: $GateName lane $LaneGiven ($PrivilegeLabel)" -ForegroundColor Cyan
     Write-Host "[*] Basetemp: $Basetemp" -ForegroundColor Cyan
@@ -818,8 +968,8 @@ if ($TestGates -contains $GateName) {
     }
 
     # pytest reads PYTEST_ADDOPTS through shlex.split in POSIX mode, where a
-    # backslash escapes the next character - an unquoted D:\Temp\... arrives as
-    # D:Temp... The quotes are load-bearing, not decoration.
+    # backslash escapes the next character - an unquoted <TempRoot>\... such as
+    # C:\Temp\... arrives as C:Temp... The quotes are load-bearing, not decoration.
     $env:PYTEST_ADDOPTS = '--basetemp="' + $Basetemp + '"'
     if ($ParallelPytest) { $env:PYTEST_ADDOPTS += ' -n auto' }
     # D12 (BL-138 AP-6). T0 is caller-selected, so its xdist policy is a

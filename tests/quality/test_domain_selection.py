@@ -40,7 +40,6 @@ from gepetto_devinfra.quality.worlds import (
 )
 from tests.catalog_support import offline_catalog
 
-REPO_ROOT = reference().root
 ROOT_LOCK = "uv.lock"
 ROOT_PYPROJECT = "pyproject.toml"
 WORLD_LOCK = "Gepetto/E3/assessment/uv.lock"
@@ -364,7 +363,7 @@ class TestLockDeltasPlanField:
 
 def _bl159_paths() -> tuple[str, ...]:
     return tuple(subprocess.run(
-        ("git", "-C", str(REPO_ROOT), "diff", "--name-only", "d9202742^1", "d9202742"),
+        ("git", "-C", str(reference().root), "diff", "--name-only", "d9202742^1", "d9202742"),
         capture_output=True, text=True, check=True,
     ).stdout.split())
 

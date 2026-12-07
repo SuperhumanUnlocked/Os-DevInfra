@@ -16,7 +16,7 @@ from __future__ import annotations
 from gepetto_devinfra.quality.repository_policy import product_catalog
 from tests.catalog_fixture import fixture_catalog
 
-from tests.product_reference import reference
+from tests.product_reference import interpreter_identity, reference
 
 from tests.catalog_fixture import replace
 
@@ -57,7 +57,7 @@ def context() -> ExecutionContext:
         lane_id="1",
         worktree_identity=r"D:\Gepetto_Os",
         privilege=PrivilegeLevel.STANDARD,
-        interpreter_identity=r"D:\Gepetto_Os\.venv\Scripts\python.exe|3.14",
+        interpreter_identity=interpreter_identity(r"D:\Gepetto_Os\.venv\Scripts\python.exe|3.14"),
         execution_owner="EX1/ClaudeCode",
         serialized=False,
     )

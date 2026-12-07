@@ -3,7 +3,7 @@
 PL activates an explicitly approved, committed 40-hex revision from a product repository:
 
 ```powershell
-& D:\Gepetto_DevInfra\tools\devinfra-revision.ps1 -Action Update -Revision <40-hex-approved-revision> -PL
+& <DevInfraRoot>\tools\devinfra-revision.ps1 -Action Update -Revision <40-hex-approved-revision> -PL
 ```
 
 `Update` discovers the nearest Git repository from the invocation directory and requires a product root (`Gepetto/__init__.py`, `pyproject.toml`, `uv.lock`). Its default interpreter is that root's `.venv/Scripts/python.exe`; the venv must be configured. The absolute script installation supplies the DevInfra source root and `tools/bin` payload directory. It does not infer approval from HEAD, config or remote state. `-PL` asserts the operator's existing PL authority; approval of the exact revision and its qualification remains PL's responsibility.

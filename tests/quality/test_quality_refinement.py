@@ -42,7 +42,6 @@ from tests.quality.test_quality_planner import (
 )
 from tests.catalog_support import offline_catalog
 
-ROOT = reference().root
 TOOL_ROOT = Path(__file__).resolve().parents[2]
 from gepetto_devinfra.quality.repository_policy import (
     DEVINFRA,
