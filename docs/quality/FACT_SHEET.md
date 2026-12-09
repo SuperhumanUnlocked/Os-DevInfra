@@ -227,10 +227,11 @@ value that differs. A path of another domain that must re-run the Family is a
 triggers on `Gepetto/E3/assessment/**` and reaches the root modules the Assessment world
 executes through the map's (w) edge (§4); `e3.comms_harness_capture` triggers on the
 seven product modules the harness measures. Classification of an oracle path: under a
-`worlds.WORLD_ROOTS` root â†’ `assessment`; a non-test module or an entry-root declarer â†’
-its import region (declarers: `Gepetto/bin/*` and the bootstrap service table for
-product; `tools/*.ps1` and `Gepetto/Epoptis/**/*.ps1` for devinfra); a test file or other
-non-module path â†’ the tree it sits in, and where that is only the mixed `Gepetto/` root,
+`worlds.WORLD_ROOTS` root → `assessment`; a non-test module or an entry-root declarer →
+its import region (declarers: `bin/*`, `Gepetto/bin/*`, the bootstrap service table
+`Gepetto/EC/bootstrap/{facts,spawn}.py`, `tools/release/*.ps1` and
+`Gepetto/Epoptis/**/*.ps1` for product; `tools/*.ps1` for devinfra); a test file or other
+non-module path → the tree it sits in, and where that is only the mixed `Gepetto/` root,
 the repository modules and paths it references. There is no free-form `category` slug.
 Each Family's live domain is in the generated `CATALOG_MAP.md`; no count is pinned here.
 
@@ -480,17 +481,17 @@ and a real trigger — would never be seen as triggered.
 
 **Order of decision per surface** (`planner.py::plan_development`):
 
-1. **Validated document** â†’ select and trigger its dedicated oracle Family before
+1. **Validated document** → select and trigger its dedicated oracle Family before
    other surface rules. `tools/dev-lanes.FACT_SHEET.md` maps to
    `dev.lanes_fact_sheet_consistency`; `docs/quality/CATALOG_MAP.md` maps to
    `dev.catalog_map_consistency`. `_document_oracle` requires machine consumption,
    an exact trigger, an `EXPLICIT`/`DERIVABLE_COMPLETE` edge and exactly one required
    pytest ORACLE member naming the declared consumer. Conflicting prose/irrelevant
    declarations or an invalid oracle contract raise instead of silently skipping.
-2. **Irrelevant surface** â†’ skipped entirely. The live catalog declares
+2. **Irrelevant surface** → skipped entirely. The live catalog declares
    `Gepetto/EC/ui/assets/os.ico` and `Gepetto/Gepetto.ico`: decorative icons with no
    behavioral contract (`catalog.py::representative_catalog`).
-3. **Positively declared prose** â†’ skipped before broad infrastructure rules.
+3. **Positively declared prose** → skipped before broad infrastructure rules.
    `documentation_only` requires membership in `DECLARED_DOCUMENTATION` and absence
    from both `DOCUMENTATION_ORACLE_FAMILIES` and `machine_consumed_documents`.
    This FACT_SHEET is declared prose. A document extension or lack of an exact
@@ -499,7 +500,7 @@ and a real trigger — would never be seen as triggered.
    base's location-free AST (`planner.comment_only_paths`: comments and layout only; a
    docstring, mode, encoding or line-ending change, an unparsable file, an add, delete or
    rename, and every T3 candidate keep normal planning; BL-178 WO-1h-A, F178-03).
-4. **Bounded nested `conftest.py`** â†’ `_scoped_conftest` selects and triggers the
+4. **Bounded nested `conftest.py`** → `_scoped_conftest` selects and triggers the
    complete affected Families when ownership has a complete boundary and all
    required pytest/elevated selectors can be interpreted safely. Descendant
    selectors must belong to that same owner and its blocking Families. An ancestor
@@ -519,43 +520,43 @@ and a real trigger — would never be seen as triggered.
 5. **Special global reasons** (`planner.py::_special_global_reasons`, `:420`), each GLOBAL:
    - a catalog module (`catalog.py`, `catalog/…`, `catalog_*`) → `CATALOG_CHANGE`
    - a quality machinery path or an unclassified quality path (refinement below)
-     â†’ `SHARED_GLOBAL_SURFACE`
+     → `SHARED_GLOBAL_SURFACE`
    - `pyproject.toml`, `pytest.ini`, root `conftest.py`, `.gitignore`,
      `.gitattributes` or a nested `conftest.py` not bounded above
-     â†’ `GLOBAL_TEST_INFRA_CHANGE`. Root `pyproject.toml` is **section-aware** when the
+     → `GLOBAL_TEST_INFRA_CHANGE`. Root `pyproject.toml` is **section-aware** when the
      plan has `lock_deltas`: if only
      `[project.dependencies]`/`[project.optional-dependencies]`/`[dependency-groups]`
      and periodic-check tool sections (`tool.ruff|pyright|basedpyright|deptry|importlinter|ty`)
      moved, the reason is dropped and the moved requirements go through the package rule
      below; any other or unknown section keeps it.
    - a world lock (`uv.lock`, `Gepetto/E3/assessment/uv.lock`) with **no** `lock_deltas`
-     â†’ `UNMAPPED_CHANGED_PATH` (an unresolved package set is an unknown one)
+     → `UNMAPPED_CHANGED_PATH` (an unresolved package set is an unknown one)
 
    A surface with a special reason selects nothing on its own account; rules 6-7 still
    run on it, for the record only.
 6. **Matching Families** (a bounded quality surface takes the refinement's branch instead):
    - an *introduced* **structural** path with no `EXPLICIT`/`DERIVABLE_COMPLETE` family
-     naming it by an **exact** trigger â†’ `STRUCTURAL_EXPANSION` â†’ GLOBAL
+     naming it by an **exact** trigger → `STRUCTURAL_EXPANSION` → GLOBAL
      (`_exact_trigger`, `planner.py:125`)
      — **except** under a complete owner whose prefix is not itself structural: then
      `INCOMPLETE_EDGE` + owner containment (`Gepetto/EC/contracts/` keeps the sweep, its
      prefix is structural)
-   - `EXPLICIT` or `DERIVABLE_COMPLETE` â†’ the Family is selected, bounded
-   - `fallback == "GLOBAL"` (the `cross.*`/INCOMPLETE fallbacks) â†’ `INCOMPLETE_EDGE`
+   - `EXPLICIT` or `DERIVABLE_COMPLETE` → the Family is selected, bounded
+   - `fallback == "GLOBAL"` (the `cross.*`/INCOMPLETE fallbacks) → `INCOMPLETE_EDGE`
      **resolved by the consumer closure** (below): the Family and the closure are
      selected, `T2`. A hole, an absent map row or an unavailable map keeps
-     `SHARED_GLOBAL_SURFACE` â†’ GLOBAL; owner `Shared` always keeps it
-   - no boundary for the owner â†’ `UNKNOWN_SEMANTIC_OWNER` â†’ GLOBAL
-   - boundary `complete` â†’ `INCOMPLETE_EDGE`, owner recorded for containment
-   - boundary not `complete` â†’ `INCOMPLETE_EDGE` â†’ **domain-GLOBAL**: every
+     `SHARED_GLOBAL_SURFACE` → GLOBAL; owner `Shared` always keeps it
+   - no boundary for the owner → `UNKNOWN_SEMANTIC_OWNER` → GLOBAL
+   - boundary `complete` → `INCOMPLETE_EDGE`, owner recorded for containment
+   - boundary not `complete` → `INCOMPLETE_EDGE` → **domain-GLOBAL**: every
      Family of the matching Family's evidence domain, plus the closure, ordinary
      batches, `T2` — never the other domains
-7. **No bounding Family**: introduced + structural â†’ `STRUCTURAL_EXPANSION` (or
-   containment, as in 6); a complete owner â†’ `INCOMPLETE_EDGE` + containment; otherwise
-   a hole-free consumer closure with at least one consumer â†’ `INCOMPLETE_EDGE` resolved
+7. **No bounding Family**: introduced + structural → `STRUCTURAL_EXPANSION` (or
+   containment, as in 6); a complete owner → `INCOMPLETE_EDGE` + containment; otherwise
+   a hole-free consumer closure with at least one consumer → `INCOMPLETE_EDGE` resolved
    by that closure (package markers such as `Gepetto/E3/devtools/__init__.py`);
-   otherwise an owner â†’ `INCOMPLETE_EDGE` â†’ GLOBAL under the incomplete E3 boundary; no
-   owner â†’ `UNMAPPED_CHANGED_PATH` â†’ GLOBAL.
+   otherwise an owner → `INCOMPLETE_EDGE` → GLOBAL under the incomplete E3 boundary; no
+   owner → `UNMAPPED_CHANGED_PATH` → GLOBAL.
 
 **The consumer map and closure** (`planner.py::consumer_closure`). `catalog_consumers.json`
 is generated by `python -m gepetto_devinfra.quality.consumer_map --product-root <product> --product-python <canonical-python> --check` from the tracked
@@ -608,11 +609,11 @@ therefore a refused plan, not a quiet T1.
 
 **Package rule** (`plan_development(..., lock_deltas=)`, `worlds.py::dependency_deltas`).
 For each package a world lock or pyproject moved, reported on `<file>#<package>`: `pytest`
-or a `pytest11` plugin of that world â†’ `GLOBAL_TEST_INFRA_CHANGE`; imported by the world's
-executed modules â†’ `INCOMPLETE_EDGE`, the importers planned as if modified (root world) or
-the world's own Families (another world); a declared CLI-only tool â†’
+or a `pytest11` plugin of that world → `GLOBAL_TEST_INFRA_CHANGE`; imported by the world's
+executed modules → `INCOMPLETE_EDGE`, the importers planned as if modified (root world) or
+the world's own Families (another world); a declared CLI-only tool →
 `dev.dependency_surface_preflight`; anything else — transitive-only, unimported,
-unresolvable â†’ `UNMAPPED_CHANGED_PATH` â†’ GLOBAL. The consumed deltas are recorded in the
+unresolvable → `UNMAPPED_CHANGED_PATH` → GLOBAL. The consumed deltas are recorded in the
 diagnostic, digest-bearing plan field `EvidencePlan.lock_deltas` (present only when
 non-empty).
 
@@ -669,10 +670,10 @@ include `adapter(s)`/`contract(s)`/`provider(s)`/`route(s)`, or whose stem ends
 `_adapter`/`_contract`/`_provider`/`_route` or starts with those prefixes
 (`planner.py:264`, `planner.py:72`).
 
-**Outcome** (`planner.py::plan_development`): GLOBAL fallback â†’ every Family selected, `T2`;
-otherwise affected owners â†’ the union of their boundaries' `blocking_family_ids` and
+**Outcome** (`planner.py::plan_development`): GLOBAL fallback → every Family selected, `T2`;
+otherwise affected owners → the union of their boundaries' `blocking_family_ids` and
 `peer_family_ids`, `T2`; otherwise an `INCOMPLETE_EDGE` resolved by closure, package rule
-or domain â†’ `T2`; otherwise `T1`. A recorded owner whose boundary is not `complete` turns
+or domain → `T2`; otherwise `T1`. A recorded owner whose boundary is not `complete` turns
 the plan GLOBAL (`planner.py:2049-2054`); the later raise (`:2075-2076`) is a guard that
 cannot be reached.
 
@@ -716,7 +717,7 @@ runs in its own uv world; one exists: `Gepetto/E3/assessment` (own
 `pyproject.toml`/`uv.lock`/`.python-version`/`.venv`). A world is a **provider**
 (`pytest_assessment`, member prefix `pytest-assessment:`) whose catalog context is the
 root context with `interpreter_identity` derived from the root interpreter's location
-(`<X>\.venv\Scripts\python.exe` â†’ `<X>\Gepetto\E3\assessment\.venv\Scripts\python.exe`;
+(`<X>\.venv\Scripts\python.exe` → `<X>\Gepetto\E3\assessment\.venv\Scripts\python.exe`;
 each lane therefore binds its own world venv). The executor always runs in the root
 world; a world batch's interpreter is **measured**
 (`execution.py::measure_world_identity`, via `world_batch_context`) and must equal the

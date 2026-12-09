@@ -53,12 +53,13 @@ from tests.catalog_support import offline_catalog
 # `from <module>` literal inside a file that launches or drives something: the
 # shipped `Gepetto/bin/` wrappers and the runtime's own managed-service table for
 # the product side, the gate drivers under `tools/` for the devinfra side.
+# Release-level `bin/` entries (BL-205 M1, PL ruling 2026-12-08) declare product.
 # --------------------------------------------------------------------------- #
 # BL-162 AP-3 (WO-3-C2, PL ruling): the release tools `tools/release/*.ps1` ship
 # inside every release and run product code in production -- the manifest
 # reader and the bootstrap's port and lock probes, by subprocess -- so they
 # declare product roots, not devinfra ones.
-PRODUCT_DECLARERS = ("Gepetto/bin/*", "Gepetto/EC/bootstrap/facts.py",
+PRODUCT_DECLARERS = ("bin/*", "Gepetto/bin/*", "Gepetto/EC/bootstrap/facts.py",
                      "Gepetto/EC/bootstrap/spawn.py", "tools/release/*.ps1",
                      "Gepetto/Epoptis/**/*.ps1")
 # Gate entry points are DevInfra; the observation reporter protects product truth.
