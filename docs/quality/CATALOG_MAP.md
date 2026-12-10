@@ -44,9 +44,9 @@ that catalog's digest; a planning catalog is the candidate's (`candidate_catalog
 
 117 Families over 306 members and 16 owner boundaries.
 
-Catalog policy digest (map context): `sha256:a31365fb495f4ac9d0ad9308a6fd8fa31339167736c2fb3d2f633a414ff0bb90`
+Catalog policy digest (map context): `sha256:bba71258d79c1f24994e63aed9c1b5a73198f47c6ce1b316f700cfc7fde304a3`
 
-Catalog schema: 2; digest-bound repository addresses: 750.
+Catalog schema: 2; digest-bound repository addresses: 763.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -437,7 +437,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | `dev.worktree_mode_observation` | devinfra | **bounded** | KEEP | EXPLICIT | OWNER:E3 | 2 exact | The development snapshot translates live inode state into Git's mode vocabulary exactly as this host reports it: an untracked regular file is 100644, an untracked executable is 100755, a tracked path keeps the mode Git recorded, a deletion carries no mode at all, and an ignored path is not observed. | devinfra | 0 |
 | `e3.comms_harness_capture` | devinfra | **repo_wide** | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3.CommsHarness | `os_organism/E3/comms_harness/**` · 7 exact | The comms harness captures, tokenizes and diffs a real S1/M2/worker exchange without changing what it observes. | product-candidate | 0 |
 | `epoptis.database_reporting` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `os_organism/Epoptis/database_reporting/**` | The Database Guard reads only the own instance's declared stores, strictly read-only and bounded: the inventory binds the own target and opens nothing; an acquisition re-applies the binding, holds one read transaction and discards facts on any change; schema, reference and backup evidence never read as conformity when they could not be established. | product-candidate | DYNAMIC: 1 slots |
-| `epoptis.dependency_reporting` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `os_organism/Epoptis/dependency_reporting/**` · 3 exact | Dependency observation, declaration loading, world state, and rendering stay contract-bound and free of observation interference; a lockfile change re-proves declaration truth, lock currency, environment population and interpreter conformity in every uv world, and proves nothing about the consumer impact of the versions it moved. | product-candidate | DYNAMIC: 1 slots |
+| `epoptis.dependency_reporting` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | `os_organism/Epoptis/dependency_reporting/**` · 11 exact | Dependency observation, declaration loading, world state, and rendering stay contract-bound and free of observation interference; a lockfile change re-proves declaration truth, lock currency, environment population and interpreter conformity in every uv world, and proves nothing about the consumer impact of the versions it moved. | product-candidate | DYNAMIC: 1 slots |
 | `epoptis.observer_control` | product | — | KEEP | INCOMPLETE | GLOBAL | 3 exact | Governed Observer actions preserve target binding, request integrity, bounded execution and refusal/result semantics. | product-candidate | DYNAMIC: 1 slots |
 | `epoptis.real_observation_contract` | product | — | **RECLASSIFY** | DERIVABLE_COMPLETE | OWNER:E3 | 3 exact | The reporter's readings of the live host are proved against it rather than against a transcript: argv is resolved through the real PATH before it is spawned, a process that never started is typed apart from one that exited non-zero, installed metadata is parsed from the environment's own `*.dist-info` and agrees with an independent reader, a declared interpreter is located on the real filesystem, and the cache three offline suites replay is a cache of a real observation and not a fake. | product-candidate | DYNAMIC: 8 slots |
 | `persistence.managed_database_lifecycle` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:E3 | `os_organism/persistence/**` · `os_organism/setup.ps1` | The managed-database lifecycle stays contract-bound end to end: migrations apply linearly, one transaction per file, and never below the SQLite version floor; bootstrap, identity and classification read a DB without mutating it; seed and baseline round-trip only through the export gate; snapshot and recovery restore a verified DB under the MK resilience policy; and every framework connection carries the floor, the FK pragma and the WAL journal mode that the single-file copy paths depend on. | product-candidate | DYNAMIC: 6 slots |
@@ -446,7 +446,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
-| `e3_comms_harness.residual_tests` | devinfra | **repo_wide** | KEEP | EXPLICIT | OWNER:E3.CommsHarness | `os_organism/E3/comms_harness/__init__.py` | Every test under os_organism/E3/comms_harness/ is owned by its complete owner E3.CommsHarness and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | DYNAMIC: 1 slots |
+| `e3_comms_harness.residual_tests` | devinfra | **repo_wide** | KEEP | EXPLICIT | OWNER:E3.CommsHarness | 6 exact | Every test under os_organism/E3/comms_harness/ is owned by its complete owner E3.CommsHarness and runs whenever that owner is swept, including a test added after the catalog was written. | product-candidate | DYNAMIC: 1 slots |
 
 ### E3.DevTools — boundary complete
 

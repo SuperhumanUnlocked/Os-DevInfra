@@ -932,7 +932,9 @@ def changed_executable_tests(
     return frozenset(path for path in paths if executable_test_families(view, consumers, path) is not None)
 
 
-def unbound_new_production_files(catalog: Any, changeset: ChangeSet | CommittedChangeSet) -> tuple[str, ...]:
+def unbound_new_production_files(
+    catalog: Any, changeset: ChangeSet | CommittedChangeSet, product_root: Path | None = None,
+) -> tuple[str, ...]:
     """BL-182 WO-8-B (PL R5): new Product production modules that no Family binds.
 
     An introduced path -- added, untracked, or the new path of a rename -- of a
@@ -940,6 +942,12 @@ def unbound_new_production_files(catalog: Any, changeset: ChangeSet | CommittedC
     that no Family's bounding (non-`**/`) trigger names. Selection is unchanged:
     the file plans as before. It is reported because the commit after it is where
     its importees' closures stop at it (F184-12).
+
+    BL-205 WO-3-G (PL E-13): a pure package marker is not reported -- an
+    `__init__.py` whose introduced bytes `_is_package_marker`. It declares no
+    behavior for a Family to prove. Bytes that cannot be read for the entry
+    (dirty plan without `product_root`, unreadable or digest-mismatched file,
+    failed `git show`) are reported: the exemption fails closed.
     """
     view: Any = product_catalog(catalog)
     found = set()
@@ -951,9 +959,76 @@ def unbound_new_production_files(catalog: Any, changeset: ChangeSet | CommittedC
         if (not path.endswith(".py") or name.startswith("test_") or name == "conftest.py"
                 or "/tests/" in "/" + path or view.world_for_candidate_path(path) != PRODUCT):
             continue
-        if not any(_bounds_surface(family, path) for family in view.families):
-            found.add(path)
+        if any(_bounds_surface(family, path) for family in view.families):
+            continue
+        if name == "__init__.py":
+            source = _introduced_bytes(changeset, entry, product_root)
+            if source is not None and _is_package_marker(source):
+                continue
+        found.add(path)
     return tuple(sorted(found))
+
+
+def _introduced_bytes(
+    changeset: ChangeSet | CommittedChangeSet, entry: Any, product_root: Path | None,
+) -> bytes | None:
+    """The bytes the changeset introduces at `entry.path`, or None if they cannot be had.
+
+    Committed: the tip's blob, read from git. Dirty: the worktree file under
+    `product_root`, admitted only if it still has the entry's content digest.
+    """
+    if isinstance(changeset, CommittedChangeSet):
+        try:
+            shown = subprocess.run(
+                ("git", "-C", str(changeset.repository), "show", f"{changeset.tip_commit}:{entry.path}"),
+                capture_output=True, check=False,
+            )
+        except OSError:
+            return None
+        return shown.stdout if shown.returncode == 0 else None
+    if product_root is None or entry.content_digest is None:
+        return None
+    from .identity import digest_content
+    try:
+        raw = (Path(product_root) / entry.path).read_bytes()
+    except OSError:
+        return None
+    return raw if digest_content(raw) == entry.content_digest else None
+
+
+def _is_package_marker(source: bytes) -> bool:
+    """PL E-13: an optional docstring, then nothing or exactly `__version__ = "<str>"`.
+
+    Any other statement, target shape or value -- imports, calls, defs, classes,
+    `__path__`/`__all__`/other names, attribute or subscript targets, augmented,
+    annotated or chained assignments, a non-`str` literal -- is not a marker, and
+    neither is source that does not parse.
+    """
+    import ast
+    try:
+        body = ast.parse(source).body
+    except (SyntaxError, ValueError):
+        return False
+    if body and _is_str_constant(body[0]):
+        body = body[1:]
+    if not body:
+        return True
+    if len(body) != 1 or not isinstance(body[0], ast.Assign):
+        return False
+    statement = body[0]
+    return (
+        len(statement.targets) == 1
+        and isinstance(statement.targets[0], ast.Name)
+        and statement.targets[0].id == "__version__"
+        and isinstance(statement.value, ast.Constant)
+        and type(statement.value.value) is str
+    )
+
+
+def _is_str_constant(statement: Any) -> bool:
+    import ast
+    return (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
+            and type(statement.value.value) is str)
 
 
 def plan_notes(
@@ -985,7 +1060,7 @@ def plan_notes(
                              "not at T1/T2 (PL R3)")
     notes.extend(f"unbound new production file {path}: no Family binds it; the plan is unchanged, "
                  "and a Family must name it before T3 (PL R5)"
-                 for path in unbound_new_production_files(catalog, changeset))
+                 for path in unbound_new_production_files(catalog, changeset, product_root))
     return tuple(notes)
 
 

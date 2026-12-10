@@ -64,7 +64,12 @@ _RESIDUAL_DOMAIN: dict[str, tuple[EvidenceCategory, ObservationScope, tuple[str,
     "M2": (EvidenceCategory.PRODUCT, ObservationScope.NOT_ASSESSED, ()),
     "S1": (EvidenceCategory.PRODUCT, ObservationScope.NOT_ASSESSED, ()),
     DEVTOOLS_OWNER: (EvidenceCategory.PRODUCT, ObservationScope.NOT_ASSESSED, ()),
-    COMMS_HARNESS_OWNER: (EvidenceCategory.DEVINFRA, ObservationScope.REPO_WIDE, ()),
+    # BL-205 WO-3-G (PL E-12, R5): the harness's production modules, which only
+    # its own folder's tests exercise; `e3.comms_harness_capture` triggers them
+    # too, but as a self-test Family it is no Product evidence.
+    COMMS_HARNESS_OWNER: (EvidenceCategory.DEVINFRA, ObservationScope.REPO_WIDE, tuple(
+        f"{COMMS_HARNESS_PREFIX}{name}.py" for name in ("capture", "diff", "measure", "run_battery", "tokenize")
+    )),
     UI_OWNER: (EvidenceCategory.PRODUCT, ObservationScope.NOT_ASSESSED, ()),
 }
 
@@ -88,8 +93,9 @@ def residual_family(owner: str) -> EvidenceFamily:
         evidence_category=category,
         observation_scope=scope,
         # The package's own `__init__.py`: an edit there changes how every test
-        # below it imports, so the whole folder is the honest answer. Any other
-        # path reaches this Family only through the owner sweep.
+        # below it imports, so the whole folder is the honest answer. Beyond the
+        # declared extras (`_RESIDUAL_DOMAIN`), any other path reaches this
+        # Family only through the owner sweep.
         triggers=(f"{root}/__init__.py", *extra),
         edge_quality=EdgeQuality.EXPLICIT,
         fallback=f"OWNER:{owner}",

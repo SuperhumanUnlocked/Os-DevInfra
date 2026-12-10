@@ -1314,6 +1314,44 @@ def test_a_new_production_module_no_family_binds_is_reported_and_changes_nothing
     assert unbound_new_production_files(catalog, change) == (new,)
 
 
+_MARKER_PACKAGE = "os_organism/Epoptis/wo3g_package"
+
+
+@pytest.mark.parametrize(("name", "source", "reported"), [
+    # BL-205 WO-3-G (PL E-13): a pure package marker declares nothing to prove.
+    ("__init__.py", "", False),
+    ("__init__.py", '"""A package."""\n', False),
+    ("__init__.py", '"""A package."""\n\n__version__ = "0.1.0"\n', False),
+    # Anything else stays reported, and so does source that does not parse.
+    ("__init__.py", "import os\n", True),
+    ("__init__.py", "print()\n", True),
+    ("__init__.py", "__path__ = []\n", True),
+    ("__init__.py", "os.x = 1\n", True),
+    ("__init__.py", "x[0] = 1\n", True),
+    ("__init__.py", "__all__ = []\n", True),
+    ("__init__.py", "X = 1\n", True),
+    ("__init__.py", '__version__: str = "0.1.0"\n', True),
+    ("__init__.py", "def (:\n", True),
+    ("marker.py", '"""A package."""\n\n__version__ = "0.1.0"\n', True),
+], ids=["empty", "docstring", "docstring-version", "import", "call", "path", "attribute-target",
+        "subscript-target", "all", "other-name", "annotated", "syntax-error", "not-init"])
+def test_r5_exempts_only_pure_package_markers(catalog, tmp_path, name, source, reported):
+    from os_devinfra.quality.planner import (
+        _bounds_surface,
+        unbound_new_production_files,
+    )
+    path = f"{_MARKER_PACKAGE}/{name}"
+    view = product_catalog(catalog)
+    assert not any(_bounds_surface(f, path) for f in view.families)
+    content = source.encode()
+    (tmp_path / _MARKER_PACKAGE).mkdir(parents=True)
+    (tmp_path / path).write_bytes(content)
+    entry = SnapshotEntry(path=path, area=SnapshotArea.UNTRACKED, kind=ChangeKind.UNTRACKED,
+                          content_digest=digest_content(content), file_mode="100644")
+    found = unbound_new_production_files(catalog, changeset(catalog, entry), tmp_path)
+    assert found == ((path,) if reported else ())
+
+
 def test_the_report_reaches_the_qualification_result_and_leaves_the_selection():
     from os_devinfra.quality.qualification import qualify_development
     catalog, _view, consumers = _r1_inputs()

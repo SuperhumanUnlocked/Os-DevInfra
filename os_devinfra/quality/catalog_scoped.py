@@ -157,6 +157,17 @@ OBSERVATION_MODULES: tuple[str, ...] = (
     f"{_REPORTING_ROOT}/worlds.py",
 )
 
+# BL-205 WO-3-G (PL E-12, R5). The stdlib-only `test_justification` package
+# had no Family: its one test module is `dependency_reporting/tests/
+# test_test_justification.py`, which the reporting Family's root member already
+# runs, so that Family owns it by its tests. Named module by module, not by
+# prefix: the package's FACT_SHEET.md and disposition.json stay where they were.
+_JUSTIFICATION_ROOT = "os_organism/Epoptis/test_justification"
+TEST_JUSTIFICATION_MODULES: tuple[str, ...] = tuple(
+    f"{_JUSTIFICATION_ROOT}/{name}.py"
+    for name in ("__init__", "archives", "history", "lines", "observe", "render", "report", "suspicion")
+)
+
 # BL-138 AP-10 WO-E: the master-guard drills, in their own module so that the
 # hook Family and the omissible drill surface are separately deselectable.
 HOOK_DRILLS = "os_organism/E3/tests/test_hook_drills.py"
@@ -492,7 +503,9 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             # worlds. `pyproject.toml` and `.python-version` are carried by
             # `dev.dependency_surface_preflight`; naming them here too would claim
             # evidence this Family does not hold.
-            extra_triggers=LOCKFILES,
+            # The `test_justification` modules: tested only from this Family's
+            # test directory (BL-205 WO-3-G).
+            extra_triggers=(*LOCKFILES, *TEST_JUSTIFICATION_MODULES),
             # The reporter protects product observation truth; lockfiles are reach triggers.
             evidence_category=EvidenceCategory.PRODUCT,
             observation_scope=ObservationScope.NOT_ASSESSED,
