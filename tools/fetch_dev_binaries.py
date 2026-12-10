@@ -26,7 +26,7 @@ cannot leave a half-extracted bundle on disk that the next --check would report 
 has passed, never instead of it.
 
 The binaries are gitignored; only this script and manifest.toml are tracked. Runtime binaries
-belong under Gepetto/EC/Tools/, never here (PL ruling 2026-09-10).
+belong under os_organism/EC/Tools/, never here (PL ruling 2026-09-10).
 """
 import hashlib
 import sys

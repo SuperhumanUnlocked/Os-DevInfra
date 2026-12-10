@@ -32,17 +32,17 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     EvidenceCategory,
     ExecutionContext,
     MemberRole,
     ObservationScope,
     PrivilegeLevel,
 )
-from gepetto_devinfra.quality.catalog_devinfra import P6_CROSS_FAMILIES
-from gepetto_devinfra.quality.consumer_map import Graph
-from gepetto_devinfra.quality.contracts import selector_path
-from gepetto_devinfra.quality.worlds import WORLD_ROOTS
+from os_devinfra.quality.catalog_devinfra import P6_CROSS_FAMILIES
+from os_devinfra.quality.consumer_map import Graph
+from os_devinfra.quality.contracts import selector_path
+from os_devinfra.quality.worlds import WORLD_ROOTS
 from tests.catalog_support import offline_catalog
 
 
@@ -51,7 +51,7 @@ from tests.catalog_support import offline_catalog
 #
 # Nothing is hand-listed. A root is a `-m <module>` / `<module>:app` /
 # `from <module>` literal inside a file that launches or drives something: the
-# shipped `Gepetto/bin/` wrappers and the runtime's own managed-service table for
+# shipped `os_organism/bin/` wrappers and the runtime's own managed-service table for
 # the product side, the gate drivers under `tools/` for the devinfra side.
 # Release-level `bin/` entries (BL-205 M1, PL ruling 2026-12-08) declare product.
 # --------------------------------------------------------------------------- #
@@ -59,38 +59,38 @@ from tests.catalog_support import offline_catalog
 # inside every release and run product code in production -- the manifest
 # reader and the bootstrap's port and lock probes, by subprocess -- so they
 # declare product roots, not devinfra ones.
-PRODUCT_DECLARERS = ("bin/*", "Gepetto/bin/*", "Gepetto/EC/bootstrap/facts.py",
-                     "Gepetto/EC/bootstrap/spawn.py", "tools/release/*.ps1",
-                     "Gepetto/Epoptis/**/*.ps1")
+PRODUCT_DECLARERS = ("bin/*", "os_organism/bin/*", "os_organism/EC/bootstrap/facts.py",
+                     "os_organism/EC/bootstrap/spawn.py", "tools/release/*.ps1",
+                     "os_organism/Epoptis/**/*.ps1")
 # Gate entry points are DevInfra; the observation reporter protects product truth.
 DEVINFRA_DECLARERS = (":(glob)tools/*.ps1",)
 
 # Oracle location is not ownership: retained release tests live beside gate tests.
 # These declarations name the implementation whose property each oracle protects.
 PROTECTED_SUBJECTS = {
-    "Gepetto/E3/comms_harness/battery.json": ("D", ("Gepetto/E3/comms_harness/run_battery.py",)),
-    "Gepetto/E3/comms_harness/README.md": ("D", ("Gepetto/E3/comms_harness/capture.py",)),
-    "Gepetto/E3/devtools/tests/test_eol_policy.py": ("P", (".gitattributes",)),
-    "Gepetto/E3/devtools/tests/test_import_boundaries.py": ("P", ("pyproject.toml",)),
-    'Gepetto/E3/comms_harness/__init__.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
-    'Gepetto/E3/comms_harness/capture.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
-    'Gepetto/E3/comms_harness/diff.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
-    'Gepetto/E3/comms_harness/measure.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
-    'Gepetto/E3/comms_harness/run_battery.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
-    'Gepetto/E3/comms_harness/tokenize.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
-    'Gepetto/E3/comms_harness/tests/__init__.py': ("D", ("Gepetto/E3/comms_harness/capture.py",)),
+    "os_organism/E3/comms_harness/battery.json": ("D", ("os_organism/E3/comms_harness/run_battery.py",)),
+    "os_organism/E3/comms_harness/README.md": ("D", ("os_organism/E3/comms_harness/capture.py",)),
+    "os_organism/E3/devtools/tests/test_eol_policy.py": ("P", (".gitattributes",)),
+    "os_organism/E3/devtools/tests/test_import_boundaries.py": ("P", ("pyproject.toml",)),
+    'os_organism/E3/comms_harness/__init__.py': ("D", ("os_organism/E3/comms_harness/capture.py",)),
+    'os_organism/E3/comms_harness/capture.py': ("D", ("os_organism/E3/comms_harness/capture.py",)),
+    'os_organism/E3/comms_harness/diff.py': ("D", ("os_organism/E3/comms_harness/capture.py",)),
+    'os_organism/E3/comms_harness/measure.py': ("D", ("os_organism/E3/comms_harness/capture.py",)),
+    'os_organism/E3/comms_harness/run_battery.py': ("D", ("os_organism/E3/comms_harness/capture.py",)),
+    'os_organism/E3/comms_harness/tokenize.py': ("D", ("os_organism/E3/comms_harness/capture.py",)),
+    'os_organism/E3/comms_harness/tests/__init__.py': ("D", ("os_organism/E3/comms_harness/capture.py",)),
 
-    "Gepetto/E3/comms_harness/tests/test_comms_harness.py": ("D", ("Gepetto/E3/comms_harness/capture.py",)),
-    "Gepetto/E3/comms_harness/tests/test_run_battery.py": ("D", ("Gepetto/E3/comms_harness/run_battery.py",)),
-    "Gepetto/E3/devtools/tests/test_release_materialize.py": (
+    "os_organism/E3/comms_harness/tests/test_comms_harness.py": ("D", ("os_organism/E3/comms_harness/capture.py",)),
+    "os_organism/E3/comms_harness/tests/test_run_battery.py": ("D", ("os_organism/E3/comms_harness/run_battery.py",)),
+    "os_organism/E3/devtools/tests/test_release_materialize.py": (
         "P", ("tools/release/materialize.ps1",),
     ),
-    "Gepetto/E3/devtools/tests/test_release_activate.py": (
+    "os_organism/E3/devtools/tests/test_release_activate.py": (
         "P", ("tools/release/activate.ps1", "tools/release/switch-back.ps1"),
     ),
 }
-_MODULE_REF = re.compile(r"""(?:-m["']?[,\s]+["']?|from\s+)((?:Gepetto|gepetto_devinfra)\.[A-Za-z0-9_.]+)""")
-_APP_REF = re.compile(r"""((?:Gepetto|gepetto_devinfra)\.[A-Za-z0-9_.]+):app""")
+_MODULE_REF = re.compile(r"""(?:-m["']?[,\s]+["']?|from\s+)((?:os_organism|os_devinfra)\.[A-Za-z0-9_.]+)""")
+_APP_REF = re.compile(r"""((?:os_organism|os_devinfra)\.[A-Za-z0-9_.]+):app""")
 
 
 def _git(*arguments: str) -> list[str]:
@@ -272,8 +272,8 @@ def role_of(tracked, graph: _Graph, regions):
 
 #: Ancestors that contain both regions. A path whose only classified container is
 #: one of these has no tree of its own to belong to.
-MIXED_ROOTS = frozenset({"", "Gepetto"})
-_REFERENCE = re.compile(r"Gepetto(?:[./][A-Za-z0-9_]+)+")
+MIXED_ROOTS = frozenset({"", "os_organism"})
+_REFERENCE = re.compile(r"os_organism(?:[./][A-Za-z0-9_]+)+")
 
 
 @pytest.fixture(scope="module")
@@ -292,10 +292,10 @@ def oracle_role(tracked, graph: _Graph, regions, role_of):
        Tests prove the tree they live in; which foreign modules they import to do
        it is reach, not domain (the comms harness imports M2 to measure it and
        stays tooling). Where the only such ancestor is a mixed root -- the file
-       has no tree of its own, like `Gepetto/tests/test_dto_discipline.py` or
-       `Gepetto/smoke_test.ps1` -- it is classified by the repository modules
-       and paths it REFERENCES (imports, dotted module names, `Gepetto/...`
-       path literals). That is D-1's "classify `Gepetto/tests/*.py` by imports",
+       has no tree of its own, like `os_organism/tests/test_dto_discipline.py` or
+       `os_organism/smoke_test.ps1` -- it is classified by the repository modules
+       and paths it REFERENCES (imports, dotted module names, `os_organism/...`
+       path literals). That is D-1's "classify `os_organism/tests/*.py` by imports",
        widened to references because the DTO guard reads its subjects with `ast`
        rather than importing them.
     """
@@ -368,7 +368,7 @@ def _oracle_paths(family, tracked: tuple[str, ...], *, all_members=False) -> set
     )
     if all_members:
         oracles = family.members
-    from gepetto_devinfra.quality.repository_policy import maintained_location, DEVINFRA
+    from os_devinfra.quality.repository_policy import maintained_location, DEVINFRA
     from tests.catalog_support import fixture_projections
     resolved = fixture_projections()
     found: set[str] = set()
@@ -454,7 +454,7 @@ class TestObservationScopeIsDeclaredAndPaired:
     def test_a_bounded_claim_outside_devinfra_is_refused_at_construction(self, catalog):
         from dataclasses import replace
 
-        from gepetto_devinfra.quality import ContractError
+        from os_devinfra.quality import ContractError
 
         product = next(
             family for family in catalog.families
@@ -466,7 +466,7 @@ class TestObservationScopeIsDeclaredAndPaired:
     def test_a_devinfra_family_may_not_leave_its_scope_unassessed(self, catalog):
         from dataclasses import replace
 
-        from gepetto_devinfra.quality import ContractError
+        from os_devinfra.quality import ContractError
 
         devinfra = next(
             family for family in catalog.families
@@ -480,7 +480,7 @@ class TestObservationScopeIsDeclaredAndPaired:
         only ever rest on a declared scope."""
         from dataclasses import replace
 
-        from gepetto_devinfra.quality import ContractError
+        from os_devinfra.quality import ContractError
 
         assessment = next(
             family for family in catalog.families
@@ -516,7 +516,7 @@ REPO_WIDE_PATTERNS: dict[str, re.Pattern[str]] = {
 def _observation_inputs(tracked: tuple[str, ...]):
     tool = Path(__file__).resolve().parents[2]
     files = set(tracked)
-    for directory in ("tests", "gepetto_devinfra"):
+    for directory in ("tests", "os_devinfra"):
         files.update("devinfra/" + p.relative_to(tool).as_posix()
                      for p in (tool / directory).rglob("*.py"))
     return _Graph(tuple(sorted(files))), files

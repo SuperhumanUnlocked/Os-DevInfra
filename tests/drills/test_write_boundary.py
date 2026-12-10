@@ -3,17 +3,17 @@
 That invariant was asserted nowhere until BL-138, and BL-133 AP-X-3 found what
 the silence cost: five M2 modules patched `service._get_result_store` from a
 *fixture*, so every sibling case in the same module wrote the operator's live
-`access.db` (8 rows -> 4 in one `pytest Gepetto/M2` run).
+`access.db` (8 rows -> 4 in one `pytest os_organism/M2` run).
 
 Until BL-147 AP-3 this file proved it by re-running the whole non-process
-`Gepetto` scope in a child and hashing the live state around it -- a replica of
+`os_organism` scope in a child and hashing the live state around it -- a replica of
 the Full-pytest batch that cost ~280 s and never saw a `process`, elevated or
 Assessment-world session. The observation now lives where the sessions are:
 `execution.execute_plan_batch` brackets EVERY batch it executes with a snapshot
-of the declared state roots (`Gepetto/**/data`, logical DB content; the three
+of the declared state roots (`os_organism/**/data`, logical DB content; the three
 `%TEMP%` roots, by entry) and BLOCKS the batch on any difference
 (`execution.StateBracket`). The snapshot mechanics are proved in
-`Gepetto/E3/quality/tests/test_state_bracket.py`.
+`os_organism/E3/quality/tests/test_state_bracket.py`.
 
 What remains here is the Family's evidence that the bracket really decides a
 batch: one oracle that a planted write in a declared root BLOCKS it, and one that
@@ -30,7 +30,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ChangeSet,
     EdgeQuality,
@@ -49,14 +49,14 @@ from gepetto_devinfra.quality import (
     digest_content,
     plan_development,
 )
-from gepetto_devinfra.quality.catalog import (
+from os_devinfra.quality.catalog import (
     FULL_PYTEST_PROVIDER,
     PYTEST_PROVIDER,
     OwnerBoundary,
     ProviderContext,
 )
-from gepetto_devinfra.quality.execution import STATE_TEMP_ROOTS, execute_plan_batch
-from gepetto_devinfra.quality.member_coverage import write_covering_trace_from_argv
+from os_devinfra.quality.execution import STATE_TEMP_ROOTS, execute_plan_batch
+from os_devinfra.quality.member_coverage import write_covering_trace_from_argv
 
 import pytest
 
@@ -64,13 +64,13 @@ import pytest
 @pytest.fixture(autouse=True)
 def synthetic_bracket_identity(monkeypatch):
     # This in-process fake-provider oracle measures writes, not executable origin.
-    from gepetto_devinfra.quality import contracts, execution
+    from os_devinfra.quality import contracts, execution
     identity = lambda product_root=None: ('1' * 40, 'sha256:' + '2' * 64)
     monkeypatch.setattr(contracts, 'executed_tool_identity', identity)
     monkeypatch.setattr(execution, 'executed_tool_identity', identity)
 
 
-MEMBER = "pytest:Gepetto/E3/tests/test_write_boundary.py::TestTheBracketBlocksAWrite"
+MEMBER = "pytest:os_organism/E3/tests/test_write_boundary.py::TestTheBracketBlocksAWrite"
 
 
 def _context() -> ExecutionContext:
@@ -127,7 +127,7 @@ def _run(tmp_path: Path, write) -> object:
     plan = plan_development(changeset, catalog)
     batch = plan.batches[0]
     lane_root = tmp_path / "lane"
-    data = lane_root / "Gepetto" / "capability" / "data"
+    data = lane_root / "os_organism" / "capability" / "data"
     data.mkdir(parents=True)
     (data / "live.txt").write_text("live state", encoding="utf-8")
     temp_base = Path(tempfile.gettempdir())

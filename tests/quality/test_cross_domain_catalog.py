@@ -1,7 +1,7 @@
 """Adversarial proofs for the frozen Stage-2 cross-domain catalog."""
 
 from __future__ import annotations
-from gepetto_devinfra.quality.repository_policy import product_catalog
+from os_devinfra.quality.repository_policy import product_catalog
 from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import interpreter_identity, reference
@@ -10,7 +10,7 @@ from tests.catalog_fixture import replace
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ChangeSet,
     ContractError,
@@ -117,7 +117,7 @@ class TestCrossDomainPlanning:
         # BL-147 AP-4 WO-4-C (design §3, PL R1): the INCOMPLETE/GLOBAL fallback
         # stood in for the consumers; the consumer map names them. T2, never
         # substituted, and the relation's own Family plus the closure.
-        path = "Gepetto/EC/contracts/tool_catalog.py"
+        path = "os_organism/EC/contracts/tool_catalog.py"
         plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert tuple(reason.code for reason in plan.reasons) == (ReasonCode.INCOMPLETE_EDGE,)
@@ -140,7 +140,7 @@ class TestCrossDomainPlanning:
         # now puts it back on the full run (see the test below). `facet_model.py`
         # is the module of the package nothing outside it imports, so it is what
         # a bounded-complete cross-domain relation still looks like.
-        path = "Gepetto/EC/contracts/facet_model.py"
+        path = "os_organism/EC/contracts/facet_model.py"
         plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         assert plan.family_ids == planned_with_additions(
@@ -165,7 +165,7 @@ class TestCrossDomainPlanning:
         them — went unexercised. `cross.tool_failure_surface` is INCOMPLETE with
         a GLOBAL fallback, so the module is back on the full run.
         """
-        path = "Gepetto/EC/contracts/tool_failure_contract.py"
+        path = "os_organism/EC/contracts/tool_failure_contract.py"
         plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T2
         assert "cross.tool_failure_surface" in plan.triggered_family_ids
@@ -176,8 +176,8 @@ class TestCrossDomainPlanning:
         assert "full_pytest" not in {batch.provider for batch in plan.batches}
 
     def test_delete_and_rename_of_complete_relation_remain_covered(self, catalog):
-        production = "Gepetto/EC/contracts/facet_model.py"
-        evidence = "Gepetto/EC/contracts/tests/test_conformance_matrix.py"
+        production = "os_organism/EC/contracts/facet_model.py"
+        evidence = "os_organism/EC/contracts/tests/test_conformance_matrix.py"
         covered = ("cross.action_parameter_parity", "ec_contracts.declaration_authority")
         deleted = plan_development(changeset(
             catalog, entry(production, kind=ChangeKind.DELETED)
@@ -199,7 +199,7 @@ class TestCrossDomainPlanning:
         )
 
     def test_structural_cross_domain_addition_fails_closed(self, catalog):
-        path = "Gepetto/EC/contracts/provider/new_contract.py"
+        path = "os_organism/EC/contracts/provider/new_contract.py"
         plan = plan_development(changeset(
             catalog, entry(path, kind=ChangeKind.ADDED)
         ), catalog, product_root=reference().root)
@@ -218,7 +218,7 @@ class TestCrossDomainCatalogInvariants:
     def test_owner_boundary_rejects_optional_diagnostic_family_as_blocker(self, catalog):
         # A synthetic optional diagnostic since `cross.target_smoke`, the last
         # live one, was retired in BL-147 AP-3.
-        from gepetto_devinfra.quality import (
+        from os_devinfra.quality import (
             EvidenceCategory,
             EvidenceFamily,
             EvidenceMember,
@@ -232,13 +232,13 @@ class TestCrossDomainCatalogInvariants:
             owner="E3",
             evidence_category=EvidenceCategory.PRODUCT,
             observation_scope=ObservationScope.NOT_ASSESSED,
-            triggers=("Gepetto/smoke_test.ps1",),
+            triggers=("os_organism/smoke_test.ps1",),
             edge_quality=EdgeQuality.INCOMPLETE,
             fallback="GLOBAL",
             semantic_proof_required=False,
             non_vacuity_required=False,
             members=(EvidenceMember(
-                "powershell:Gepetto/smoke_test.ps1", "powershell_smoke",
+                "powershell:os_organism/smoke_test.ps1", "powershell_smoke",
                 MemberRole.DIAGNOSTIC, MemberDerivation.INDEPENDENT, required=False,
             ),),
         )
@@ -272,7 +272,7 @@ class TestCrossDomainCatalogInvariants:
             cohorts=catalog.cohorts,
         )
         assert serialize(reordered) == serialize(catalog)
-        path = "Gepetto/EC/contracts/tool_failure_contract.py"
+        path = "os_organism/EC/contracts/tool_failure_contract.py"
         forward = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
         reverse = plan_development(changeset(reordered, entry(path)), reordered, product_root=reference().root)
         assert serialize(forward) == serialize(reverse)

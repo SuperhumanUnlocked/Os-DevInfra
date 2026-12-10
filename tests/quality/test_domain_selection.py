@@ -9,7 +9,7 @@ evidence and world reach of the design's §7 scenarios.
 """
 
 from __future__ import annotations
-from gepetto_devinfra.quality.repository_policy import product_catalog
+from os_devinfra.quality.repository_policy import product_catalog
 from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
@@ -18,7 +18,7 @@ import subprocess
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ContractError,
     EvidenceCatalog,
@@ -28,13 +28,13 @@ from gepetto_devinfra.quality import (
     ReasonCode,
     plan_development,
 )
-from gepetto_devinfra.quality.planner import domain_family_ids, world_family_ids
+from os_devinfra.quality.planner import domain_family_ids, world_family_ids
 from tests.quality.test_quality_planner import (
     changeset,
     execution_context,
     snapshot_entry,
 )
-from gepetto_devinfra.quality.worlds import (
+from os_devinfra.quality.worlds import (
     DependencyDeltas,
     dependency_deltas_between,
 )
@@ -42,8 +42,8 @@ from tests.catalog_support import offline_catalog
 
 ROOT_LOCK = "uv.lock"
 ROOT_PYPROJECT = "pyproject.toml"
-WORLD_LOCK = "Gepetto/E3/assessment/uv.lock"
-WORLD_PYPROJECT = "Gepetto/E3/assessment/pyproject.toml"
+WORLD_LOCK = "os_organism/E3/assessment/uv.lock"
+WORLD_PYPROJECT = "os_organism/E3/assessment/pyproject.toml"
 LOCK_FILE_FAMILIES = {
     "cross.world_lock_parity", "epoptis.dependency_reporting",
 }
@@ -76,7 +76,7 @@ def moved(*entries: tuple[str, str]) -> DependencyDeltas:
 
 def with_family(catalog, **fields) -> EvidenceCatalog:
     base = catalog.family("dev.quality_gate_timing").to_dict()
-    from gepetto_devinfra.quality import EvidenceFamily
+    from os_devinfra.quality import EvidenceFamily
     return fixture_catalog(
         1, catalog.families + (EvidenceFamily.from_dict(base | fields),),
         catalog.provider_contexts, catalog.owner_boundaries,
@@ -87,33 +87,33 @@ def with_family(catalog, **fields) -> EvidenceCatalog:
 # (path, kind, expected primary code). Each is a retained GLOBAL of the design's
 # §1 table; each must still plan GLOBAL with Full-pytest substitution.
 RETAINED = (
-    ("Gepetto/E3/quality/catalog_shared.py", ChangeKind.MODIFIED, ReasonCode.CATALOG_CHANGE),
+    ("os_organism/E3/quality/catalog_shared.py", ChangeKind.MODIFIED, ReasonCode.CATALOG_CHANGE),
     # Unmeasured map diff (no `consumer_delta`): fail-closed. A measured
     # tests-only diff plans bounded -- BL-160 F160-01, `test_consumer_map.py`.
-    ("Gepetto/E3/quality/catalog_consumers.json", ChangeKind.MODIFIED, ReasonCode.CATALOG_CHANGE),
-    ("Gepetto/E3/quality/planner.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
-    ("Gepetto/E3/quality/identity.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
-    ("Gepetto/E3/quality/brand_new_module.py", ChangeKind.ADDED, ReasonCode.SHARED_GLOBAL_SURFACE),
-    ("Gepetto/E3/quality/tests/conftest.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
+    ("os_organism/E3/quality/catalog_consumers.json", ChangeKind.MODIFIED, ReasonCode.CATALOG_CHANGE),
+    ("os_organism/E3/quality/planner.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
+    ("os_organism/E3/quality/identity.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
+    ("os_organism/E3/quality/brand_new_module.py", ChangeKind.ADDED, ReasonCode.SHARED_GLOBAL_SURFACE),
+    ("os_organism/E3/quality/tests/conftest.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
     ("pytest.ini", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
     ("conftest.py", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
     (".gitignore", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
     (".gitattributes", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
     ("pyproject.toml", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
     # 4c: a conftest under the incomplete E3 owner.
-    ("Gepetto/Epoptis/dependency_reporting/live_tests/conftest.py", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
+    ("os_organism/Epoptis/dependency_reporting/live_tests/conftest.py", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
     # 8: no owner, no Family, no consumer -- unknown domain.
-    ("Gepetto/nowhere/unmapped_probe.txt", ChangeKind.MODIFIED, ReasonCode.UNMAPPED_CHANGED_PATH),
+    ("os_organism/nowhere/unmapped_probe.txt", ChangeKind.MODIFIED, ReasonCode.UNMAPPED_CHANGED_PATH),
     # 7: under the incomplete E3 owner, and nothing consumes it.
     ("tools/scc_production.ignore", ChangeKind.MODIFIED, ReasonCode.INCOMPLETE_EDGE),
     # 9: structural file introduced under no owner.
-    ("Gepetto/nowhere/adapters/new_adapter.py", ChangeKind.ADDED, ReasonCode.STRUCTURAL_EXPANSION),
+    ("os_organism/nowhere/adapters/new_adapter.py", ChangeKind.ADDED, ReasonCode.STRUCTURAL_EXPANSION),
     # 8: the launchers' proposed `ec_bootstrap` declaration was not adopted --
     # an exact trigger breaks the bootstrap Family's prefix-only partition proof.
-    ("Gepetto/bin/gepetto.cmd", ChangeKind.MODIFIED, ReasonCode.UNMAPPED_CHANGED_PATH),
-    ("Gepetto/bin/gepetto-mcp.cmd", ChangeKind.MODIFIED, ReasonCode.UNMAPPED_CHANGED_PATH),
+    ("os_organism/bin/gepetto.cmd", ChangeKind.MODIFIED, ReasonCode.UNMAPPED_CHANGED_PATH),
+    ("os_organism/bin/gepetto-mcp.cmd", ChangeKind.MODIFIED, ReasonCode.UNMAPPED_CHANGED_PATH),
     (".gitleaks.toml", ChangeKind.MODIFIED, ReasonCode.UNMAPPED_CHANGED_PATH),
-    ("Gepetto/tests/__init__.py", ChangeKind.MODIFIED, ReasonCode.UNMAPPED_CHANGED_PATH),
+    ("os_organism/tests/__init__.py", ChangeKind.MODIFIED, ReasonCode.UNMAPPED_CHANGED_PATH),
     ("tools/check-gitattributes.py", ChangeKind.MODIFIED, ReasonCode.INCOMPLETE_EDGE),
     # 12 / F-A: a world lock without package resolution.
     (ROOT_LOCK, ChangeKind.MODIFIED, ReasonCode.UNMAPPED_CHANGED_PATH),
@@ -132,15 +132,15 @@ class TestRetainedGlobals:
     def test_unknown_semantic_owner_still_sweeps(self, catalog):
         mystery = with_family(
             catalog, id="mystery.family", owner="Mystery",
-            triggers=["Gepetto/nowhere/mystery.py"], edge_quality="INCOMPLETE",
+            triggers=["os_organism/nowhere/mystery.py"], edge_quality="INCOMPLETE",
             fallback="OWNER:Mystery",
         )
-        result = plan(mystery, "Gepetto/nowhere/mystery.py")
+        result = plan(mystery, "os_organism/nowhere/mystery.py")
         assert is_global(result)
-        assert primary(result)["Gepetto/nowhere/mystery.py"] is ReasonCode.UNKNOWN_SEMANTIC_OWNER
+        assert primary(result)["os_organism/nowhere/mystery.py"] is ReasonCode.UNKNOWN_SEMANTIC_OWNER
 
     def test_a_bounded_quality_path_nothing_names_is_shared(self, catalog):
-        path='Gepetto/E3/quality/tests/fixtures/unnamed_probe.json'
+        path='os_organism/E3/quality/tests/fixtures/unnamed_probe.json'
         result=plan(catalog,path)
         assert is_global(result)
         assert primary(result)[path] is ReasonCode.SHARED_GLOBAL_SURFACE
@@ -152,7 +152,7 @@ class TestBoundedRules:
         """BL-160 AP-3 (F160-02): retired from RETAINED. The Caddyfile plans its
         exact-trigger Families -- the bootstrap ENV placeholder contract and the
         UI revalidation header -- not GLOBAL."""
-        path = "Gepetto/EC/caddy/Caddyfile"
+        path = "os_organism/EC/caddy/Caddyfile"
         result = plan(catalog, path)
         assert not is_global(result)
         assert path not in primary(result)
@@ -160,19 +160,19 @@ class TestBoundedRules:
         assert "node_test" in {batch.provider for batch in result.batches}
 
     def test_gate_timing_is_bounded(self, catalog):
-        result=plan(catalog,'Gepetto/E3/quality/gate_timing.py')
+        result=plan(catalog,'os_organism/E3/quality/gate_timing.py')
         assert is_global(result)
         assert 'dev.quality_gate_timing' not in result.family_ids
 
     def test_gate_timing_introduced_needs_its_exact_trigger(self, catalog):
-        for path in ('Gepetto/E3/quality/gate_timing.py','Gepetto/E3/quality/zz_new_diagnostic.py'):
+        for path in ('os_organism/E3/quality/gate_timing.py','os_organism/E3/quality/zz_new_diagnostic.py'):
             result=plan(catalog,path,kind=ChangeKind.ADDED)
             assert is_global(result)
             assert 'dev.quality_gate_timing' not in result.family_ids
 
     def test_a_cross_fallback_surface_is_closure_bounded(self, catalog):
         """Design §1 #5 / §3: the consumers the fallback stood in for."""
-        path = "Gepetto/EC/file_service/adapters/mcp_adapter.py"
+        path = "os_organism/EC/file_service/adapters/mcp_adapter.py"
         result = plan(catalog, path)
         assert not is_global(result)
         assert result.requested_gate is GateLevel.T2
@@ -182,14 +182,14 @@ class TestBoundedRules:
     def test_a_complete_owners_package_marker_is_bounded_by_its_residual(self, catalog):
         """`E3/devtools/__init__.py` changes how every test under it imports, so its
         residual Family names it exactly: bounded T1, never GLOBAL."""
-        path = "Gepetto/E3/devtools/__init__.py"
+        path = "os_organism/E3/devtools/__init__.py"
         result = plan(catalog, path)
         assert not is_global(result) and result.requested_gate is GateLevel.T1
         assert "e3_devtools.residual_tests" in result.family_ids
 
     def test_a_structural_file_added_under_a_complete_owner_is_contained(self, catalog):
         """Design §1 #9: M2 is complete; nothing under its prefix is unowned."""
-        path = "Gepetto/M2/adapters/new_adapter.py"
+        path = "os_organism/M2/adapters/new_adapter.py"
         result = plan(catalog, path, kind=ChangeKind.ADDED)
         assert not is_global(result)
         assert primary(result)[path] is ReasonCode.INCOMPLETE_EDGE
@@ -220,7 +220,7 @@ class TestBoundedRules:
 
     def test_the_root_icon_is_irrelevant(self, catalog):
         """Design §1 #8, on the UI favicon precedent."""
-        result = plan(catalog, "Gepetto/Gepetto.ico")
+        result = plan(catalog, "os_organism/Gepetto.ico")
         assert not result.reasons and not is_global(result)
 
 
@@ -246,7 +246,7 @@ class TestPackageRule:
         assert primary(result)["uv.lock#pydantic"] is ReasonCode.INCOMPLETE_EDGE
         assert LOCK_FILE_FAMILIES | world_family_ids(catalog, "assessment") <= set(result.family_ids)
         assert result.lock_deltas == (
-            "Gepetto/E3/assessment/uv.lock#pydantic=1.0->1.1", "uv.lock#pydantic=1.0->1.1",
+            "os_organism/E3/assessment/uv.lock#pydantic=1.0->1.1", "uv.lock#pydantic=1.0->1.1",
         )
 
     def test_rule_2_an_assessment_only_package_stays_in_its_world(self, catalog):
@@ -279,7 +279,7 @@ class TestPackageRule:
         """F-A: the resolved set is contained in the plan, and without the
         resolution the plan is GLOBAL."""
         resolved = plan(catalog, ROOT_LOCK, deltas=moved((ROOT_LOCK, "pydantic")))
-        importer = plan(catalog, "Gepetto/EC/file_service/adapters/http_adapter.py")
+        importer = plan(catalog, "os_organism/EC/file_service/adapters/http_adapter.py")
         assert set(importer.family_ids) <= set(resolved.family_ids)
         assert is_global(plan(catalog, ROOT_LOCK))
 
@@ -362,7 +362,10 @@ class TestLockDeltasPlanField:
 
 
 def _bl159_paths() -> tuple[str, ...]:
-    return tuple(subprocess.run(
+    # BL-205: d9202742 predates the os_organism layout; its paths are planned in
+    # the current one (a pure prefix rename, D-15).
+    return tuple(path.replace("Gepetto/", "os_organism/", 1) if path.startswith("Gepetto/") else path
+                 for path in subprocess.run(
         ("git", "-C", str(reference().root), "diff", "--name-only", "d9202742^1", "d9202742"),
         capture_output=True, text=True, check=True,
     ).stdout.split())
@@ -384,8 +387,8 @@ class TestExpectedShapes:
 
     def test_f150_02(self, catalog):
         result = plan(
-            catalog, "Gepetto/EC/file_service/adapters/mcp_adapter.py",
-            "Gepetto/EC/file_service/tests/test_mcp_manifest_pilot.py",
+            catalog, "os_organism/EC/file_service/adapters/mcp_adapter.py",
+            "os_organism/EC/file_service/tests/test_mcp_manifest_pilot.py",
         )
         assert not is_global(result) and result.requested_gate is GateLevel.T2
         assert not any(b.provider == "pytest_elevated" for b in result.batches)
@@ -396,7 +399,7 @@ class TestExpectedShapes:
         assert "epoptis.observer_control" in result.family_ids
 
     def test_dev_lanes_core_is_unchanged(self,catalog):
-        from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
+        from os_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
         result=plan(catalog,'tools/dev-lanes.core.ps1')
         assert result.requested_gate is GateLevel.T2 and is_global(result)
         assert not set(result.family_ids)&set(SELF_TEST_FAMILY_IDS)
@@ -468,7 +471,7 @@ class TestEveryProductionCallerPassesDeltas:
     def _borrowed_map(self, monkeypatch):
         """The fixture repository borrows the reference product's map for a tree
         of one lock file; E1 rightly refuses that map, so it is not asked here."""
-        from gepetto_devinfra.quality import planner
+        from os_devinfra.quality import planner
         monkeypatch.setattr(planner, "freshness_refusals", lambda root: [])
         planner.committed_consumer_map.cache_clear()
         yield
@@ -483,18 +486,18 @@ class TestEveryProductionCallerPassesDeltas:
         lock.write_bytes(
             b'version = 1\n[[package]]\nname = "pydantic"\nversion = "2.1"\n'
         )
-        from gepetto_devinfra.quality.planner import consumer_map_path
+        from os_devinfra.quality.planner import consumer_map_path
         candidate_map = consumer_map_path(tmp_path)
         candidate_map.parent.mkdir(parents=True, exist_ok=True)
         candidate_map.write_bytes(consumer_map_path(reference().root).read_bytes())
-        git("add", ROOT_LOCK, "Gepetto/E3/quality/catalog_consumers.json")
+        git("add", ROOT_LOCK, "os_organism/E3/quality/catalog_consumers.json")
         git("-c", "user.email=ex@example.invalid", "-c", "user.name=ex", "commit", "-q", "-m", "base")
         lock.write_bytes(lock.read_bytes().replace(b'"2.1"', b'"2.2"'))
         return tmp_path
 
     def test_the_development_entry_point_carries_the_deltas(self, catalog, tmp_path):
-        from gepetto_devinfra.quality.planner import plan_worktree
-        from gepetto_devinfra.quality.worlds import dependency_deltas
+        from os_devinfra.quality.planner import plan_worktree
+        from os_devinfra.quality.worlds import dependency_deltas
 
         root = self._repo(tmp_path)
         result = plan_worktree(root, catalog)
@@ -506,8 +509,8 @@ class TestEveryProductionCallerPassesDeltas:
         assert dependency_deltas(root) == DependencyDeltas()
 
     def test_uncomputable_deltas_plan_global(self, catalog, tmp_path, monkeypatch):
-        from gepetto_devinfra.quality import worlds
-        from gepetto_devinfra.quality.planner import plan_worktree
+        from os_devinfra.quality import worlds
+        from os_devinfra.quality.planner import plan_worktree
 
         def broken(root, *, base="HEAD"):
             raise OSError("no git")
@@ -521,7 +524,7 @@ class TestEveryProductionCallerPassesDeltas:
     def test_t3_planning_passes_and_records_the_deltas(self, catalog):
         import inspect
 
-        from gepetto_devinfra.quality import integration
+        from os_devinfra.quality import integration
         from tests.quality.test_quality_planner import changeset as cs
 
         source = inspect.getsource(integration._cli)

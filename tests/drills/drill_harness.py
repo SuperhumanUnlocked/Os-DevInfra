@@ -73,9 +73,9 @@ BUNDLE_NAME = "evidence-bundle.json"
 # A collectible, always-passing test planted inside the mirror so the Full-pytest
 # provider has something to execute. The mirror carries the modules dev-lanes
 # shells out to, not the suite that tests them, so without this the provider runs
-# `pytest Gepetto` over a tree with no tests and exits 5 -- a FAIL about the
+# `pytest os_organism` over a tree with no tests and exits 5 -- a FAIL about the
 # fixture, not about the orchestration the drill is measuring.
-PROVIDER_STUB_PATH = "Gepetto/M2/tests/test_provider_stub.py"
+PROVIDER_STUB_PATH = "os_organism/M2/tests/test_provider_stub.py"
 PROVIDER_STUB_SOURCE = (
     "# Fixture-controlled provider evidence for the temp-repo T3 drills.\n"
     "\n"
@@ -90,13 +90,13 @@ MASTER_GUARD_AUDIT_LOG = "gepetto-master-guard.audit.log"
 
 # A lane root is expected to contain these; pytest selectors resolve against them.
 _SCOPE_PLACEHOLDERS: tuple[str, ...] = (
-    "Gepetto/config/tests",
-    "Gepetto/EC",
-    "Gepetto/M2",
-    "Gepetto/persistence/tests",
-    "Gepetto/MK",
-    "Gepetto/tests",
-    "Gepetto/Epoptis/dependency_reporting/tests",
+    "os_organism/config/tests",
+    "os_organism/EC",
+    "os_organism/M2",
+    "os_organism/persistence/tests",
+    "os_organism/MK",
+    "os_organism/tests",
+    "os_organism/Epoptis/dependency_reporting/tests",
 )
 
 
@@ -303,7 +303,7 @@ class DrillRepo:
         """
         env = fixture_git_env(self._config_home, environ={
             key: value for key, value in os.environ.items()
-            if not key.upper().startswith("GEPETTO_")
+            if not key.upper().startswith(("GEPETTO_", "OS_DEVINFRA_", "OS_ORGANISM_"))
         })
         env.update({
             "GIT_AUTHOR_NAME": _AUTHOR_NAME,
@@ -619,32 +619,32 @@ class DrillRepo:
         # collects each world and needs the C1 carriers, so every drill repo
         # declares its worlds; a repo without the full stub set still carries the
         # six tagged carriers and one Assessment-world test.
-        from gepetto_devinfra.quality.worlds import WORLD_ROOTS
+        from os_devinfra.quality.worlds import WORLD_ROOTS
         for world in (self.root, *(self.root / rel for rel in WORLD_ROOTS.values())):
             world.mkdir(parents=True, exist_ok=True)
             if world != self.root:
                 (world / 'pyproject.toml').write_text('[project]\nname="drill-world"\n', encoding='utf-8')
             (world / 'uv.lock').write_text(f'[[package]]\nname="pytest"\nversion="{pytest.__version__}"\n', encoding='utf-8')
         if not provider_stub:
-            from gepetto_devinfra.quality.member_coverage import plant_cohort_carriers
+            from os_devinfra.quality.member_coverage import plant_cohort_carriers
             plant_cohort_carriers(self.root)
             self.write(next(iter(WORLD_ROOTS.values())) + "/tests/test_drill_world.py",
                        "# Disposable drill world node. Not product evidence.\ndef test_drill_world() -> None:\n    assert True\n")
         if provider_stub:
             self.write(PROVIDER_STUB_PATH, PROVIDER_STUB_SOURCE)
-            from gepetto_devinfra.quality.member_coverage import plant_member_stubs
+            from os_devinfra.quality.member_coverage import plant_member_stubs
             if orchestration_catalog:
                 from tests.orchestration_catalog import plant_oracles
                 plant_oracles(self.root)
                 # The fixture catalog owns no node of the stub; the T3 ownership
                 # census accepts it only as declared inventory debt, as the
                 # product declares its own unowned nodes.
-                from gepetto_devinfra.quality.catalog_devinfra import OWNERSHIP_INVENTORY
+                from os_devinfra.quality.catalog_devinfra import OWNERSHIP_INVENTORY
                 self.write(OWNERSHIP_INVENTORY, json.dumps({
                     "schema": "gepetto-ownership-inventory-v1",
                     "counts": {"exempt": 0, "unregistered": 1, "total": 1},
                     "exempt": {},
-                    "unregistered": {"Gepetto/M2/": [PROVIDER_STUB_PATH + "::test_provider_stub_executes"]},
+                    "unregistered": {"os_organism/M2/": [PROVIDER_STUB_PATH + "::test_provider_stub_executes"]},
                 }) + "\n")
             else:
                 plant_member_stubs(self.root)
@@ -717,7 +717,7 @@ class DrillRepo:
         """
         chosen = _pwsh()
         env = {**self._env, "PYTHONPATH": product_pythonpath(self.root)}
-        env.pop("GEPETTO_HOOK_SELFTEST", None)
+        env.pop("OS_DEVINFRA_HOOK_SELFTEST", None)
         if env_extra:
             env.update(env_extra)
         root = self.root if repo_root is None else repo_root
@@ -1050,9 +1050,9 @@ class DrillRepo:
         # exact ExecutionContext the plan's batch requires or it is not evidence.
         from dataclasses import replace as _replace
 
-        from gepetto_devinfra.quality.contracts import EvidencePlan, PrivilegeLevel
-        from gepetto_devinfra.quality.identity import canonical_json
-        from gepetto_devinfra.quality.integration import (
+        from os_devinfra.quality.contracts import EvidencePlan, PrivilegeLevel
+        from os_devinfra.quality.identity import canonical_json
+        from os_devinfra.quality.integration import (
             IntegrationPolicy,
             _actual_context,
             _json_object,
@@ -1083,7 +1083,7 @@ class DrillRepo:
         batch = next((item for item in plan.batches if item.id == batch_id), None)
         if batch is None:
             raise DrillError(f"plan has no batch {batch_id}")
-        from gepetto_devinfra.quality.member_coverage import write_covering_trace_from_argv
+        from os_devinfra.quality.member_coverage import write_covering_trace_from_argv
 
         def runner(argv, cwd):
             if returncode == 0:

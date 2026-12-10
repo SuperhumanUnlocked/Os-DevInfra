@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality.source import collect_development_changeset
+from os_devinfra.quality.source import collect_development_changeset
 
 CATALOG_DIGEST = "sha256:" + "0" * 64
 

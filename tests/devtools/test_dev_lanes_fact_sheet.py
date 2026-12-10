@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from tests.devtools.dev_lanes_harness import controller_source
-from gepetto_devinfra.quality.catalog_devinfra import DEV_LANES_FACT_SHEET
+from os_devinfra.quality.catalog_devinfra import DEV_LANES_FACT_SHEET
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SHEET = _REPO_ROOT / DEV_LANES_FACT_SHEET
@@ -148,4 +148,4 @@ class TestFactSheetBoundedContract:
             assert name not in code, name
         assert "Get-ProductionStatusModel" in code
         assert "Invoke-Git" in code
-        assert "GEPETTO_DEV_LANES_SELFCHECK_INJECT" in code
+        assert "OS_DEVINFRA_DEV_LANES_SELFCHECK_INJECT" in code

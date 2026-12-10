@@ -18,16 +18,16 @@ from typing import NamedTuple
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     EvidencePlan,
     IntegrationBundle,
     IntegrationPolicy,
     PrivilegeLevel,
     execute_integration_batch,
 )
-from gepetto_devinfra.quality.node_test import run_node
-from gepetto_devinfra.quality.worlds import WORLD_PROVIDERS
-from gepetto_devinfra.quality.member_coverage import (
+from os_devinfra.quality.node_test import run_node
+from os_devinfra.quality.worlds import WORLD_PROVIDERS
+from os_devinfra.quality.member_coverage import (
     plant_member_stubs,
     trace_path_from_argv,
     write_node_trace,
@@ -162,7 +162,7 @@ class Lanes:
         # BL-182: every catalog is built from the candidate's inventory, which
         # collects each world, so every candidate declares matching root and
         # Assessment worlds (real-provider candidates always did).
-        from gepetto_devinfra.quality.worlds import WORLD_ROOTS
+        from os_devinfra.quality.worlds import WORLD_ROOTS
         for world in (self.repo, *(self.repo / rel for rel in WORLD_ROOTS.values())):
             world.mkdir(parents=True, exist_ok=True)
             (world / 'pyproject.toml').write_text("[project]\nname='disposable'\n", encoding='utf-8')
@@ -183,9 +183,9 @@ class Lanes:
             copy_product_hook(name, target)
             target.chmod(0o755)
         for rel in (
-            "Gepetto/config/tests", "Gepetto/EC", "Gepetto/M2",
-            "Gepetto/persistence/tests", "Gepetto/MK", "Gepetto/tests",
-            "Gepetto/Epoptis/dependency_reporting/tests",
+            "os_organism/config/tests", "os_organism/EC", "os_organism/M2",
+            "os_organism/persistence/tests", "os_organism/MK", "os_organism/tests",
+            "os_organism/Epoptis/dependency_reporting/tests",
         ):
             (self.repo / rel).mkdir(parents=True, exist_ok=True)
         (self.repo / "seed.txt").write_text("seed\n", encoding="utf-8")
@@ -202,7 +202,7 @@ class Lanes:
 
         _git(self.repo, "switch", "-c", self.branch)
         if bounded_candidate:
-            provenance = self.repo / "Gepetto/E3/devtools/provenance.py"
+            provenance = self.repo / "os_organism/E3/devtools/provenance.py"
             provenance.write_text(
                 provenance.read_text(encoding="utf-8") + "\n# bounded candidate\n",
                 encoding="utf-8",
@@ -251,14 +251,14 @@ class Lanes:
 
     def activate_failing_tool(self, command, body):
         """Inject only the intended failure into a committed disposable tool revision."""
-        from gepetto_devinfra import revisions
+        from os_devinfra import revisions
         selected = revisions.selected_binding(self.repo)
         source = self.repo.parent / (command + '-tool-source')
         _git(self.repo.parent, 'clone', selected['binding']['source_root'], str(source),
              config_home=self.repo.parent / "git-config")
         _git(source, 'config', 'user.name', 'Synthetic tested fault')
         _git(source, 'config', 'user.email', 'fault@example.invalid')
-        path = source / 'gepetto_devinfra/quality/integration.py'
+        path = source / 'os_devinfra/quality/integration.py'
         text = path.read_text(encoding='utf-8')
         needle = f'        if arguments.command == "{command}":\n'
         assert text.count(needle) == 1
@@ -274,7 +274,7 @@ class Lanes:
         env["PYTHONPATH"] = verified_product_pythonpath(self.repo)
         result = subprocess.run(
             [
-                sys.executable, "-m", "gepetto_devinfra.quality.integration",
+                sys.executable, "-m", "os_devinfra.quality.integration",
                 "fingerprint", "--repo-root", str(self.repo),
             ],
             capture_output=True, text=True, cwd=self.repo, env=env,
@@ -396,8 +396,8 @@ class Lanes:
 
     def run_git(self, *args, env=None, check=False):
         effective = fixture_git_env(self.repo.parent / "git-config")
-        effective.pop("GEPETTO_MASTER_GUARD", None)
-        effective.pop("GEPETTO_MASTER_GUARD_REASON", None)
+        effective.pop("OS_DEVINFRA_MASTER_GUARD", None)
+        effective.pop("OS_DEVINFRA_MASTER_GUARD_REASON", None)
         effective["PYTHONPATH"] = product_pythonpath(self.repo)
         if env:
             effective.update(env)

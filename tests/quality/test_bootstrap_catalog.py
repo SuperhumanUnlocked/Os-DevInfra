@@ -15,7 +15,7 @@ import pytest
 from tests.quality import planned_with_additions
 
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     BOOTSTRAP_FAMILY_IDS,
     ChangeKind,
     ChangeSet,
@@ -27,7 +27,7 @@ from gepetto_devinfra.quality import (
     SnapshotEntry,
     plan_development,
 )
-from gepetto_devinfra.quality.catalog_bootstrap import (
+from os_devinfra.quality.catalog_bootstrap import (
     BOOTSTRAP_OWNER,
     BOOTSTRAP_PREFIX,
 )
@@ -40,10 +40,10 @@ from tests.catalog_support import offline_catalog, slot_runs
 FENCED_BOUNDARIES = {
     "E3": (
         (
-            "Gepetto/E3/assessment/",
-            "Gepetto/E3/tests/",
-            "Gepetto/Epoptis/",
-            "Gepetto/persistence/",
+            "os_organism/E3/assessment/",
+            "os_organism/E3/tests/",
+            "os_organism/Epoptis/",
+            "os_organism/persistence/",
             "tools/",
         ),
         False,
@@ -89,7 +89,7 @@ def selects(selector: str, node: str) -> bool:
 class TestBoundaryRegistration:
 
     def test_a_sibling_directory_is_not_claimed(self, catalog):
-        assert catalog.owner_for_path("Gepetto/EC/bootstrapper/thing.py") != BOOTSTRAP_OWNER
+        assert catalog.owner_for_path("os_organism/EC/bootstrapper/thing.py") != BOOTSTRAP_OWNER
 
     def test_bootstrap_paths_resolve_to_the_new_owner(self, catalog):
         for path in ("plan.py", "tests/test_plan.py", "FACT_SHEET.md"):

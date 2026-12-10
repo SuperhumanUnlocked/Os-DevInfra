@@ -36,7 +36,7 @@ class TestPreconditions:
     def test_direct_plan_without_active_controller_creates_no_artifact(self, lanes):
         """Actual CLI + Git fingerprint: a clean developer checkout is not T3."""
         env = dict(os.environ, PYTHONPATH=verified_product_pythonpath(lanes.repo))
-        entry = [str(lanes.canonical_python), "-m", "gepetto_devinfra.quality.integration"]
+        entry = [str(lanes.canonical_python), "-m", "os_devinfra.quality.integration"]
         probe = subprocess.run(
             [*entry, "fingerprint", "--repo-root", str(lanes.repo)],
             cwd=lanes.repo, env=env, capture_output=True, text=True, check=True,
@@ -556,7 +556,7 @@ class TestMergeFailure:
     failure and holds it to the D16 abort contract.
 
     Content conflicts themselves are drilled where D20 says they belong -- lane
-    sync -- in Gepetto/E3/tests/test_assign_sync_drills.py."""
+    sync -- in os_organism/E3/tests/test_assign_sync_drills.py."""
 
     def test_merge_failure_auto_aborts_and_closes_the_run(self, linked_lanes):
         before = linked_lanes.sha(linked_lanes.return_branch)
@@ -837,7 +837,7 @@ class TestMasterCommitGuard:
         _git(lanes.repo, "config", "--local", "--unset", "gepetto.devinfraRoot")
         lanes.disable_canonical_python("missing")
         env, marker = lanes.poisoned_ambient_python()
-        env["GEPETTO_MASTER_GUARD"] = "break-glass"
+        env["OS_DEVINFRA_MASTER_GUARD"] = "break-glass"
         lanes.write("ordinary.txt", "ordinary\n")
         _git(lanes.repo, "add", "ordinary.txt")
         committed = lanes.run_git("commit", "-m", "ordinary lane commit", env=env)
@@ -866,8 +866,8 @@ class TestMasterPushGuard:
         lanes.write("direct.txt", "direct\n")
         _git(lanes.repo, "add", "direct.txt")
         bypass = {
-            "GEPETTO_MASTER_GUARD": "break-glass",
-            "GEPETTO_MASTER_GUARD_REASON": "construct disposable negative range",
+            "OS_DEVINFRA_MASTER_GUARD": "break-glass",
+            "OS_DEVINFRA_MASTER_GUARD_REASON": "construct disposable negative range",
         }
         assert lanes.run_git("commit", "-m", "direct", env=bypass).returncode == EXIT_OK
         tested = lanes.sha("HEAD")
@@ -885,14 +885,14 @@ class TestMasterPushGuard:
         assert lanes.run_git("commit", "--no-edit").returncode == EXIT_OK
         lanes.state_path.write_text("{broken", encoding="ascii")
         refused = lanes.run_git(
-            "push", "origin", "master", env={"GEPETTO_MASTER_GUARD": "break-glass"}
+            "push", "origin", "master", env={"OS_DEVINFRA_MASTER_GUARD": "break-glass"}
         )
         assert refused.returncode != EXIT_OK
-        assert "requires GEPETTO_MASTER_GUARD_REASON" in refused.stderr
+        assert "requires OS_DEVINFRA_MASTER_GUARD_REASON" in refused.stderr
         allowed = lanes.run_git(
             "push", "origin", "master", env={
-                "GEPETTO_MASTER_GUARD": "break-glass",
-                "GEPETTO_MASTER_GUARD_REASON": "recover verified release",
+                "OS_DEVINFRA_MASTER_GUARD": "break-glass",
+                "OS_DEVINFRA_MASTER_GUARD_REASON": "recover verified release",
             },
         )
         assert allowed.returncode == EXIT_OK, allowed.stdout + allowed.stderr

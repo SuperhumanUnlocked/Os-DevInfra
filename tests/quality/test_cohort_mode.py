@@ -16,17 +16,17 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality import ContractError, proof_slots
-from gepetto_devinfra.quality import catalog_cohorts as catalog_module
-from gepetto_devinfra.quality.catalog import (
+from os_devinfra.quality import ContractError, proof_slots
+from os_devinfra.quality import catalog_cohorts as catalog_module
+from os_devinfra.quality.catalog import (
     EvidenceCatalog,
     candidate_catalog,
     representative_catalog,
 )
-from gepetto_devinfra.quality.catalog_cohorts import catalog_notices
-from gepetto_devinfra.quality.consumer_nodes import NodeTestFile
-from gepetto_devinfra.quality.contracts import GateLevel, MemberRole, member_is_bound
-from gepetto_devinfra.quality.repository_policy import (
+from os_devinfra.quality.catalog_cohorts import catalog_notices
+from os_devinfra.quality.consumer_nodes import NodeTestFile
+from os_devinfra.quality.contracts import GateLevel, MemberRole, member_is_bound
+from os_devinfra.quality.repository_policy import (
     RepositorySelector,
     maintained_declarations,
     product_catalog,
@@ -49,7 +49,7 @@ from tests.test_revisions import git, init
 TOOL_ROOT = Path(__file__).resolve().parents[2]
 UI = ("ec_ui.behavior", "ec_ui.completion", "ec_ui.pending", "ec_ui.runtime")
 RESIDUAL = "ec_ui.residual_tests"
-ENTRY_MODULES = ("gepetto_devinfra/quality/execution.py", "gepetto_devinfra/quality/integration.py")
+ENTRY_MODULES = ("os_devinfra/quality/execution.py", "os_devinfra/quality/integration.py")
 
 
 def built(inventory):
@@ -74,7 +74,7 @@ def mirrored():
 
 def _calls(name):
     out = []
-    for path in sorted((TOOL_ROOT / "gepetto_devinfra").rglob("*.py")):
+    for path in sorted((TOOL_ROOT / "os_devinfra").rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", None)) == name:
                 out.append((path.relative_to(TOOL_ROOT).as_posix(), node))
@@ -97,7 +97,7 @@ class TestEveryBuildHasAnInventory:
         # Candidate-independent consumers render export policy only: the committed
         # map and the test-justification reporter (which reads no Product).
         assert {path for path, _node in _calls("policy_catalog")} == {
-            "gepetto_devinfra/quality/catalog_map.py", "gepetto_devinfra/test_justification/eligibility.py"}
+            "os_devinfra/quality/catalog_map.py", "os_devinfra/test_justification/eligibility.py"}
 
 
 class TestDynamicC1:
@@ -130,12 +130,12 @@ class TestDynamicC1:
         assert RESIDUAL in notices[1] and "proven empty" in notices[1]
 
     def test_untagged_tests_make_a_residual_with_a_node_part(self):
-        new_py, new_js = "Gepetto/EC/ui/tests/test_new.py", PANELS + "new.test.js"
+        new_py, new_js = "os_organism/EC/ui/tests/test_new.py", PANELS + "new.test.js"
         catalog = built(mirror(python=[py(new_py + "::test_a")], node=[NodeTestFile(new_js, ())]))
         residual = family(catalog, RESIDUAL)
-        assert residual.triggers == ("Gepetto/EC/ui/**",) and residual.semantic_proof_required
+        assert residual.triggers == ("os_organism/EC/ui/**",) and residual.semantic_proof_required
         assert {m.id: catalog.declaration(RESIDUAL, "member", m.id).product_selectors for m in residual.members} == {
-            "pytest:Gepetto/EC/ui": (new_py,), "node_test:Gepetto/EC/ui": (new_js,)}
+            "pytest:os_organism/EC/ui": (new_py,), "node_test:os_organism/EC/ui": (new_js,)}
         assert c1_record(catalog).residual_empty_proven is False
         assert not any("proven empty" in line for line in catalog_notices(catalog))
 
@@ -148,10 +148,10 @@ class TestDynamicC1:
     def test_the_digest_binds_the_cohort_inventory_and_nothing_else(self, mirrored):
         moved = mirror(node=[NodeTestFile(PANELS + "moved/ui-behavior.test.js", ("ec_ui.behavior.oracle",))],
                        drop={SUITES["behavior"]})
-        untagged_ui = mirror(python=[py("Gepetto/EC/ui/tests/test_x.py::test_x")])
-        # Outside every root slot and owner root (`Gepetto/E3/devtools` included);
-        # `Gepetto/E3/tests` is none of them.
-        elsewhere = mirror(python=[py("Gepetto/E3/tests/test_new.py::test_new")])
+        untagged_ui = mirror(python=[py("os_organism/EC/ui/tests/test_x.py::test_x")])
+        # Outside every root slot and owner root (`os_organism/E3/devtools` included);
+        # `os_organism/E3/tests` is none of them.
+        elsewhere = mirror(python=[py("os_organism/E3/tests/test_new.py::test_new")])
         assert built(mirror()).digest == mirrored.digest
         assert len({mirrored.digest, built(moved).digest, built(untagged_ui).digest}) == 3
         # A test outside the cohort's root and slots is not the cohort's input.
@@ -165,27 +165,27 @@ class TestDynamicC1:
             value["families"] = [f for f in value["families"] if not f["id"].startswith("ec_ui.")]
             value["repository_selectors"] = [s for s in value["repository_selectors"] if not s["family_id"].startswith("ec_ui.")]
             return value
-        other = built(mirror(python=[py("Gepetto/EC/ui/tests/test_x.py::test_x")]))
+        other = built(mirror(python=[py("os_organism/EC/ui/tests/test_x.py::test_x")]))
         assert strip(mirrored) == strip(other)
 
 
-LEDGER_CARRIER = ("import pytest\n\npytestmark = pytest.mark.gepetto_proof(\"ec_ui.ledger.wiring\")\n\n\n"
+LEDGER_CARRIER = ("import pytest\n\npytestmark = pytest.mark.os_organism_proof(\"ec_ui.ledger.wiring\")\n\n\n"
                   "def test_ledger():\n    pass\n")
-ROUTER_CARRIER = ("import pytest\n\npytestmark = [pytest.mark.tier_b, pytest.mark.gepetto_proof(\"ec_ui.router_launch.wiring\")]\n\n\n"
+ROUTER_CARRIER = ("import pytest\n\npytestmark = [pytest.mark.tier_b, pytest.mark.os_organism_proof(\"ec_ui.router_launch.wiring\")]\n\n\n"
                   "def test_router():\n    pass\n")
 C1_UNIVERSE = {
-    "Gepetto/__init__.py": "",
+    "os_organism/__init__.py": "",
     "pytest.ini": ("[pytest]\nstrict_markers = true\nmarkers =\n    tier_b: T3 only\n"
-                   "    gepetto_proof(slot_id): proof slot membership\n"),
+                   "    os_organism_proof(slot_id): proof slot membership\n"),
     "pyproject.toml": '[project]\nname="c1-disposable"\nversion="0"\n',
     "uv.lock": '[[package]]\nname="pytest"\nversion="' + pytest.__version__ + '"\n',
-    "Gepetto/E3/assessment/pyproject.toml": '[project]\nname="c1-world"\nversion="0"\n',
-    "Gepetto/E3/assessment/uv.lock": '[[package]]\nname="pytest"\nversion="' + pytest.__version__ + '"\n',
-    "Gepetto/E3/assessment/tests/test_world.py": "def test_world():\n    pass\n",
+    "os_organism/E3/assessment/pyproject.toml": '[project]\nname="c1-world"\nversion="0"\n',
+    "os_organism/E3/assessment/uv.lock": '[[package]]\nname="pytest"\nversion="' + pytest.__version__ + '"\n',
+    "os_organism/E3/assessment/tests/test_world.py": "def test_world():\n    pass\n",
     ".gitignore": ".venv/\n__pycache__/\n*.pyc\n",
     LEDGER: LEDGER_CARRIER,
     ROUTER: ROUTER_CARRIER,
-    **{path: f"// @gepetto-proof ec_ui.{key}.oracle\n'use strict';\n" for key, path in SUITES.items()},
+    **{path: f"// @os-organism-proof ec_ui.{key}.oracle\n'use strict';\n" for key, path in SUITES.items()},
     # The flipped AP-4 cohorts' policy carriers (BL-182 WO-4-C).
     **{relative: body for relative, body, _entry in ap4_carriers()},
 }
@@ -196,7 +196,7 @@ def _universe(tmp_path, *, tagged):
     init(root)
     for name, text in C1_UNIVERSE.items():
         if not tagged:
-            text = "\n".join(line for line in text.split("\n") if "gepetto_proof(" not in line and "@gepetto-proof" not in line)
+            text = "\n".join(line for line in text.split("\n") if "os_organism_proof(" not in line and "@os-organism-proof" not in line)
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
@@ -252,10 +252,10 @@ LEDGER_IDS = (LEDGER + "::test_every_reader_is_declared", LEDGER + "::test_ledge
 BUILD_FAULTS = (
     ("missing-slot", mirror(drop={SUITES["pending"]}), None, "SLOT_EMPTY: ec_ui.pending.oracle -- "),
     ("removed-tag", mirror(python=[py(i) for i in LEDGER_IDS], drop=set(LEDGER_IDS)), None, "SLOT_EMPTY: ec_ui.ledger.wiring -- "),
-    ("wrong-world-tag", mirror(python=[py("Gepetto/E3/assessment/tests/test_w.py::test_w", LEDGER_SLOT, world="assessment")]),
+    ("wrong-world-tag", mirror(python=[py("os_organism/E3/assessment/tests/test_w.py::test_w", LEDGER_SLOT, world="assessment")]),
      None, "SLOT_OUTSIDE_WORLD"),
-    ("residual-claimed-empty", mirror(python=[py("Gepetto/EC/ui/tests/test_u.py::test_u")]), _lying_residual,
-     "COHORT_CENSUS_INCOMPLETE: C1 unowned \\['Gepetto/EC/ui/tests/test_u.py::test_u'\\]"),
+    ("residual-claimed-empty", mirror(python=[py("os_organism/EC/ui/tests/test_u.py::test_u")]), _lying_residual,
+     "COHORT_CENSUS_INCOMPLETE: C1 unowned \\['os_organism/EC/ui/tests/test_u.py::test_u'\\]"),
     ("undefined-slot-tag", mirror(node=[NodeTestFile(PANELS + "x.test.js", ("c1.mode.dynamic",))]), None,
      "SLOT_UNKNOWN: .*'c1.mode.dynamic'"),
     ("gate-not-bound-as-resolved", mirror(), _gate_drift, "COHORT_GATE_BINDING_MISMATCH: ec_ui.behavior pytest:" + ROUTER),
@@ -272,7 +272,7 @@ def test_a_faulty_candidate_refuses_the_dynamic_build(inventory, setup, refusal,
 
 def _tampered(mirrored, change):
     value = mirrored.to_dict() if change != "claim-empty-with-residual" else built(
-        mirror(python=[py("Gepetto/EC/ui/tests/test_u.py::test_u")])).to_dict()
+        mirror(python=[py("os_organism/EC/ui/tests/test_u.py::test_u")])).to_dict()
     if change == "claim-empty-with-residual":
         value["cohorts"][0]["residual_empty_proven"] = True
     elif change == "unclaim-without-residual":

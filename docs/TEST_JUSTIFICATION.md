@@ -9,7 +9,7 @@ from product revision `cb2ab0c8`; no runtime imports between the reporters.
 From `<DevInfraRoot>`:
 
 ```powershell
-& .\.venv\Scripts\python.exe -B -m gepetto_devinfra.test_justification.report `
+& .\.venv\Scripts\python.exe -B -m os_devinfra.test_justification.report `
     --reports-dir <TempRoot>\devinfra-justification
 ```
 
@@ -27,7 +27,7 @@ index and file hashes plus reporter-source hashes must remain unchanged.
 Collection is **off by default**. To observe actual cases:
 
 ```powershell
-& .\.venv\Scripts\python.exe -B -m gepetto_devinfra.test_justification.report `
+& .\.venv\Scripts\python.exe -B -m os_devinfra.test_justification.report `
     --reports-dir <TempRoot>\devinfra-justification-collected `
     --collect --collect-timeout 90
 ```
@@ -92,7 +92,7 @@ not a database or execution archive. Each CLI run checks all stored snapshot has
 For the declared frozen baseline and reproducible source-volume comparison:
 
 ```powershell
-& .\.venv\Scripts\python.exe -B -m gepetto_devinfra.test_justification.report `
+& .\.venv\Scripts\python.exe -B -m os_devinfra.test_justification.report `
     --reports-dir <TempRoot>\devinfra-justification-history `
     --ap2-census <TempRoot>\bl176-ap2\census.json --collect --collect-timeout 90
 ```
@@ -127,7 +127,7 @@ The whole-portfolio comparable runtime remains UNKNOWN.
 Run this reporter from the observed DevInfra checkout, in a fresh process:
 
 ```powershell
-& .\.venv\Scripts\python.exe -B -m gepetto_devinfra.test_justification.report `
+& .\.venv\Scripts\python.exe -B -m os_devinfra.test_justification.report `
     --reports-dir <TempRoot>\devinfra-eligibility `
     --collect --current-eligibility --collect-timeout 90 `
     --ap2-census <TempRoot>\bl176-ap2\census.json

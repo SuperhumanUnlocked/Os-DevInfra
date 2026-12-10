@@ -10,11 +10,11 @@ from tests.catalog_fixture import replace as replace_catalog
 from tests.test_revisions import init, git
 from tests.process_support import install_fixture_interpreters
 from tests.quality.test_tier_b import tier_catalog, MIXED, B_ONLY
-from gepetto_devinfra.quality import ContractError, GateLevel, PlanLifecycle
-from gepetto_devinfra.quality.catalog import PYTEST_PROVIDER
-from gepetto_devinfra.quality.contracts import MemberRef, ProviderBatch
-from gepetto_devinfra.quality.planner import ConsumerMap, plan_completeness_refusals
-from gepetto_devinfra.quality import consumer_nodes
+from os_devinfra.quality import ContractError, GateLevel, PlanLifecycle
+from os_devinfra.quality.catalog import PYTEST_PROVIDER
+from os_devinfra.quality.contracts import MemberRef, ProviderBatch
+from os_devinfra.quality.planner import ConsumerMap, plan_completeness_refusals
+from os_devinfra.quality import consumer_nodes
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ def product(tmp_path):
     root = tmp_path / 'candidate'
     init(root)
     for name, text in {
-        'Gepetto/__init__.py': '', 'Gepetto/tests/__init__.py': '',
+        'os_organism/__init__.py': '', 'os_organism/tests/__init__.py': '',
         MIXED: 'import pytest\nclass TestA:\n def test_a(self): assert True\n def test_other_a(self): assert True\n@pytest.mark.tier_b\ndef test_mixed_b(): assert True\n',
         B_ONLY.partition('::')[0]: 'import pytest\n@pytest.mark.tier_b\ndef test_b(): assert True\n',
         'pytest.ini': '[pytest]\nmarkers =\n tier_b: T3 only\n',
@@ -128,7 +128,7 @@ def test_real_empty_partial_or_changing_collection_refuses(product, fault):
 
 @pytest.mark.parametrize('fault', ['world','source','python','nonce','partial','empty'])
 def test_collection_payload_binding_is_fail_closed(fault,tmp_path):
-    file='Gepetto/tests/test_b.py';node=file+'::test_b'
+    file='os_organism/tests/test_b.py';node=file+'::test_b'
     payload={'root':str(tmp_path),'python':str(Path(sys.executable).resolve()),'world':'root','source':'source',
              'nonce':'nonce','requested':[file],'errors':[],'deselected':[],'initial':[node],'nodes':{node:['tier_b']}}
     if fault in ('world','source','python','nonce'):payload[fault]='foreign'

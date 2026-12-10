@@ -19,23 +19,23 @@ from __future__ import annotations
 from functools import cache
 from types import MappingProxyType
 
-from gepetto_devinfra.quality.catalog import representative_catalog
-from gepetto_devinfra.quality.consumer_nodes import (
+from os_devinfra.quality.catalog import representative_catalog
+from os_devinfra.quality.consumer_nodes import (
     CandidateInventory,
     InventoryNode,
     NodeTestFile,
     collect_inventory,
 )
-from gepetto_devinfra.quality.proof_slots import (
+from os_devinfra.quality.proof_slots import (
     SLOTS,
     UI_ROOT,
     policy_carriers,
     resolve_cohorts,
 )
 
-LEDGER = "Gepetto/EC/ui/tests/test_ui_external_consumer_ledger.py"
-ROUTER = "Gepetto/EC/router/tests/test_runtime_launch_contract.py"
-PANELS = "Gepetto/EC/ui/js/panels/"
+LEDGER = "os_organism/EC/ui/tests/test_ui_external_consumer_ledger.py"
+ROUTER = "os_organism/EC/router/tests/test_runtime_launch_contract.py"
+PANELS = "os_organism/EC/ui/js/panels/"
 SUITES = {
     "completion": PANELS + "completion-contract-view.test.js",
     "pending": PANELS + "reconcile-pending.test.js",
@@ -128,7 +128,7 @@ def slot_of(family_id, member_id):
     return _fixture_members().get((family_id, member_id))
 
 
-from gepetto_devinfra.quality.contracts import ExecutionContext, PrivilegeLevel  # noqa: E402
+from os_devinfra.quality.contracts import ExecutionContext, PrivilegeLevel  # noqa: E402
 
 _FIXTURE_CONTEXT = ExecutionContext("1", "wt", PrivilegeLevel.STANDARD, "py", "EX1", False)
 _C1_INVENTORY = CandidateInventory(

@@ -427,9 +427,9 @@ def test_harness_uses_only_verified_tool_root_bundle(tmp_path, bundle_zip, monke
     module = _load()
     monkeypatch.setattr(module, "BIN", target)
     module._fetch(entry)
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     from tests.test_revisions import git
-    package = tool / 'gepetto_devinfra'
+    package = tool / 'os_devinfra'
     package.mkdir()
     (package / '__init__.py').write_text('', encoding='utf-8')
     git(tool, 'init', '-b', 'master')
@@ -437,7 +437,7 @@ def test_harness_uses_only_verified_tool_root_bundle(tmp_path, bundle_zip, monke
     git(tool, 'config', 'user.email', 'tool@example.invalid')
     # Installed payloads are provisioning inputs, never Git export content.
     (tool / '.gitattributes').write_bytes((_SCRIPT.parent.parent / '.gitattributes').read_bytes())
-    git(tool, 'add', '.gitattributes', 'gepetto_devinfra', 'tools/fetch_dev_binaries.py', 'tools/bin/manifest.toml')
+    git(tool, 'add', '.gitattributes', 'os_devinfra', 'tools/fetch_dev_binaries.py', 'tools/bin/manifest.toml')
     git(tool, '-c', 'core.hooksPath=NUL', 'commit', '-m', 'tested binary manifest')
     product = tmp_path / 'product'
     product.mkdir()

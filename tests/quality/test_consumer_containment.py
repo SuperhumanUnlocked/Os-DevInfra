@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     GateLevel,
     MemberRole,
     plan_development,
 )
-from gepetto_devinfra.quality.proof_slots import SLOTS
+from os_devinfra.quality.proof_slots import SLOTS
 from tests.catalog_support import (
     offline_catalog,
     reference_catalog,
@@ -44,233 +44,233 @@ SLOT = {s.id: s for s in SLOTS}
 # certified the cross-capability rows among them -- each names a consumer-side
 # assertion of the RELATION, stated in its reason.
 RELATIONS = (('ec_bootstrap.start_decision_core',
-  'Gepetto/EC/bootstrap/__main__.py',
+  'os_organism/EC/bootstrap/__main__.py',
   'ec_bootstrap.start_decision_core.wiring',
   'MainHost consumes the Bootstrap facts, observations, start/report or port interface; consumer decision assertions '
   'must execute.'),
  ('ec_bootstrap.start_decision_core',
-  'Gepetto/EC/bootstrap/facts.py',
+  'os_organism/EC/bootstrap/facts.py',
   'ec_bootstrap.start_decision_core.wiring',
   'MainHost consumes the Bootstrap facts, observations, start/report or port interface; consumer decision assertions '
   'must execute.'),
  ('ec_bootstrap.start_decision_core',
-  'Gepetto/EC/bootstrap/lock.py',
+  'os_organism/EC/bootstrap/lock.py',
   'ec_bootstrap.start_decision_core.wiring',
   'MainHost consumes the Bootstrap facts, observations, start/report or port interface; consumer decision assertions '
   'must execute.'),
  ('ec_bootstrap.start_decision_core',
-  'Gepetto/EC/bootstrap/observations.py',
+  'os_organism/EC/bootstrap/observations.py',
   'ec_bootstrap.start_decision_core.wiring',
   'MainHost consumes the Bootstrap facts, observations, start/report or port interface; consumer decision assertions '
   'must execute.'),
  ('ec_bootstrap.start_decision_core',
-  'Gepetto/EC/bootstrap/planning.py',
+  'os_organism/EC/bootstrap/planning.py',
   'ec_bootstrap.start_decision_core.wiring',
   'MainHost consumes the Bootstrap facts, observations, start/report or port interface; consumer decision assertions '
   'must execute.'),
  ('ec_bootstrap.start_decision_core',
-  'Gepetto/EC/bootstrap/ports.py',
+  'os_organism/EC/bootstrap/ports.py',
   'ec_bootstrap.start_decision_core.wiring',
   'MainHost consumes the Bootstrap facts, observations, start/report or port interface; consumer decision assertions '
   'must execute.'),
  ('ec_bootstrap.start_decision_core',
-  'Gepetto/EC/bootstrap/probes.py',
+  'os_organism/EC/bootstrap/probes.py',
   'ec_bootstrap.start_decision_core.wiring',
   'MainHost consumes the Bootstrap facts, observations, start/report or port interface; consumer decision assertions '
   'must execute.'),
  ('ec_bootstrap.start_decision_core',
-  'Gepetto/EC/bootstrap/report.py',
+  'os_organism/EC/bootstrap/report.py',
   'ec_bootstrap.start_decision_core.wiring',
   'MainHost consumes the Bootstrap facts, observations, start/report or port interface; consumer decision assertions '
   'must execute.'),
  ('ec_device_agents.target_launch_contract',
-  'Gepetto/EC/device_agents/app/core/__init__.py',
+  'os_organism/EC/device_agents/app/core/__init__.py',
   'ec_device_agents.target_launch_contract.wiring.registry',
   'Consumer preserves the Agent spec/resolve interface, release identity, binding failure, or deploy-result '
   'vocabulary.'),
  ('ec_device_agents.target_launch_contract',
-  'Gepetto/EC/device_agents/app/core/models.py',
+  'os_organism/EC/device_agents/app/core/models.py',
   'ec_device_agents.target_launch_contract.wiring.registry',
   'Consumer preserves the Agent spec/resolve interface, release identity, binding failure, or deploy-result '
   'vocabulary.'),
  ('ec_device_agents.target_launch_contract',
-  'Gepetto/EC/device_agents/app/core/resolver.py',
+  'os_organism/EC/device_agents/app/core/resolver.py',
   'ec_device_agents.target_launch_contract.wiring.registry',
   'Consumer preserves the Agent spec/resolve interface, release identity, binding failure, or deploy-result '
   'vocabulary.'),
  ('ec_device_agents.target_launch_contract',
-  'Gepetto/EC/device_agents/app/core/spec_loader.py',
+  'os_organism/EC/device_agents/app/core/spec_loader.py',
   'ec_device_agents.target_launch_contract.wiring.registry',
   'Consumer preserves the Agent spec/resolve interface, release identity, binding failure, or deploy-result '
   'vocabulary.'),
  ('ec_device_agents.target_launch_contract',
-  'Gepetto/EC/device_agents/deploy/binding.py',
+  'os_organism/EC/device_agents/deploy/binding.py',
   'ec_device_agents.target_launch_contract.wiring.profiles',
   'Consumer preserves the Agent spec/resolve interface, release identity, binding failure, or deploy-result '
   'vocabulary.'),
  ('ec_device_agents.target_launch_contract',
-  'Gepetto/EC/device_agents/deploy/manifests.py',
+  'os_organism/EC/device_agents/deploy/manifests.py',
   'ec_device_agents.target_launch_contract.wiring.registry',
   'Consumer preserves the Agent spec/resolve interface, release identity, binding failure, or deploy-result '
   'vocabulary.'),
  ('ec_device_agents.target_launch_contract',
-  'Gepetto/EC/device_agents/deploy/ops.py',
+  'os_organism/EC/device_agents/deploy/ops.py',
   'ec_device_agents.target_launch_contract.wiring.profiles',
   'Consumer preserves the Agent spec/resolve interface, release identity, binding failure, or deploy-result '
   'vocabulary.'),
  ('ec_mainhost_lifecycle.process_lifecycle_authority',
-  'Gepetto/EC/mainhost_lifecycle/guard.py',
+  'os_organism/EC/mainhost_lifecycle/guard.py',
   'ec_mainhost_lifecycle.process_lifecycle_authority.wiring',
   'Bootstrap consumes the promoted guard or lifecycle dispatch/report; refusal, lock ownership and output projection '
   'are asserted.'),
  ('ec_mainhost_lifecycle.process_lifecycle_authority',
-  'Gepetto/EC/mainhost_lifecycle/operations.py',
+  'os_organism/EC/mainhost_lifecycle/operations.py',
   'ec_mainhost_lifecycle.process_lifecycle_authority.wiring',
   'Bootstrap consumes the promoted guard or lifecycle dispatch/report; refusal, lock ownership and output projection '
   'are asserted.'),
  ('ec_mainhost_lifecycle.process_lifecycle_authority',
-  'Gepetto/EC/mainhost_lifecycle/report.py',
+  'os_organism/EC/mainhost_lifecycle/report.py',
   'ec_mainhost_lifecycle.process_lifecycle_authority.wiring',
   'Bootstrap consumes the promoted guard or lifecycle dispatch/report; refusal, lock ownership and output projection '
   'are asserted.'),
  ('ec_profiles.desired_release_convergence',
-  'Gepetto/EC/profiles/contracts.py',
+  'os_organism/EC/profiles/contracts.py',
   'ec_profiles.desired_release_convergence.wiring.registry',
   'Existing Registry writer composition and committed sync-result assertions already bind the Profiles contract.'),
  ('ec_profiles.desired_release_convergence',
-  'Gepetto/EC/profiles/reconcile.py',
+  'os_organism/EC/profiles/reconcile.py',
   'ec_profiles.desired_release_convergence.wiring.registry',
   'Existing Registry writer composition and committed sync-result assertions already bind the Profiles contract.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/cli.py',
+  'os_organism/EC/registry/cli.py',
   'ec_registry.instance_lifecycle_authority.wiring.persistence',
   'Consumer asserts Registry-backed identity, lifecycle, generated release, governance binding or restore-result '
   'projection.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/consistency_scan.py',
+  'os_organism/EC/registry/consistency_scan.py',
   'ec_registry.instance_lifecycle_authority.wiring.persistence',
   'Consumer asserts Registry-backed identity, lifecycle, generated release, governance binding or restore-result '
   'projection.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/models.py',
+  'os_organism/EC/registry/models.py',
   'ec_registry.instance_lifecycle_authority.wiring.router',
   'Consumer asserts Registry-backed identity, lifecycle, generated release, governance binding or restore-result '
   'projection.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/models.py',
+  'os_organism/EC/registry/models.py',
   'ec_registry.instance_lifecycle_authority.wiring.m2',
   'Consumer asserts Registry-backed identity, lifecycle, generated release, governance binding or restore-result '
   'projection.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/launch_schema.py',
+  'os_organism/EC/registry/launch_schema.py',
   'ec_registry.instance_lifecycle_authority.wiring.assessment',
   'Method-v2 deployable configuration consumes the existing Registry launch vocabulary and typed writer validation; '
   'the consumer proof exercises both without widening Registry ownership.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/tooling.py',
+  'os_organism/EC/registry/tooling.py',
   'ec_registry.instance_lifecycle_authority.wiring.assessment',
   'Method-v2 deployable configuration consumes the existing Registry launch vocabulary and typed writer validation; '
   'the consumer proof exercises both without widening Registry ownership.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/ollama_desired_state_store.py',
+  'os_organism/EC/registry/ollama_desired_state_store.py',
   'ec_registry.instance_lifecycle_authority.wiring.router',
   'Consumer asserts Registry-backed identity, lifecycle, generated release, governance binding or restore-result '
   'projection.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/runtime_lifecycle_store.py',
+  'os_organism/EC/registry/runtime_lifecycle_store.py',
   'ec_registry.instance_lifecycle_authority.wiring.router',
   'Consumer asserts Registry-backed identity, lifecycle, generated release, governance binding or restore-result '
   'projection.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/store.py',
+  'os_organism/EC/registry/store.py',
   'ec_registry.instance_lifecycle_authority.wiring.profiles',
   'Consumer asserts Registry-backed identity, lifecycle, generated release, governance binding or restore-result '
   'projection.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/store.py',
+  'os_organism/EC/registry/store.py',
   'ec_registry.instance_lifecycle_authority.wiring.router',
   'Consumer asserts Registry-backed identity, lifecycle, generated release, governance binding or restore-result '
   'projection.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/store.py',
+  'os_organism/EC/registry/store.py',
   'ec_registry.instance_lifecycle_authority.wiring.m2',
   'Consumer asserts Registry-backed identity, lifecycle, generated release, governance binding or restore-result '
   'projection.'),
  ('ec_profiles.desired_release_convergence',
-  'Gepetto/EC/profiles/__main__.py',
+  'os_organism/EC/profiles/__main__.py',
   'ec_profiles.desired_release_convergence.wiring.bootstrap',
   'Explicit reconcile CLI argv and exit-code parity are asserted; the subprocess seam is not a Python import edge.'),
  ('m2.action_vocabulary',
-  'Gepetto/M2/flow/action_registry.py',
+  'os_organism/M2/flow/action_registry.py',
   'm2.action_vocabulary.wiring',
   'AccessService VALID_ACTIONS consumes the registry; real access decisions must reject unknown actions and retain '
   'granular outcomes.'),
  ('m2.confirmation_lifecycle',
-  'Gepetto/M2/flow/confirmation_hub.py',
+  'os_organism/M2/flow/confirmation_hub.py',
   'm2.confirmation_lifecycle.wiring.file_service',
   'A workspace-root change must reject only that client pending requests through the real ConfirmationHub store.'),
  ('persistence.managed_database_lifecycle',
-  'Gepetto/persistence/state_root.py',
+  'os_organism/persistence/state_root.py',
   'persistence.managed_database_lifecycle.wiring.device_agents',
   'Both binding entry points must use the canonical state-root deployment path.'),
  ('persistence.managed_database_lifecycle',
-  'Gepetto/persistence/state_root.py',
+  'os_organism/persistence/state_root.py',
   'persistence.managed_database_lifecycle.wiring.profiles',
   'The profile reconciler must refuse remote mutation when the production-root guard reports a non-production root.'),
  ('s1.workspace_root_isolation',
-  'Gepetto/EC/file_service/adapters/http_deps.py',
+  'os_organism/EC/file_service/adapters/http_deps.py',
   's1.workspace_root_isolation.wiring',
   'Real HTTP file-operation requests consume the service dependency.'),
  ('s1.pending_write_integrity',
-  'Gepetto/EC/file_service/adapters/http_endpoints_ops_pending.py',
+  'os_organism/EC/file_service/adapters/http_endpoints_ops_pending.py',
   's1.pending_write_integrity.wiring',
   'Mounted pending list/detail responses must preserve metadata and exclude staged payload.'),
  ('s1.workspace_path_containment',
-  'Gepetto/EC/file_service/path_resolver.py',
+  'os_organism/EC/file_service/path_resolver.py',
   's1.workspace_path_containment.wiring.refusal',
   'A traversal rejected by the resolver must reach the write executor as a domain refusal with no write.'),
  ('m2.confirmation_lifecycle',
-  'Gepetto/M2/flow/confirmation_hub.py',
+  'os_organism/M2/flow/confirmation_hub.py',
   'm2.confirmation_lifecycle.wiring',
   'Pending writes must forward action, payload, pre-hash and expiry to the confirmation port.'),
  ('m2.result_wire_contracts',
-  'Gepetto/M2/flow/operation_result.py',
+  'os_organism/M2/flow/operation_result.py',
   'm2.result_wire_contracts.wiring',
   'Confirmation completion and refusals must preserve the typed operation result.'),
  ('m2.validation_outcome',
-  'Gepetto/M2/flow/validation_outcome.py',
+  'os_organism/M2/flow/validation_outcome.py',
   'm2.validation_outcome.wiring',
   'The hub must preserve validation failures instead of treating them as successful execution.'),
  ('ec_profiles.desired_release_convergence',
-  'Gepetto/EC/profiles/contracts.py',
+  'os_organism/EC/profiles/contracts.py',
   'ec_profiles.desired_release_convergence.wiring.registry_write_hook',
   'The Registry write hook reports its outcome in the reconciler vocabulary: a non-authoritative database must '
   'answer the typed ClientSyncStatus.NOT_STATE_ROOT_REGISTRY and ProfileSyncStatus.DEGRADED, not a message the '
   'writer parses.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/store.py',
+  'os_organism/EC/registry/store.py',
   'ec_registry.instance_lifecycle_authority.wiring.reconciler_authority',
   'One authority check for every reconcile entry: the gate must read the Registry own store.is_state_root_registry '
   'and not a private copy -- the class patches exactly that function and proves the reconciler moves with it, '
   'generating and deploying nothing when it says no.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/launch_schema.py',
+  'os_organism/EC/registry/launch_schema.py',
   'ec_registry.instance_lifecycle_authority.wiring.router_deploy_state',
   'DEPLOYED/STALE is a comparison against launch_schema.profile_revision(row) and not against a second digest of the '
   'Router own: the matrix pins that the desired revision defaults to the row own computed value.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/generator/__init__.py',
+  'os_organism/EC/registry/generator/__init__.py',
   'ec_registry.instance_lifecycle_authority.wiring.router_start_gate',
   'The start gate refuses NOT_GENERATABLE on the generator own verdict, carrying the generator own refusal code and '
   'named field; the Router asks the PACKAGE and names no emitter, so a second runtime family answers with its own '
   'verdict instead of UNSUPPORTED_RUNTIME.'),
  ('ec_registry.instance_lifecycle_authority',
-  'Gepetto/EC/registry/generator/__init__.py',
+  'os_organism/EC/registry/generator/__init__.py',
   'ec_registry.instance_lifecycle_authority.wiring.profiles',
   'A release that does not fully generate reaches no device: the reconciler decision is the generator verdict, so a '
   'REQUIRED_FIELD_NULL row stops the whole client before any remote call and reports no bundle identity.'),
  ('ec_profiles.desired_release_convergence',
-  'Gepetto/EC/profiles/__init__.py',
+  'os_organism/EC/profiles/__init__.py',
   'ec_profiles.desired_release_convergence.wiring.router_deploy_route',
   'D6 has no second deploy implementation: the route answers the reconciler own ProfileSyncStatus and per-leg '
   'ClientSyncStatus verbatim, through the one EC.profiles bundle entry, for every outcome class the reconciler can '
@@ -278,19 +278,19 @@ RELATIONS = (('ec_bootstrap.start_decision_core',
 
 # Existing dedicated ORACLE slots a consumer change must still select.
 ORACLE_RELATIONS = (('s1.workspace_root_isolation',
-  'Gepetto/EC/file_service/adapters/http_endpoints_ops_clients.py',
+  'os_organism/EC/file_service/adapters/http_endpoints_ops_clients.py',
   's1.workspace_root_isolation.oracle',
   'Existing endpoint contract assertions cover client workspace changes.'),
  ('s1.ui_dto_response_shape',
-  'Gepetto/EC/file_service/dtos/ui/governance.py',
+  'os_organism/EC/file_service/dtos/ui/governance.py',
   's1.ui_dto_response_shape.oracle',
   'Closed approval vocabulary and payload shape are tested by the dedicated schema oracle.'),
  ('s1.ui_dto_response_shape',
-  'Gepetto/EC/file_service/dtos/ui/sessions.py',
+  'os_organism/EC/file_service/dtos/ui/sessions.py',
   's1.ui_dto_response_shape.oracle',
   'Dedicated pending response oracle covers list/detail fields and extra-field refusal.'),
  ('m2.execute_dto',
-  'Gepetto/M2/dtos/ui/execute.py',
+  'os_organism/M2/dtos/ui/execute.py',
   'm2.execute_dto.oracle',
   'Execute contract oracle retains schema evidence; the package consumer only re-exports it.'))
 
@@ -345,7 +345,7 @@ def test_every_reviewed_relation_selects_its_consumer_slot(catalog, family, prod
 
 
 def test_access_service_reaches_existing_explicit_evidence(catalog):
-    plan = plan_development(changeset(catalog, snapshot_entry("Gepetto/EC/file_service/access_service.py")), catalog,
+    plan = plan_development(changeset(catalog, snapshot_entry("os_organism/EC/file_service/access_service.py")), catalog,
                             product_root=reference().root)
     assert {
         "m2.worker_policy_actions", "m2.identity_binding", "s1.workspace_root_isolation",
@@ -365,10 +365,10 @@ def test_a_bounded_module_runs_every_direct_consumer(candidate, module):
     names for the module -- its non-tier_b nodes in T1, all of them at T3. BL-182
     WO-4-C: the consumers come from the map, never a pinned list; WO-8-B (F182-05): the
     selectors are the reference candidate's own, as the map and the collection are."""
-    from gepetto_devinfra.quality.consumer_nodes import collect_consumers
-    from gepetto_devinfra.quality.member_coverage import selector_matches_nodeid
-    from gepetto_devinfra.quality.planner import committed_consumer_map
-    from gepetto_devinfra.quality.repository_policy import PRODUCT, product_catalog
+    from os_devinfra.quality.consumer_nodes import collect_consumers
+    from os_devinfra.quality.member_coverage import selector_matches_nodeid
+    from os_devinfra.quality.planner import committed_consumer_map
+    from os_devinfra.quality.repository_policy import PRODUCT, product_catalog
 
     catalog = candidate
     consumers = committed_consumer_map(reference().root)

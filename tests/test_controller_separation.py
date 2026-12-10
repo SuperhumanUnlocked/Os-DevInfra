@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import os
 import pytest
-from gepetto_devinfra.devtools.provenance import check
+from os_devinfra.devtools.provenance import check
 from tests import process_support
 from tests.devtools.test_provenance import make_lane, good_state
 
@@ -12,7 +12,7 @@ from tests.devtools.test_provenance import make_lane, good_state
 def test_approved_dual_root_provenance(tmp_path, damage):
     product = make_lane(tmp_path, "product")
     tool = tmp_path / "tool"
-    module = tool / "gepetto_devinfra/__init__.py"
+    module = tool / "os_devinfra/__init__.py"
     module.parent.mkdir(parents=True)
     module.write_text("", encoding="utf-8")
     state = good_state(product)
@@ -23,7 +23,7 @@ def test_approved_dual_root_provenance(tmp_path, damage):
         entries.pop()
     state["pythonpath"] = os.pathsep.join(entries)
     state["sys_path"] = entries
-    origin = tmp_path / "foreign/gepetto_devinfra/__init__.py" if damage == "foreign-origin" else module
+    origin = tmp_path / "foreign/os_devinfra/__init__.py" if damage == "foreign-origin" else module
     result = check(product, **state, tool_root=tool, tool_importer=lambda: SimpleNamespace(__file__=str(origin)))
     assert result.ok == (damage is None), result.reasons
 
@@ -31,9 +31,9 @@ def test_approved_dual_root_provenance(tmp_path, damage):
 def test_synthetic_product_contains_no_embedded_engine(tmp_path):
     product = tmp_path / "product"
     process_support.seed_product(product)
-    assert (product / "Gepetto/__init__.py").is_file()
-    assert not (product / "Gepetto/E3/quality").exists()
-    assert not (product / "gepetto_devinfra").exists()
+    assert (product / "os_organism/__init__.py").is_file()
+    assert not (product / "os_organism/E3/quality").exists()
+    assert not (product / "os_devinfra").exists()
     assert process_support.product_pythonpath(product).split(os.pathsep) == [str(product), str(process_support.TOOL_ROOT)]
 
 

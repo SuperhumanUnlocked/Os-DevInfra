@@ -10,7 +10,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ToolRoot = Split-Path -Parent $PSScriptRoot
-$Entry = Join-Path $ToolRoot 'gepetto_devinfra/revisions.py'
+$Entry = Join-Path $ToolRoot 'os_devinfra/revisions.py'
 try {
     if ($Action -eq 'Update') {
         if (-not $PL) { throw 'PL_AUTHORIZATION_REQUIRED: Update requires explicit PL authorization' }
@@ -27,7 +27,7 @@ try {
         }
         $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
         if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot '.git')) -or
-            -not (Test-Path -LiteralPath (Join-Path $RepoRoot 'Gepetto/__init__.py') -PathType Leaf) -or
+            -not (Test-Path -LiteralPath (Join-Path $RepoRoot 'os_organism/__init__.py') -PathType Leaf) -or
             -not (Test-Path -LiteralPath (Join-Path $RepoRoot 'pyproject.toml') -PathType Leaf) -or
             -not (Test-Path -LiteralPath (Join-Path $RepoRoot 'uv.lock') -PathType Leaf) -or
             $RepoRoot -eq $ToolRoot) { throw 'PRODUCT_ROOT_INVALID: exact product repository root required' }

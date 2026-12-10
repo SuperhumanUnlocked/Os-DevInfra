@@ -32,7 +32,7 @@ LANE = "Lane1_Feature_BL999_Drill_Lane"
 OTHER = "Lane2_Feature_BL998_Drill_Other"
 MAINT = "Lane1_Maintenance_BL996_Drill_Maint"
 ORIGIN_MASTER = f"origin/{DEFAULT_BRANCH}"
-INJECT_ENV = "GEPETTO_DEV_LANES_SELFCHECK_INJECT"
+INJECT_ENV = "OS_DEVINFRA_DEV_LANES_SELFCHECK_INJECT"
 
 
 def _selfcheck(repo: DrillRepo, *extra: str, env_extra: dict[str, str] | None = None):

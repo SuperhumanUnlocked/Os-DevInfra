@@ -214,7 +214,7 @@ function Set-BoundRunId($state) {
    Floors, not history: the controller has no timing store of its own, and every
    one of these calls is either a local git operation, a network git operation, a
    short python child, or one T3 batch - whose own provider bound (3600 s floor,
-   gepetto_devinfra.quality.execution.TIMEOUT_TABLE) is enforced inside the child and
+   os_devinfra.quality.execution.TIMEOUT_TABLE) is enforced inside the child and
    sits under this one. #>
 $DRIVER_TIMEOUTS = [ordered]@{
     'git'             = 120    # local git: rev-parse, switch, merge, commit, branch, write-tree, hook run
@@ -589,7 +589,7 @@ function New-ControlStateAcquisition($state) {
        itself arbitrates, so two acquirers racing on one common dir cannot both
        win. A rewrite could never do this - it would overwrite the other run's
        state and leave both processes believing they hold the lock. #>
-    $entry = Join-Path $script:ToolRoot 'gepetto_devinfra/revisions.py'
+    $entry = Join-Path $script:ToolRoot 'os_devinfra/revisions.py'
     $result = Invoke-CanonicalPython @($entry, 'acquire', '--repo-root', $script:Root,
         '--executing-root', $script:ToolRoot, '--state-json', (ConvertTo-StateJson $state)) -Quiet
     if ($result.Code -ne 0) {
@@ -770,7 +770,7 @@ function Read-ControlState {
                    "by this build (expects $CONTROL_SCHEMA_VERSION): $script:StatePath")
         Exit-Controller -Code $EXIT_ILLEGAL -Result 'BLOCKED'
     }
-    $entry = Join-Path $script:ToolRoot 'gepetto_devinfra/revisions.py'
+    $entry = Join-Path $script:ToolRoot 'os_devinfra/revisions.py'
     $verified = Invoke-CanonicalPython @($entry, 'resolve', '--repo-root', $script:Root, '--require-run') -Quiet
     if ($verified.Code -ne 0) {
         foreach ($line in $verified.Lines) { Write-Bad $line }
@@ -888,7 +888,7 @@ function Assert-Phase($state, [string[]]$Allowed) {
 <# The `python -c` entry every T3 subcommand is reached through. `--run-id` is a
    TOP-LEVEL option of that parser, so it has to precede the subcommand, and the
    `-c` form keeps runpy out of the picture for a module that is also imported. #>
-$INTEGRATION_ENTRY = 'from gepetto_devinfra.quality.integration import _cli; raise SystemExit(_cli())'
+$INTEGRATION_ENTRY = 'from os_devinfra.quality.integration import _cli; raise SystemExit(_cli())'
 
 function Invoke-CanonicalPython {
     <#
@@ -925,8 +925,8 @@ function Invoke-CanonicalPython {
     $hadBytecodeFlag = Test-Path Env:\PYTHONDONTWRITEBYTECODE
     $oldBytecodeFlag = $env:PYTHONDONTWRITEBYTECODE
     $env:PYTHONDONTWRITEBYTECODE = '1'
-    $oldProductRoot = $env:GEPETTO_PRODUCT_ROOT
-    $env:GEPETTO_PRODUCT_ROOT = $script:Root
+    $oldProductRoot = $env:OS_DEVINFRA_PRODUCT_ROOT
+    $env:OS_DEVINFRA_PRODUCT_ROOT = $script:Root
     # Relay each line as it arrives while retaining the same captured output
     # for callers. Write-Host uses the information stream, never the return.
     $relay = $null
@@ -951,7 +951,7 @@ function Invoke-CanonicalPython {
     } finally {
         if ($hadBytecodeFlag) { $env:PYTHONDONTWRITEBYTECODE = $oldBytecodeFlag }
         else { Remove-Item Env:\PYTHONDONTWRITEBYTECODE -ErrorAction SilentlyContinue }
-        $env:GEPETTO_PRODUCT_ROOT = $oldProductRoot
+        $env:OS_DEVINFRA_PRODUCT_ROOT = $oldProductRoot
         if ($hadPath) { $env:PYTHONPATH = $previousPath }
         else { Remove-Item Env:\PYTHONPATH -ErrorAction SilentlyContinue }
     }
@@ -961,7 +961,7 @@ function Invoke-CanonicalPython {
 function Get-CandidateFingerprint {
     <# Python owns the one canonical staged-index fingerprint algorithm. #>
     $run = Invoke-CanonicalPython @(
-        '-m', 'gepetto_devinfra.quality.integration', 'fingerprint',
+        '-m', 'os_devinfra.quality.integration', 'fingerprint',
         '--repo-root', $script:Root
     ) -Quiet
     if ($run.Code -eq -1) {

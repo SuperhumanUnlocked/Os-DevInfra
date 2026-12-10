@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ChangeSet,
     ContractError,
@@ -48,17 +48,17 @@ from gepetto_devinfra.quality import (
     validate_development_plan,
     validate_plan_satisfaction,
 )
-from gepetto_devinfra.quality import execution as execution_module
-from gepetto_devinfra.quality.catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER
-from gepetto_devinfra.quality.catalog_devinfra import ELEVATED_PYTEST_PROVIDER
-from gepetto_devinfra.quality.catalog_shared import POWERSHELL_SMOKE_PROVIDER
-from gepetto_devinfra.quality.execution import require_world_coverage
-from gepetto_devinfra.quality.identity import canonical_json
-from gepetto_devinfra.quality.member_coverage import (
+from os_devinfra.quality import execution as execution_module
+from os_devinfra.quality.catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER
+from os_devinfra.quality.catalog_devinfra import ELEVATED_PYTEST_PROVIDER
+from os_devinfra.quality.catalog_shared import POWERSHELL_SMOKE_PROVIDER
+from os_devinfra.quality.execution import require_world_coverage
+from os_devinfra.quality.identity import canonical_json
+from os_devinfra.quality.member_coverage import (
     PLUGIN_MODULE,
     write_covering_trace_from_argv,
 )
-from gepetto_devinfra.quality.worlds import (
+from os_devinfra.quality.worlds import (
     ASSESSMENT_PYTEST_PROVIDER,
     WORLD_PROVIDERS,
     WORLD_ROOTS,
@@ -106,22 +106,22 @@ def catalog():
         (
             family(
                 "test.pytest", "bounded.py",
-                "pytest:Gepetto/E3/quality/tests/test_quality_contracts.py",
+                "pytest:os_organism/E3/quality/tests/test_quality_contracts.py",
             ),
             family(
                 "test.elevated", "elevated.py",
-                "pytest-elevated:Gepetto/E3/devtools/tests/test_lane_exec.py::TestBasetempOwnership",
+                "pytest-elevated:os_organism/E3/devtools/tests/test_lane_exec.py::TestBasetempOwnership",
                 ELEVATED_PYTEST_PROVIDER,
             ),
             family(
                 "test.smoke", "smoke.py",
-                "powershell:Gepetto/smoke_test.ps1",
+                "powershell:os_organism/smoke_test.ps1",
                 POWERSHELL_SMOKE_PROVIDER,
                 semantic=False,
             ),
             family(
                 "test.powershell", "powershell.py",
-                "powershell:Gepetto/smoke_test.ps1",
+                "powershell:os_organism/smoke_test.ps1",
                 POWERSHELL_SMOKE_PROVIDER,
             ),
             # BL-147 AP-1b. Every real catalog carries the Assessment world's
@@ -235,10 +235,10 @@ class TestAuthorizationAndProviders:
         assert len(calls) == 1
         assert calls[0][0][1:3] == ("-m", "pytest")
         assert PLUGIN_MODULE in calls[0][0]
-        assert "Gepetto/E3/quality/tests/test_quality_contracts.py" in calls[0][0]
+        assert "os_organism/E3/quality/tests/test_quality_contracts.py" in calls[0][0]
         assert receipt.provider_result.outcome is ProviderOutcome.PASS
         assert {(item.family_id, item.member_id) for item in receipt.attestations} == {
-            ("test.pytest", "pytest:Gepetto/E3/quality/tests/test_quality_contracts.py")
+            ("test.pytest", "pytest:os_organism/E3/quality/tests/test_quality_contracts.py")
         }
 
     def test_wrong_gate_batch_and_context_fail_closed(self, catalog):
@@ -276,7 +276,7 @@ class TestAuthorizationAndProviders:
         root = by_provider[FULL_PYTEST_PROVIDER].required_context
         assert replace(world, interpreter_identity=root.interpreter_identity) == root
         assert world.interpreter_identity == (
-            r"D:\Gepetto_Os\Gepetto\E3\assessment\.venv\Scripts\python.exe|3.14"
+            r"D:\Gepetto_Os\os_organism\E3\assessment\.venv\Scripts\python.exe|3.14"
         )
         assert by_provider[POWERSHELL_SMOKE_PROVIDER].members[0].member_id.startswith(
             "powershell:"
@@ -293,9 +293,9 @@ class TestAuthorizationAndProviders:
             lane_root=Path("."), canonical_python=Path("python"), powershell_path=Path("pwsh"),
         )
         # D21: the scope is the package, not a list of trees that can go stale.
-        assert "Gepetto" in invocation.argv
+        assert "os_organism" in invocation.argv
         assert batch.members[0].member_id == (
-            "pytest:Gepetto/E3/quality/tests/test_quality_contracts.py"
+            "pytest:os_organism/E3/quality/tests/test_quality_contracts.py"
         )
         assert POWERSHELL_SMOKE_PROVIDER not in invocation.argv
 
@@ -303,7 +303,7 @@ class TestAuthorizationAndProviders:
         """D21/D24's declared exclusions, in the argv where they belong.
 
         Marker deselection rather than path surgery: a `live` or `process` test
-        added anywhere under Gepetto is excluded the day it lands, with no scope
+        added anywhere under os_organism is excluded the day it lands, with no scope
         edit. A development run drops both; what it drops it must not attest, and
         the planner keeps those members on their own batch instead.
         """
@@ -316,7 +316,7 @@ class TestAuthorizationAndProviders:
         argv = list(invocation.argv)
         expression = "not live and not process and not tier_b"
         assert argv.count("-m") == 2, argv          # `-m pytest` and the marker expression
-        assert argv[argv.index("Gepetto") + 1:argv.index("Gepetto") + 3] == ["-m", expression]
+        assert argv[argv.index("os_organism") + 1:argv.index("os_organism") + 3] == ["-m", expression]
         # The deselection is a marker expression, never an omission by path: no
         # test file or node may be deselected by name. BL-147 AP-1b, PL R2: the
         # ONE path exclusion is a declared dependency-world root, and only as a
@@ -324,7 +324,7 @@ class TestAuthorizationAndProviders:
         # the same plan runs it in its own world batch (asserted below).
         assert not any(item.startswith("--deselect") for item in argv), argv
         ignored = [item.removeprefix("--ignore=") for item in argv if item.startswith("--ignore")]
-        assert ignored == ["Gepetto/E3/assessment"], argv
+        assert ignored == ["os_organism/E3/assessment"], argv
         for root in ignored:
             world = next(w for w, r in WORLD_ROOTS.items() if r == root)
             assert any(
@@ -367,7 +367,7 @@ class TestAuthorizationAndProviders:
             plan=integration, batch=batch, actual_context=batch.required_context,
             lane_root=Path("."), canonical_python=Path("python"), powershell_path=Path("pwsh"),
         ).argv)
-        assert argv[argv.index("Gepetto") + 1:argv.index("Gepetto") + 3] == ["-m", "not live"]
+        assert argv[argv.index("os_organism") + 1:argv.index("os_organism") + 3] == ["-m", "not live"]
 
 
     def test_development_invocation_defers_xdist_to_lane_wrapper(self, catalog):
@@ -816,7 +816,7 @@ class TestDevelopmentBasetempIsolation:
     def test_the_configured_temp_root_follows_one_rule_and_refuses_when_unsafe(
         self, catalog, tmp_path, monkeypatch
     ):
-        """BL-203: explicit argument, else GEPETTO_DEVINFRA_TEMP_ROOT, else system temp.
+        """BL-203: explicit argument, else OS_DEVINFRA_TEMP_ROOT, else system temp.
 
         A configured value that is empty, relative, missing, or inside a Git
         checkout or the DevInfra tool root -- also through a junction -- is
@@ -829,7 +829,7 @@ class TestDevelopmentBasetempIsolation:
         """
         import _winapi
 
-        from gepetto_devinfra.quality import temp_root
+        from os_devinfra.quality import temp_root
 
         env = temp_root.TEMP_ROOT_ENV
         assert temp_root.resolve_temp_root() == Path(tempfile.gettempdir()).absolute()
@@ -983,7 +983,7 @@ class TestGateTimingWiring:
         """`receipt_digest` on the row can only be there if the receipt was
         built first, which is the contract's "written per completed batch on
         the attestation path"."""
-        from gepetto_devinfra.quality.gate_timing import connect
+        from os_devinfra.quality.gate_timing import connect
 
         plan = plan_for(catalog)
         database = tmp_path / "t.sqlite3"
@@ -1009,7 +1009,7 @@ class TestGateTimingWiring:
     def test_a_batch_that_fails_still_records_its_wall_time(self, catalog, tmp_path):
         # L1 is the level every provider owes, and a failure is exactly when
         # knowing what it cost is worth most.
-        from gepetto_devinfra.quality.gate_timing import connect
+        from os_devinfra.quality.gate_timing import connect
 
         plan = plan_for(catalog)
         database = tmp_path / "t.sqlite3"
@@ -1094,7 +1094,7 @@ class TestGateTimingWiring:
     ):
         """L1 is the only level the PowerShell smoke member can carry, which is
         exactly why the contract makes it universal."""
-        from gepetto_devinfra.quality.gate_timing import connect
+        from os_devinfra.quality.gate_timing import connect
 
         plan = plan_for(catalog, "unmapped.py")
         batch = next(
@@ -1127,7 +1127,7 @@ class TestGateTimingWiring:
     def test_development_progress_uses_trace_counts_before_runner_returns(
         self, catalog, tmp_path, path, provider, gate,
     ):
-        from gepetto_devinfra.quality.member_coverage import node_trace_path, progress_path
+        from os_devinfra.quality.member_coverage import node_trace_path, progress_path
         plan = plan_for(catalog, path)
         assert plan.requested_gate is gate
         batch = next(item for item in plan.batches if item.provider == provider)
@@ -1175,7 +1175,7 @@ class TestBatchProgress:
     """Progress-file observation and reporter lifetime within a batch."""
 
     def test_the_line_names_every_field_and_stops_with_its_batch(self, tmp_path):
-        from gepetto_devinfra.quality.member_coverage import progress_path
+        from os_devinfra.quality.member_coverage import progress_path
 
         trace = tmp_path / "trace.nodeids"
         progress_path(trace).write_text(json.dumps(progress_v2(
@@ -1198,7 +1198,7 @@ class TestBatchProgress:
     def test_completed_never_counts_setup_reports(self, tmp_path):
         # reported=10 includes nodes whose setup reported and nothing more; the
         # line shows completed, which is why a tail no longer reads 100 %.
-        from gepetto_devinfra.quality.member_coverage import progress_path
+        from os_devinfra.quality.member_coverage import progress_path
 
         trace = tmp_path / "trace.nodeids"
         progress_path(trace).write_text(json.dumps(progress_v2(
@@ -1211,7 +1211,7 @@ class TestBatchProgress:
         assert "100" not in reporter.line()
 
     def test_collect_and_finishing_are_read_from_the_progress_file(self, tmp_path):
-        from gepetto_devinfra.quality.member_coverage import progress_path
+        from os_devinfra.quality.member_coverage import progress_path
 
         trace = tmp_path / "trace.nodeids"
         reporter = live_progress(trace, io.StringIO())
@@ -1226,7 +1226,7 @@ class TestBatchProgress:
 
     def test_a_first_node_in_a_long_setup_is_shown_not_read_as_collect(self, tmp_path):
         """BL-147 AP-5a F1: in flight before any node has reported."""
-        from gepetto_devinfra.quality.member_coverage import progress_path
+        from os_devinfra.quality.member_coverage import progress_path
 
         trace = tmp_path / "trace.nodeids"
         reporter = live_progress(trace, io.StringIO())
@@ -1248,7 +1248,7 @@ class TestBatchProgress:
         assert stream.getvalue() == ""
 
     def test_redirected_updates_are_throttled_and_final_trace_is_bounded(self, tmp_path, monkeypatch):
-        from gepetto_devinfra.quality.gepetto_node_trace import _write_trace, progress_path
+        from os_devinfra.quality.os_node_trace import _write_trace, progress_path
         trace = tmp_path / "trace"
         progress_path(trace).write_text(json.dumps(progress_v2(
             reported=3, completed=2, collected=4,
@@ -1282,7 +1282,7 @@ class TestBatchProgress:
 class TestBoundedProofAndRetirement:
 
     def test_failure_projection_is_escaped_and_bounded(self, catalog):
-        from gepetto_devinfra.quality.member_coverage import node_trace_path, write_node_trace
+        from os_devinfra.quality.member_coverage import node_trace_path, write_node_trace
         plan = plan_for(catalog)
         batch = plan.batches[0]
         write_node_trace(node_trace_path(plan, batch), ["tests/test_x.py::test_bad"], outcome="failed")
@@ -1295,7 +1295,7 @@ class TestBoundedProofAndRetirement:
 
     @pytest.mark.parametrize("write_fails", [False, True])
     def test_trace_lives_until_publication(self, catalog, tmp_path, monkeypatch, write_fails):
-        from gepetto_devinfra.quality import member_coverage as coverage
+        from os_devinfra.quality import member_coverage as coverage
         path = tmp_path / "owned.nodeids"
         monkeypatch.setattr(coverage, "node_trace_path", lambda *args: path)
         monkeypatch.setattr(execution_module, "node_trace_path", lambda *args: path)
@@ -1332,7 +1332,7 @@ class TestBoundedProofAndRetirement:
 
 
     def test_retirement_keeps_foreign_and_changed_files(self, catalog, tmp_path, monkeypatch):
-        from gepetto_devinfra.quality import member_coverage as coverage
+        from os_devinfra.quality import member_coverage as coverage
         path = tmp_path / "owned.nodeids"
         monkeypatch.setattr(coverage, "node_trace_path", lambda *args: path)
         monkeypatch.setattr(execution_module, "node_trace_path", lambda *args: path)
@@ -1350,7 +1350,7 @@ class TestBoundedProofAndRetirement:
 
     @pytest.mark.parametrize("bad", ["missing", "malformed", "skipped"])
     def test_retirement_refuses_invalid_coverage(self, catalog, tmp_path, monkeypatch, bad):
-        from gepetto_devinfra.quality import member_coverage as coverage
+        from os_devinfra.quality import member_coverage as coverage
         path = tmp_path / "owned.nodeids"
         monkeypatch.setattr(coverage, "node_trace_path", lambda *args: path)
         plan = plan_for(catalog)
@@ -1397,7 +1397,7 @@ class TestBoundedProofAndRetirement:
             execution_module._project_result(plan, plan.batches[0], ProviderOutcome.PASS, "ok")
 
     def test_failure_node_cap_is_preserved_with_assertion_excerpt(self, catalog):
-        from gepetto_devinfra.quality.member_coverage import node_trace_path, write_node_trace
+        from os_devinfra.quality.member_coverage import node_trace_path, write_node_trace
         plan = plan_for(catalog)
         write_node_trace(node_trace_path(plan, plan.batches[0]),
                          [f"tests/test_guard.py::test_{i}" for i in range(8)], outcome="failed")
@@ -1611,10 +1611,10 @@ def test_world_timing_uses_real_plugin_trace_and_preserves_timeout_history(
     request, tmp_path, record_property,
 ):
     from _pytest.runner import CallInfo
-    from gepetto_devinfra.quality.gepetto_node_trace import _NodeTracePlugin
-    from gepetto_devinfra.quality.member_coverage import load_node_trace, node_trace_path
-    from gepetto_devinfra.quality.repository_policy import RepositorySelector, DEVINFRA, PRODUCT
-    from gepetto_devinfra.quality.gate_timing import (
+    from os_devinfra.quality.os_node_trace import _NodeTracePlugin
+    from os_devinfra.quality.member_coverage import load_node_trace, node_trace_path
+    from os_devinfra.quality.repository_policy import RepositorySelector, DEVINFRA, PRODUCT
+    from os_devinfra.quality.gate_timing import (
         BatchTiming, close_sidecar, comparable_walls, connect, record_batch_unguarded,
     )
 
@@ -1622,8 +1622,8 @@ def test_world_timing_uses_real_plugin_trace_and_preserves_timeout_history(
     first = physical + "::test_timing_first[ok]"
     second = physical + "::test_timing_second"
     families = (
-        family("timing.a", "bounded.py", "pytest:Gepetto/E3/quality/tests/test_quality_execution.py"),
-        family("timing.b", "bounded.py", "pytest:Gepetto/E3/quality/tests/test_quality_execution.py::test_timing_first[ok]"),
+        family("timing.a", "bounded.py", "pytest:os_organism/E3/quality/tests/test_quality_execution.py"),
+        family("timing.b", "bounded.py", "pytest:os_organism/E3/quality/tests/test_quality_execution.py::test_timing_first[ok]"),
     )
     declarations = tuple(
         declaration
@@ -1767,7 +1767,7 @@ class TestTimeoutTable:
 
 
     def test_a_provider_bound_is_three_times_its_slowest_comparable_pass(self, catalog, tmp_path):
-        from gepetto_devinfra.quality.gate_timing import BatchTiming, record_batch_unguarded
+        from os_devinfra.quality.gate_timing import BatchTiming, record_batch_unguarded
 
         plan = plan_for(catalog)
         batch = plan.batches[0]

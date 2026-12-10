@@ -6,18 +6,18 @@ import subprocess
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeSet, SnapshotEntry, SnapshotArea, ChangeKind, digest_content, plan_development,
     plan_integration, IntegrationPolicy, EvidenceCatalog, ContractError)
-from gepetto_devinfra.quality.catalog_map import context
-from gepetto_devinfra.quality.repository_policy import (
+from os_devinfra.quality.catalog_map import context
+from os_devinfra.quality.repository_policy import (
     PRODUCT,
     DEVINFRA,
     SELF_TEST_FAMILY_IDS,
     product_catalog,
 )
-from gepetto_devinfra.quality.planner import ConsumerMap
-from gepetto_devinfra.quality.member_coverage import selector_matches_nodeid
+from os_devinfra.quality.planner import ConsumerMap
+from os_devinfra.quality.member_coverage import selector_matches_nodeid
 from tests.process_support import TOOL_ROOT
 from tests.catalog_support import offline_catalog
 
@@ -35,15 +35,15 @@ def plan(catalog,path): return plan_development(change(catalog,path),catalog,con
 
 
 @pytest.mark.parametrize('path',[
-    'Gepetto/M2/service.py',
-    'Gepetto/EC/workerbee/tool_schema.py',
+    'os_organism/M2/service.py',
+    'os_organism/EC/workerbee/tool_schema.py',
     'alien/unmapped.bin',
     'unregistered/unknown.bin',
 ])
 def test_product_plans_never_select_self_tests(catalog,path):
     family = catalog.family('dev.quality_engine_core')
     assert family.id in SELF_TEST_FAMILY_IDS
-    row = catalog.declaration(family.id, 'member', 'pytest:Gepetto/E3/quality/tests')
+    row = catalog.declaration(family.id, 'member', 'pytest:os_organism/E3/quality/tests')
     assert row.world == DEVINFRA and row.physical == 'tests/quality'
     assert not row.product_selectors
     node = 'tests/quality/test_gate_timing.py::TestClosure'
@@ -75,7 +75,7 @@ def test_unknown_product_path_keeps_global_fail_closed(catalog):
 
 def test_product_runtime_has_no_devinfra_import(product_reference):
     root = product_reference.root
-    paths = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z', 'Gepetto']).decode().split('\0')
+    paths = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z', 'os_organism']).decode().split('\0')
     checked = 0
     for relative in paths:
         path = Path(relative)
@@ -92,7 +92,7 @@ def test_product_runtime_has_no_devinfra_import(product_reference):
                     isinstance(function, ast.Attribute) and function.attr == 'import_module'):
                     names.append(node.args[0].value)
             assert not any(isinstance(name, str) and
-                (name == 'gepetto_devinfra' or name.startswith('gepetto_devinfra.')) for name in names), relative
+                (name == 'os_devinfra' or name.startswith('os_devinfra.')) for name in names), relative
     assert checked > 0
 
 
@@ -148,7 +148,7 @@ def test_no_devinfra_evidence_is_projected_into_product_plans(catalog):
     """BL-163 phase 1 end state: product gates carry product evidence only.
 
     The last DevInfra-owned case, the UI external-consumer ledger, became the
-    product test `Gepetto/EC/ui/tests/test_ui_external_consumer_ledger.py`
+    product test `os_organism/EC/ui/tests/test_ui_external_consumer_ledger.py`
     (BL-163 AP-5 WO-5-B, F163-11).
     """
     assert {selector for d in catalog.repository_selectors if d.kind=='member' and d.world==DEVINFRA
@@ -160,28 +160,28 @@ def test_no_devinfra_evidence_is_projected_into_product_plans(catalog):
 
 
 def test_catalog_source_keeps_original_edge_and_ordinary_python_stays_bounded(catalog):
-    from gepetto_devinfra.quality import EdgeQuality
+    from os_devinfra.quality import EdgeQuality
     raw=catalog.family('dev.quality_catalog')
     assert raw.edge_quality is EdgeQuality.INCOMPLETE and raw.fallback=='GLOBAL'
-    ordinary=plan(catalog,'Gepetto/EC/bootstrap/plan.py')
+    ordinary=plan(catalog,'os_organism/EC/bootstrap/plan.py')
     assert ordinary.requested_gate.value=='T1'
     # A DevInfra self-test Family since BL-163 AP-5: never in a product plan.
     assert 'dev.quality_catalog' not in ordinary.family_ids
-    source=plan(catalog,'Gepetto/E3/quality/catalog.py')
+    source=plan(catalog,'os_organism/E3/quality/catalog.py')
     assert source.requested_gate.value=='T2'
     assert any(r.code.value=='CATALOG_CHANGE' for r in source.reasons)
     assert any(batch.provider=='full_pytest' for batch in source.batches)
 
 
 def test_tool_only_consumer_is_not_a_product_hole_but_unknown_product_importer_is(catalog):
-    from gepetto_devinfra.quality.planner import committed_consumer_map,consumer_closure
+    from os_devinfra.quality.planner import committed_consumer_map,consumer_closure
     from tests.product_reference import reference
     view=product_catalog(catalog)
-    assert not view.is_product_consumer('Gepetto/E3/comms_harness/capture.py')
-    assert view.is_product_consumer('Gepetto/E3/comms_harness/tests/test_comms_harness.py')
-    source='Gepetto/EC/contracts/facet_model.py'
+    assert not view.is_product_consumer('os_organism/E3/comms_harness/capture.py')
+    assert view.is_product_consumer('os_organism/E3/comms_harness/tests/test_comms_harness.py')
+    source='os_organism/EC/contracts/facet_model.py'
     current=committed_consumer_map(reference().root)
-    row={'tests':(), 'providers':(), 'production':('Gepetto/E3/comms_harness/capture.py',)}
+    row={'tests':(), 'providers':(), 'production':('os_organism/E3/comms_harness/capture.py',)}
     tool=replace(current,modules={source:row})
     assert consumer_closure(view,tool,source).hole is None
     damaged=replace(current,modules={source:{**row,'production':('unmapped/product_importer.py',)}})
@@ -190,9 +190,9 @@ def test_tool_only_consumer_is_not_a_product_hole_but_unknown_product_importer_i
 
 @pytest.mark.parametrize('fault',[None,'missing','skipped'])
 def test_each_explicit_projected_oracle_is_required(catalog,monkeypatch,fault):
-    from gepetto_devinfra.quality import member_coverage as coverage
+    from os_devinfra.quality import member_coverage as coverage
     # The class-projected comms harness member: one member, five selectors.
-    result=plan(catalog,'Gepetto/M2/service.py')
+    result=plan(catalog,'os_organism/M2/service.py')
     def projected(r):return r.family_id=='m2.component_journey' and 'test_comms_harness.py' in r.member_id
     batch=next(b for b in result.batches if any(projected(r) for r in b.members))
     ref=next(r for r in batch.members if projected(r))
@@ -210,9 +210,9 @@ def test_each_explicit_projected_oracle_is_required(catalog,monkeypatch,fault):
     else:coverage.require_bound_member_coverage(result,isolated,catalog=catalog)
 
 
-@pytest.mark.parametrize('path',['Gepetto/EC/bootstrap/plan.py','alien/unmapped.bin'])
+@pytest.mark.parametrize('path',['os_organism/EC/bootstrap/plan.py','alien/unmapped.bin'])
 def test_t3_full_policy_covers_both_worlds_and_omits_no_product_guard_silently(catalog,path):
-    from gepetto_devinfra.quality.integration import validate_integration_plan
+    from os_devinfra.quality.integration import validate_integration_plan
     fingerprint='c'*64
     result=plan_integration(change(catalog,path),catalog,fingerprint,policy=IntegrationPolicy.REQUIRE_FULL_PYTEST)
     validate_integration_plan(result,catalog,fingerprint,policy=IntegrationPolicy.REQUIRE_FULL_PYTEST)
@@ -230,7 +230,7 @@ def test_t3_full_policy_covers_both_worlds_and_omits_no_product_guard_silently(c
         tool=next(b for b in result.batches if b.provider=='pytest' and any(catalog.declaration(r.family_id,'member',r.member_id).world==DEVINFRA for r in b.members))
         remaining=tuple(b for b in result.batches if b!=tool)
         # Rebuild the digest so the policy-coverage check, rather than hashing, rejects it.
-        from gepetto_devinfra.quality import EvidencePlan
+        from os_devinfra.quality import EvidencePlan
         forged=EvidencePlan.create(requested_gate=result.requested_gate,lifecycle=result.lifecycle,
             source_identity=result.source_identity,catalog_digest=result.catalog_digest,
             family_ids=result.family_ids,triggered_family_ids=result.triggered_family_ids,

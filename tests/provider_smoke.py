@@ -6,11 +6,11 @@ import json
 import os
 import sys
 
-from gepetto_devinfra.quality.execution import run_product_pytest, TimeoutDecision
-from gepetto_devinfra.quality.gepetto_node_trace import PLUGIN_MODULE, TRACE_OPTION
-from gepetto_devinfra.quality.member_coverage import load_node_trace
+from os_devinfra.quality.execution import run_product_pytest, TimeoutDecision
+from os_devinfra.quality.os_node_trace import PLUGIN_MODULE, TRACE_OPTION
+from os_devinfra.quality.member_coverage import load_node_trace
 
-NODE = "Gepetto/E3/devtools/tests/test_dep_surface.py::TestWorldLockParity::test_a_divergent_version_is_caught"
+NODE = "os_organism/E3/devtools/tests/test_dep_surface.py::TestWorldLockParity::test_a_divergent_version_is_caught"
 
 
 def main():
@@ -35,8 +35,8 @@ def main():
     assert result.returncode == 0, result.stdout + result.stderr
     recorded = load_node_trace(trace)
     assert set(recorded.nodes) == {NODE}
-    product = importlib.import_module("Gepetto")
-    package = importlib.import_module("gepetto_devinfra")
+    product = importlib.import_module("os_organism")
+    package = importlib.import_module("os_devinfra")
     assert Path(product.__file__).resolve().is_relative_to(args.product_root.resolve())
     assert Path(package.__file__).resolve().is_relative_to(tool)
     print(json.dumps({"smoke": "PASS", "engine_python": str(canonical),

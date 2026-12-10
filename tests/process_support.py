@@ -26,26 +26,26 @@ def product_pythonpath(product_root):
 
 def verified_product_pythonpath(product_root, *, require_run=False):
     """Real engine children use the selected export, never mutable fixture code."""
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     selected = revisions.selected_binding(product_root, require_run=require_run)
     return str(product_root) + os.pathsep + selected['export']
 
 
 def bound_controller(product_root):
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     return Path(revisions.selected_binding(product_root, require_run=True)['export']) / 'tools/dev-lanes.ps1'
 
 
 def seed_product(root):
     root = Path(root)
-    for rel in ("Gepetto/__init__.py", "Gepetto/E3/__init__.py", "Gepetto/E3/devtools/provenance.py"):
+    for rel in ("os_organism/__init__.py", "os_organism/E3/__init__.py", "os_organism/E3/devtools/provenance.py"):
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("# Synthetic product candidate marker; no engine implementation.\n", encoding="utf-8")
-    (root / "pytest.ini").write_text("[pytest]\ntestpaths = Gepetto\n", encoding="utf-8")
+    (root / "pytest.ini").write_text("[pytest]\ntestpaths = os_organism\n", encoding="utf-8")
     # This is the real oracle that the product-baseline dev.provenance selector runs;
     # it imports the external DevInfra helper, never an embedded engine.
-    oracle = root / "Gepetto/E3/devtools/tests/test_provenance.py"
+    oracle = root / "os_organism/E3/devtools/tests/test_provenance.py"
     oracle.parent.mkdir(parents=True, exist_ok=True)
     oracle.write_bytes((TOOL_ROOT / "tests/devtools/test_provenance.py").read_bytes())
 
@@ -65,7 +65,7 @@ def install_fixture_interpreters(product_root):
     import shutil
     import sys
     import sysconfig
-    from gepetto_devinfra.quality.worlds import WORLD_ROOTS
+    from os_devinfra.quality.worlds import WORLD_ROOTS
     roots = [Path(product_root), *(Path(product_root) / relative for relative in WORLD_ROOTS.values())]
     for world in roots:
         venv = world / ".venv"
@@ -94,7 +94,7 @@ def initialize_revision_fixture(base, *, binary_store=None):
     base = Path(base)
     source = base / 'tool-source'
     source.mkdir()
-    for directory in ('gepetto_devinfra', 'tests', 'docs'):
+    for directory in ('os_devinfra', 'tests', 'docs'):
         for path in (TOOL_ROOT / directory).rglob('*'):
             if path.is_file() and path.suffix in ('.py', '.md'):
                 target = source / path.relative_to(TOOL_ROOT)
@@ -124,7 +124,7 @@ def initialize_revision_fixture(base, *, binary_store=None):
     _FIXTURE_DEFAULT = base / 'shell-product'
     _FIXTURE_DEFAULT.mkdir()
     git(_FIXTURE_DEFAULT, 'init', '-b', 'master')
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     common = revisions.common_directory(_FIXTURE_DEFAULT)
     export = revisions.build_export(source, _FIXTURE_SHA, common)
     if binary_store is None:
@@ -142,7 +142,7 @@ def initialize_revision_fixture(base, *, binary_store=None):
 def install_tool_export(product_root=None, *, copied=False):
     import errno
     import shutil
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     global _FIXTURE_CURRENT_PRODUCT
     root = Path(product_root or _FIXTURE_DEFAULT).resolve()
     _FIXTURE_CURRENT_PRODUCT = root
@@ -212,7 +212,7 @@ def fixture_binding(product_root):
 
 
 def fixture_binary(name, product_root=None):
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     if product_root is None:
         install_tool_export()
     selected = revisions.selected_binding(product_root or _FIXTURE_DEFAULT, binary_names=(name,))
@@ -221,7 +221,7 @@ def fixture_binary(name, product_root=None):
 
 
 def inprocess_fixture_identity(product_root=None):
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     selected = revisions.selected_binding(product_root or _FIXTURE_CURRENT_PRODUCT)
     return selected['binding']['revision'], selected['binding']['export_identity']
 
@@ -229,7 +229,7 @@ def inprocess_fixture_identity(product_root=None):
 def install_dispatch_export(product_root, source_root):
     """Publish a test-specific Git source, preserving real verified dispatch."""
     import subprocess
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     source=Path(source_root).resolve()
     def git(*args):
         result=subprocess.run(['git','-C',str(source),*args],capture_output=True,text=True,check=True,
@@ -255,7 +255,7 @@ _ORCHESTRATION_PRODUCTS = set()
 def install_orchestration_export(product_root):
     """Only a disposable committed harness revision changes its catalog factory."""
     import subprocess
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     global _ORCHESTRATION_SOURCE, _ORCHESTRATION_SHA
     def git(root, *args):
         result=subprocess.run(['git','-C',str(root),*args],capture_output=True,text=True,
@@ -267,7 +267,7 @@ def install_orchestration_export(product_root):
         git(_FIXTURE_SOURCE.parent,'clone',str(_FIXTURE_SOURCE),str(source))
         git(source,'config','user.name','Synthetic drill catalog')
         git(source,'config','user.email','drill@example.invalid')
-        catalog=source/'gepetto_devinfra/quality/catalog.py'
+        catalog=source/'os_devinfra/quality/catalog.py'
         with catalog.open('a',encoding='utf-8') as stream:
             stream.write('\ndef representative_catalog(required_context):\n    from tests.orchestration_catalog import drill_catalog\n    return drill_catalog(required_context)\n')
             # BL-182: every production entry builds through `candidate_catalog`.
@@ -290,6 +290,6 @@ def catalog_for_fixture(product_root, context):
         return drill_catalog(context)
     # BL-182: the catalog `integration._catalog` builds in that repository -- from
     # its own candidate inventory, collected with the context's interpreter.
-    from gepetto_devinfra.quality import candidate_catalog
+    from os_devinfra.quality import candidate_catalog
     return candidate_catalog(context, Path(product_root).resolve(),
                              Path(context.interpreter_identity.partition('|')[0]))

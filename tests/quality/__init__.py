@@ -73,7 +73,7 @@ def owner_family_ids(catalog: Any, owner: str) -> tuple[str, ...]:
     A residual Family is owned but never blocked on: the planner sweeps it by
     owner (`catalog.residual_family_ids`).
     """
-    from gepetto_devinfra.quality.repository_policy import RESIDUAL_FAMILY_SUFFIX
+    from os_devinfra.quality.repository_policy import RESIDUAL_FAMILY_SUFFIX
     return tuple(sorted(
         family.id for family in catalog.families
         if family.owner == owner and not family.id.endswith(RESIDUAL_FAMILY_SUFFIX)
@@ -82,7 +82,7 @@ def owner_family_ids(catalog: Any, owner: str) -> tuple[str, ...]:
 
 def owner_sweep_family_ids(catalog: Any, owner: str) -> tuple[str, ...]:
     """What an owner sweep selects: blocking, peer and residual Families."""
-    from gepetto_devinfra.quality.catalog import residual_family_ids
+    from os_devinfra.quality.catalog import residual_family_ids
     boundary = catalog.boundary(owner)
     return tuple(sorted({
         *boundary.blocking_family_ids, *boundary.peer_family_ids,
@@ -134,8 +134,8 @@ def assert_global_substitution_shape(catalog: Any, plan: Any) -> None:
     absorbed) and no fewer (nothing claimed was folded into a run that would have
     dropped it). When nothing was triggered there is no such batch at all.
     """
-    from gepetto_devinfra.quality.repository_policy import product_catalog, PRODUCT
-    from gepetto_devinfra.quality.contracts import member_is_bound
+    from os_devinfra.quality.repository_policy import product_catalog, PRODUCT
+    from os_devinfra.quality.contracts import member_is_bound
     view=product_catalog(catalog)
     expected={(f.id,m.id): ('full_pytest' if m.provider=='pytest' and not m.deselected_markers and catalog.declaration(f.id,'member',m.id).world==PRODUCT else m.provider)
               for f in view.families for m in f.members if member_is_bound(m,family_triggered=plan.triggered(f.id),gate=plan.requested_gate)}
@@ -172,9 +172,9 @@ def consumer_additions(catalog: Any, *paths: str, consumers=None) -> set[str]:
     that were exact before WO-4-C stay exact by naming this set, rather than
     loosening to a subset.
     """
-    from gepetto_devinfra.quality.planner import committed_consumer_map, consumer_closure
+    from os_devinfra.quality.planner import committed_consumer_map, consumer_closure
 
-    from gepetto_devinfra.quality.repository_policy import product_catalog
+    from os_devinfra.quality.repository_policy import product_catalog
     catalog=product_catalog(catalog)
     consumers = committed_consumer_map(reference().root) if consumers is None else consumers
     added: set[str] = set()
@@ -188,7 +188,7 @@ def consumer_additions(catalog: Any, *paths: str, consumers=None) -> set[str]:
 
 def planned_with_additions(catalog: Any, expected: Any, *paths: str, consumers=None) -> tuple[str, ...]:
     """`expected` Families plus `consumer_additions`, in plan order."""
-    from gepetto_devinfra.quality.repository_policy import product_catalog
+    from os_devinfra.quality.repository_policy import product_catalog
     eligible={f.id for f in product_catalog(catalog).families}
     return tuple(sorted((set(expected)&eligible) | consumer_additions(catalog, *paths, consumers=consumers)))
 

@@ -1,8 +1,8 @@
 """Explicit candidate-world models for pre-existing planner mechanics tests."""
 from dataclasses import replace as dataclass_replace
-from gepetto_devinfra.quality.catalog import EvidenceCatalog
-from gepetto_devinfra.quality.identity import ContractError
-from gepetto_devinfra.quality.repository_policy import RepositorySelector, PRODUCT, maintained_declarations
+from os_devinfra.quality.catalog import EvidenceCatalog
+from os_devinfra.quality.identity import ContractError
+from os_devinfra.quality.repository_policy import RepositorySelector, PRODUCT, maintained_declarations
 
 
 def _resolved_projections():
@@ -60,11 +60,11 @@ def replace(value,**changes):
 
 def wrapper_dispatch_catalog(context):
     """A disposable candidate-owned oracle isolates wrapper dispatch from policy."""
-    from gepetto_devinfra.quality.contracts import (EvidenceFamily,EvidenceMember,
+    from os_devinfra.quality.contracts import (EvidenceFamily,EvidenceMember,
         EvidenceCategory,ObservationScope,EdgeQuality,MemberRole,MemberDerivation)
-    from gepetto_devinfra.quality.catalog import ProviderContext
+    from os_devinfra.quality.catalog import ProviderContext
     family=EvidenceFamily(1,'fixture.wrapper_dispatch','The synthetic candidate oracle executes through the wrapper.',
         'E3',EvidenceCategory.PRODUCT,ObservationScope.NOT_ASSESSED,
-        ('Gepetto/E3/devtools/provenance.py',),EdgeQuality.EXPLICIT,None,True,False,
-        (EvidenceMember('pytest:Gepetto/tests/test_wrapper_dispatch.py','pytest',MemberRole.ORACLE,MemberDerivation.INDEPENDENT,True),))
+        ('os_organism/E3/devtools/provenance.py',),EdgeQuality.EXPLICIT,None,True,False,
+        (EvidenceMember('pytest:os_organism/tests/test_wrapper_dispatch.py','pytest',MemberRole.ORACLE,MemberDerivation.INDEPENDENT,True),))
     return fixture_catalog(2,(family,),(ProviderContext('pytest',context),),())

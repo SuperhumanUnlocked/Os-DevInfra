@@ -130,13 +130,13 @@ function Get-OracleDepSurface([string]$branch, [string]$base) {
         [pscustomobject]@{ Name = 'root'; MaintenanceRequired = $true; Files = @(
             'pyproject.toml', 'uv.lock', '.python-version') },
         [pscustomobject]@{ Name = 'device_agents'; MaintenanceRequired = $true; Files = @(
-            'Gepetto/EC/device_agents/pyproject.toml',
-            'Gepetto/EC/device_agents/uv.lock',
-            'Gepetto/EC/device_agents/.python-version') },
+            'os_organism/EC/device_agents/pyproject.toml',
+            'os_organism/EC/device_agents/uv.lock',
+            'os_organism/EC/device_agents/.python-version') },
         [pscustomobject]@{ Name = 'assessment'; MaintenanceRequired = $false; Files = @(
-            'Gepetto/E3/assessment/pyproject.toml',
-            'Gepetto/E3/assessment/uv.lock',
-            'Gepetto/E3/assessment/.python-version') }
+            'os_organism/E3/assessment/pyproject.toml',
+            'os_organism/E3/assessment/uv.lock',
+            'os_organism/E3/assessment/.python-version') }
     )
     # Independent Rust provisioning declarations, never imported from Python.
     $rustFiles = @('tools/rust/tool-pins.toml', 'tools/Invoke-RustProvision.ps1')
@@ -410,7 +410,7 @@ function ConvertTo-SelfcheckFacts($model) {
 function Invoke-SelfcheckInject($facts) {
     <# Drill-only: overwrite one production fact after both sides have derived.
        Not an operator switch; independence of the two derivations is preserved. #>
-    $name = [string]$env:GEPETTO_DEV_LANES_SELFCHECK_INJECT
+    $name = [string]$env:OS_DEVINFRA_DEV_LANES_SELFCHECK_INJECT
     if (-not $name) { return $facts }
     foreach ($fact in @($facts)) {
         $key = [string]$fact.Key

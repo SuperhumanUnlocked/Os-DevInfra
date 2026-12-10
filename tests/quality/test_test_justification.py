@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from gepetto_devinfra.test_justification import baseline, eligibility, history, lines, observe, report, suspicion
+from os_devinfra.test_justification import baseline, eligibility, history, lines, observe, report, suspicion
 
 
 def repository(tmp_path, files):
@@ -33,14 +33,14 @@ def repository(tmp_path, files):
     ('tests/quality/test_rules.py', 'SELF_TEST'), ('tests/test_script.ps1', 'SELF_TEST'),
     ('tests/process_support.py', 'HARNESS'), ('tests/conftest.py', 'HARNESS'),
     ('tests/quality/fixtures/node_minimal.test.cjs', 'HARNESS'),
-    ('gepetto_devinfra/quality/planner.py', 'ENGINE'), ('tools/dev-lanes.ps1', 'ENGINE'),
-    ('gepetto_devinfra/quality/node_test.py', 'ENGINE'),
+    ('os_devinfra/quality/planner.py', 'ENGINE'), ('tools/dev-lanes.ps1', 'ENGINE'),
+    ('os_devinfra/quality/node_test.py', 'ENGINE'),
     ('tests/quality/test_node_test.py', 'SELF_TEST'),
-    ('gepetto_devinfra/quality/test_policy.py', 'ENGINE'),
+    ('os_devinfra/quality/test_policy.py', 'ENGINE'),
     ('tools/test_policy.ps1', 'ENGINE'),
-    ('gepetto_devinfra/test_justification/node_test.py', 'OTHER_CODE'),
+    ('os_devinfra/test_justification/node_test.py', 'OTHER_CODE'),
     ('.githooks/pre-commit', 'ENGINE'),
-    ('gepetto_devinfra/test_justification/report.py', 'OTHER_CODE'),
+    ('os_devinfra/test_justification/report.py', 'OTHER_CODE'),
     ('README.md', 'DOCUMENTATION'), ('pyproject.toml', 'CONFIGURATION'),
     ('docs/quality/CATALOG_MAP.md', 'EXCLUDED'),
     ('vendor/tests/test_vendor.py', 'EXCLUDED'), ('.venv/test_env.py', 'EXCLUDED'),
@@ -75,8 +75,8 @@ def test_unavailable_semantics_are_unknown_not_zero(raw, name):
 
 
 def test_proven_suspicions_detect_real_shapes_but_do_not_issue_verdicts():
-    implementation = {'gepetto_devinfra/core.py'}
-    first = b'''from gepetto_devinfra.core import calc
+    implementation = {'os_devinfra/core.py'}
+    first = b'''from os_devinfra.core import calc
 def test_one(): assert calc(1) == 2
 def test_two(): assert calc(2) == 3
 def test_three(): assert calc(3) == 4
@@ -85,8 +85,8 @@ def test_unchecked(): calc(8)
 def local_helper(): assert calc(4) == 5
 def test_through_helper(): local_helper()
 '''
-    other = b'from gepetto_devinfra.core import calc\ndef test_copy(): assert calc(1) == 2\n'
-    alias = b'from gepetto_devinfra.core import calc as other\ndef test_alias(): assert other(1) == 2\n'
+    other = b'from os_devinfra.core import calc\ndef test_copy(): assert calc(1) == 2\n'
+    alias = b'from os_devinfra.core import calc as other\ndef test_alias(): assert other(1) == 2\n'
     scans = {p: suspicion.scan(p, raw, implementation) for p,raw in
              [('tests/test_a.py', first), ('tests/test_b.py', other), ('tests/test_c.py', alias)]}
     functions = {f.name:f for f in scans['tests/test_a.py'].functions}
@@ -103,7 +103,7 @@ def test_tracked_totals_nested_functions_unknown_and_no_source_execution(tmp_pat
     root = repository(tmp_path, {
         'tests/test_a.py': 'raise RuntimeError("never import for static observation")\ndef test_a():\n def test_nested(): pass\n',
         'tests/conftest.py': '# harness\nVALUE=1\n',
-        'gepetto_devinfra/core.py': 'def calc(x): return x+1\n',
+        'os_devinfra/core.py': 'def calc(x): return x+1\n',
         'tests/test_b.py': 'def (', 'vendor/test_excluded.py': 'def test_vendor(): pass\n',
     })
     (root/'tests/test_untracked.py').write_text('def test_untracked(): pass\n')
@@ -201,7 +201,7 @@ def test_real_cli_collection_counts_cases_not_functions_and_writes_external_outp
     output = tmp_path/'reports'
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1',
                PYTHONPATH=str(Path(report.__file__).resolve().parents[2]))
-    run = subprocess.run([sys.executable, '-B', '-m', 'gepetto_devinfra.test_justification.report',
+    run = subprocess.run([sys.executable, '-B', '-m', 'os_devinfra.test_justification.report',
         '--repo-root',str(root),'--reports-dir',str(output),'--collect','--python',sys.executable,
         '--collect-timeout','30'], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=45)
     assert run.returncode == 0, run.stdout+run.stderr
@@ -232,8 +232,8 @@ def test_reporter_imports_only_stdlib_and_its_own_package():
                 assert all(a.name.split('.')[0] in sys.stdlib_module_names for a in node.names)
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 if path.name == 'eligibility.py' and node.module in {
-                    'gepetto_devinfra.quality.catalog', 'gepetto_devinfra.quality.contracts',
-                    'gepetto_devinfra.quality.repository_policy', 'gepetto_devinfra.quality.member_coverage'}:
+                    'os_devinfra.quality.catalog', 'os_devinfra.quality.contracts',
+                    'os_devinfra.quality.repository_policy', 'os_devinfra.quality.member_coverage'}:
                     continue
                 assert node.module.split('.')[0] in sys.stdlib_module_names
             elif isinstance(node, ast.ImportFrom):
@@ -243,7 +243,7 @@ def test_reporter_imports_only_stdlib_and_its_own_package():
 
 def owned_fixture(tmp_path, *, protected=True, imported=False):
     from types import SimpleNamespace
-    from gepetto_devinfra.quality.repository_policy import maintained_declarations
+    from os_devinfra.quality.repository_policy import maintained_declarations
     path = 'tests/test_mixed.py'
     root = repository(tmp_path, {path:'SHARED=1\ndef test_a():\n assert SHARED == 1\ndef test_b():\n assert SHARED == 1\n',
                                 'catalog_fixture.py':'# fixture declaration source\n'})
@@ -286,7 +286,7 @@ def test_current_unprotected_imported_cases_add_nodes_not_source_functions(tmp_p
 
 def test_protected_parameter_reserves_function_but_not_unprotected_cases(tmp_path):
     from types import SimpleNamespace
-    from gepetto_devinfra.quality.repository_policy import maintained_declarations
+    from os_devinfra.quality.repository_policy import maintained_declarations
     source, collection, binding = owned_fixture(tmp_path, protected=False)
     binding.catalog.families += (SimpleNamespace(id='dev.release_tooling', triggers=('tools',),
         members=(SimpleNamespace(id='pytest:tests/test_mixed.py::test_a[two]'),)),)
@@ -300,7 +300,7 @@ def test_protected_parameter_reserves_function_but_not_unprotected_cases(tmp_pat
 
 def test_explicit_multiple_self_owners_never_double_count(tmp_path):
     from types import SimpleNamespace
-    from gepetto_devinfra.quality.repository_policy import maintained_declarations
+    from os_devinfra.quality.repository_policy import maintained_declarations
     source, collection, binding = owned_fixture(tmp_path, protected=False)
     binding.catalog.families += (SimpleNamespace(id='dev.quality_engine_core', triggers=('tests',),
         members=(SimpleNamespace(id='pytest:tests/test_mixed.py'),)),)
@@ -345,7 +345,7 @@ def test_current_missing_stale_and_contradictory_ownership_refuses(tmp_path, fau
 
 def test_current_protected_imported_leg_refuses_guessed_physical_loc(tmp_path):
     from types import SimpleNamespace
-    from gepetto_devinfra.quality.repository_policy import maintained_declarations
+    from os_devinfra.quality.repository_policy import maintained_declarations
     source, collection, binding = owned_fixture(tmp_path, protected=False, imported=True)
     family = SimpleNamespace(id='dev.release_tooling', triggers=('tools',),
         members=(SimpleNamespace(id='pytest:tests/test_mixed.py::TestImported'),))
@@ -357,7 +357,7 @@ def test_current_protected_imported_leg_refuses_guessed_physical_loc(tmp_path):
 
 def test_unowned_is_reported_not_fabricated_or_silently_excluded(tmp_path):
     from types import SimpleNamespace
-    from gepetto_devinfra.quality.repository_policy import maintained_declarations
+    from os_devinfra.quality.repository_policy import maintained_declarations
     source, collection, binding = owned_fixture(tmp_path, protected=False)
     binding.catalog.families = (SimpleNamespace(id='dev.quality_catalog', triggers=('tests',),
         members=(SimpleNamespace(id='pytest:tests/test_mixed.py::test_a'),)),)

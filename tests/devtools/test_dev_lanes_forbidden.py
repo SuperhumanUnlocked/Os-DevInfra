@@ -29,7 +29,7 @@ class TestForbiddenVerbs:
     absolute row: the verbs forbidden for every command, without exception.
     Containment of the publication verbs to the functions the matrix names is
     drilled beside the lifecycle commands, in
-    Gepetto/E3/tests/test_assign_sync_drills.py.
+    os_organism/E3/tests/test_assign_sync_drills.py.
     """
 
     def test_tool_never_issues_a_forbidden_mutation(self):

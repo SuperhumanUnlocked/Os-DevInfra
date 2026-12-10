@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ContractError, EvidencePlan, GateLevel, IntegrationPolicy,
     validate_development_plan, validate_integration_plan,
 )
-from gepetto_devinfra.quality.execution import ExecutionReceipt
-from gepetto_devinfra.quality.planner import ConsumerMap
-from gepetto_devinfra.quality.qualification import qualify_development, qualify_integration
+from os_devinfra.quality.execution import ExecutionReceipt
+from os_devinfra.quality.planner import ConsumerMap
+from os_devinfra.quality.qualification import qualify_development, qualify_integration
 from tests.catalog_fixture import replace as replace_catalog
 from tests.quality.test_tier_b import B_ONLY, MIXED, CANDIDATE, changeset, tier_catalog
 
@@ -84,10 +84,10 @@ def test_catalog_mismatch_is_not_a_qualification_success():
 
 
 def test_e2_still_rejects_an_incomplete_computed_selection(monkeypatch):
-    from gepetto_devinfra.quality import planner
+    from os_devinfra.quality import planner
     catalog = tier_catalog()
     family = catalog.family('bounded.pytest')
-    second = 'Gepetto/tests/test_second.py'
+    second = 'os_organism/tests/test_second.py'
     family = replace(family, members=(*family.members, replace(family.members[0], id='pytest:' + second)))
     catalog = replace_catalog(catalog, families=tuple(
         family if item.id == family.id else item for item in catalog.families
@@ -106,7 +106,7 @@ def test_e2_still_rejects_an_incomplete_computed_selection(monkeypatch):
 
 
 def test_binding_rejects_objects_that_could_inject_identity_arguments():
-    from gepetto_devinfra.quality.planner import _bind_selection
+    from os_devinfra.quality.planner import _bind_selection
     class Foreign:
         def _arguments(self):
             raise AssertionError('foreign binder hook must never execute')
@@ -120,13 +120,13 @@ def test_real_source_qualifies_but_productive_plan_remains_export_bound(product_
     script = r'''
 import json, sys
 from pathlib import Path
-from gepetto_devinfra import revisions
-from gepetto_devinfra.quality import ExecutionContext, PrivilegeLevel, ChangeSet, SnapshotEntry, SnapshotArea, ChangeKind
-from gepetto_devinfra.quality.identity import digest_content, ContractError
-from gepetto_devinfra.quality.source import collect_development_changeset
-from gepetto_devinfra.quality.planner import plan_development
-from gepetto_devinfra.quality.integration import candidate_fingerprint, plan_integration
-from gepetto_devinfra.quality.qualification import qualify_development, qualify_integration
+from os_devinfra import revisions
+from os_devinfra.quality import ExecutionContext, PrivilegeLevel, ChangeSet, SnapshotEntry, SnapshotArea, ChangeKind
+from os_devinfra.quality.identity import digest_content, ContractError
+from os_devinfra.quality.source import collect_development_changeset
+from os_devinfra.quality.planner import plan_development
+from os_devinfra.quality.integration import candidate_fingerprint, plan_integration
+from os_devinfra.quality.qualification import qualify_development, qualify_integration
 from tests.catalog_support import offline_catalog
 from tests.product_reference import configure
 root=Path(sys.argv[1])
@@ -135,7 +135,7 @@ context=ExecutionContext(lane_id='9',worktree_identity=str(root),privilege=Privi
 catalog=offline_catalog(context)
 binding_before=revisions.selected_binding(root,binary_names=())['binding']
 snapshot=collect_development_changeset(root,catalog.digest,base_ref='HEAD')
-path='Gepetto/EC/registry/tests/test_launch_schema.py'
+path='os_organism/EC/registry/tests/test_launch_schema.py'
 change=ChangeSet.create(base_identity=snapshot.base_identity,head_identity=snapshot.head_identity,catalog_digest=catalog.digest,entries=(SnapshotEntry(path,SnapshotArea.INDEX,ChangeKind.MODIFIED,digest_content((root/path).read_bytes()),'100644'),))
 development=qualify_development(change,catalog,product_root=root)
 fingerprint=candidate_fingerprint(root)
@@ -153,7 +153,7 @@ for label,call,args in [('development',plan_development,(change,catalog)),('inte
 assert revisions.selected_binding(root,binary_names=())['binding']==binding_before
 print(json.dumps({'development':development.to_dict(),'integration':integration.to_dict(),'productive_refusals':refusals,'product_head':snapshot.head_identity,'unchanged_selected_binding':binding_before}))
 '''
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', GEPETTO_PRODUCT_ROOT=str(product_reference.root),
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', OS_DEVINFRA_PRODUCT_ROOT=str(product_reference.root),
                PYTHONPATH=str(Path(__file__).resolve().parents[2]))
     completed = subprocess.run([sys.executable, '-B', '-c', script, str(product_reference.root),
                                 str(product_reference.python)], env=env, capture_output=True,

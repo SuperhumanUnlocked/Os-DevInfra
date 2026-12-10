@@ -361,7 +361,7 @@ Real limits, so nobody discovers them at 2 a.m.
   separate leaves because the wrapper *deletes* the leaf before the run: a shared name
   would let a T1 child delete the tmp tree of a suite running under T2.
   `<TempRoot>` is the one DevInfra temp root (BL-203): `-BasetempRoot` when given, else
-  `GEPETTO_DEVINFRA_TEMP_ROOT`, else the system temp directory. A configured value that is
+  `OS_DEVINFRA_TEMP_ROOT`, else the system temp directory. A configured value that is
   empty, relative, not an existing directory, or inside a Git checkout or the DevInfra tool
   root is refused with one `TEMP_ROOT_REFUSED` line before anything is written or deleted;
   the variable is checked even beside `-BasetempRoot`, junctions are followed, and the
@@ -422,7 +422,7 @@ Real limits, so nobody discovers them at 2 a.m.
   BL ownership, Maintenance authorization, or operating-mode policy. A named disagreement
   is `BLOCKED` / 2, never `FAIL`. Output fields: `MODE`, `FETCH`, `WORKTREES`, `FACTS`,
   `DISAGREED`, `VERDICT` (`AGREE` / `DISAGREEMENT`), `FACT`, `PRODUCTION`, `ORACLE`,
-  `FURTHER_DISAGREEMENTS`. `GEPETTO_DEV_LANES_SELFCHECK_INJECT` is a drill-only injection
+  `FURTHER_DISAGREEMENTS`. `OS_DEVINFRA_DEV_LANES_SELFCHECK_INJECT` is a drill-only injection
   variable.
 - **The dependency guard follows each world's declared `maintenance_required`.**
   `preflight`/`prepare` refuse `UNDECLARED_DEPENDENCY_MAINTENANCE` when a

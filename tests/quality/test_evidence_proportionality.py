@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ChangeSet,
     ContractError,
@@ -30,21 +30,21 @@ from gepetto_devinfra.quality import (
     SnapshotEntry,
     digest_content,
 )
-from gepetto_devinfra.quality.catalog import EvidenceCatalog
-from gepetto_devinfra.quality.execution import build_provider_invocation
-from gepetto_devinfra.quality.integration import IntegrationPolicy, plan_integration
-from gepetto_devinfra.quality.planner import omissible_family_ids
+from os_devinfra.quality.catalog import EvidenceCatalog
+from os_devinfra.quality.execution import build_provider_invocation
+from os_devinfra.quality.integration import IntegrationPolicy, plan_integration
+from os_devinfra.quality.planner import omissible_family_ids
 from tests.catalog_support import offline_catalog
 
 FINGERPRINT = hashlib.sha256(b"bl138-ap10-wo-b").hexdigest()
 
 PRODUCT_CANDIDATE = (
-    "Gepetto/EC/bootstrap/lock.py",
-    "Gepetto/EC/bootstrap/tests/test_lock.py",
+    "os_organism/EC/bootstrap/lock.py",
+    "os_organism/EC/bootstrap/tests/test_lock.py",
 )
-DEVINFRA_CANDIDATE = ("Gepetto/E3/devtools/tests/test_lane_exec.py",)
-CROSS_CANDIDATE = ("Gepetto/smoke_test.ps1",)
-DEPENDENCY_CANDIDATE = ("Gepetto/EC/bootstrap/lock.py", "pyproject.toml", "uv.lock")
+DEVINFRA_CANDIDATE = ("os_organism/E3/devtools/tests/test_lane_exec.py",)
+CROSS_CANDIDATE = ("os_organism/smoke_test.ps1",)
+DEPENDENCY_CANDIDATE = ("os_organism/EC/bootstrap/lock.py", "pyproject.toml", "uv.lock")
 
 
 def context() -> ExecutionContext:
@@ -64,7 +64,7 @@ def catalog():
 def paired_candidate_catalog(catalog):
     """Synthetic candidate-owned guard tests policy independent of tool self-proof."""
     original=catalog.family('dev.basetemp_privilege_isolation')
-    members=tuple(replace(m,id=m.id.partition(':')[0]+':Gepetto/tests/test_paired_guard.py::'+m.id.partition('::')[2]) for m in original.members)
+    members=tuple(replace(m,id=m.id.partition(':')[0]+':os_organism/tests/test_paired_guard.py::'+m.id.partition('::')[2]) for m in original.members)
     family=replace(original,id='fixture.paired_privilege',property='A candidate-owned guard retains paired ordinary/elevated evidence.',
         triggers=DEVINFRA_CANDIDATE,members=members)
     return replace(catalog,families=(*catalog.families,family))
@@ -152,7 +152,7 @@ class TestProductCandidateOmitsAndNarrows:
         assert deselected == expected | base_deselections(catalog)
         # The scope itself is untouched: 6.7 narrows by naming what leaves, never
         # by shrinking what enters, so a tree added later still runs.
-        assert "Gepetto" in argv
+        assert "os_organism" in argv
 
     def test_a_plan_that_omits_nothing_produces_no_deselect_arguments(self, catalog):
         plan = t3(catalog, DEVINFRA_CANDIDATE)
@@ -286,7 +286,7 @@ class TestNarrowingNeverDeletesRetainedEvidence:
         with the drill surface free the state-machine Family follows -- it was
         only ever blocked by the cascade. Worth 3039 s of the 4188 s a T3 runs.
         """
-        from gepetto_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
+        from os_devinfra.quality.repository_policy import SELF_TEST_FAMILY_IDS
         # A statement about the live catalog, not the module's re-projected one.
         catalog = offline_catalog(context())
         omitted=set(omissible_family_ids(catalog,{'ec_bootstrap.start_decision_core'}))
@@ -335,8 +335,8 @@ class TestNarrowingNeverDeletesRetainedEvidence:
         TestTheValidatorAcceptsAndRechecksAnOmission._validate(augmented, plan)
 
     @pytest.mark.parametrize("provider,member_id", [
-        ("pytest_elevated", "pytest-elevated:Gepetto/E3/devtools/tests/test_lane_exec.py::TestWrapperContract"),
-        ("node_test", "node_test:Gepetto/E3/quality/tests/fixtures/node_minimal.test.cjs"),
+        ("pytest_elevated", "pytest-elevated:os_organism/E3/devtools/tests/test_lane_exec.py::TestWrapperContract"),
+        ("node_test", "node_test:os_organism/E3/quality/tests/fixtures/node_minimal.test.cjs"),
     ])
     def test_unpaired_or_nonpytest_evidence_still_prevents_omission(self, catalog, provider, member_id):
         catalog=paired_candidate_catalog(catalog)
@@ -386,7 +386,7 @@ class TestTheValidatorAcceptsAndRechecksAnOmission:
 
     @staticmethod
     def _validate(catalog, plan):
-        from gepetto_devinfra.quality.integration import validate_integration_plan
+        from os_devinfra.quality.integration import validate_integration_plan
 
         validate_integration_plan(
             plan, catalog, FINGERPRINT, policy=IntegrationPolicy.REQUIRE_FULL_PYTEST
@@ -407,7 +407,7 @@ class TestTheValidatorAcceptsAndRechecksAnOmission:
         """A plan is digest-bound, so a forged one has to be BUILT, not mutated:
         `dataclass.replace` leaves `plan_digest` describing the original and the
         validator refuses it for that instead of for the thing under test."""
-        from gepetto_devinfra.quality import EvidencePlan
+        from os_devinfra.quality import EvidencePlan
 
         return EvidencePlan.create(
             requested_gate=plan.requested_gate,
@@ -445,11 +445,11 @@ class TestTheValidatorAcceptsAndRechecksAnOmission:
         6.7 exists to forbid."""
         from tests.catalog_fixture import replace as dataclass_replace
 
-        from gepetto_devinfra.quality.execution import _batch_identity
+        from os_devinfra.quality.execution import _batch_identity
 
         plan = t3(catalog, PRODUCT_CANDIDATE)
         batch = full_batch(plan)
-        stripped = dataclass_replace(batch, deselected_selectors=("Gepetto/tests/incorrect_omission.py",))
+        stripped = dataclass_replace(batch, deselected_selectors=("os_organism/tests/incorrect_omission.py",))
         stripped = dataclass_replace(stripped, id=_batch_identity(stripped))
         crippled = self._rebuild(plan, batches=tuple(
             stripped if item is batch else item for item in plan.batches

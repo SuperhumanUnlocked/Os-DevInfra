@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ChangeSet,
     ContractError,
@@ -38,8 +38,8 @@ from gepetto_devinfra.quality import (
     plan_development,
     plan_integration,
 )
-from gepetto_devinfra.quality.catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER
-from gepetto_devinfra.quality.member_coverage import (
+from os_devinfra.quality.catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER
+from os_devinfra.quality.member_coverage import (
     PLUGIN_MODULE,
     SKIPPED,
     TRACE_OPTION,
@@ -166,7 +166,7 @@ _PROGRESS_PROBE = "import json\n\n" + "\n".join(
     for index in range(_PROGRESS_NODES)
 ) + """
 def test_zz_probe(request) -> None:
-    trace = request.config.getoption("gepetto_node_trace")
+    trace = request.config.getoption("os_node_trace")
     with open(trace + ".progress", encoding="utf-8") as handle:
         seen = json.load(handle)
     with open(trace + ".probe", "w", encoding="utf-8") as handle:
@@ -316,7 +316,7 @@ class TestSelectorMatching:
         assert selector_matches_nodeid("a.py::test_ok", "a.py::test_ok[1]")
         assert selector_matches_nodeid("dir", "dir/a.py::test_ok")
         assert not selector_matches_nodeid("TestX", "a.py::TestXY::test_ok")
-        assert not selector_matches_nodeid("Gepetto/E3/tests", "Gepetto/E3/testsuite/a.py")
+        assert not selector_matches_nodeid("os_organism/E3/tests", "os_organism/E3/testsuite/a.py")
 
 
 class TestZeroReportedMember:
@@ -837,7 +837,7 @@ class TestD26Preservation:
     def test_pytest_family_invocation_loads_plugin_explicitly(self):
         catalog = two_member_catalog()
         plan = pair_plan(catalog)
-        from gepetto_devinfra.quality.execution import build_provider_invocation
+        from os_devinfra.quality.execution import build_provider_invocation
         batch = plan.batches[0]
         invocation = build_provider_invocation(catalog=catalog,
             plan=plan, batch=batch, actual_context=batch.required_context,
@@ -859,7 +859,7 @@ class TestCompletionIsNotSetup:
         return SimpleNamespace(nodeid=nodeid, when=when, outcome=outcome, duration=0.01)
 
     def test_setup_puts_a_node_in_flight_and_call_completes_it(self, tmp_path):
-        from gepetto_devinfra.quality.gepetto_node_trace import _NodeTracePlugin
+        from os_devinfra.quality.os_node_trace import _NodeTracePlugin
 
         plugin = _NodeTracePlugin(tmp_path / "t.nodeids", None, 0)
         plugin.pytest_runtest_logreport(self.report("a.py::test_a", "setup"))
@@ -871,7 +871,7 @@ class TestCompletionIsNotSetup:
         assert len(plugin.completed) == 1, "teardown after call does not count twice"
 
     def test_a_node_without_a_call_completes_at_teardown(self, tmp_path):
-        from gepetto_devinfra.quality.gepetto_node_trace import _NodeTracePlugin
+        from os_devinfra.quality.os_node_trace import _NodeTracePlugin
 
         plugin = _NodeTracePlugin(tmp_path / "t.nodeids", None, 0)
         plugin.pytest_runtest_logreport(self.report("b.py::test_b", "setup", "skipped"))
@@ -880,8 +880,8 @@ class TestCompletionIsNotSetup:
         assert plugin.completed == {"b.py::test_b"}
 
     def test_the_progress_file_carries_completed_and_the_oldest_in_flight(self, tmp_path):
-        from gepetto_devinfra.quality.gepetto_node_trace import _NodeTracePlugin
-        from gepetto_devinfra.quality.member_coverage import load_live_progress
+        from os_devinfra.quality.member_coverage import load_live_progress
+        from os_devinfra.quality.os_node_trace import _NodeTracePlugin
 
         trace = tmp_path / "t.nodeids"
         plugin = _NodeTracePlugin(trace, None, 0)
@@ -907,7 +907,7 @@ import pytest
 @pytest.fixture
 def long_setup(request):
     time.sleep(4.0)
-    trace = request.config.getoption("gepetto_node_trace")
+    trace = request.config.getoption("os_node_trace")
     with open(trace + ".progress", encoding="utf-8") as handle:
         seen = json.load(handle)
     with open(trace + ".probe", "w", encoding="utf-8") as handle:
@@ -933,8 +933,8 @@ class TestLongSetupIsInFlight:
         assert (final["completed"], final["in_flight_count"]) == (2, 0), final
 
     def test_logstart_puts_a_node_in_flight_without_any_report(self, tmp_path):
-        from gepetto_devinfra.quality.gepetto_node_trace import _NodeTracePlugin
-        from gepetto_devinfra.quality.member_coverage import load_live_progress
+        from os_devinfra.quality.member_coverage import load_live_progress
+        from os_devinfra.quality.os_node_trace import _NodeTracePlugin
 
         trace = tmp_path / "t.nodeids"
         plugin = _NodeTracePlugin(trace, None, 0)

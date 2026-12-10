@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.catalog_fixture import fixture_catalog, replace
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ExecutionReceipt,
     IntegrationBundle,
     IntegrationPolicy,
@@ -23,8 +23,8 @@ from gepetto_devinfra.quality import (
     validate_integration_bundle,
     validate_plan_satisfaction,
 )
-from gepetto_devinfra.quality.identity import ContractError
-from gepetto_devinfra.quality.node_test import (
+from os_devinfra.quality.identity import ContractError
+from os_devinfra.quality.node_test import (
     NODE_TEST_PROVIDER,
     node_result,
     node_selectors,
@@ -185,7 +185,7 @@ def test_simulated_integration_dispatch_real_node(tmp_path, failed):
 
 @pytest.mark.parametrize('version,code', [('v24.11.0', 0), ('unknown', 0), ('v24.19.0', 1)])
 def test_runtime_probe_rejects_unsupported_or_failed_measurement(monkeypatch, version, code):
-    from gepetto_devinfra.quality import node_test
+    from os_devinfra.quality import node_test
     monkeypatch.setattr(node_test.shutil, 'which', lambda _: str(Path(sys.executable)))
     monkeypatch.setattr(node_test.subprocess, 'run', lambda *a, **k: SimpleNamespace(stdout=version, returncode=code))
     with pytest.raises(ContractError, match='environment error'):
@@ -259,21 +259,21 @@ def test_two_real_members_must_each_run(tmp_path):
 
 def test_development_wrapper_dispatch_real_node(tmp_path, tmp_path_factory, monkeypatch):
     from tests.devtools import test_lane_exec as shell
-    from gepetto_devinfra.quality import collect_development_changeset, plan_development
+    from os_devinfra.quality import collect_development_changeset, plan_development
     root = shell.lane.__wrapped__(tmp_path)
     fixture = root / FIXTURE
     fixture.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / FIXTURE, fixture)
-    node_family = replace(node_catalog().families[0], triggers=('Gepetto/E3/devtools/provenance.py',))
+    node_family = replace(node_catalog().families[0], triggers=('os_organism/E3/devtools/provenance.py',))
     # A disposable catalog isolates provider dispatch from product mapping.
     from tests.process_support import TOOL_ROOT
     tool = tmp_path / 'tool'
-    shutil.copytree(TOOL_ROOT / 'gepetto_devinfra', tool / 'gepetto_devinfra')
+    shutil.copytree(TOOL_ROOT / 'os_devinfra', tool / 'os_devinfra')
     shutil.copytree(TOOL_ROOT / 'tools', tool / 'tools')
     monkeypatch.setattr(shell, '_TOOL', tool / 'tools/lane-exec.ps1')
-    catalog_file = tool / 'gepetto_devinfra/quality/catalog.py' 
+    catalog_file = tool / 'os_devinfra/quality/catalog.py' 
     with catalog_file.open('a', encoding='utf-8') as stream:
-        stream.write('\nfrom gepetto_devinfra.quality.repository_policy import RepositorySelector\n')
+        stream.write('\nfrom os_devinfra.quality.repository_policy import RepositorySelector\n')
         stream.write(f'_fixture_declarations = {[d.to_dict() for d in __import__("tests.catalog_fixture",fromlist=["declarations"]).declarations((node_family,))]!r}\n')
         stream.write('def representative_catalog(required_context):\n')
         stream.write(f'    family = EvidenceFamily.from_dict({node_family.to_dict()!r})\n')
@@ -288,8 +288,8 @@ def test_development_wrapper_dispatch_real_node(tmp_path, tmp_path_factory, monk
         # have to remove the directory this suite is running in.
         shell._basetemp_guard(tmp_path_factory)(shell.expected_basetemp('T1', 1))
         shell.make_plan(root, tmp_path, bootstrap_only=True)
-        from gepetto_devinfra.quality import contracts
-        from gepetto_devinfra import revisions
+        from os_devinfra.quality import contracts
+        from os_devinfra import revisions
         binding=revisions.selected_binding(root)["binding"]
         monkeypatch.setattr(contracts,"executed_tool_identity",lambda product_root=None:(binding["revision"],binding["export_identity"]))
         ctx = replace(context(), lane_id='1', worktree_identity=str(root.resolve()),

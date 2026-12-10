@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra import revisions
+from os_devinfra import revisions
 from tests.devtools.dev_lanes_harness import Lanes
 from tests.drills.drill_harness import (
     DrillRepo,
@@ -92,7 +92,7 @@ def _tamper_and_prove_others_untouched(work: Path, branch: str, others: list[tup
     hook = work / ".githooks" / "pre-push"
     hook.write_bytes(hook.read_bytes() + b"\n# copy-only\n")
     export = Path(revisions.selected_binding(work)["export"])
-    marker = export / "gepetto_devinfra" / "__init__.py"
+    marker = export / "os_devinfra" / "__init__.py"
     marker.write_bytes(marker.read_bytes() + b"\n# copy-only\n")
     with pytest.raises(revisions.RevisionError, match="EXPORT_CONTENT_MISMATCH"):
         revisions.selected_binding(work)

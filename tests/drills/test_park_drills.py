@@ -220,7 +220,7 @@ def test_an_active_run_blocks_park_before_fetch(occupied: DrillRepo) -> None:
 
 
 def test_an_unregistered_subdirectory_is_refused_before_fetch(occupied: DrillRepo) -> None:
-    nested = occupied.root / "Gepetto"
+    nested = occupied.root / "os_organism"
     assert nested.is_dir()
     before = _freeze(occupied)
 

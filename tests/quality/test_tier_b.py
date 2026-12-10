@@ -12,21 +12,21 @@ from tests.catalog_fixture import replace as replace_catalog
 from tests.quality.test_quality_integration import (
     CANDIDATE, changeset, family, synthetic_catalog,
 )
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ContractError, EdgeQuality, EvidencePlan, GateLevel, IntegrationPolicy, PlanLifecycle,
     ProviderOutcome, execute_integration_batch, execute_plan_batch,
     plan_development, plan_integration, validate_development_plan,
     validate_integration_plan, validate_plan_satisfaction,
 )
-from gepetto_devinfra.quality.catalog import PYTEST_PROVIDER, FULL_PYTEST_PROVIDER
-from gepetto_devinfra.quality.contracts import MemberRef, member_is_bound
-from gepetto_devinfra.quality.execution import _batch_identity, build_provider_invocation
-from gepetto_devinfra.quality.member_coverage import (
+from os_devinfra.quality.catalog import PYTEST_PROVIDER, FULL_PYTEST_PROVIDER
+from os_devinfra.quality.contracts import MemberRef, member_is_bound
+from os_devinfra.quality.execution import _batch_identity, build_provider_invocation
+from os_devinfra.quality.member_coverage import (
     NodeRecord, NodeTrace, TraceSession, load_node_trace, member_coverage_refusals, node_trace_path,
 )
 
-MIXED = "Gepetto/tests/test_mixed.py"
-B_ONLY = "Gepetto/tests/test_b.py::test_b"
+MIXED = "os_organism/tests/test_mixed.py"
+B_ONLY = "os_organism/tests/test_b.py::test_b"
 
 
 def tier_catalog():
@@ -232,10 +232,10 @@ def test_e4_preserves_a_refusals_and_only_admits_actual_b_filtering():
 
 
 def test_ordinary_elevated_and_world_policy_uses_gate_not_full_substitution(tmp_path):
-    from gepetto_devinfra.quality.catalog import ProviderContext
-    from gepetto_devinfra.quality.catalog_devinfra import ELEVATED_PYTEST_PROVIDER
-    from gepetto_devinfra.quality.contracts import PrivilegeLevel
-    from gepetto_devinfra.quality.member_coverage import PYTEST_FAMILY_PROVIDERS
+    from os_devinfra.quality.catalog import ProviderContext
+    from os_devinfra.quality.catalog_devinfra import ELEVATED_PYTEST_PROVIDER
+    from os_devinfra.quality.contracts import PrivilegeLevel
+    from os_devinfra.quality.member_coverage import PYTEST_FAMILY_PROVIDERS
     catalog = tier_catalog()
     elevated = family("elevated", "bounded.py", "pytest-elevated:" + MIXED,
                       provider=ELEVATED_PYTEST_PROVIDER)
@@ -257,7 +257,7 @@ def test_ordinary_elevated_and_world_policy_uses_gate_not_full_substitution(tmp_
 
 
 def test_e2_still_refuses_missing_consumers():
-    from gepetto_devinfra.quality.planner import ConsumerMap, require_plan_completeness
+    from os_devinfra.quality.planner import ConsumerMap, require_plan_completeness
     catalog = tier_catalog()
     plan = plan_development(changeset(catalog), catalog)
     consumers = ConsumerMap(modules={"bounded.py": {

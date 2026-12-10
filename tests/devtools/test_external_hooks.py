@@ -51,7 +51,7 @@ def test_bound_push_ignores_discovery_and_all_config_overrides(lanes, tmp_path, 
         _git(lanes.repo, 'config', '--local', 'gepetto.devinfraRoot', str(tmp_path / 'absent'))
     elif source == 'foreign-origin':
         _git(lanes.repo, 'config', '--local', 'gepetto.devinfraRoot', str(TOOL_ROOT))
-        package = lanes.repo / 'gepetto_devinfra'
+        package = lanes.repo / 'os_devinfra'
         package.mkdir()
         (package / '__init__.py').write_text("raise RuntimeError('foreign initializer executed')\n", encoding='utf-8')
     result = lanes.run_git('push', 'origin', 'master', env=env)
@@ -93,7 +93,7 @@ def test_external_controller_and_hooks_share_linked_state_and_archive(lanes, tmp
 
 def test_activation_b_cannot_redirect_a_recovery_verify_or_push(lanes, tmp_path):
     import json
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     assert lanes.run('prepare').returncode == 0
     a = lanes.state()['devinfra']
     b_source = tmp_path / 'tested-b'
@@ -125,7 +125,7 @@ def test_bound_push_refuses_missing_or_tampered_binding(lanes):
     assert lanes.run('verify').returncode == 0
     assert lanes.run_git('commit', '--no-edit').returncode == 0
     state = lanes.state()
-    path = lanes.common_dir / 'gepetto-devinfra' / state['devinfra']['revision'] / 'gepetto_devinfra/quality/integration.py'
+    path = lanes.common_dir / 'gepetto-devinfra' / state['devinfra']['revision'] / 'os_devinfra/quality/integration.py'
     path.write_text(path.read_text(encoding='utf-8') + '\n# tamper\n', encoding='utf-8')
     lanes.state_path.write_text(json.dumps(state), encoding='ascii')
     result = lanes.run_git('push', 'origin', 'master')
@@ -135,7 +135,7 @@ def test_bound_push_refuses_missing_or_tampered_binding(lanes):
 
 
 def test_export_execution_does_not_require_inherited_bytecode_suppression(lanes, monkeypatch):
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     monkeypatch.delenv('PYTHONDONTWRITEBYTECODE', raising=False)
     prepared = lanes.run('prepare')
     assert prepared.returncode == 0, prepared.stdout + prepared.stderr
@@ -158,7 +158,7 @@ def test_bound_recovery_never_loads_a_mutable_checkout_verifier(lanes, tmp_path)
     entry = tmp_path / 'mutable-checkout/tools/dev-lanes.ps1'
     entry.parent.mkdir(parents=True)
     shutil.copyfile(TOOL_ROOT / 'tools/dev-lanes.ps1', entry)
-    poison = entry.parent.parent / 'gepetto_devinfra/revisions.py'
+    poison = entry.parent.parent / 'os_devinfra/revisions.py'
     poison.parent.mkdir()
     poison.write_text("raise RuntimeError('mutable checkout verifier executed')\n", encoding='utf-8')
     result = subprocess.run([shutil.which('pwsh'), '-NoProfile', '-File', str(entry),
@@ -171,7 +171,7 @@ def test_bound_recovery_never_loads_a_mutable_checkout_verifier(lanes, tmp_path)
 
 
 def test_unicode_source_binding_stays_ascii_readable_by_the_unchanged_merge_hook(lanes, tmp_path):
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     from tests.process_support import fixture_binding
     a = fixture_binding(lanes.repo)
     source = tmp_path / 'tested-\u03a9'

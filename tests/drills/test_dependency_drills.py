@@ -195,18 +195,18 @@ def test_target_authored_dependency_change_is_still_detected(lane: DrillRepo) ->
 
 _WORLD_EDITS = [
     # (a) the Assessment world declares maintenance_required=False
-    pytest.param("Gepetto/E3/assessment/uv.lock", "CLEAN", id="a-assessment-lock-passes"),
+    pytest.param("os_organism/E3/assessment/uv.lock", "CLEAN", id="a-assessment-lock-passes"),
     # (c) the device world is unchanged; the root world takes the same
     # maintenance_required=True branch
-    pytest.param("Gepetto/EC/device_agents/uv.lock", "UNDECLARED", id="c-device-lock-refused"),
+    pytest.param("os_organism/EC/device_agents/uv.lock", "UNDECLARED", id="c-device-lock-refused"),
     pytest.param("rust-toolchain.toml", "UNDECLARED", id="rust-root-toolchain"),
     pytest.param("future/nested/rust-toolchain.toml", "UNDECLARED", id="rust-future-toolchain"),
     pytest.param("tools/rust/seed/future/src/lib.rs", "UNDECLARED", id="rust-future-seed"),
     pytest.param("tools/rust/tool-pins.toml", "UNDECLARED", id="rust-tool-pins"),
     pytest.param("tools/Invoke-RustProvision.ps1", "UNDECLARED", id="rust-provisioner"),
-    pytest.param("Gepetto/Epoptis/observer/Cargo.toml", "CLEAN", id="observer-manifest"),
-    pytest.param("Gepetto/Epoptis/observer/Cargo.lock", "CLEAN", id="observer-lock"),
-    pytest.param("Gepetto/Epoptis/observer/src/main.rs", "CLEAN", id="observer-source"),
+    pytest.param("os_organism/Epoptis/observer/Cargo.toml", "CLEAN", id="observer-manifest"),
+    pytest.param("os_organism/Epoptis/observer/Cargo.lock", "CLEAN", id="observer-lock"),
+    pytest.param("os_organism/Epoptis/observer/src/main.rs", "CLEAN", id="observer-source"),
     pytest.param("tools/rust/seedling/src/lib.rs", "CLEAN", id="rust-seed-neighbour"),
     pytest.param("future/rust-toolchain.toml.bak", "CLEAN", id="rust-toolchain-neighbour"),
     pytest.param("tools/rust/tool-pins.toml.bak", "CLEAN", id="rust-pins-neighbour"),
@@ -230,7 +230,7 @@ def test_world_contract_edit_on_a_feature_lane(
     if expected == "CLEAN":
         assert preflight.returncode == EXIT_OK, text
         assert f"[OK] dependency surface CLEAN ({ORIGIN_MASTER}..{branch})" in text
-        if contract == "Gepetto/E3/assessment/uv.lock":
+        if contract == "os_organism/E3/assessment/uv.lock":
             assert f"~ {contract}" in text, "the exempt file is still reported as touched"
         assert "UNDECLARED_DEPENDENCY_MAINTENANCE" not in text
     else:

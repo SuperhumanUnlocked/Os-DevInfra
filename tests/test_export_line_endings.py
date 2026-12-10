@@ -6,7 +6,7 @@ import tarfile
 
 import pytest
 
-from gepetto_devinfra import revisions as rev
+from os_devinfra import revisions as rev
 from tests.test_revisions import candidate, git
 
 

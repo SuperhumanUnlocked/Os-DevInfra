@@ -13,12 +13,12 @@ TOOL_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_devinfra_engine_imports_without_product():
-    import gepetto_devinfra.quality as quality
+    import os_devinfra.quality as quality
 
-    assert Path(quality.__file__).resolve() == TOOL_ROOT / "gepetto_devinfra/quality/__init__.py"
+    assert Path(quality.__file__).resolve() == TOOL_ROOT / "os_devinfra/quality/__init__.py"
     for module in pkgutil.iter_modules(quality.__path__, quality.__name__ + "."):
         importlib.import_module(module.name)
-    assert importlib.util.find_spec("Gepetto") is None
+    assert importlib.util.find_spec("os_organism") is None
 
 
 def test_product_interpreter_contract(product_reference):

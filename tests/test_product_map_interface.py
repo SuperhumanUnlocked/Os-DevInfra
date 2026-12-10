@@ -5,8 +5,8 @@ import subprocess
 
 import pytest
 
-from gepetto_devinfra.quality import ContractError, consumer_map, planner, representative_catalog
-from gepetto_devinfra.quality.catalog_map import context
+from os_devinfra.quality import ContractError, consumer_map, planner, representative_catalog
+from os_devinfra.quality.catalog_map import context
 
 
 @pytest.mark.parametrize("raw", [None, b"{", b"[]", b"{}", b"\xff", b'{"schema_version":1,"modules":{},"worlds":{"root":{"distributions":[]}}}'])

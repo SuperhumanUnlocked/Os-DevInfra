@@ -19,7 +19,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ChangeSet,
     ContractError,
@@ -36,9 +36,9 @@ from gepetto_devinfra.quality import (
     execute_plan_batch,
     plan_development,
 )
-from gepetto_devinfra.quality import execution as execution_module
-from gepetto_devinfra.quality.worlds import DependencyDeltas
-from gepetto_devinfra.quality.worlds import (
+from os_devinfra.quality import execution as execution_module
+from os_devinfra.quality.worlds import DependencyDeltas
+from os_devinfra.quality.worlds import (
     ASSESSMENT_PYTEST_PROVIDER,
     WORLD_ROOTS,
     pytest_provider_for,
@@ -52,7 +52,7 @@ def _root_python():
 
 
 def _world_python():
-    return str(reference().python.parents[2] / "Gepetto/E3/assessment/.venv/Scripts/python.exe")
+    return str(reference().python.parents[2] / "os_organism/E3/assessment/.venv/Scripts/python.exe")
 
 
 
@@ -117,10 +117,10 @@ class TestDerivation:
             world_interpreter_identity(f"{_root_python()}|3.14", "nowhere")
 
     def test_placement_is_decided_by_path(self):
-        assert pytest_provider_for("Gepetto/E3/assessment/tests/test_x.py::t") == (
+        assert pytest_provider_for("os_organism/E3/assessment/tests/test_x.py::t") == (
             ASSESSMENT_PYTEST_PROVIDER, "pytest-assessment",
         )
-        assert pytest_provider_for("Gepetto/E3/assessmentx/test_x.py") == ("pytest", "pytest")
+        assert pytest_provider_for("os_organism/E3/assessmentx/test_x.py") == ("pytest", "pytest")
 
 
 class TestCatalogPlacement:
@@ -132,13 +132,13 @@ class TestCatalogPlacement:
 
     @pytest.mark.parametrize("member", (
         # a root-world selector inside the world root
-        EvidenceMember("pytest:Gepetto/E3/assessment/tests/test_contracts.py",
+        EvidenceMember("pytest:os_organism/E3/assessment/tests/test_contracts.py",
                        "pytest", MemberRole.ORACLE, MemberDerivation.INDEPENDENT),
         # a world selector outside it
-        EvidenceMember("pytest-assessment:Gepetto/M2/tests",
+        EvidenceMember("pytest-assessment:os_organism/M2/tests",
                        ASSESSMENT_PYTEST_PROVIDER, MemberRole.ORACLE, MemberDerivation.INDEPENDENT),
         # the world provider under the wrong prefix
-        EvidenceMember("pytest:Gepetto/E3/assessment/tests/test_contracts.py",
+        EvidenceMember("pytest:os_organism/E3/assessment/tests/test_contracts.py",
                        ASSESSMENT_PYTEST_PROVIDER, MemberRole.ORACLE, MemberDerivation.INDEPENDENT),
     ))
     def test_a_misplaced_member_is_refused_by_the_catalog(self, catalog, member):
@@ -186,7 +186,7 @@ class TestMeasuredBinding:
                 execution_module.measure_world_identity(root_python, ASSESSMENT_PYTEST_PROVIDER)
 
     def test_a_world_batch_refuses_the_root_interpreter(self, catalog):
-        result = plan(catalog, "Gepetto/E3/assessment/runner.py")
+        result = plan(catalog, "os_organism/E3/assessment/runner.py")
         # BL-147 AP-4 WO-4-C: a `.py` change also selects the root-world
         # consumer-map parity batch, so the world batch is found by provider.
         batch = next(b for b in result.batches if b.provider == ASSESSMENT_PYTEST_PROVIDER)
@@ -200,7 +200,7 @@ class TestMeasuredBinding:
             )
 
     def test_the_world_batch_argv_runs_the_world_interpreter(self, catalog):
-        result = plan(catalog, "Gepetto/E3/assessment/runner.py")
+        result = plan(catalog, "os_organism/E3/assessment/runner.py")
         # BL-147 AP-4 WO-4-C: a `.py` change also selects the root-world
         # consumer-map parity batch, so the world batch is found by provider.
         batch = next(b for b in result.batches if b.provider == ASSESSMENT_PYTEST_PROVIDER)
@@ -219,7 +219,7 @@ class TestPlanningAcrossWorlds:
     def test_an_assessment_lock_change_plans_only_its_declared_evidence(self, catalog):
         # BL-147 AP-4 WO-4-C (F-A): planned against its package deltas; with no
         # package moved, the lock-file Families are the whole plan.
-        result = plan(catalog, "Gepetto/E3/assessment/uv.lock", lock_deltas=DependencyDeltas())
+        result = plan(catalog, "os_organism/E3/assessment/uv.lock", lock_deltas=DependencyDeltas())
         assert result.requested_gate is GateLevel.T1
         # BL-147 AP-3: plus the P6 lock-parity oracle, which an Assessment lock
         # moving on its own is exactly what breaks.
@@ -261,9 +261,9 @@ def test_nothing_outside_the_assessment_tree_imports_it(product_reference, monke
 
     monkeypatch.syspath_prepend(str(product_reference.root))
     graph = grimp.build_graph(
-        "Gepetto", exclude_type_checking_imports=True, cache_dir=None,
+        "os_organism", exclude_type_checking_imports=True, cache_dir=None,
     )
-    package = "Gepetto.E3.assessment"
+    package = "os_organism.E3.assessment"
     inside = {m for m in graph.modules if m == package or m.startswith(package + ".")}
     importers = {
         importer

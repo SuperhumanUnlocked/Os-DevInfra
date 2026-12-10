@@ -6,7 +6,7 @@
 | Ownership | Lane 9; current PL/PM/EX authority follows <GEPETTO_PM_HOME>/master.md §2.8 and the issued WO. |
 | Status | Active DevInfra operating reference. |
 | Repository | <DevInfraRoot> |
-| Package | gepetto_devinfra; never Gepetto.* |
+| Package | os_devinfra; never Gepetto.* |
 | Python | >=3.14,<3.15; .python-version is the Product root's exact patch pin, served by a uv-managed interpreter under .uv-python/ (Dev-tool parity). |
 | Interpreter | <DevInfraRoot>\.venv\Scripts\python.exe |
 | Environment | <DevInfraRoot>\.venv; DevInfra self-tests and local diagnostics, never the product provider interpreter. |
@@ -18,19 +18,19 @@
 
 Current authority is the selected source, component contracts and approved WO; historical acceptance results are not activation prerequisites.
 
-Placeholders in this repository's documentation stand for machine-local locations; substitute them before running a command. `<DevInfraRoot>`: this checkout. `<LaneRoot>`: the Product lane (worktree) being operated on. `<GEPETTO_PM_HOME>`: the PM document home. `<TempRoot>`: the one DevInfra temp root — `GEPETTO_DEVINFRA_TEMP_ROOT` when set, else the system temp directory ([docs/quality/FACT_SHEET.md](docs/quality/FACT_SHEET.md), *The one temp root*).
+Placeholders in this repository's documentation stand for machine-local locations; substitute them before running a command. `<DevInfraRoot>`: this checkout. `<LaneRoot>`: the Product lane (worktree) being operated on. `<GEPETTO_PM_HOME>`: the PM document home. `<TempRoot>`: the one DevInfra temp root — `OS_DEVINFRA_TEMP_ROOT` when set, else the system temp directory ([docs/quality/FACT_SHEET.md](docs/quality/FACT_SHEET.md), *The one temp root*).
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| gepetto_devinfra/__init__.py | Top-level namespace marker. |
-| [gepetto_devinfra/test_justification/FACT_SHEET.md](gepetto_devinfra/test_justification/FACT_SHEET.md) | Local observation-only reporter: CLI, external JSON/Markdown snapshots and source-bound AP-2/current eligibility; no gate authority. |
-| gepetto_devinfra/revisions.py | Stdlib-only Git export verification, asset-hash binary store, common-local activation and read-only status. |
+| os_devinfra/__init__.py | Top-level namespace marker. |
+| [os_devinfra/test_justification/FACT_SHEET.md](os_devinfra/test_justification/FACT_SHEET.md) | Local observation-only reporter: CLI, external JSON/Markdown snapshots and source-bound AP-2/current eligibility; no gate authority. |
+| os_devinfra/revisions.py | Stdlib-only Git export verification, asset-hash binary store, common-local activation and read-only status. |
 | tools/devinfra-revision.ps1 | PL activation/status entry; explicit -RepoRoot and -CanonicalPython, absolute tool entry file. |
 | tests/test_revisions.py | Synthetic repositories only: publication, tamper/refusal, binary layout, concurrency/interruption and atomic activation proofs. |
-| gepetto_devinfra/quality/ | Quality contracts, catalog, planning, execution and generators; source owns the current module inventory. |
-| gepetto_devinfra/devtools/ | dep_surface, env_guard and provenance; stdlib-only product checks plus the approved minimal tool-origin adapter. |
+| os_devinfra/quality/ | Quality contracts, catalog, planning, execution and generators; source owns the current module inventory. |
+| os_devinfra/devtools/ | dep_surface, env_guard and provenance; stdlib-only product checks plus the approved minimal tool-origin adapter. |
 | tools/dev-lanes*.ps1 / tools/lane-exec.ps1 | External controller and wrapper; explicit product root/interpreter, self-resolved tool root. |
 | tools/fetch_dev_binaries.py / tools/bin/manifest.toml | Tool-root installer/resolver and unchanged audited binary pins; installed payloads are ignored. |
 | tools/dev-lanes.FACT_SHEET.md | Moved controller behaviour/invocation and scoped adapter contracts. |
@@ -103,7 +103,7 @@ uv sync --locked --python-preference only-managed
 | Context | Contract |
 |---|---|
 | DevInfra self-tests | Own Lane-9 interpreter and package from this tool root; Gepetto must not be importable. |
-| Engine execution | Canonical PRODUCT interpreter loads gepetto_devinfra from the explicit tool root; the Lane-9 venv is not a product provider interpreter. |
+| Engine execution | Canonical PRODUCT interpreter loads os_devinfra from the explicit tool root; the Lane-9 venv is not a product provider interpreter. |
 | Product providers | Product-root and product-world interpreters are explicit, including -CanonicalPython; never fall back to the DevInfra venv. |
 | Namespace | No Gepetto directory, compatibility package or product runtime dependency is shipped here. Product collection uses a separate explicit product-interpreter subprocess; it never makes the product a DevInfra runtime fallback. |
 
@@ -123,7 +123,7 @@ The committed consumer map is product-owned; DevInfra's generator verifies candi
 
 ## Generated map commands
 
-The candidate's consumer map remains product-owned; `--check` is read-only and only explicit `--write` publishes bytes. DevInfra's generated `docs/quality/CATALOG_MAP.md` is checked and regenerated by `gepetto_devinfra.quality.catalog_map`. Commands and refusal contracts: `docs/quality/FACT_SHEET.md` §§2, 4 and 10.
+The candidate's consumer map remains product-owned; `--check` is read-only and only explicit `--write` publishes bytes. DevInfra's generated `docs/quality/CATALOG_MAP.md` is checked and regenerated by `os_devinfra.quality.catalog_map`. Commands and refusal contracts: `docs/quality/FACT_SHEET.md` §§2, 4 and 10.
 
 ## Controller and wrapper boundary
 
@@ -131,7 +131,7 @@ Product launchers `tools/dev-lanes.ps1` and `tools/lane-exec.ps1` verify and del
 
 ## Pinned development binaries
 
-`tools/bin/manifest.toml` is the tracked source of required binary names and hashes; `tools/fetch_dev_binaries.py` provisions/verifies them. Missing or mismatched binary/bundle members refuse without an ambient PATH fallback; `--check` never repairs. Verified run-bound exports resolve binaries exclusively through their manifest and hash-addressed common-dir store. Implementation: `gepetto_devinfra/revisions.py` and `tools/dev-lanes.FACT_SHEET.md`.
+`tools/bin/manifest.toml` is the tracked source of required binary names and hashes; `tools/fetch_dev_binaries.py` provisions/verifies them. Missing or mismatched binary/bundle members refuse without an ambient PATH fallback; `--check` never repairs. Verified run-bound exports resolve binaries exclusively through their manifest and hash-addressed common-dir store. Implementation: `os_devinfra/revisions.py` and `tools/dev-lanes.FACT_SHEET.md`.
 
 ## Candidate-bound catalog (BL-182)
 

@@ -10,7 +10,7 @@ Two tests that build the same plan therefore address the same file, and
 `prepare_node_trace` UNLINKS it before every invocation. Run serially they take
 turns and nothing shows; run under `-n auto` they are on different workers at
 the same moment, and one deletes the trace the other is about to be judged on.
-Measured at `befbe186` with the AP-6 edits removed: `Gepetto/E3/quality -n auto`
+Measured at `befbe186` with the AP-6 edits removed: `os_organism/E3/quality -n auto`
 failed 3 of 4 runs, each on a *different* test, while serial was clean. 1,921
 stale traces had accumulated in that root; nothing ever cleans it.
 
@@ -28,7 +28,7 @@ test writing to a shared location outside its `tmp_path` -- and all three follow
 the class in one place instead of chasing each derivation as it is added.
 
 BL-203. All three now derive from `temp_root.resolve_temp_root()`, whose rule
-ranks `GEPETTO_DEVINFRA_TEMP_ROOT` ABOVE `tempfile.gettempdir()`. An operator
+ranks `OS_DEVINFRA_TEMP_ROOT` ABOVE `tempfile.gettempdir()`. An operator
 who sets the variable would therefore pull every self-test back onto the real
 configured root, its timing store and its node traces. The redirect removes the
 variable for the test and for every child it spawns, so resolution falls through
@@ -50,11 +50,11 @@ def real_temp_root() -> str:
     For a test whose subject IS the absolute location -- "the store is outside
     every worktree", say -- where asserting against a redirected root would
     prove only that the fixture ran. Resolved by the production rule
-    (`GEPETTO_DEVINFRA_TEMP_ROOT`, else the system temp), so it names what a
+    (`OS_DEVINFRA_TEMP_ROOT`, else the system temp), so it names what a
     real gate would use. A test taking it computes paths there; it must not
     write there.
     """
-    from gepetto_devinfra.quality.temp_root import resolve_temp_root
+    from os_devinfra.quality.temp_root import resolve_temp_root
 
     return str(resolve_temp_root())
 
@@ -87,9 +87,9 @@ def isolated_temp_root(request, tmp_path_factory, monkeypatch):
     basetemps are rooted at its explicit `-BasetempRoot`, which every wrapper
     case passes, so nothing that asserts on those moves.
 
-    BL-203 (MUST 3): `GEPETTO_DEVINFRA_TEMP_ROOT` outranks the system temp in
+    BL-203 (MUST 3): `OS_DEVINFRA_TEMP_ROOT` outranks the system temp in
     `temp_root.resolve_temp_root`, so it is REMOVED here, in this process and
-    -- through the environment -- in every child. `GEPETTO_DEVINFRA_PYTEST_TEMP`
+    -- through the environment -- in every child. `OS_DEVINFRA_PYTEST_TEMP`
     is untouched: it only places the session basetemp this root is cut from.
     """
     if "real_temp_root" in request.fixturenames:
@@ -101,7 +101,7 @@ def isolated_temp_root(request, tmp_path_factory, monkeypatch):
     # to do with what they check. The factory hands out a sibling under the
     # session basetemp instead, so the redirect is invisible to every test that
     # is not asking for it.
-    from gepetto_devinfra.quality.temp_root import TEMP_ROOT_ENV
+    from os_devinfra.quality.temp_root import TEMP_ROOT_ENV
 
     root = tmp_path_factory.mktemp("systemp")
     monkeypatch.setattr(tempfile, "tempdir", str(root))
@@ -124,22 +124,22 @@ def isolated_state_roots(request, monkeypatch):
     The synthetic plans here run `execute_plan_batch` with a `lane_root` that is
     a real lane path on the development host (`D:/Gepetto_Os_Worktrees/lane-2`
     in `test_quality_execution.py`), so the bracket would snapshot another lane's
-    live `Gepetto/**/data` and a concurrent gate there could flip a unit test.
+    live `os_organism/**/data` and a concurrent gate there could flip a unit test.
     Discovery answers "none" instead; the temp-root half already follows the
     `isolated_temp_root` redirect above. Opt out with `real_state_roots`.
     """
-    if request.config.getoption("--gepetto-product-oracle",default=False): return
+    if request.config.getoption("--os-product-oracle",default=False): return
     if "real_state_roots" in request.fixturenames:
         return
-    from gepetto_devinfra.quality import execution
+    from os_devinfra.quality import execution
 
     monkeypatch.setattr(execution, "state_data_directories", lambda lane_root: ())
 
 
 @pytest.fixture(autouse=True)
 def synthetic_tool_identity(monkeypatch, request):
-    if request.config.getoption("--gepetto-product-oracle",default=False): return
-    from gepetto_devinfra.quality import contracts, execution
+    if request.config.getoption("--os-product-oracle",default=False): return
+    from os_devinfra.quality import contracts, execution
     identity = lambda product_root=None: ('1' * 40, 'sha256:' + '2' * 64)
     monkeypatch.setattr(contracts, 'executed_tool_identity', identity)
     monkeypatch.setattr(execution, 'executed_tool_identity', identity)

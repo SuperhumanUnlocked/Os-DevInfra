@@ -32,7 +32,7 @@ from tests.product_reference import reference
 
 import pytest
 
-from gepetto_devinfra.quality.catalog_map import (
+from os_devinfra.quality.catalog_map import (
     BEGIN,
     CATALOG_MAP,
     END,
@@ -40,7 +40,7 @@ from gepetto_devinfra.quality.catalog_map import (
     render,
     splice,
 )
-from gepetto_devinfra.quality.catalog import policy_catalog
+from os_devinfra.quality.catalog import policy_catalog
 
 
 @pytest.fixture(scope="module")
@@ -64,7 +64,7 @@ class TestCatalogMapParity:
         assert f"Catalog policy digest (map context): `{pinned}`" in map_document
         assert splice(map_document, render(catalog)) == map_document, (
             "the catalog map is stale; regenerate with "
-            "`python -m gepetto_devinfra.quality.catalog_map --write`"
+            "`python -m os_devinfra.quality.catalog_map --write`"
         )
 
 
@@ -97,8 +97,8 @@ class TestValidatedDocumentProtection:
     @pytest.mark.parametrize("document,family,oracle", VALIDATED_DOCUMENT_ORACLES)
     def test_exactly_dedicated_oracle(self, catalog, document, family, oracle):
         from tests.quality.test_quality_planner import changeset, snapshot_entry
-        from gepetto_devinfra.quality.planner import plan_development
-        from gepetto_devinfra.quality.planner import _document_oracle
+        from os_devinfra.quality.planner import plan_development
+        from os_devinfra.quality.planner import _document_oracle
         assert _document_oracle(catalog,document)==family
         assert catalog.declaration(family,'trigger',document).world=='devinfra'
         plan=plan_development(changeset(catalog,snapshot_entry(document)),catalog,product_root=reference().root)
@@ -108,8 +108,8 @@ class TestValidatedDocumentProtection:
     @pytest.mark.parametrize("damage", ("omitted", "prose", "irrelevant", "wrong-oracle", "missing-family"))
     def test_omission_or_misclassification_is_red(self, catalog, document, family, oracle, damage, monkeypatch):
         from tests.catalog_fixture import replace
-        from gepetto_devinfra.quality import ContractError
-        from gepetto_devinfra.quality import planner
+        from os_devinfra.quality import ContractError
+        from os_devinfra.quality import planner
         from tests.quality.test_quality_planner import changeset, snapshot_entry
         if damage == "omitted":
             catalog = replace(catalog, machine_consumed_documents=tuple(d for d in catalog.machine_consumed_documents if d != document))

@@ -6,7 +6,7 @@ PL activates an explicitly approved, committed 40-hex revision from a product re
 & <DevInfraRoot>\tools\devinfra-revision.ps1 -Action Update -Revision <40-hex-approved-revision> -PL
 ```
 
-`Update` discovers the nearest Git repository from the invocation directory and requires a product root (`Gepetto/__init__.py`, `pyproject.toml`, `uv.lock`). Its default interpreter is that root's `.venv/Scripts/python.exe`; the venv must be configured. The absolute script installation supplies the DevInfra source root and `tools/bin` payload directory. It does not infer approval from HEAD, config or remote state. `-PL` asserts the operator's existing PL authority; approval of the exact revision and its qualification remains PL's responsibility.
+`Update` discovers the nearest Git repository from the invocation directory and requires a product root (`os_organism/__init__.py`, `pyproject.toml`, `uv.lock`; a pre-M2 `Gepetto` tree is refused). Its default interpreter is that root's `.venv/Scripts/python.exe`; the venv must be configured. The absolute script installation supplies the DevInfra source root and `tools/bin` payload directory. It does not infer approval from HEAD, config or remote state. `-PL` asserts the operator's existing PL authority; approval of the exact revision and its qualification remains PL's responsibility.
 
 Explicit `-RepoRoot`, `-CanonicalPython`, `-SourceRoot` and `-BinarySource` remain available for nondefault installations. Update rejects `-Artifact`. Existing `Activate`, `Status` and `Cleanup` retain explicit context arguments and their existing result contracts.
 

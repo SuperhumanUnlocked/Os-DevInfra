@@ -27,22 +27,22 @@ from types import SimpleNamespace
 
 import pytest
 
-from gepetto_devinfra.quality import gate_timing, integration
-from gepetto_devinfra.quality.contracts import ProviderOutcome
-from gepetto_devinfra.quality.execution import (
+from os_devinfra.quality import gate_timing, integration
+from os_devinfra.quality.contracts import ProviderOutcome
+from os_devinfra.quality.execution import (
     STATE_TEMP_ROOTS,
     StateBracket,
     _publish_receipt,
     state_temp_entries,
 )
-from gepetto_devinfra.quality.integration import (
+from os_devinfra.quality.integration import (
     RETAINED_FAIL_BASETEMPS,
     IntegrationPolicy,
     execute_integration_batch,
     retire_t3_basetemp,
     t3_basetemp,
 )
-from gepetto_devinfra.quality.member_coverage import (
+from os_devinfra.quality.member_coverage import (
     RETAINED_FAIL_TRACES,
     lane_key,
     node_trace_path,
@@ -90,7 +90,7 @@ def run_t3(plan, catalog, batch, tmp_path: Path, *, code: int):
         return SimpleNamespace(returncode=code, stdout="ok", stderr="")
 
     lane = tmp_path / "lane"
-    (lane / "Gepetto").mkdir(parents=True, exist_ok=True)
+    (lane / "os_organism").mkdir(parents=True, exist_ok=True)
     receipt = execute_integration_batch(
         plan=plan, catalog=catalog, candidate_fingerprint=CANDIDATE,
         policy=IntegrationPolicy.OFF, batch_id=batch.id,
@@ -303,7 +303,7 @@ class TestTheBracketRootsArePerLane:
         assert bracket.close() == ("created:   %TEMP%/gepetto-gate-timing/stray.txt",)
 
     def test_lane_keys_separate_lanes_and_privilege(self):
-        from gepetto_devinfra.quality import ContractError, ExecutionContext, PrivilegeLevel
+        from os_devinfra.quality import ContractError, ExecutionContext, PrivilegeLevel
 
         def ctx(lane, privilege=PrivilegeLevel.STANDARD):
             return ExecutionContext(

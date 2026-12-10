@@ -1,7 +1,7 @@
 """Capability containment, consumer reach and cross-domain DTO evidence.
 
 This file carries one thing the bootstrap proof does not: a guard on the
-cross-domain DTO oracle. `Gepetto/tests/test_dto_discipline.py` reads five Router
+cross-domain DTO oracle. `os_organism/tests/test_dto_discipline.py` reads five Router
 API modules and lives OUTSIDE every capability prefix, so the directory members
 below cannot cover it. Registering `EC.Router` without
 `cross.ui_endpoint_dto_discipline` would have turned "executed under GLOBAL but
@@ -24,8 +24,8 @@ import pytest
 
 
 from tests.quality import consumer_additions, planned_with_additions
-from gepetto_devinfra.quality.planner import world_family_ids
-from gepetto_devinfra.quality import (
+from os_devinfra.quality.planner import world_family_ids
+from os_devinfra.quality import (
     ChangeKind,
     ChangeSet,
     EdgeQuality,
@@ -39,7 +39,7 @@ from gepetto_devinfra.quality import (
     plan_development,
     trigger_matches,
 )
-from gepetto_devinfra.quality.catalog_capabilities import (
+from os_devinfra.quality.catalog_capabilities import (
     CAPABILITY_FAMILY_IDS,
     CAPABILITY_PREFIXES,
     CONFIG_OWNER,
@@ -67,25 +67,25 @@ from tests.catalog_support import member_selectors, offline_catalog, slot_member
 # owner -> (prefix, module root, a sibling directory that must NOT be claimed)
 CAPABILITIES = {
     REGISTRY_OWNER: (CAPABILITY_PREFIXES[REGISTRY_OWNER], REGISTRY_ROOT,
-                     "Gepetto/EC/registryctl/thing.py"),
+                     "os_organism/EC/registryctl/thing.py"),
     ROUTER_OWNER: (CAPABILITY_PREFIXES[ROUTER_OWNER], ROUTER_ROOT,
-                   "Gepetto/EC/routerkit/thing.py"),
+                   "os_organism/EC/routerkit/thing.py"),
     CONFIG_OWNER: (CAPABILITY_PREFIXES[CONFIG_OWNER], CONFIG_ROOT,
-                   "Gepetto/configuration/thing.py"),
+                   "os_organism/configuration/thing.py"),
     WORKERBEE_OWNER: (CAPABILITY_PREFIXES[WORKERBEE_OWNER], WORKERBEE_ROOT,
-                      "Gepetto/EC/workerbeehive/thing.py"),
+                      "os_organism/EC/workerbeehive/thing.py"),
     DEVICE_AGENTS_OWNER: (CAPABILITY_PREFIXES[DEVICE_AGENTS_OWNER], DEVICE_AGENTS_ROOT,
-                          "Gepetto/EC/device_agents_legacy/thing.py"),
+                          "os_organism/EC/device_agents_legacy/thing.py"),
     MK_OWNER: (CAPABILITY_PREFIXES[MK_OWNER], MK_ROOT,
-               "Gepetto/MKII/thing.py"),
+               "os_organism/MKII/thing.py"),
     CONTRACTS_OWNER: (CAPABILITY_PREFIXES[CONTRACTS_OWNER], CONTRACTS_ROOT,
-                      "Gepetto/EC/contractskit/thing.py"),
+                      "os_organism/EC/contractskit/thing.py"),
     MAINHOST_LIFECYCLE_OWNER: (
         CAPABILITY_PREFIXES[MAINHOST_LIFECYCLE_OWNER], MAINHOST_LIFECYCLE_ROOT,
-        "Gepetto/EC/mainhost_lifecyclekit/thing.py",
+        "os_organism/EC/mainhost_lifecyclekit/thing.py",
     ),
     PROFILES_OWNER: (CAPABILITY_PREFIXES[PROFILES_OWNER], PROFILES_ROOT,
-                     "Gepetto/EC/profileskit/thing.py"),
+                     "os_organism/EC/profileskit/thing.py"),
 }
 OWNERS = sorted(CAPABILITIES)
 
@@ -325,11 +325,11 @@ class TestCrossDomainOracleSurvives:
     """BL-138: the regression these boundaries would have caused, guarded."""
 
     ROUTER_API = [
-        "Gepetto/EC/router/api/clients.py",
-        "Gepetto/EC/router/api/heavy.py",
-        "Gepetto/EC/router/api/ollama.py",
-        "Gepetto/EC/router/api/profiles.py",
-        "Gepetto/EC/router/api/routes.py",
+        "os_organism/EC/router/api/clients.py",
+        "os_organism/EC/router/api/heavy.py",
+        "os_organism/EC/router/api/ollama.py",
+        "os_organism/EC/router/api/profiles.py",
+        "os_organism/EC/router/api/routes.py",
     ]
 
     @pytest.mark.parametrize("path", ROUTER_API)
@@ -349,7 +349,7 @@ class TestCrossDomainOracleSurvives:
                         for s in member_selectors(catalog, DTO_FAMILY, m)})
         assert files, "the oracle slot has no carrier"
         source = "".join((reference().root / f).read_text(encoding="utf-8") for f in files)
-        read = set(re.findall(r'"(Gepetto/[A-Za-z0-9_/.\-]+\.py)"', source))
+        read = set(re.findall(r'"(os_organism/[A-Za-z0-9_/.\-]+\.py)"', source))
         assert len(read) >= 9, f"only found {sorted(read)}; the guard would be vacuous"
         triggers = set(catalog.family("cross.ui_endpoint_dto_discipline").triggers)
         assert read <= triggers, f"the hook reads modules nothing triggers on: {read - triggers}"
@@ -384,45 +384,45 @@ PERSISTENCE_LIBRARY_SURFACE = "cross.persistence_library_surface"
 #: (changed module, the importer it reaches, the Family and slot holding the
 #: consumer's proof). BL-182 WO-4-C: the consumer is its slot, never a test path.
 INDIRECT_CONSUMERS = (
-    ("Gepetto/EC/contracts/governance_vocab.py", "Gepetto/M2/flow/routed_results.py",
+    ("os_organism/EC/contracts/governance_vocab.py", "os_organism/M2/flow/routed_results.py",
      "m2.result_wire_contracts", "m2.result_wire_contracts.wiring"),
-    ("Gepetto/EC/contracts/governance_vocab.py", "Gepetto/M2/flow/routed_results.py",
+    ("os_organism/EC/contracts/governance_vocab.py", "os_organism/M2/flow/routed_results.py",
      "m2.confirmation_lifecycle", "m2.confirmation_lifecycle.wiring"),
-    ("Gepetto/persistence/db_registry.py", "Gepetto/MK/governance/store.py",
+    ("os_organism/persistence/db_registry.py", "os_organism/MK/governance/store.py",
      "mk.governance_authority", "mk.governance_authority.oracle"),
-    ("Gepetto/persistence/runner.py", "Gepetto/MK/governance/testing.py",
+    ("os_organism/persistence/runner.py", "os_organism/MK/governance/testing.py",
      "mk.governance_authority", "mk.governance_authority.oracle"),
-    ("Gepetto/persistence/seed.py", "Gepetto/MK/governance/testing.py",
+    ("os_organism/persistence/seed.py", "os_organism/MK/governance/testing.py",
      "mk.governance_authority", "mk.governance_authority.oracle"),
 )
-# The production modules outside `Gepetto/persistence` that import its
+# The production modules outside `os_organism/persistence` that import its
 # package surface. They require consumer evidence beyond the package's own
 # directory, which is why `__init__.py` is a library-surface trigger.
 PERSISTENCE_PACKAGE_IMPORTERS = (
-    "Gepetto/E3/assessment/assessment_db.py",
-    "Gepetto/EC/registry/cli.py",
-    "Gepetto/M2/flow/stores/sqlite_pending_store.py",
-    "Gepetto/M2/flow/stores/sqlite_result_store.py",
-    "Gepetto/MK/governance/store.py",
-    "Gepetto/MK/governance/testing.py",
+    "os_organism/E3/assessment/assessment_db.py",
+    "os_organism/EC/registry/cli.py",
+    "os_organism/M2/flow/stores/sqlite_pending_store.py",
+    "os_organism/M2/flow/stores/sqlite_result_store.py",
+    "os_organism/MK/governance/store.py",
+    "os_organism/MK/governance/testing.py",
 )
 
 # The one contracts module no code outside the package imports. It is what makes
 # the trade a trade: the three modules above go back on the full run, and the
 # other seventeen files of the package stay bounded.
-CONTRACT_INTERNAL = "Gepetto/EC/contracts/facet_model.py"
+CONTRACT_INTERNAL = "os_organism/EC/contracts/facet_model.py"
 # The same, for the two libraries AP-3c WO-2 added. `config/__init__.py` is in
 # BOUNDED_INTERNALS below because its Family is a capability one; persistence is
 # E3-owned and directory-scoped, so it gets its own assertion.
-PERSISTENCE_INTERNAL = "Gepetto/persistence/snapshot.py"
+PERSISTENCE_INTERNAL = "os_organism/persistence/snapshot.py"
 
 # Internals: no consumer outside the root, so they must STAY bounded. Without
 # these the families could be "fixed" by triggering on the whole capability,
 # which would give back the GLOBAL cost the boundaries exist to remove.
 BOUNDED_INTERNALS = {
-    "Gepetto/EC/workerbee/worker_loop.py": "EC.WorkerBee",
-    "Gepetto/MK/governance/approvals.py": "MK",
-    "Gepetto/config/__init__.py": "Gepetto.Config",
+    "os_organism/EC/workerbee/worker_loop.py": "EC.WorkerBee",
+    "os_organism/MK/governance/approvals.py": "MK",
+    "os_organism/config/__init__.py": "Gepetto.Config",
 }
 
 
@@ -444,11 +444,11 @@ class TestConsumedApiRestoresItsConsumers:
         The declared importers above require consumer closure beyond directory-local
         evidence, so the package surface must not stay bounded by its own Family.
         """
-        module = "Gepetto/persistence/__init__.py"
+        module = "os_organism/persistence/__init__.py"
         for importer in PERSISTENCE_PACKAGE_IMPORTERS:
             source = (reference().root / importer).read_text(encoding="utf-8")
-            assert re.search(r"^\s*from\s+Gepetto\.persistence\b|"
-                             r"^\s*import\s+Gepetto\.persistence\b",
+            assert re.search(r"^\s*from\s+os_organism\.persistence\b|"
+                             r"^\s*import\s+os_organism\.persistence\b",
                              source, re.MULTILINE), importer
         plan = plan_for(catalog, [module])
         assert plan.requested_gate is GateLevel.T2

@@ -13,7 +13,7 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 
 | Source / interface | Operational boundary |
 |---|---|
-| `gepetto_devinfra/quality/qualification.py::qualify_development` / `qualify_integration` | Use the productive planner's shared selection computation and normal verified input readers. Return `QualificationResult` with `qualification_only=true`, `execution_authority=none` and an engine-content fingerprint, not VERIFIED export/run identity. Productive planning still enforces selected-export identity. |
+| `os_devinfra/quality/qualification.py::qualify_development` / `qualify_integration` | Use the productive planner's shared selection computation and normal verified input readers. Return `QualificationResult` with `qualification_only=true`, `execution_authority=none` and an engine-content fingerprint, not VERIFIED export/run identity. Productive planning still enforces selected-export identity. |
 | `consumer_nodes.py::collect_consumers` | Bounded requested-module pytest collection per canonical world; inherited markers and source/interpreter/cache identity are checked. It executes collection hooks, not test bodies; failures, partial/empty evidence or stale inputs refuse. |
 | `consumer_nodes.py::collect_inventory` | Candidate-node inventory: every collected node of every Python world plus the Node test files, with literal proof slots and effective `tier_b`. Same subprocess boundary and identity checks; uncached. Nothing in planner, catalog or execution consumes it yet. |
 | `proof_slots.py::resolve_cohorts` | Export-owned slot policy and cohort modes (C1 = DYNAMIC), and the resolver from an inventory to per-Family members, residual and T3-only slots. Every production catalog build goes through it (`catalog.candidate_catalog`). |
@@ -23,14 +23,15 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
   - The root world uses Full pytest's scope: `Gepetto`, with every `WORLD_ROOTS` entry `--ignore`d.
   - Each declared world collects its own root.
   - Both load the product root's pytest configuration.
-- **What each node records.** World, node id, sorted unique `gepetto_proof` slots, and effective `tier_b`.
+- **What each node records.** World, node id, sorted unique `os_organism_proof` slots, and effective `tier_b`.
   - Slots come from `item.iter_markers`: module `pytestmark`, class, function and inherited marks alike.
   - Untagged nodes are part of the inventory.
 - **Slots.** A slot is exactly one positional `str` matching `SLOT_ID` (dotted lowercase, at most `SLOT_ID_MAX` characters), with no keywords.
   - It must name a slot of the supplied policy, which is itself grammar-checked.
-  - The literal `gepetto_proof("<slot>")` must appear in the node's own module file. This is a byte search, not AST membership inference.
+  - The literal `os_organism_proof("<slot>")` must appear in the node's own module file. This is a byte search, not AST membership inference.
 - **Node.** `*.test.js` files under `NODE_TEST_ROOTS` are inventoried from bytes only; JS is never evaluated.
-  - Tags are `// @gepetto-proof <slot-id>` lines, one slot each, several per file. They must sit in the leading comment/blank header of at most `NODE_HEADER_LINES` lines.
+  - Tags are `// @os-organism-proof <slot-id>` lines, one slot each, several per file. They must sit in the leading comment/blank header of at most `NODE_HEADER_LINES` lines.
+- **Spellings (BL-205).** The reader accepts `os_organism_proof` / `// @os-organism-proof` and, until M2.4, the pre-M2 `gepetto_proof` / `// @gepetto-proof` (`consumer_nodes.PROOF_MARKERS`); generated carriers write the new spelling only.
 - **Budget.** One `INVENTORY_TIMEOUT` (110 s) covers all world collections; the owned process tree is killed when it runs out.
   - Source identity (`_source_state`) is taken first and rechecked after each world and at the end; each world's identity (`_world_identity`) is rechecked after its collection.
   - Requested-module `collect_consumers` keeps its payload, cache and `COLLECTION_TIMEOUT`.
@@ -81,7 +82,7 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
   - A factory Family is declared before its members exist, so its evidence demand (a required independent ORACLE when `semantic_proof_required`, a NON_VACUITY member when `non_vacuity_required`) is checked by the catalog that holds it (`contracts.require_family_evidence`, on every `EvidenceCatalog` built or loaded).
   - A cohort with an owner root (C1) also has a residual: every node under the root without a slot of that cohort. AP-4 cohorts have none; their whole-directory bindings are root slots.
   - A slot with an open ruling refuses the build (`SLOT_RULING_OPEN`).
-- **Slot kinds (R3).** A `tag` slot resolves the candidate's `gepetto_proof` tags inside its allowed root. A file, class or function binding becomes a module, class or function tag at that exact granularity. A `root` slot resolves every collected node of its world under its one root, without tags, as the directory selector (a whole-directory binding); tagging it refuses (`SLOT_NOT_TAGGABLE`). Assessment-world slots (`pytest_assessment`) resolve from the Assessment world's collection.
+- **Slot kinds (R3).** A `tag` slot resolves the candidate's `os_organism_proof` tags inside its allowed root. A file, class or function binding becomes a module, class or function tag at that exact granularity. A `root` slot resolves every collected node of its world under its one root, without tags, as the directory selector (a whole-directory binding); tagging it refuses (`SLOT_NOT_TAGGABLE`). Assessment-world slots (`pytest_assessment`) resolve from the Assessment world's collection.
 - **Granularity (PL ruling, BL-182 WO-4-A).** A slot is one independently necessary evidence obligation, not a test implementation. The default is one slot per Family and role; roles (ORACLE, WIRING, NON_VACUITY) stay apart. A separate slot exists only where (a) its obligation has another owner or another world than the Family's other members of that role, (b) the catalog source names the member as its own obligation, or (c) it is a refusal proof beside a positive one. One slot may span several carriers. A root slot (one whole directory) cannot share a slot with tag carriers.
 - **Naming.** C1 ids stay. Elsewhere `<family_id>.<role>`, plus `.<obligation>` for a separate slot: the owner's root name or the world for (a), the obligation the catalog names for (b), `refusal` for (c). Never a file, class or function name; no digest suffixes. A test serving several slots carries one tag per slot.
 - **Carriers.** Tag at the coarsest correct carrier: a module tag only when every node of the file belongs to that one slot, else a class or function tag.
@@ -150,7 +151,7 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
 **Slot delta report** (`slot_delta.py`, BL-182 AP-10). Diagnostic only.
 - **Purpose.** Tests inside a slot are Product-owned and freely reorganizable (PL ruling), so a membership loss inside a slot is not refused. This report makes it visible for Product review. It authorizes nothing, blocks nothing, writes nothing into the Product, and no planner, execution or integration path calls it (`tests/quality/test_slot_delta.py` pins that nothing else imports it). The only blocking rule stays `SLOT_EMPTY`.
 - **Invocation** (from `<DevInfraRoot>`):
-  `.venv/Scripts/python.exe -m gepetto_devinfra.quality.slot_delta --product-root <root> --python <root>/.venv/Scripts/python.exe --base <commit> --json <out.json> [--base-python <python>] [--scratch <dir>]`
+  `.venv/Scripts/python.exe -m os_devinfra.quality.slot_delta --product-root <root> --python <root>/.venv/Scripts/python.exe --base <commit> --json <out.json> [--base-python <python>] [--scratch <dir>]`
   - Prints the human summary on stdout and writes the JSON (`gepetto.slot_delta/1`, sorted keys and lists, byte-identical on a rerun) atomically to `--json`.
   - Exit 0 for every completed report, whatever it contains. Exit 2, with `slot_delta: no report: <reason>` on stderr and no JSON written, when either inventory or the base checkout cannot be produced.
 - **What it compares.** The candidate is the Product root as it stands: HEAD, index and worktree, collected by `consumer_nodes.collect_inventory`. The base is the `--base` commit. Both are full inventories, collected with `admit_undefined=True` so that an undefined but well-formed slot id is reported rather than refused. Every one of the defined slots (`proof_slots.SLOTS`: C1's and every `catalog_slots.SLOT_ROWS` row) is covered, whatever its cohort mode. A tag slot's members are the nodes tagged with it. A root slot's members are every collected node of its world under its root, as `proof_slots` resolves them. Node test files are members by their header (`node:<path>`). Python nodes are `<world>:<node id>`.
@@ -174,12 +175,12 @@ Focused verification entrypoints (run only under an authorized envelope):
 `tests/quality/test_pre_activation_qualification.py` and `test_e2_tier_b.py`. Local
 observation/reporting has its
 separate operational reference in
-`gepetto_devinfra/test_justification/FACT_SHEET.md` and methodology in
+`os_devinfra/test_justification/FACT_SHEET.md` and methodology in
 `docs/TEST_JUSTIFICATION.md`.
 
 ## Source and generated-map boundary
 
-The product owns `Gepetto/E3/quality/catalog_consumers.json`; DevInfra owns its generator and the generated `docs/quality/CATALOG_MAP.md`. `consumer_map --product-root <product> --product-python <canonical-python> --check` verifies without writing; only explicit `--write` permits output. `--output` alone is not write authority. The planner refuses stale candidate maps (`CONSUMER_MAP_STALE`) and incomplete plans (`PLAN_INCOMPLETE`). §2 lists canonical sources; §4 owns algorithm details. The quality engine is `gepetto_devinfra.quality`, executed from the verified selected export rather than an old product extraction or mutable checkout.
+The product owns `os_organism/E3/quality/catalog_consumers.json`; DevInfra owns its generator and the generated `docs/quality/CATALOG_MAP.md`. `consumer_map --product-root <product> --product-python <canonical-python> --check` verifies without writing; only explicit `--write` permits output. `--output` alone is not write authority. The planner refuses stale candidate maps (`CONSUMER_MAP_STALE`) and incomplete plans (`PLAN_INCOMPLETE`). §2 lists canonical sources; §4 owns algorithm details. The quality engine is `os_devinfra.quality`, executed from the verified selected export rather than an old product extraction or mutable checkout.
 
 ---
 
@@ -204,7 +205,7 @@ exactly `T1`/`T2`/`T3` (`contracts.py:289`), `plan_development` sets only the fi
 |---|---|---|
 | **Catalog** | `catalog.py:592` `representative_catalog(ctx)` | Families, triggers, members, provider contexts, owner boundaries, irrelevant surfaces. Assembled in-process from eight modules (`catalog.py:594-606`); there is no catalog file to read. |
 | **Ownership inventory** | `Gepetto/E3/devtools/ownership_inventory.json` | The declared debt of nodes no Family claims. Hand-edited by design, shrink-only. |
-| **Generated maps** | `Gepetto/E3/quality/catalog_consumers.json`, `docs/quality/CATALOG_MAP.md` | Generated, never hand-edited: `python -m gepetto_devinfra.quality.consumer_map --product-root <product> --product-python <canonical-python> --check` and `python -m gepetto_devinfra.quality.catalog_map --product-root <product> --product-python <canonical-python> --write`; each is regenerated and compared by its parity test (`tests/quality/test_consumer_map.py::TestMapFreshness` and the planner map-freshness checks (the former `dev.consumer_map_parity` Family is retired); `tests/quality/test_catalog_map.py`, Family `dev.catalog_map_consistency`). |
+| **Generated maps** | `os_organism/E3/quality/catalog_consumers.json`, `docs/quality/CATALOG_MAP.md` | Generated, never hand-edited: `python -m os_devinfra.quality.consumer_map --product-root <product> --product-python <canonical-python> --check` and `python -m os_devinfra.quality.catalog_map --product-root <product> --product-python <canonical-python> --write`; each is regenerated and compared by its parity test (`tests/quality/test_consumer_map.py::TestMapFreshness` and the planner map-freshness checks (the former `dev.consumer_map_parity` Family is retired); `tests/quality/test_catalog_map.py`, Family `dev.catalog_map_consistency`). |
 | **Timing store** | `<TempRoot>\gepetto-gate-timing\gate-timing.sqlite3` (`gate_timing.py::store_path`) | Rolling gate cost. **Diagnostic** — its only gate-relevant use is the provider **timeout** bound (§5). |
 
 The catalog is content-addressed: `catalog.digest` feeds the ChangeSet, the plan and
@@ -380,10 +381,10 @@ existing plan are unchanged.
   - Run the lane's canonical interpreter (`<lane>\.venv\Scripts\python.exe`).
   - Set `PYTHONPATH=<export>` only. `<export>` is the verified selected export,
     `<git common dir>\gepetto-devinfra\<revision>`; it is the `export` field of
-    `python -m gepetto_devinfra.revisions resolve --repo-root <lane>`. The engine
+    `python -m os_devinfra.revisions resolve --repo-root <lane>`. The engine
     refuses to execute from anywhere else, the mutable checkout included
     (`EXECUTED_EXPORT_MISMATCH`, `EXECUTED_MODULE_ORIGIN_MISMATCH`).
-  - Set `GEPETTO_PRODUCT_ROOT=<lane>`. Plan creation asks the executing export for
+  - Set `OS_DEVINFRA_PRODUCT_ROOT=<lane>`. Plan creation asks the executing export for
     its identity and refuses `PRODUCT_ROOT_REQUIRED` without it.
   - Set `PYTHONDONTWRITEBYTECODE=1`. Bytecode written into the export breaks its
     content check (`EXPORT_CONTENT_MISMATCH`).
@@ -395,11 +396,11 @@ existing plan are unchanged.
 
          import sys
          from pathlib import Path
-         from gepetto_devinfra.quality.catalog import candidate_catalog
-         from gepetto_devinfra.quality.contracts import ExecutionContext, PrivilegeLevel, serialize
-         from gepetto_devinfra.quality.planner import (
+         from os_devinfra.quality.catalog import candidate_catalog
+         from os_devinfra.quality.contracts import ExecutionContext, PrivilegeLevel, serialize
+         from os_devinfra.quality.planner import (
              committed_consumer_map, plan_committed_range, plan_notes)
-         from gepetto_devinfra.quality.source import collect_committed_changeset
+         from os_devinfra.quality.source import collect_committed_changeset
 
          lane, base, tip, out, lane_id, owner = Path(sys.argv[1]).resolve(), *sys.argv[2:7]
          py = Path(sys.executable).resolve()
@@ -559,7 +560,7 @@ and a real trigger — would never be seen as triggered.
    owner → `UNMAPPED_CHANGED_PATH` → GLOBAL.
 
 **The consumer map and closure** (`planner.py::consumer_closure`). `catalog_consumers.json`
-is generated by `python -m gepetto_devinfra.quality.consumer_map --product-root <product> --product-python <canonical-python> --check` from the tracked
+is generated by `python -m os_devinfra.quality.consumer_map --product-root <product> --product-python <canonical-python> --check` from the tracked
 and non-ignored untracked Python files, the ownership inventory and both world venvs, and
 it is never hand-edited. It is a `catalog_*` file: regenerating it is a
 `CATALOG_CHANGE` — **except** a measured diff confined to test modules' own edges
@@ -650,14 +651,14 @@ bounded.
 | `CATALOG` | `catalog.py`, `catalog/…`, `catalog_*` | `CATALOG_CHANGE` + D26 sweep (`catalog_consumers.json`: bounded for a measured tests-only diff) |
 | `BOUNDED` | `tests/**` except `conftest.py`; `FACT_SHEET.md`; `CATALOG_MAP.md`; `gate_timing.py` (diagnostic, cannot alter a receipt) | the Families whose bounding trigger matches or whose required member runs the path, plus any `**/<glob>` Family matching it (the two documents keep rules 1/3) |
 | `DIGEST_BOUND` | `worlds.py` | bounded as above while the catalog digest is unchanged, else `CATALOG_CHANGE` |
-| `UNKNOWN` | anything else: `__init__`, `identity`, `source`, `node_test`, `member_coverage`, `gepetto_node_trace`, `tests/**/conftest.py`, any new module | `SHARED_GLOBAL_SURFACE` (fail-closed) |
+| `UNKNOWN` | anything else: `__init__`, `identity`, `source`, `node_test`, `member_coverage`, `os_node_trace`, `tests/**/conftest.py`, any new module | `SHARED_GLOBAL_SURFACE` (fail-closed) |
 
 The bounded branch selects the naming Families **regardless of their declared edge**:
 `dev.quality_engine_core` and `dev.quality_catalog` declare INCOMPLETE/GLOBAL because the
 machinery and the catalog can change what every trigger means, and those paths keep
 their GLOBAL through rule 5. "Digest unchanged" is decided from the changeset: the map
 pins the map-context policy catalog digest (`Catalog policy digest (map context)` in `CATALOG_MAP.md`, rendered from `catalog.policy_catalog`;
-rendered by `gepetto_devinfra/quality/catalog_map.py`, refused stale by `tests/quality/test_catalog_map.py`), so a
+rendered by `os_devinfra/quality/catalog_map.py`, refused stale by `tests/quality/test_catalog_map.py`), so a
 digest move cannot land without `CATALOG_MAP.md` in the same change. `worlds.py` beside a
 changed `CATALOG_MAP.md`, or with no selected member running `test_catalog_map.py`, is
 `CATALOG_CHANGE`. `Gepetto/E3/devtools/dep_surface.py`, which also feeds the digest, is
@@ -717,7 +718,7 @@ runs in its own uv world; one exists: `Gepetto/E3/assessment` (own
 `pyproject.toml`/`uv.lock`/`.python-version`/`.venv`). A world is a **provider**
 (`pytest_assessment`, member prefix `pytest-assessment:`) whose catalog context is the
 root context with `interpreter_identity` derived from the root interpreter's location
-(`<X>\.venv\Scripts\python.exe` → `<X>\Gepetto\E3\assessment\.venv\Scripts\python.exe`;
+(`<X>\.venv\Scripts\python.exe` → `<X>\os_organism\E3\assessment\.venv\Scripts\python.exe`;
 each lane therefore binds its own world venv). The executor always runs in the root
 world; a world batch's interpreter is **measured**
 (`execution.py::measure_world_identity`, via `world_batch_context`) and must equal the
@@ -794,8 +795,8 @@ before/after, so a write is attributed to exactly the batch that made it. There 
 switch. `ProviderOutcome` is closed: `PASS` / `FAIL` / `EXECUTION_ERROR`
 (`contracts.py:315-318`).
 
-**Member coverage.** Every pytest-family batch runs with the `gepetto_devinfra.quality.gepetto_node_trace` plugin
-(`TRACE_OPTION = --gepetto-node-trace`, `TRACE_SCHEMA = gepetto-node-trace-v4`). The v4
+**Member coverage.** Every pytest-family batch runs with the `os_devinfra.quality.os_node_trace` plugin
+(`TRACE_OPTION = --os-node-trace`, `TRACE_SCHEMA = gepetto-node-trace-v4`). The v4
 trace carries outcome **and** duration per reported node, plus `unrun` (collected, never
 reported) and `deselected` (removed by `-m`/`--deselect`, with the marker names each node
 carried); `load_node_trace` fails closed on any shape that is not exactly v4 — an older
@@ -913,12 +914,12 @@ reference supplies no binaries. Setup: `uv run python -B tools/fetch_dev_binarie
 offline verification: append `--check`. Payload names, hashes and layout are unchanged.
 
 **The one temp root (BL-203).** The gate and support data DevInfra keeps — the wrapper's
-basetemps, node traces, the T3 archive, the timing store — live under one root, resolved by one rule in one place — `gepetto_devinfra/quality/temp_root.py`
+basetemps, node traces, the T3 archive, the timing store — live under one root, resolved by one rule in one place — `os_devinfra/quality/temp_root.py`
 `resolve_temp_root` (`:103`) — and restated for the wrapper, which runs before any
 interpreter is proven, as `Resolve-DevInfraTempRoot` (`tools/lane-exec.ps1:619`, admission
 twin `Test-DevInfraTempRootValue` `:573`, link walk `Resolve-PhysicalPath` `:544`). In this
 order: an **explicit call argument** (`lane-exec -BasetempRoot`, an executor's
-`state_temp_base`), else the environment variable **`GEPETTO_DEVINFRA_TEMP_ROOT`**, else the
+`state_temp_base`), else the environment variable **`OS_DEVINFRA_TEMP_ROOT`**, else the
 **system temp directory**. A configured value — argument or variable — is admitted only
 when it is non-empty, absolute, an existing directory, and outside the DevInfra tool root,
 every `.git` directory and every Git checkout (a lane is a worktree), judged on the
@@ -1054,7 +1055,7 @@ An up-to-date store is opened without taking the write lock, and the history rea
 
 ## 8. Verification
 
-**DevInfra self-tests.** They run in parallel by default (`-n auto` in `addopts`). Pass `-n 0` for a single node or a handful of tests: worker start-up costs several times more than it saves there. `--pdb` forces zero workers by itself. `GEPETTO_DEVINFRA_PYTEST_TEMP` is not required. Run directly under the DevInfra environment, never recursively through the productive gate controller. `GEPETTO_DEVINFRA_PYTEST_TEMP` may point to an absolute antivirus-excluded self-test root: `tests/conftest.py` redirects only the default basetemp, never an explicit `--basetemp`, and does not change `TEMP`/`TMP`. Child bytecode output is disabled to protect verified exports. Self-test timing files live outside basetemp: complete suite runs advance `current.xml`/`previous.xml`; partial runs update `partial.xml`. `GEPETTO_DEVINFRA_TIMING_ORDER=off` disables longest-first scheduling. Source: `tests/conftest.py`.
+**DevInfra self-tests.** They run in parallel by default (`-n auto` in `addopts`). Pass `-n 0` for a single node or a handful of tests: worker start-up costs several times more than it saves there. `--pdb` forces zero workers by itself. `OS_DEVINFRA_PYTEST_TEMP` is not required. Run directly under the DevInfra environment, never recursively through the productive gate controller. `OS_DEVINFRA_PYTEST_TEMP` may point to an absolute antivirus-excluded self-test root: `tests/conftest.py` redirects only the default basetemp, never an explicit `--basetemp`, and does not change `TEMP`/`TMP`. Child bytecode output is disabled to protect verified exports. Self-test timing files live outside basetemp: complete suite runs advance `current.xml`/`previous.xml`; partial runs update `partial.xml`. `OS_DEVINFRA_TIMING_ORDER=off` disables longest-first scheduling. Source: `tests/conftest.py`.
 
 **Self-test admission:** `<GEPETTO_PM_HOME>\Core\Test_Strategy.md` is the sole Product/DevInfra admission and retirement authority. It forbids permanent tests of tests and handwritten catalog mirrors; Engine refusal tests use malformed inputs to prove Engine behavior. The existing DevInfra self-test inventory is subject to the same first-fail criteria, without special protection or committed counter-tests.
 
@@ -1109,8 +1110,8 @@ holds it.
   spawns: a test that drives real gate batches would have its children resolve the true
   `%TEMP%`, writing node traces and rows into the operator's timing store and evicting
   real rows from its window of 3. The fixture sets `TMPDIR`/`TEMP`/`TMP` as well, and
-  removes `GEPETTO_DEVINFRA_TEMP_ROOT` (BL-203), which would otherwise outrank the redirect;
-  `GEPETTO_DEVINFRA_PYTEST_TEMP` only places the session basetemp. A test whose subject is
+  removes `OS_DEVINFRA_TEMP_ROOT` (BL-203), which would otherwise outrank the redirect;
+  `OS_DEVINFRA_PYTEST_TEMP` only places the session basetemp. A test whose subject is
   the true root opts out by requesting `real_temp_root` (the production-resolved root; it
   computes paths there and writes nothing).
 - **A Family's declared fallback owner must be an owner `owner_for_path` can return for
@@ -1177,11 +1178,11 @@ The map is `docs/quality/CATALOG_MAP.md`: every Family in the live catalog, one 
 each, grouped by owner, with its evidence category, observation scope, disposition, edge
 quality, fallback, trigger surface and declared property.
 
-It is **generated, never written** — `gepetto_devinfra/quality/catalog_map.py` renders it and
+It is **generated, never written** — `os_devinfra/quality/catalog_map.py` renders it and
 `tests/quality/test_catalog_map.py` regenerates it and refuses any difference — and it is
 therefore machine-consumed, so an edit to it is gated:
 
-    python -m gepetto_devinfra.quality.catalog_map --product-root <product> --product-python <canonical-python> --write
+    python -m os_devinfra.quality.catalog_map --product-root <product> --product-python <canonical-python> --write
 
 It lives in its own file so that this sheet can stay documentation-only
 (`planner.documentation_only`): a machine-consumed document keeps a dedicated oracle

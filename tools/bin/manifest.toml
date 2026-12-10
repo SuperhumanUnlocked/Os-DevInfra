@@ -8,7 +8,7 @@
 #
 # Every sha256 below was verified against the upstream release checksum file in
 # BL-120 AP-4 WO-a before the binary was ever executed. Runtime binaries do NOT
-# belong here -- they stay under Gepetto/EC/Tools/ (PL ruling 2026-09-10).
+# belong here -- they stay under os_organism/EC/Tools/ (PL ruling 2026-09-10).
 #
 # `linux_arm64_*` are audited pins that nothing reads yet -- fetch_dev_binaries.py
 # fetches the Windows x64 asset only. Provenance, not residue: do not drop as unused.

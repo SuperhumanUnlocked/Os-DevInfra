@@ -8,19 +8,19 @@ import sys
 
 import pytest
 
-from gepetto_devinfra import revisions
+from os_devinfra import revisions
 from tests import process_support
 from tests.test_revisions import candidate, git
 from tests.test_run_bindings import state
 
 
 def _catalog(context):
-    from gepetto_devinfra.quality.catalog import EvidenceCatalog, ProviderContext
-    from gepetto_devinfra.quality.contracts import (
+    from os_devinfra.quality.catalog import EvidenceCatalog, ProviderContext
+    from os_devinfra.quality.contracts import (
         EvidenceFamily, EvidenceMember, EvidenceCategory, ObservationScope,
         EdgeQuality, MemberRole, MemberDerivation,
     )
-    from gepetto_devinfra.quality.repository_policy import RepositorySelector, PRODUCT, DEVINFRA
+    from os_devinfra.quality.repository_policy import RepositorySelector, PRODUCT, DEVINFRA
     selector = 'tests/test_candidate_oracle.py'
     member = EvidenceMember('pytest:' + selector, 'pytest', MemberRole.ORACLE,
                             MemberDerivation.INDEPENDENT, True)
@@ -38,7 +38,7 @@ def _catalog(context):
 def oracle_case(candidate):
     source, _, product, common, payload = candidate
     # Copy only into the disposable Git source; the real export builder and guards run unchanged.
-    for name in ('gepetto_devinfra', 'tests', 'docs'):
+    for name in ('os_devinfra', 'tests', 'docs'):
         shutil.copytree(process_support._FIXTURE_SOURCE / name, source / name, dirs_exist_ok=True)
     for path in (process_support._FIXTURE_SOURCE / 'tools').iterdir():
         if path.is_file():
@@ -48,7 +48,7 @@ def oracle_case(candidate):
         "from pathlib import Path\n"
         "from tests.product_reference import reference\n"
         "from tests import process_support\n"
-        "from gepetto_devinfra import revisions\n"
+        "from os_devinfra import revisions\n"
         "def test_real_guard_and_candidate():\n"
         "    product=reference()\n"
         "    assert (product.root/'oracle-input.txt').read_text()=='changed candidate'\n"
@@ -76,7 +76,7 @@ def oracle_case(candidate):
 def _child(case, export, code, *args):
     source, product, common, python, selected = case
     env = dict(os.environ, PYTHONPATH=str(product) + os.pathsep + str(export),
-               PYTHONDONTWRITEBYTECODE='1', GEPETTO_PRODUCT_ROOT=str(product))
+               PYTHONDONTWRITEBYTECODE='1', OS_DEVINFRA_PRODUCT_ROOT=str(product))
     env.pop('PYTEST_ADDOPTS', None)
     return subprocess.run([str(python), '-B', '-c', code, *map(str, args)],
                           cwd=product, env=env, capture_output=True, text=True, timeout=180)
@@ -86,10 +86,10 @@ _PLAN_AND_EXECUTE = r"""
 import json,sys,shutil
 from pathlib import Path
 from tests.test_oracle_binding import _catalog
-from gepetto_devinfra.quality.contracts import ExecutionContext,PrivilegeLevel,EvidencePlan
-from gepetto_devinfra.quality.planner import plan_worktree
-from gepetto_devinfra.quality.source import collect_development_changeset
-from gepetto_devinfra.quality.execution import execute_plan_batch,validate_plan_satisfaction
+from os_devinfra.quality.contracts import ExecutionContext,PrivilegeLevel,EvidencePlan
+from os_devinfra.quality.planner import plan_worktree
+from os_devinfra.quality.source import collect_development_changeset
+from os_devinfra.quality.execution import execute_plan_batch,validate_plan_satisfaction
 root=Path.cwd(); output=Path(sys.argv[1]); mode=sys.argv[2]
 context=ExecutionContext('1',str(root),PrivilegeLevel.STANDARD,str(Path(sys.executable).resolve())+'|3.14','synthetic EX',True)
 catalog=_catalog(context)
@@ -121,7 +121,7 @@ def _guard(case, export, output):
     return _child(case, export, code,
         '-q', '-p', 'no:cacheprovider', '--basetemp', output,
         '--rootdir', product, '--confcutdir', Path(export)/'tests',
-        '--gepetto-product-oracle', '--product-root', product, '--product-python', python,
+        '--os-product-oracle', '--product-root', product, '--product-python', python,
         Path(export)/'tests/test_candidate_oracle.py')
 
 
@@ -190,8 +190,8 @@ def test_plan_a_refused_when_executed_under_activated_b(oracle_case,tmp_path):
 ])
 def test_catalog_coverage_requires_the_declared_world_and_live_node(tmp_path,monkeypatch,node,outcome,reason):
     from types import SimpleNamespace
-    from gepetto_devinfra.quality import member_coverage as coverage
-    from gepetto_devinfra.quality.contracts import ExecutionContext,PrivilegeLevel,MemberRef,ProviderOutcome,ContractError
+    from os_devinfra.quality import member_coverage as coverage
+    from os_devinfra.quality.contracts import ExecutionContext,PrivilegeLevel,MemberRef,ProviderOutcome,ContractError
     context=ExecutionContext(None,None,PrivilegeLevel.STANDARD,str(sys.executable)+'|3.14','unit EX',True)
     catalog=_catalog(context)
     family=catalog.families[0]

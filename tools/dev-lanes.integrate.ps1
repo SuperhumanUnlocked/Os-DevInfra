@@ -324,7 +324,7 @@ function Cmd-Prepare {
     if ($Orchestrated) { return $EXIT_OK }
     Write-Host "phase: $PHASE_INTEGRATING" -ForegroundColor Cyan
     Write-Host ""
-    Write-Host "Next: execute each printed T3 batch with 'python -m gepetto_devinfra.quality.integration execute'," -ForegroundColor Gray
+    Write-Host "Next: execute each printed T3 batch with 'python -m os_devinfra.quality.integration execute'," -ForegroundColor Gray
     Write-Host "      assemble receipts with the integration 'assemble' command, then verify the bundle." -ForegroundColor Gray
     return $EXIT_OK
 }

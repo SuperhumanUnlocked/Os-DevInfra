@@ -12,13 +12,13 @@ import subprocess
 
 import pytest
 
-from gepetto_devinfra.quality import slot_delta
-from gepetto_devinfra.quality.consumer_nodes import (
+from os_devinfra.quality import slot_delta
+from os_devinfra.quality.consumer_nodes import (
     CandidateInventory,
     InventoryNode,
     NodeTestFile,
 )
-from gepetto_devinfra.quality.proof_slots import (
+from os_devinfra.quality.proof_slots import (
     ROOT_SLOT,
     SLOTS,
     TAG_SLOT,
@@ -49,25 +49,25 @@ def changed(result):
     return {s["slot"]: (s["removed"], s["added"], s["flags"]) for s in result["slots"]}
 
 
-A = ("root", "Gepetto/ui/tests/test_a.py::test_a", (TAG.id,), False)
-B = ("root", "Gepetto/ui/tests/test_a.py::test_b", (TAG.id,), False)
+A = ("root", "os_organism/ui/tests/test_a.py::test_a", (TAG.id,), False)
+B = ("root", "os_organism/ui/tests/test_a.py::test_b", (TAG.id,), False)
 
 
 def test_an_unchanged_candidate_is_an_empty_delta():
-    same = inventory(A, B, ("root", "Gepetto/config/tests/test_c.py::test_c", (), False),
-                     node=[("Gepetto/EC/ui/js/a.test.js", (NODE.id,))])
+    same = inventory(A, B, ("root", "os_organism/config/tests/test_c.py::test_c", (), False),
+                     node=[("os_organism/EC/ui/js/a.test.js", (NODE.id,))])
     assert delta(same, same) == {"slots": [], "nodes_lost_all_tags": [], "nodes_gained_first_tag": [],
                                  "undefined_slots": {"base": {}, "candidate": {}}}
 
 
 def test_an_added_and_a_deleted_node_are_listed_by_node_id():
-    c = ("root", "Gepetto/ui/tests/test_a.py::test_c", (TAG.id,), False)
+    c = ("root", "os_organism/ui/tests/test_a.py::test_c", (TAG.id,), False)
     assert changed(delta(inventory(A, B), inventory(A, c))) == {
         TAG.id: (["root:" + B[1]], ["root:" + c[1]], [])}
 
 
 def test_a_rename_is_one_removal_plus_one_addition():
-    moved = ("root", "Gepetto/ui/tests/test_moved.py::test_a", (TAG.id,), False)
+    moved = ("root", "os_organism/ui/tests/test_moved.py::test_a", (TAG.id,), False)
     result = delta(inventory(A, B), inventory(moved, B))
     assert changed(result) == {TAG.id: (["root:" + A[1]], ["root:" + moved[1]], [])}
     # Neither side of a rename is "the same node", so no tag gain or loss is claimed.
@@ -104,7 +104,7 @@ def test_one_node_turning_tier_b_in_a_runnable_slot_is_no_tier_change():
 
 
 def test_a_node_kept_on_both_sides_that_loses_or_gains_all_tags_is_listed():
-    plain = ("root", "Gepetto/ui/tests/test_a.py::test_p", (), False)
+    plain = ("root", "os_organism/ui/tests/test_a.py::test_p", (), False)
     result = delta(inventory(A, plain), inventory(A[:2] + ((), False), plain[:2] + ((SECOND_TAG.id,), False)))
     assert result["nodes_lost_all_tags"] == ["root:" + A[1]]
     assert result["nodes_gained_first_tag"] == ["root:" + plain[1]]
@@ -121,29 +121,29 @@ def test_undefined_slot_ids_are_reported_per_side_and_never_as_slots():
 
 
 def test_a_root_slot_holds_every_node_of_its_world_under_its_root_untagged():
-    inside = ("root", "Gepetto/config/tests/test_c.py::test_c", (), False)
-    other_world = ("assessment", "Gepetto/config/tests/test_c.py::test_c", (), False)
-    beside = ("root", "Gepetto/configuration/tests/test_c.py::test_c", (), False)
+    inside = ("root", "os_organism/config/tests/test_c.py::test_c", (), False)
+    other_world = ("assessment", "os_organism/config/tests/test_c.py::test_c", (), False)
+    beside = ("root", "os_organism/configuration/tests/test_c.py::test_c", (), False)
     (entry,) = delta(inventory(), inventory(inside, other_world, beside))["slots"]
     assert (entry["slot"], entry["added"], entry["kind"]) == (ROOT.id, ["root:" + inside[1]], ROOT_SLOT)
 
 
 def test_node_test_files_are_members_by_their_header():
-    result = delta(inventory(node=[("Gepetto/EC/ui/js/a.test.js", (NODE.id,))]),
-                   inventory(node=[("Gepetto/EC/ui/js/a.test.js", ())]))
-    assert changed(result) == {NODE.id: (["node:Gepetto/EC/ui/js/a.test.js"], [], ["became_empty"])}
-    assert result["nodes_lost_all_tags"] == ["node:Gepetto/EC/ui/js/a.test.js"]
+    result = delta(inventory(node=[("os_organism/EC/ui/js/a.test.js", (NODE.id,))]),
+                   inventory(node=[("os_organism/EC/ui/js/a.test.js", ())]))
+    assert changed(result) == {NODE.id: (["node:os_organism/EC/ui/js/a.test.js"], [], ["became_empty"])}
+    assert result["nodes_lost_all_tags"] == ["node:os_organism/EC/ui/js/a.test.js"]
 
 
 def test_every_defined_slot_is_covered():
-    nodes = [("root", f"Gepetto/x/tests/test_{i}.py::test", (s.id,), False)
+    nodes = [("root", f"os_organism/x/tests/test_{i}.py::test", (s.id,), False)
              for i, s in enumerate(SLOTS) if s.kind == TAG_SLOT]
     result = slot_delta.compare(inventory(), inventory(*nodes), SLOTS)
     assert {s["slot"] for s in result["slots"]} == {s.id for s in SLOTS if s.kind == TAG_SLOT}
 
 
 def test_the_delta_is_ordered_whatever_the_inventory_order():
-    nodes = [A, B, ("root", "Gepetto/ui/tests/test_0.py::test", (OTHER.id, TAG.id), False)]
+    nodes = [A, B, ("root", "os_organism/ui/tests/test_0.py::test", (OTHER.id, TAG.id), False)]
     forward = delta(inventory(), inventory(*nodes))
     assert forward == delta(inventory(), inventory(*reversed(nodes)))
     assert [s["slot"] for s in forward["slots"]] == sorted(s["slot"] for s in forward["slots"])
@@ -152,23 +152,23 @@ def test_the_delta_is_ordered_whatever_the_inventory_order():
 
 # -- The command on a disposable Product universe --------------------------------
 
-LEDGER = "Gepetto/ui/tests/test_ledger.py"
-CONFIG = "Gepetto/config/tests/test_config.py"
-UI_NODE = "Gepetto/EC/ui/js/panels/a.test.js"
+LEDGER = "os_organism/ui/tests/test_ledger.py"
+CONFIG = "os_organism/config/tests/test_config.py"
+UI_NODE = "os_organism/EC/ui/js/panels/a.test.js"
 UNIVERSE = {
-    "Gepetto/__init__.py": "",
+    "os_organism/__init__.py": "",
     "pytest.ini": ("[pytest]\nstrict_markers = true\nmarkers =\n"
-                   "    tier_b: T3 only\n    gepetto_proof(slot_id): proof slot membership\n"),
+                   "    tier_b: T3 only\n    os_organism_proof(slot_id): proof slot membership\n"),
     "pyproject.toml": '[project]\nname="slot-delta-disposable"\nversion="0"\n',
     "uv.lock": '[[package]]\nname="pytest"\nversion="' + pytest.__version__ + '"\n',
-    "Gepetto/E3/assessment/pyproject.toml": '[project]\nname="slot-delta-world"\nversion="0"\n',
-    "Gepetto/E3/assessment/uv.lock": '[[package]]\nname="pytest"\nversion="' + pytest.__version__ + '"\n',
-    "Gepetto/E3/assessment/tests/test_world.py": "def test_w(): pass\n",
+    "os_organism/E3/assessment/pyproject.toml": '[project]\nname="slot-delta-world"\nversion="0"\n',
+    "os_organism/E3/assessment/uv.lock": '[[package]]\nname="pytest"\nversion="' + pytest.__version__ + '"\n',
+    "os_organism/E3/assessment/tests/test_world.py": "def test_w(): pass\n",
     ".gitignore": ".venv/\n__pycache__/\n*.pyc\n",
-    LEDGER: ('import pytest\npytestmark = pytest.mark.gepetto_proof("ec_ui.ledger.wiring")\n'
+    LEDGER: ('import pytest\npytestmark = pytest.mark.os_organism_proof("ec_ui.ledger.wiring")\n'
              "def test_kept(): pass\ndef test_renamed(): pass\n"),
     CONFIG: "def test_c(): pass\n",
-    UI_NODE: "// @gepetto-proof ec_ui.behavior.oracle\n'use strict';\n",
+    UI_NODE: "// @os-organism-proof ec_ui.behavior.oracle\n'use strict';\n",
 }
 
 
@@ -211,7 +211,7 @@ def test_the_command_reports_a_staged_candidate_against_its_base_without_touchin
     (root / LEDGER).write_text(text.replace("test_renamed", "test_renamed_now") + "def test_added(): pass\n",
                                encoding="utf-8")
     (root / CONFIG).write_text("import pytest\n@pytest.mark.tier_b\ndef test_c(): pass\n"
-                               '@pytest.mark.gepetto_proof("zz.undefined.slot")\ndef test_d(): pass\n',
+                               '@pytest.mark.os_organism_proof("zz.undefined.slot")\ndef test_d(): pass\n',
                                encoding="utf-8")
     (root / UI_NODE).unlink()
     git(root, "add", "-A")

@@ -51,8 +51,8 @@ def test_hook_self_test_writes_no_audit_log_on_master_with_break_glass(lane: Dri
     result = lane.run_dev_lanes(
         "preflight", "-Branch", TARGET,
         env_extra={
-            "GEPETTO_MASTER_GUARD": "break-glass",
-            "GEPETTO_MASTER_GUARD_REASON": "drill",
+            "OS_DEVINFRA_MASTER_GUARD": "break-glass",
+            "OS_DEVINFRA_MASTER_GUARD_REASON": "drill",
         },
     )
     text = _output(result)

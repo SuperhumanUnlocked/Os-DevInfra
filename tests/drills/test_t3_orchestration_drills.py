@@ -46,7 +46,7 @@ OWNER = "EX1"
 # A path whose Family has complete triggers and no elevated member, so the plan
 # it derives carries exactly one STANDARD batch: the case where the whole ladder
 # runs in one invocation because there is nothing to hand off.
-MAPPED_SURFACE = "Gepetto/E3/devtools/provenance.py"
+MAPPED_SURFACE = "os_organism/E3/devtools/provenance.py"
 # Anything the catalog does not map broadens to the GLOBAL fallback, which does
 # pull in the one elevated member -- the case the handoff exists for.
 UNMAPPED_SURFACE = "unmapped-lane-change.txt"

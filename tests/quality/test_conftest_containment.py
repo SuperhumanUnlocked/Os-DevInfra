@@ -4,7 +4,7 @@ A conftest acts on the tests under its own directory. When a complete owner's
 boundary holds that whole directory, the owner's containment already executes
 every node the file can reach, because completeness is the promise that nothing
 collected under the prefix is unowned. Measured before the rule:
-`Gepetto/M2/tests/conftest.py` planned GLOBAL over 96 Families under a boundary
+`os_organism/M2/tests/conftest.py` planned GLOBAL over 96 Families under a boundary
 declared complete (its partition test was retired at BL-182 WO-11-B).
 
 Everything that cannot be shown contained keeps the old answer, and each such
@@ -13,7 +13,7 @@ be exactly the surface this module is about.
 """
 
 from __future__ import annotations
-from gepetto_devinfra.quality.repository_policy import product_catalog
+from os_devinfra.quality.repository_policy import product_catalog
 from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import interpreter_identity, reference
@@ -24,7 +24,7 @@ import pytest
 
 from tests.quality import PYTHON_CHANGE_FAMILIES, owner_sweep_family_ids
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ChangeSet,
     EvidenceCatalog,
@@ -37,16 +37,16 @@ from gepetto_devinfra.quality import (
     digest_content,
     plan_development,
 )
-from gepetto_devinfra.quality.catalog import OwnerBoundary
-from gepetto_devinfra.quality.member_coverage import member_selector
+from os_devinfra.quality.catalog import OwnerBoundary
+from os_devinfra.quality.member_coverage import member_selector
 from tests.catalog_support import offline_catalog
 
-M2_CONFTEST = "Gepetto/M2/tests/conftest.py"
-REGISTRY_CONFTEST = "Gepetto/EC/registry/tests/conftest.py"
+M2_CONFTEST = "os_organism/M2/tests/conftest.py"
+REGISTRY_CONFTEST = "os_organism/EC/registry/tests/conftest.py"
 # BL-147 AP-2: S1 earned `complete=True`, so its conftest is contained too.
-S1_CONFTEST = "Gepetto/EC/file_service/tests/conftest.py"
+S1_CONFTEST = "os_organism/EC/file_service/tests/conftest.py"
 # BL-152 shape: a new package ships its own conftest.
-NEW_M2_CONFTEST = "Gepetto/M2/newpkg/tests/conftest.py"
+NEW_M2_CONFTEST = "os_organism/M2/newpkg/tests/conftest.py"
 
 # BL-147 AP-1b: a GLOBAL plan runs the Assessment world in its own batch.
 GLOBAL_PROVIDERS = {"full_pytest", "node_test", "pytest_assessment"}
@@ -122,7 +122,7 @@ class TestCompleteOwnerContains:
         (M2_CONFTEST, "M2", ChangeKind.DELETED),
         (REGISTRY_CONFTEST, "EC.Registry", ChangeKind.MODIFIED),
         (S1_CONFTEST, "S1", ChangeKind.MODIFIED),
-        ("Gepetto/E3/devtools/tests/conftest.py", "E3.DevTools", ChangeKind.MODIFIED),
+        ("os_organism/E3/devtools/tests/conftest.py", "E3.DevTools", ChangeKind.MODIFIED),
     ))
     def test_the_owner_contains_it(self, catalog, path, owner, kind):
         boundary = catalog.boundary(owner)
@@ -201,8 +201,8 @@ class TestEverythingElseStaysGlobal:
         assert_global(catalog, plan(catalog, path), path, ReasonCode.GLOBAL_TEST_INFRA_CHANGE)
 
     @pytest.mark.parametrize("path", (
-        "Gepetto/Epoptis/dependency_reporting/tests/conftest.py",
-        "Gepetto/Epoptis/dependency_reporting/live_tests/conftest.py",
+        "os_organism/Epoptis/dependency_reporting/tests/conftest.py",
+        "os_organism/Epoptis/dependency_reporting/live_tests/conftest.py",
     ))
     def test_a_conftest_under_an_incomplete_owner(self, catalog, path):
         owner = catalog.owner_for_path(path)
@@ -210,7 +210,7 @@ class TestEverythingElseStaysGlobal:
         assert_global(catalog, plan(catalog, path), path, ReasonCode.GLOBAL_TEST_INFRA_CHANGE)
 
     def test_the_quality_package_keeps_its_own_reason(self, catalog):
-        path = "Gepetto/E3/quality/tests/conftest.py"
+        path = "os_organism/E3/quality/tests/conftest.py"
         result = plan(catalog, path)
         assert result.requested_gate is GateLevel.T2
         assert set(result.family_ids) == {family.id for family in product_catalog(catalog).families}
@@ -221,13 +221,13 @@ class TestEverythingElseStaysGlobal:
         below the conftest, so a nested foreign prefix sweeps."""
         donor = catalog.family("m2.action_vocabulary")
         nested = replace(donor, id="nested.fixture", owner="Nested",
-                         triggers=("Gepetto/M2/tests/nested/**",))
+                         triggers=("os_organism/M2/tests/nested/**",))
         extended = fixture_catalog(
             catalog.schema_version,
             catalog.families + (nested,),
             catalog.provider_contexts,
             catalog.owner_boundaries + (OwnerBoundary(
-                "Nested", ("Gepetto/M2/tests/nested/",), ("nested.fixture",), (), True,
+                "Nested", ("os_organism/M2/tests/nested/",), ("nested.fixture",), (), True,
             ),),
             catalog.irrelevant_surfaces,
             catalog.machine_consumed_documents,

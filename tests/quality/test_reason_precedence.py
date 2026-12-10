@@ -9,7 +9,7 @@ as the primary reason, still produces the plan shape it always did.
 """
 
 from __future__ import annotations
-from gepetto_devinfra.quality.repository_policy import product_catalog
+from os_devinfra.quality.repository_policy import product_catalog
 from tests.catalog_fixture import fixture_catalog
 
 from tests.product_reference import reference
@@ -19,7 +19,7 @@ import itertools
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ContractError,
     EvidenceCatalog,
@@ -30,9 +30,9 @@ from gepetto_devinfra.quality import (
     ReasonCode,
     plan_development,
 )
-from gepetto_devinfra.quality import planner
-from gepetto_devinfra.quality.integration import IntegrationPolicy, plan_integration
-from gepetto_devinfra.quality.planner import (
+from os_devinfra.quality import planner
+from os_devinfra.quality.integration import IntegrationPolicy, plan_integration
+from os_devinfra.quality.planner import (
     SHAPE_CONTAINMENT_OR_GLOBAL,
     SHAPE_GLOBAL,
     SHAPE_OMISSION,
@@ -120,14 +120,14 @@ class TestEffectiveOrderIsTheTable:
         assert resolve_primary(reversed(codes)) == (codes[0], tuple(codes[1:]))
 
     @pytest.mark.parametrize(("path", "kind", "primary", "secondary"), (
-        ("Gepetto/E3/quality/catalog.py", ChangeKind.MODIFIED,
+        ("os_organism/E3/quality/catalog.py", ChangeKind.MODIFIED,
          ReasonCode.CATALOG_CHANGE, [ReasonCode.UNMAPPED_CHANGED_PATH]),
-        ("Gepetto/E3/quality/tests/conftest.py", ChangeKind.MODIFIED,
+        ("os_organism/E3/quality/tests/conftest.py", ChangeKind.MODIFIED,
          ReasonCode.SHARED_GLOBAL_SURFACE, [ReasonCode.GLOBAL_TEST_INFRA_CHANGE, ReasonCode.UNMAPPED_CHANGED_PATH]),
         # BL-147 AP-4 WO-4-C: the cross fallback resolves by consumer closure
         # (INCOMPLETE_EDGE), so SHARED_GLOBAL_SURFACE no longer contests these;
         # the structural prefix `EC/contracts/` still sweeps an added file.
-        ("Gepetto/EC/contracts/capability_manifest.py", ChangeKind.ADDED,
+        ("os_organism/EC/contracts/capability_manifest.py", ChangeKind.ADDED,
          ReasonCode.STRUCTURAL_EXPANSION, [ReasonCode.INCOMPLETE_EDGE]),
         (".gitignore", ChangeKind.MODIFIED,
          ReasonCode.GLOBAL_TEST_INFRA_CHANGE, [ReasonCode.UNMAPPED_CHANGED_PATH]),
@@ -145,15 +145,15 @@ class TestEffectiveOrderIsTheTable:
         assert codes_on(plan_of(supplemental, path), path) == (
             [ReasonCode.UNKNOWN_SEMANTIC_OWNER], [ReasonCode.UNMAPPED_CHANGED_PATH],
         )
-        bounding = mystery_catalog(catalog, "Gepetto/mystery/**")
-        path = "Gepetto/mystery/adapters/probe.py"
+        bounding = mystery_catalog(catalog, "os_organism/mystery/**")
+        path = "os_organism/mystery/adapters/probe.py"
         assert codes_on(plan_of(bounding, path, ChangeKind.ADDED), path) == (
             [ReasonCode.STRUCTURAL_EXPANSION], [ReasonCode.UNKNOWN_SEMANTIC_OWNER],
         )
 
     def test_the_table_decides_not_the_order_of_the_rules(self, catalog, monkeypatch):
         """Reverse the table and the same surface reports the other primary."""
-        path = "Gepetto/E3/quality/catalog.py"
+        path = "os_organism/E3/quality/catalog.py"
         assert codes_on(plan_of(catalog, path), path)[0] == [ReasonCode.CATALOG_CHANGE]
         reversed_rank = {code: -rank for code, rank in RANK.items()}
         monkeypatch.setattr(planner, "_REASON_RANK", reversed_rank)
@@ -164,9 +164,9 @@ class TestEffectiveOrderIsTheTable:
     def test_one_primary_per_surface_across_the_whole_catalog(self, catalog):
         """AC5 over a changeset touching a surface of every contested kind."""
         paths = (
-            "Gepetto/E3/quality/catalog.py", "Gepetto/E3/quality/tests/conftest.py",
-            "Gepetto/EC/file_service/identity_resolver.py", ".gitignore",
-            "Gepetto/M2/tests/conftest.py", "Gepetto/E3/__init__.py",
+            "os_organism/E3/quality/catalog.py", "os_organism/E3/quality/tests/conftest.py",
+            "os_organism/EC/file_service/identity_resolver.py", ".gitignore",
+            "os_organism/M2/tests/conftest.py", "os_organism/E3/__init__.py",
         )
         plan = plan_development(
             changeset(catalog, *(snapshot_entry(path) for path in paths)), catalog,
@@ -195,19 +195,19 @@ class TestEveryCodeKeepsItsShape:
     code DOES. Every code, as the primary, against the shape it always had."""
 
     def test_no_reason_is_bounded_t1(self, catalog):
-        plan = plan_of(catalog, "Gepetto/EC/bootstrap/lock.py")
+        plan = plan_of(catalog, "os_organism/EC/bootstrap/lock.py")
         assert plan.requested_gate is GateLevel.T1 and plan.reasons == ()
         assert set(plan.family_ids) < {family.id for family in product_catalog(catalog).families}
 
     @pytest.mark.parametrize(("path", "kind", "code"), (
-        ("Gepetto/E3/quality/catalog.py", ChangeKind.MODIFIED, ReasonCode.CATALOG_CHANGE),
-        ("Gepetto/E3/quality/planner.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
+        ("os_organism/E3/quality/catalog.py", ChangeKind.MODIFIED, ReasonCode.CATALOG_CHANGE),
+        ("os_organism/E3/quality/planner.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
         ("pytest.ini", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
-        ("Gepetto/new_area/adapters/test_new.py", ChangeKind.ADDED, ReasonCode.STRUCTURAL_EXPANSION),
+        ("os_organism/new_area/adapters/test_new.py", ChangeKind.ADDED, ReasonCode.STRUCTURAL_EXPANSION),
         # BL-147 AP-4 WO-4-C: the two package markers that stood here are
         # closure-bounded now (every consumer is run); a path nothing owns and
         # nothing consumes keeps each code's GLOBAL.
-        ("Gepetto/nowhere/unmapped_probe.txt", ChangeKind.MODIFIED,
+        ("os_organism/nowhere/unmapped_probe.txt", ChangeKind.MODIFIED,
          ReasonCode.UNMAPPED_CHANGED_PATH),
         ("tools/scc_production.ignore", ChangeKind.MODIFIED, ReasonCode.INCOMPLETE_EDGE),
     ))
@@ -217,13 +217,13 @@ class TestEveryCodeKeepsItsShape:
         assert_global(catalog, plan)
 
     def test_unknown_semantic_owner_sweeps(self, catalog):
-        custom = mystery_catalog(catalog, "Gepetto/mystery.py")
-        plan = plan_of(custom, "Gepetto/mystery.py")
-        assert codes_on(plan, "Gepetto/mystery.py")[0] == [ReasonCode.UNKNOWN_SEMANTIC_OWNER]
+        custom = mystery_catalog(catalog, "os_organism/mystery.py")
+        plan = plan_of(custom, "os_organism/mystery.py")
+        assert codes_on(plan, "os_organism/mystery.py")[0] == [ReasonCode.UNKNOWN_SEMANTIC_OWNER]
         assert_global(custom, plan)
 
     def test_incomplete_edge_under_a_complete_owner_contains(self, catalog):
-        path = "Gepetto/M2/tests/conftest.py"
+        path = "os_organism/M2/tests/conftest.py"
         plan = plan_of(catalog, path)
         assert codes_on(plan, path) == ([ReasonCode.INCOMPLETE_EDGE], [])
         assert_contained(catalog, plan, catalog.owner_for_path(path))
@@ -232,7 +232,7 @@ class TestEveryCodeKeepsItsShape:
         # The live product view carries no omissible Family since BL-163 AP-4.
         from tests.catalog_fixture import with_projected_hook_drills
         catalog = with_projected_hook_drills(catalog)
-        paths = ("Gepetto/EC/bootstrap/lock.py", "Gepetto/EC/bootstrap/tests/test_lock.py")
+        paths = ("os_organism/EC/bootstrap/lock.py", "os_organism/EC/bootstrap/tests/test_lock.py")
         plan = plan_integration(
             changeset(catalog, *(snapshot_entry(path) for path in paths)), catalog,
             hashlib.sha256(b"bl147-ap4").hexdigest(),
@@ -241,7 +241,7 @@ class TestEveryCodeKeepsItsShape:
         omitted = [r for r in plan.reasons if r.code is ReasonCode.DEVINFRA_ONLY_OMITTED]
         assert omitted
         full = next(batch for batch in plan.batches if batch.provider == "full_pytest")
-        from gepetto_devinfra.quality.repository_policy import PRODUCT
+        from os_devinfra.quality.repository_policy import PRODUCT
         expected={selector for reason in omitted for member in catalog.family(reason.affected_surface).members
                   if catalog.declaration(reason.affected_surface,'member',member.id).world==PRODUCT
                   for selector in catalog.declaration(reason.affected_surface,'member',member.id).product_selectors}
@@ -254,7 +254,7 @@ class TestEveryCodeKeepsItsShape:
 class TestSecondaryReasonsContract:
     @staticmethod
     def _plan(catalog, **overrides):
-        base = plan_of(catalog, "Gepetto/E3/quality/catalog.py")
+        base = plan_of(catalog, "os_organism/E3/quality/catalog.py")
         fields = dict(
             requested_gate=base.requested_gate, lifecycle=base.lifecycle,
             source_identity=base.source_identity, catalog_digest=base.catalog_digest,
@@ -281,21 +281,21 @@ class TestSecondaryReasonsContract:
     def test_a_forged_secondary_breaks_the_digest(self, catalog):
         value = self._plan(catalog).to_dict()
         value["secondary_reasons"] = [
-            {"affected_surface": "Gepetto/E3/quality/catalog.py", "code": "UNKNOWN_SEMANTIC_OWNER"}
+            {"affected_surface": "os_organism/E3/quality/catalog.py", "code": "UNKNOWN_SEMANTIC_OWNER"}
         ]
         with pytest.raises(ContractError, match="plan_digest"):
             EvidencePlan.from_dict(value)
 
     @pytest.mark.parametrize("secondary", (
         PlanReason(ReasonCode.INCOMPLETE_EDGE, "elsewhere.py"),
-        PlanReason(ReasonCode.CATALOG_CHANGE, "Gepetto/E3/quality/catalog.py"),
+        PlanReason(ReasonCode.CATALOG_CHANGE, "os_organism/E3/quality/catalog.py"),
     ))
     def test_a_secondary_needs_a_distinct_primary_on_its_surface(self, catalog, secondary):
         with pytest.raises(ContractError, match="no distinct primary"):
             self._plan(catalog, secondary_reasons=(secondary,))
 
     def test_two_primaries_on_one_surface_are_refused(self, catalog):
-        path = "Gepetto/E3/quality/catalog.py"
+        path = "os_organism/E3/quality/catalog.py"
         with pytest.raises(ContractError, match="each affected surface once"):
             self._plan(catalog, secondary_reasons=(), reasons=(
                 PlanReason(ReasonCode.CATALOG_CHANGE, path),
@@ -303,7 +303,7 @@ class TestSecondaryReasonsContract:
             ))
 
     def test_integration_carries_the_architectures_secondaries(self, catalog):
-        path = "Gepetto/E3/quality/catalog.py"
+        path = "os_organism/E3/quality/catalog.py"
         architecture = plan_of(catalog, path)
         t3 = plan_integration(
             changeset(catalog, snapshot_entry(path)), catalog,

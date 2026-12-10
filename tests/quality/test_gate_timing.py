@@ -11,8 +11,8 @@ from dataclasses import replace
 
 import pytest
 
-from gepetto_devinfra.quality import gate_timing as gate_timing_module
-from gepetto_devinfra.quality.gate_timing import (
+from os_devinfra.quality import gate_timing as gate_timing_module
+from os_devinfra.quality.gate_timing import (
     BASIS_CHANGED,
     MEASURED,
     NO_BASELINE,
@@ -133,7 +133,7 @@ class TestLocation:
         against this repo's own root, which is the worktree that would break.
         """
         repo_root = reference().root
-        assert (repo_root / "pyproject.toml").is_file() and (repo_root / "Gepetto").is_dir(), repo_root
+        assert (repo_root / "pyproject.toml").is_file() and (repo_root / "os_organism").is_dir(), repo_root
         assert repo_root not in store_path().parents, store_path()
 
 class TestWindow:
@@ -235,7 +235,7 @@ class TestBasis:
 
     def test_batch_form_is_part_of_the_fingerprint(self):
         base = dict(provider="full_pytest", members=[("f", "pytest:a.py")])
-        assert basis_fingerprint(**base, scope=("Gepetto",)) != basis_fingerprint(**base)
+        assert basis_fingerprint(**base, scope=("os_organism",)) != basis_fingerprint(**base)
         assert (
             basis_fingerprint(**base, deselected=("live",))
             != basis_fingerprint(**base, deselected=("live", "process"))
@@ -546,7 +546,7 @@ class TestReportCli:
 
         stub = _ShortRows()
         monkeypatch.setattr(
-            "gepetto_devinfra.quality.gate_timing._open_or_rebuild", lambda _path: stub
+            "os_devinfra.quality.gate_timing._open_or_rebuild", lambda _path: stub
         )
         with pytest.raises(ValueError):
             _cli(["--report", "--db", str(db)])

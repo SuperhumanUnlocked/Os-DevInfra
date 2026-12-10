@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Sets cwd to the explicit product root and PYTHONPATH to product root then tool root, proves the lane
-    binding with gepetto_devinfra.devtools.provenance via the CANONICAL interpreter.
+    binding with os_devinfra.devtools.provenance via the CANONICAL interpreter.
     T1/T2 are intrinsically plan-bound: they forbid -Command and derive execution
     only from the named authorized ProviderBatch. T0 and NoTest retain the
     caller-selected command path and cannot accept evidence parameters.
@@ -31,7 +31,7 @@
     sets `serialized=true`. The basetemp map below is
     executable policy carried in this file - it is never parsed out of master.md.
     Only its ROOT is configurable, and only through the one DevInfra temp-root
-    rule (BL-203): -BasetempRoot when given, else GEPETTO_DEVINFRA_TEMP_ROOT,
+    rule (BL-203): -BasetempRoot when given, else OS_DEVINFRA_TEMP_ROOT,
     else the system temp directory. The leaf names cannot be redirected.
 
         -Gate T0     -> <TempRoot>\pytest-scoped-lane-<Lane>
@@ -40,7 +40,7 @@
         -Gate NoTest -> no basetemp, PYTEST_ADDOPTS left untouched
 
     TEMP ROOT (BL-203). The same rule, in the same order, as
-    gepetto_devinfra.quality.temp_root.resolve_temp_root, restated here because
+    os_devinfra.quality.temp_root.resolve_temp_root, restated here because
     this script runs before any interpreter is proven. The Python children
     resolve the root themselves from the environment they inherit, so node
     traces, the T3 archive and the gate-timing store follow the variable;
@@ -148,13 +148,13 @@
 
 .PARAMETER BasetempRoot
     Explicit temp root for the owned basetemps of T0/T1/T2. Optional: without
-    it GEPETTO_DEVINFRA_TEMP_ROOT applies, else the system temp directory (see
+    it OS_DEVINFRA_TEMP_ROOT applies, else the system temp directory (see
     TEMP ROOT above). Refused when empty, relative, not an existing directory,
     or inside a Git checkout or the DevInfra tool root.
 
 .EXAMPLE
     & <DevInfraRoot>\tools\lane-exec.ps1 -RepoRoot <LaneRoot> -CanonicalPython <LaneRoot>\.venv\Scripts\python.exe -Gate T0 -Lane 1 `
-        -Command "python -m pytest Gepetto\M2\tests\test_profiles.py -q"
+        -Command "python -m pytest os_organism\M2\tests\test_profiles.py -q"
 
 .EXAMPLE
     & <DevInfraRoot>\tools\lane-exec.ps1 -RepoRoot <LaneRoot> -NonPrimary `
@@ -213,7 +213,7 @@ $RunStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $RunId = 'run:' + [guid]::NewGuid().ToString('N')
 
 # BL-147 AP-5 (PL R5). Every child this wrapper starts is bounded. These are the
-# `wrapper:*` rows of gepetto_devinfra.quality.execution.TIMEOUT_TABLE, restated here
+# `wrapper:*` rows of os_devinfra.quality.execution.TIMEOUT_TABLE, restated here
 # because this script runs before any interpreter is proven; a test asserts the
 # two tables agree. The execution child's bound is the batch's own provider
 # bound (asked of the store) plus the 'wrapper:execution_child' margin.
@@ -519,7 +519,7 @@ function Complete-Run {
             (Test-Path -LiteralPath $CanonicalPython -PathType Leaf)) {
             # BL-147 AP-5 (PL R3): the batch's closure is written beside its
             # receipt and printed here, at gate close, above the block.
-            $closeArgs = @('-m', 'gepetto_devinfra.quality.gate_timing', '--close',
+            $closeArgs = @('-m', 'os_devinfra.quality.gate_timing', '--close',
                            '--run-id', $RunId, '--seconds', [string]$GateSeconds)
             if ($AttestationOutput) {
                 $sidecar = [System.IO.Path]::ChangeExtension($AttestationOutput, '.timing.json')
@@ -573,7 +573,7 @@ function Resolve-PhysicalPath {
 function Test-DevInfraTempRootValue {
     <#
         Admission of one CONFIGURED temp root, the twin of
-        gepetto_devinfra.quality.temp_root.admit_temp_root: non-empty, absolute,
+        os_devinfra.quality.temp_root.admit_temp_root: non-empty, absolute,
         an existing directory, and - both as spelled and with links resolved -
         outside the DevInfra tool root, every .git directory and every Git
         checkout. Returns Root and Error; Error is one line, or ''.
@@ -619,8 +619,8 @@ function Test-DevInfraTempRootValue {
 function Resolve-DevInfraTempRoot {
     <#
         BL-203. The one DevInfra temp root: -BasetempRoot when given, else
-        GEPETTO_DEVINFRA_TEMP_ROOT, else the system temp directory - the rule of
-        gepetto_devinfra.quality.temp_root.resolve_temp_root, restated because
+        OS_DEVINFRA_TEMP_ROOT, else the system temp directory - the rule of
+        os_devinfra.quality.temp_root.resolve_temp_root, restated because
         this script runs before any interpreter is proven. The system temp is
         Python's: the first of TMPDIR, TEMP, TMP naming an existing directory,
         else the platform's answer. A configured variable is admitted even when
@@ -631,20 +631,20 @@ function Resolve-DevInfraTempRoot {
     #>
     param([bool]$ExplicitGiven, [string]$Explicit, [Parameter(Mandatory = $true)][string]$Tool)
     $variable = $null
-    if (Test-Path -LiteralPath 'env:GEPETTO_DEVINFRA_TEMP_ROOT') {
-        $variable = Test-DevInfraTempRootValue -Origin 'GEPETTO_DEVINFRA_TEMP_ROOT' `
-            -Value ([string]$env:GEPETTO_DEVINFRA_TEMP_ROOT) -Tool $Tool
+    if (Test-Path -LiteralPath 'env:OS_DEVINFRA_TEMP_ROOT') {
+        $variable = Test-DevInfraTempRootValue -Origin 'OS_DEVINFRA_TEMP_ROOT' `
+            -Value ([string]$env:OS_DEVINFRA_TEMP_ROOT) -Tool $Tool
     }
     if ($ExplicitGiven) {
         $explicitRoot = Test-DevInfraTempRootValue -Origin '-BasetempRoot' -Value $Explicit -Tool $Tool
         if ($explicitRoot.Error) { return [pscustomobject]@{ Root = ''; Origin = '-BasetempRoot'; Error = $explicitRoot.Error } }
         if ($variable -and $variable.Error) {
-            return [pscustomobject]@{ Root = ''; Origin = 'GEPETTO_DEVINFRA_TEMP_ROOT'; Error = $variable.Error }
+            return [pscustomobject]@{ Root = ''; Origin = 'OS_DEVINFRA_TEMP_ROOT'; Error = $variable.Error }
         }
         return [pscustomobject]@{ Root = $explicitRoot.Root; Origin = '-BasetempRoot'; Error = '' }
     }
     if ($variable) {
-        return [pscustomobject]@{ Root = $variable.Root; Origin = 'GEPETTO_DEVINFRA_TEMP_ROOT'; Error = $variable.Error }
+        return [pscustomobject]@{ Root = $variable.Root; Origin = 'OS_DEVINFRA_TEMP_ROOT'; Error = $variable.Error }
     }
     foreach ($name in 'TMPDIR', 'TEMP', 'TMP') {
         $candidate = [Environment]::GetEnvironmentVariable($name)
@@ -883,12 +883,20 @@ try:
         if not source or not sha: raise ValueError("ACTIVATION_UNCONFIGURED")
     if not isinstance(source,str) or not pathlib.Path(source).is_absolute(): raise ValueError("SOURCE_ROOT_REQUIRED")
     if not isinstance(sha,str) or not re.fullmatch(r"[0-9a-f]{40}",sha): raise ValueError("RUN_BINDING_INVALID")
-    verifier=common/"gepetto-devinfra"/sha/"gepetto_devinfra/revisions.py"
+    # D-16 (BL-205): the DevInfra package is the bound revision's own -- exactly one
+    # of os_devinfra/ and gepetto_devinfra/ with __init__.py; anything else refuses.
+    listed=git(source,"ls-tree","-z","--name-only",sha,"--","os_devinfra/__init__.py","gepetto_devinfra/__init__.py")
+    if listed.returncode: raise ValueError("RUN_BINDING_INVALID: bound revision unreadable")
+    found=sorted(name.decode("utf-8").split("/")[0] for name in listed.stdout.split(b"\0") if name)
+    if len(found)>1: raise ValueError("DEVINFRA_NAMESPACE_AMBIGUOUS: bound revision carries both "+" and ".join(found))
+    if not found: raise ValueError("DEVINFRA_NAMESPACE_MISSING: bound revision carries neither os_devinfra nor gepetto_devinfra")
+    namespace=found[0]
+    verifier=common/"gepetto-devinfra"/sha/namespace/"revisions.py"
     for path in (verifier,*verifier.parents):
         if path==common.parent: break
         if path.is_symlink() or path.is_junction(): raise ValueError("EXPORT_CONTENT_MISMATCH: linked verifier path")
     if not verifier.is_file() or not stat.S_ISREG(verifier.lstat().st_mode): raise ValueError("EXPORT_MISSING: verifier")
-    raw=git(source,"show",sha+":gepetto_devinfra/revisions.py")
+    raw=git(source,"show",sha+":"+namespace+"/revisions.py")
     if raw.returncode or verifier.read_bytes()!=raw.stdout: raise ValueError("EXPORT_CONTENT_MISMATCH: verifier differs from Git")
     child=subprocess.run([sys.executable,"-I","-B",str(verifier),"resolve","--repo-root",str(product)],env=env,capture_output=True,text=True,timeout=240)
     sys.stdout.write(child.stdout); sys.stderr.write(child.stderr)
@@ -924,7 +932,7 @@ if ($commonProbe.Code -eq 0 -and ($PlanBoundExecution -or (Test-Path -LiteralPat
         exit $LASTEXITCODE
     }
 }
-$env:GEPETTO_PRODUCT_ROOT = $LaneRoot
+$env:OS_DEVINFRA_PRODUCT_ROOT = $LaneRoot
 $env:PYTHONDONTWRITEBYTECODE = '1'
 
 # The lane binding IS cwd + PYTHONPATH; set both before proving anything.
@@ -1000,7 +1008,7 @@ if ($TestGates -contains $GateName) {
 # State a lane kind only from the caller's label. -NonPrimary passes
 # --non-primary. -Lane 1 passes --primary. Anything else leaves the kind
 # unstated, and provenance skips the topology check.
-$provenanceArgs = @('-m', 'gepetto_devinfra.devtools.provenance', '--lane-root', $LaneRoot, '--tool-root', $ToolRoot)
+$provenanceArgs = @('-m', 'os_devinfra.devtools.provenance', '--lane-root', $LaneRoot, '--tool-root', $ToolRoot)
 if ($NonPrimary) {
     $provenanceArgs += '--non-primary'
 } elseif ($LaneGiven -eq '1') {
@@ -1101,7 +1109,7 @@ if ($PlanBoundExecution) {
     }
     $serializedValue = if ($Serialized) { 'true' } else { 'false' }
     $executionArgs = @(
-        '-m', 'gepetto_devinfra.quality.execution',
+        '-m', 'os_devinfra.quality.execution',
         '--plan', $planPath,
         '--gate', $GateName,
         '--batch', $BatchId,
@@ -1127,7 +1135,7 @@ if ($PlanBoundExecution) {
     # falls back to the largest provider floor plus the margin.
     $childTimeout = 3600 + $WrapperTimeouts['wrapper:execution_child']
     $query = Invoke-BoundedChild -FilePath $CanonicalPython -Arguments @(
-        '-m', 'gepetto_devinfra.quality.gate_timing', '--timeout-for',
+        '-m', 'os_devinfra.quality.gate_timing', '--timeout-for',
         '--plan', $planPath, '--batch', $BatchId, '--gate', $GateName
     ) -TimeoutSeconds $WrapperTimeouts['wrapper:timeout_query'] -Capture
     $answered = 0

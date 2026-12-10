@@ -1,6 +1,6 @@
 """Dependency maintenance guard verdicts; product world parity remains product-owned."""
 import pytest
-from gepetto_devinfra.devtools.dep_surface import (
+from os_devinfra.devtools.dep_surface import (
  ASSESSMENT_WORLD, CLEAN, DEPENDENCY_CONTRACT_FILES,
  MAINTENANCE_CONTRACT_FILES, UNDECLARED, GitError, changed_files, classify,
  default_ref_range, exempt_contract_files, scan,
@@ -30,13 +30,13 @@ class TestClassify:
         assert classify([]) == (CLEAN, ())
 
     def test_ordinary_code_change_is_clean(self):
-        verdict, hits = classify(["Gepetto/M2/service.py", "Gepetto/EC/router/config/router.yaml"])
+        verdict, hits = classify(["os_organism/M2/service.py", "os_organism/EC/router/config/router.yaml"])
         assert (verdict, hits) == (CLEAN, ())
 
     @pytest.mark.parametrize("path", sorted(MAINTENANCE_CONTRACT_FILES))
     def test_every_guarded_contract_file_trips_the_verdict(self, path):
         """All six files of the guarded worlds are verdicts on their own."""
-        verdict, hits = classify(["Gepetto/M2/service.py", path])
+        verdict, hits = classify(["os_organism/M2/service.py", path])
         assert verdict == UNDECLARED
         assert hits == (path,)
 
@@ -48,11 +48,11 @@ class TestClassify:
         assert classify([".python-version"])[0] == UNDECLARED
 
     def test_device_agent_world_counts_too(self):
-        assert classify(["Gepetto/EC/device_agents/uv.lock"])[0] == UNDECLARED
+        assert classify(["os_organism/EC/device_agents/uv.lock"])[0] == UNDECLARED
 
     @pytest.mark.parametrize("path", [
         "rust-toolchain.toml",
-        "Gepetto/Epoptis/observer/rust-toolchain.toml",
+        "os_organism/Epoptis/observer/rust-toolchain.toml",
         "future/nested/rust-toolchain.toml",
         "tools/rust/seed/Cargo.toml",
         "tools/rust/seed/future/nested/file.rs",
@@ -68,20 +68,20 @@ class TestClassify:
         for path in ASSESSMENT_WORLD:
             assert path in DEPENDENCY_CONTRACT_FILES
             assert classify([path]) == (CLEAN, ())
-            assert exempt_contract_files(["Gepetto/M2/service.py", path]) == (path,)
+            assert exempt_contract_files(["os_organism/M2/service.py", path]) == (path,)
 
     def test_an_exempt_file_does_not_hide_a_guarded_one(self):
-        paths = ["Gepetto/E3/assessment/uv.lock", "uv.lock"]
+        paths = ["os_organism/E3/assessment/uv.lock", "uv.lock"]
         assert classify(paths) == (UNDECLARED, ("uv.lock",))
-        assert exempt_contract_files(paths) == ("Gepetto/E3/assessment/uv.lock",)
+        assert exempt_contract_files(paths) == ("os_organism/E3/assessment/uv.lock",)
 
     @pytest.mark.parametrize("path", [
-        "Gepetto/E3/devtools/pyproject.toml.template",
+        "os_organism/E3/devtools/pyproject.toml.template",
         "docs/uv.lock.md",
         "Spike/pyproject.toml",
-        "Gepetto/Epoptis/observer/Cargo.toml",
-        "Gepetto/Epoptis/observer/Cargo.lock",
-        "Gepetto/Epoptis/observer/src/main.rs",
+        "os_organism/Epoptis/observer/Cargo.toml",
+        "os_organism/Epoptis/observer/Cargo.lock",
+        "os_organism/Epoptis/observer/src/main.rs",
         "tools/rust/seedling/src/lib.rs",
         "tools/rust/seed",
         "tools/rust/tool-pins.toml.bak",
@@ -93,8 +93,8 @@ class TestClassify:
         assert classify([path]) == (CLEAN, ())
 
     @pytest.mark.parametrize("paths,hits", [
-        (["uv.lock", "Gepetto/M2/service.py", "pyproject.toml"], ("uv.lock", "pyproject.toml")),
-        (["uv.lock", "tools/rust/seed/rust-toolchain.toml", "Gepetto/M2/service.py",
+        (["uv.lock", "os_organism/M2/service.py", "pyproject.toml"], ("uv.lock", "pyproject.toml")),
+        (["uv.lock", "tools/rust/seed/rust-toolchain.toml", "os_organism/M2/service.py",
           "pyproject.toml", "rust-toolchain.toml"],
          ("uv.lock", "tools/rust/seed/rust-toolchain.toml", "pyproject.toml", "rust-toolchain.toml")),
     ])
@@ -104,13 +104,13 @@ class TestClassify:
 
 class TestScan:
     def test_clean_branch(self):
-        result = scan(fake_git(["Gepetto/M2/service.py"]))
+        result = scan(fake_git(["os_organism/M2/service.py"]))
         assert result.verdict == CLEAN
         assert result.is_clean
         assert result.files == ()
 
     def test_undeclared_branch(self):
-        result = scan(fake_git(["uv.lock", "Gepetto/M2/service.py"]))
+        result = scan(fake_git(["uv.lock", "os_organism/M2/service.py"]))
         assert result.verdict == UNDECLARED
         assert not result.is_clean
         assert result.files == ("uv.lock",)
@@ -156,6 +156,6 @@ class TestChangedFiles:
 class TestRender:
 
     def test_exempt_files_are_named_under_a_clean_verdict(self):
-        result = scan(fake_git(["Gepetto/E3/assessment/uv.lock"]))
+        result = scan(fake_git(["os_organism/E3/assessment/uv.lock"]))
         assert result.verdict == CLEAN and result.is_clean
-        assert result.exempt == ("Gepetto/E3/assessment/uv.lock",)
+        assert result.exempt == ("os_organism/E3/assessment/uv.lock",)

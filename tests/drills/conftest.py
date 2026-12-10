@@ -62,6 +62,6 @@ def pytest_configure(config: pytest.Config) -> None:
 @pytest.fixture(autouse=True)
 def inprocess_receipt_identity(monkeypatch):
     # Fake provider results are assembled in this pytest process; real children verify their own code origin.
-    from gepetto_devinfra import revisions
+    from os_devinfra import revisions
     from tests.process_support import inprocess_fixture_identity
     monkeypatch.setattr(revisions, 'executing_identity', inprocess_fixture_identity)

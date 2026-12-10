@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from gepetto_devinfra import revisions
+from os_devinfra import revisions
 from tests import process_support
 
 
@@ -36,7 +36,7 @@ for name in json.loads(sys.argv[2]):
     importlib.import_module(name)
 origins = {name: str(pathlib.Path(module.__file__).resolve())
            for name, module in sys.modules.items()
-           if name == 'gepetto_devinfra' or name.startswith('gepetto_devinfra.')}
+           if name == 'os_devinfra' or name.startswith('os_devinfra.')}
 assert origins and all(pathlib.Path(path).is_relative_to(root) for path in origins.values()), origins
 print(json.dumps(origins, sort_keys=True))
 """
@@ -53,7 +53,7 @@ print(json.dumps(origins, sort_keys=True))
 
 def test_materialized_export_is_complete_and_imports_without_checkout_fallback(verified_export, tmp_path):
     _, _, export = verified_export
-    quality = process_support.TOOL_ROOT / "gepetto_devinfra/quality"
+    quality = process_support.TOOL_ROOT / "os_devinfra/quality"
     assert quality.is_dir() and not quality.is_symlink()
     # A flat, named surface: new direct modules join automatically. A nested
     # layout needs a new completeness argument, never a silent omission.
@@ -62,17 +62,17 @@ def test_materialized_export_is_complete_and_imports_without_checkout_fallback(v
     assert nested == [], ("Quality surface is no longer flat", nested)
     # Real operational roots outside Quality load only from the disposable
     # export; its verifier already checks every committed file/blob/marker.
-    modules = ["gepetto_devinfra.revisions", "gepetto_devinfra.devtools.provenance",
-               "gepetto_devinfra.devtools.env_guard", "gepetto_devinfra.test_justification.report"]
+    modules = ["os_devinfra.revisions", "os_devinfra.devtools.provenance",
+               "os_devinfra.devtools.env_guard", "os_devinfra.test_justification.report"]
     for source in sorted(quality.glob("*.py")):
         assert source.is_file() and not source.is_symlink(), source
         relative = source.relative_to(process_support.TOOL_ROOT)
         # Independent of both the fixture materializer and export inventory.
         assert (export / relative).is_file(), relative
         assert (export / relative).read_text(encoding="utf-8") == source.read_text(encoding="utf-8"), relative
-        modules.append("gepetto_devinfra.quality" + ("." + source.stem if source.stem != "__init__" else ""))
-    assert "gepetto_devinfra.quality" in modules
-    assert "gepetto_devinfra.quality.planner" in modules
+        modules.append("os_devinfra.quality" + ("." + source.stem if source.stem != "__init__" else ""))
+    assert "os_devinfra.quality" in modules
+    assert "os_devinfra.quality.planner" in modules
     result = _import_from(export, modules, tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     origins = json.loads(result.stdout)
@@ -84,11 +84,11 @@ def test_missing_planner_dependency_refuses_import_and_export_verification(verif
     source, revision, export = verified_export
     damaged = tmp_path / "damaged-export"
     shutil.copytree(export, damaged)
-    (damaged / "gepetto_devinfra/quality/qualification.py").unlink()
+    (damaged / "os_devinfra/quality/qualification.py").unlink()
     # A real planner import must fail even though the complete maintained tree is on PYTHONPATH.
-    result = _import_from(damaged, ["gepetto_devinfra.quality.planner"], tmp_path)
+    result = _import_from(damaged, ["os_devinfra.quality.planner"], tmp_path)
     assert result.returncode != 0
-    assert "ModuleNotFoundError: No module named 'gepetto_devinfra.quality.qualification'" in result.stderr
+    assert "ModuleNotFoundError: No module named 'os_devinfra.quality.qualification'" in result.stderr
     with pytest.raises(revisions.RevisionError, match="EXPORT_CONTENT_MISMATCH"):
         revisions.verify_export(source, revision, damaged)
     # Damage was confined to the copy; the fixture's original verified identity is intact.

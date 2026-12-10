@@ -6,7 +6,7 @@ from dataclasses import replace as dataclass_replace
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ChangeSet,
     ContractError,
@@ -17,15 +17,15 @@ from gepetto_devinfra.quality import (
     digest_content,
     plan_development,
 )
-from gepetto_devinfra.quality.catalog import require_structural_ownership
-from gepetto_devinfra.quality.catalog_devinfra import OWNERSHIP_EXEMPT_REASONS
-from gepetto_devinfra.quality.catalog_owners import RESIDUAL_ROOTS
-from gepetto_devinfra.quality.member_coverage import (
+from os_devinfra.quality.catalog import require_structural_ownership
+from os_devinfra.quality.catalog_devinfra import OWNERSHIP_EXEMPT_REASONS
+from os_devinfra.quality.catalog_owners import RESIDUAL_ROOTS
+from os_devinfra.quality.member_coverage import (
     ownership_census,
     validate_ownership_inventory,
     selector_matches_nodeid,
 )
-from gepetto_devinfra.quality.repository_policy import (
+from os_devinfra.quality.repository_policy import (
     DEVINFRA,
     PRODUCT,
     RepositorySelector,
@@ -50,7 +50,7 @@ M2_RESIDUAL = RESIDUAL_ROOTS["M2"][0]
 DEVTOOLS_RESIDUAL = RESIDUAL_ROOTS["E3.DevTools"][0]
 COMMS_RESIDUAL = RESIDUAL_ROOTS["E3.CommsHarness"][0]
 UI_RESIDUAL = RESIDUAL_ROOTS["EC.UI"][0]
-REFUSAL_TESTS = "Gepetto/E3/comms_harness/tests/test_run_battery.py::TestProductiveRefusal"
+REFUSAL_TESTS = "os_organism/E3/comms_harness/tests/test_run_battery.py::TestProductiveRefusal"
 
 
 @pytest.fixture(scope="module")
@@ -97,7 +97,7 @@ class TestStructuralCompleteness:
         node_only = _without(catalog, UI_RESIDUAL)
         node_only = dataclass_replace(node_only, repository_selectors=tuple(
             dataclass_replace(d, product_selectors=()) if d.kind == "member"
-            and d.physical.startswith("Gepetto/EC/ui/") and d.logical.startswith("pytest:") else d
+            and d.physical.startswith("os_organism/EC/ui/") and d.logical.startswith("pytest:") else d
             for d in node_only.repository_selectors
         ))
         assert node_only.boundary("EC.UI").complete
@@ -106,9 +106,9 @@ class TestStructuralCompleteness:
 
 class TestResidualOwnership:
     @pytest.mark.parametrize("path", [
-        "Gepetto/M2/tests/test_added_after_the_catalog.py",
-        "Gepetto/E3/devtools/tests/test_added_after_the_catalog.py",
-        "Gepetto/E3/comms_harness/tests/test_added_after_the_catalog.py",
+        "os_organism/M2/tests/test_added_after_the_catalog.py",
+        "os_organism/E3/devtools/tests/test_added_after_the_catalog.py",
+        "os_organism/E3/comms_harness/tests/test_added_after_the_catalog.py",
     ])
     def test_a_new_test_module_is_owned_and_selected_with_no_catalog_edit(self, catalog, path):
         plan = _plan(catalog, path, ChangeKind.ADDED)
@@ -116,21 +116,21 @@ class TestResidualOwnership:
         ownership_census(catalog, [path + "::test_x"], inventory())
 
     def test_without_the_residual_the_same_module_is_unowned(self, catalog):
-        path = "Gepetto/M2/tests/test_added_after_the_catalog.py::test_x"
+        path = "os_organism/M2/tests/test_added_after_the_catalog.py::test_x"
         with pytest.raises(ContractError, match="UNOWNED_PRODUCT_TESTS"):
             ownership_census(_without(catalog, M2_RESIDUAL), [path], inventory())
 
     def test_a_new_devtools_test_is_product_evidence_not_relocated(self):
-        assert maintained_location("Gepetto/E3/devtools/tests/test_new.py") == (
-            PRODUCT, "Gepetto/E3/devtools/tests/test_new.py",
+        assert maintained_location("os_organism/E3/devtools/tests/test_new.py") == (
+            PRODUCT, "os_organism/E3/devtools/tests/test_new.py",
         )
-        assert maintained_location("Gepetto/E3/devtools/tests/test_lane_exec.py::TestX") == (
+        assert maintained_location("os_organism/E3/devtools/tests/test_lane_exec.py::TestX") == (
             DEVINFRA, "tests/devtools/test_lane_exec.py::TestX",
         )
 
     @pytest.mark.parametrize("path", [
-        "Gepetto/E3/comms_harness/run_battery.py",
-        "Gepetto/E3/comms_harness/capture.py",
+        "os_organism/E3/comms_harness/run_battery.py",
+        "os_organism/E3/comms_harness/capture.py",
     ])
     def test_the_productive_refusal_tests_run_on_a_harness_change(self, catalog, path):
         plan = _plan(catalog, path)
@@ -138,7 +138,7 @@ class TestResidualOwnership:
         assert _runs(plan, catalog, REFUSAL_TESTS + "::test_the_capture_cli_prints_one_typed_line")
 
     def test_an_unrelated_change_does_not_run_them(self, catalog):
-        plan = _plan(catalog, "Gepetto/EC/file_service/path_resolver.py")
+        plan = _plan(catalog, "os_organism/EC/file_service/path_resolver.py")
         assert COMMS_RESIDUAL not in plan.family_ids
         assert not _runs(plan, catalog, REFUSAL_TESTS + "::test_the_capture_cli_prints_one_typed_line")
 
@@ -152,23 +152,23 @@ class TestHonestExclusions:
         claimed = next(
             s for d in catalog.repository_selectors if d.kind == "member" and d.world == PRODUCT
             and d.family_id == "m2.worker_policy_actions" for s in d.product_selectors
-            if s.startswith("Gepetto/E3/comms_harness/")
+            if s.startswith("os_organism/E3/comms_harness/")
         )
         with pytest.raises(ContractError, match="EXCLUSION_HIDES_PRODUCT_EVIDENCE"):
             self._with_exclusion(catalog, claimed)
 
     def test_an_exclusion_outside_every_complete_owner_is_refused(self, catalog):
         with pytest.raises(ContractError, match="EXCLUSION_OUTSIDE_COMPLETE_OWNER"):
-            self._with_exclusion(catalog, "Gepetto/Epoptis/dependency_reporting/live_tests/test_live_smoke.py")
+            self._with_exclusion(catalog, "os_organism/Epoptis/dependency_reporting/live_tests/test_live_smoke.py")
 
 
 class TestOwnershipCensus:
-    OWNED = "Gepetto/M2/tests/test_service.py::test_x"
-    LOOSE = "Gepetto/Epoptis/dependency_reporting/live_tests/test_future.py::test_x"
+    OWNED = "os_organism/M2/tests/test_service.py::test_x"
+    LOOSE = "os_organism/Epoptis/dependency_reporting/live_tests/test_future.py::test_x"
 
     def test_owned_and_inventoried_nodes_pass(self, catalog):
         ownership_census(catalog, [self.OWNED, self.LOOSE, "devinfra/tests/x.py::t"],
-                         inventory(unregistered={"Gepetto/Epoptis/": [self.LOOSE]}))
+                         inventory(unregistered={"os_organism/Epoptis/": [self.LOOSE]}))
 
     def test_an_uninventoried_unowned_node_is_refused(self, catalog):
         with pytest.raises(ContractError, match="UNOWNED_PRODUCT_TESTS"):
@@ -176,7 +176,7 @@ class TestOwnershipCensus:
 
     def test_an_inventoried_node_that_is_owned_is_stale(self, catalog):
         with pytest.raises(ContractError, match="STALE_OWNERSHIP_INVENTORY"):
-            ownership_census(catalog, [self.OWNED], inventory(unregistered={"Gepetto/M2/": [self.OWNED]}))
+            ownership_census(catalog, [self.OWNED], inventory(unregistered={"os_organism/M2/": [self.OWNED]}))
 
     def test_a_malformed_inventory_is_refused(self, catalog):
         with pytest.raises(ContractError, match="OWNERSHIP_INVENTORY_INVALID"):
@@ -189,7 +189,7 @@ class TestOwnershipInventoryRules:
     LOOSE = TestOwnershipCensus.LOOSE
 
     def test_an_exempt_reason_outside_the_fixed_set_is_refused(self):
-        bad = inventory(exempt={"Gepetto/Epoptis/": [self.LOOSE]})
+        bad = inventory(exempt={"os_organism/Epoptis/": [self.LOOSE]})
         with pytest.raises(ContractError, match="OWNERSHIP_EXEMPT_REASON_UNKNOWN"):
             validate_ownership_inventory(bad)
 
@@ -198,15 +198,15 @@ class TestOwnershipInventoryRules:
         validate_ownership_inventory(inventory(exempt={prefix: [prefix + "tests/test_x.py::t"]}))
 
     def test_recorded_counts_that_disagree_with_the_entries_are_refused(self):
-        bad = inventory(unregistered={"Gepetto/Epoptis/": [self.LOOSE]},
+        bad = inventory(unregistered={"os_organism/Epoptis/": [self.LOOSE]},
                         counts={"exempt": 0, "unregistered": 2, "total": 2})
         with pytest.raises(ContractError, match="OWNERSHIP_INVENTORY_COUNTS_MISMATCH"):
             validate_ownership_inventory(bad)
 
     @pytest.mark.parametrize("groups", [
-        {"Gepetto/M2/": ["Gepetto/Epoptis/dependency_reporting/live_tests/x.py::t"]},
-        {"Gepetto/Epoptis/": []},
-        {"Gepetto/E3/quality/": ["Gepetto/E3/quality/tests/test_x.py::t"]},
+        {"os_organism/M2/": ["os_organism/Epoptis/dependency_reporting/live_tests/x.py::t"]},
+        {"os_organism/Epoptis/": []},
+        {"os_organism/E3/quality/": ["os_organism/E3/quality/tests/test_x.py::t"]},
     ], ids=["outside-its-group", "empty-group", "exemptible-filed-as-debt"])
     def test_a_misfiled_unregistered_group_is_refused(self, groups):
         with pytest.raises(ContractError, match="OWNERSHIP_INVENTORY_INVALID"):

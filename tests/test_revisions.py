@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from gepetto_devinfra import revisions as rev
+from os_devinfra import revisions as rev
 
 
 def digest(raw):
@@ -43,7 +43,7 @@ def candidate(tmp_path, monkeypatch):
     product = tmp_path / 'product'
     init(source)
     init(product)
-    package = source / 'gepetto_devinfra'
+    package = source / 'os_devinfra'
     package.mkdir()
     (package / '__init__.py').write_text('"""Synthetic tool revision."""\n', encoding='utf-8')
     (source / 'engine.txt').write_text('committed engine bytes\n', encoding='utf-8')
@@ -101,6 +101,29 @@ def test_publish_verify_and_deterministic_identity(candidate, tmp_path):
     assert (second.path / rev.EXPORT_MARKER).read_bytes() == (first.path / rev.EXPORT_MARKER).read_bytes()
 
 
+@pytest.mark.parametrize('layout', ['legacy', 'both', 'none'])
+def test_export_carries_exactly_one_package_layout(candidate, layout):
+    """D-16: an old `gepetto_devinfra` revision stays exportable; both or none refuse."""
+    source, _, _, common, _ = candidate
+    current, legacy = source / 'os_devinfra', source / 'gepetto_devinfra'
+    if layout != 'both':
+        git(source, 'mv', current.name, legacy.name)
+    if layout == 'both':
+        legacy.mkdir()
+        (legacy / '__init__.py').write_text('"""Second layout."""\n', encoding='utf-8')
+    if layout == 'none':
+        git(source, 'mv', legacy.name, 'other_package')
+    git(source, 'add', '.')
+    git(source, 'commit', '-m', layout)
+    sha = git(source, 'rev-parse', 'HEAD')
+    if layout == 'legacy':
+        assert rev.package_layout({name for name, *_ in rev.build_export(source, sha, common).files}) == legacy.name
+        return
+    with pytest.raises(rev.RevisionError, match='EXPORT_LAYOUT_INVALID'):
+        rev.build_export(source, sha, common)
+    assert not (common / 'gepetto-devinfra' / sha).exists()
+
+
 def test_uncommitted_source_is_never_exported(candidate):
     source, sha, product, common, payload = candidate
     (source / 'engine.txt').write_text('UNCOMMITTED', encoding='utf-8')
@@ -155,7 +178,7 @@ def test_archive_attribute_cannot_hide_committed_code(candidate):
 
 def test_same_sha_concurrent_builds_publish_one_complete_export(candidate):
     source, sha, product, common, payload = candidate
-    code = "from pathlib import Path; import sys; from gepetto_devinfra.revisions import build_export; print(build_export(Path(sys.argv[1]),sys.argv[2],Path(sys.argv[3])).identity)"
+    code = "from pathlib import Path; import sys; from os_devinfra.revisions import build_export; print(build_export(Path(sys.argv[1]),sys.argv[2],Path(sys.argv[3])).identity)"
     children = [subprocess.Popen([sys.executable, '-B', '-c', code, str(source), sha, str(common)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
     results = [child.communicate(timeout=60) for child in children]
     assert all(child.returncode == 0 for child in children), results
@@ -169,7 +192,7 @@ def test_interrupted_process_never_publishes_a_trusted_export(candidate):
     source, sha, product, common, payload = candidate
     code = '''import os,sys
 from pathlib import Path
-from gepetto_devinfra import revisions as r
+from os_devinfra import revisions as r
 def interrupted(source, revision, stage, entries):
  (stage / "partial.py").write_text("partial")
  os._exit(73)
@@ -533,7 +556,7 @@ def test_update_exact_revision_and_default_wrapper_context(candidate, tmp_path):
     rev.activate(product, old, source_root=source, binary_source=payload, pl=True)
     tool = Path(__file__).resolve().parents[1]
     shutil.copy2(tool / 'tools/devinfra-revision.ps1', source / 'tools/devinfra-revision.ps1')
-    shutil.copy2(tool / 'gepetto_devinfra/revisions.py', source / 'gepetto_devinfra/revisions.py')
+    shutil.copy2(tool / 'os_devinfra/revisions.py', source / 'os_devinfra/revisions.py')
     shutil.copytree(payload, source / 'tools/bin', dirs_exist_ok=True)
     git(source, 'add', '.')
     git(source, 'commit', '-m', 'qualified synthetic update tool')
@@ -542,15 +565,15 @@ def test_update_exact_revision_and_default_wrapper_context(candidate, tmp_path):
     git(source, 'add', '.')
     git(source, 'commit', '-m', 'not the approved update target')
     assert git(source, 'rev-parse', 'HEAD') != new
-    (product / 'Gepetto').mkdir()
-    (product / 'Gepetto/__init__.py').write_text('')
+    (product / 'os_organism').mkdir()
+    (product / 'os_organism/__init__.py').write_text('')
     (product / 'pyproject.toml').write_text('[project]\nname="disposable-product"\nversion="1"\n')
     (product / 'uv.lock').write_text('version = 1\n')
     venv = product / '.venv'
     (venv / 'Scripts').mkdir(parents=True)
     shutil.copy2(sys.executable, venv / 'Scripts/python.exe')
     shutil.copy2(Path(sys.prefix) / 'pyvenv.cfg', venv / 'pyvenv.cfg')
-    nested = product / 'Gepetto'
+    nested = product / 'os_organism'
     args = [shutil.which('pwsh'), '-NoProfile', '-File', str(source / 'tools/devinfra-revision.ps1'),
             '-Action', 'Update', '-Revision', new, '-PL']
     # The verdict carries em dashes. Pin both ends of the byte stream so the

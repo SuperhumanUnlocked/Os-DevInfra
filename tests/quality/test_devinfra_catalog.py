@@ -1,7 +1,7 @@
 """Adversarial proofs for the frozen E3 Development-Infrastructure catalog."""
 
 from __future__ import annotations
-from gepetto_devinfra.quality.repository_policy import product_catalog
+from os_devinfra.quality.repository_policy import product_catalog
 from tests.catalog_fixture import fixture_catalog
 
 from functools import cache
@@ -15,7 +15,7 @@ from tests.catalog_fixture import replace
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ChangeSet,
     ContractError,
@@ -40,14 +40,14 @@ from gepetto_devinfra.quality import (
     serialize,
     validate_development_plan,
 )
-from gepetto_devinfra.quality import execution as execution_module
-from gepetto_devinfra.quality.catalog_devinfra import (
+from os_devinfra.quality import execution as execution_module
+from os_devinfra.quality.catalog_devinfra import (
     DEV_LANES_CONTROLLER,
 )
-from gepetto_devinfra.quality.catalog_scoped import DRILL_FAMILIES
-from gepetto_devinfra.quality.contracts import trigger_matches
+from os_devinfra.quality.catalog_scoped import DRILL_FAMILIES
+from os_devinfra.quality.contracts import trigger_matches
 from tests.catalog_fixture import with_projected_hook_drills
-from gepetto_devinfra.quality.worlds import DependencyDeltas
+from os_devinfra.quality.worlds import DependencyDeltas
 from tests.quality import (
     planned_with_additions,
     assert_global_substitution_shape,
@@ -169,13 +169,13 @@ class TestDevInfraPlanning:
         # The dependency-surface edge is closed, so the surface that used to
         # stand for INCOMPLETE here is now bounded. The unmapped neighbour below
         # is what still proves the fail-closed path.
-        incomplete_path = "Gepetto/Epoptis/dep_surface.py"
+        incomplete_path = "os_organism/Epoptis/dep_surface.py"
         incomplete = plan_development(changeset(catalog, entry(incomplete_path)), catalog, product_root=product_inputs().root)
         assert incomplete.requested_gate is GateLevel.T2
         assert not set(incomplete.family_ids)&{'dev.dependency_surface_preflight','dev.catalog_map_consistency'}
         assert any(b.provider=='full_pytest' for b in incomplete.batches)
 
-        unknown_path = "Gepetto/Epoptis/new_guard.py"
+        unknown_path = "os_organism/Epoptis/new_guard.py"
         unknown = plan_development(changeset(catalog, entry(unknown_path)), catalog, product_root=product_inputs().root)
         assert unknown.requested_gate is GateLevel.T2
         assert tuple(reason.code for reason in unknown.reasons) == (ReasonCode.INCOMPLETE_EDGE,)
@@ -227,7 +227,7 @@ class TestDependencyContractMapping:
 
     # BL-147 AP-1b: the Assessment Center's world is the third.
     LOCKFILES = (
-        "uv.lock", "Gepetto/EC/device_agents/uv.lock", "Gepetto/E3/assessment/uv.lock",
+        "uv.lock", "os_organism/EC/device_agents/uv.lock", "os_organism/E3/assessment/uv.lock",
     )
 
     # The device-agent lockfile also sits inside the `EC.DeviceAgents` capability
@@ -238,7 +238,7 @@ class TestDependencyContractMapping:
     # BL-147 AP-1b, PL R3. The Assessment world declares the root runtime
     # dependencies itself, so the ROOT lock re-runs the assessment evidence too
     # (an exact `uv.lock` trigger), and its own lock lies inside the
-    # `Gepetto/E3/assessment/**` prefix.
+    # `os_organism/E3/assessment/**` prefix.
     # BL-147 AP-3: both world locks also select `cross.world_lock_parity`, the
     # P6 oracle that one of them moving on its own would break.
     EXPECTED_LOCKFILE_FAMILIES = {
@@ -250,13 +250,13 @@ class TestDependencyContractMapping:
             "dev.dependency_surface_preflight",
             "epoptis.dependency_reporting",
         ),
-        "Gepetto/E3/assessment/uv.lock": (
+        "os_organism/E3/assessment/uv.lock": (
             "assessment.evaluation_pipeline",
             "cross.world_lock_parity",
             "dev.dependency_surface_preflight",
             "epoptis.dependency_reporting",
         ),
-        "Gepetto/EC/device_agents/uv.lock": (
+        "os_organism/EC/device_agents/uv.lock": (
             "dev.dependency_surface_preflight",
             "ec_device_agents.target_launch_contract",
             "epoptis.dependency_reporting",
@@ -265,15 +265,15 @@ class TestDependencyContractMapping:
 
     @pytest.mark.parametrize("path,guarded", [
         ("rust-toolchain.toml", True),
-        ("Gepetto/Epoptis/observer/rust-toolchain.toml", True),
+        ("os_organism/Epoptis/observer/rust-toolchain.toml", True),
         ("future/nested/rust-toolchain.toml", True),
         ("tools/rust/seed/Cargo.toml", True),
         ("tools/rust/seed/future/src/lib.rs", True),
         ("tools/rust/tool-pins.toml", True),
         ("tools/Invoke-RustProvision.ps1", True),
-        ("Gepetto/Epoptis/observer/Cargo.toml", False),
-        ("Gepetto/Epoptis/observer/Cargo.lock", False),
-        ("Gepetto/Epoptis/observer/src/main.rs", False),
+        ("os_organism/Epoptis/observer/Cargo.toml", False),
+        ("os_organism/Epoptis/observer/Cargo.lock", False),
+        ("os_organism/Epoptis/observer/src/main.rs", False),
         ("tools/rust/seedling/src/lib.rs", False),
         ("future/rust-toolchain.toml.bak", False),
         ("tools/rust/tool-pins.toml.bak", False),
@@ -308,7 +308,7 @@ class TestDependencyContractMapping:
         assert plan.triggered_family_ids == plan.family_ids
         assert not any(batch.provider == "full_pytest" for batch in plan.batches)
 
-    @pytest.mark.parametrize("path", ("uv.lock", "Gepetto/E3/assessment/uv.lock"))
+    @pytest.mark.parametrize("path", ("uv.lock", "os_organism/E3/assessment/uv.lock"))
     def test_a_world_lock_without_its_deltas_is_global(self, catalog, path):
         """F-A (PL R4): an unresolved package set may never plan fewer Families
         than its resolution would, so without the deltas it is GLOBAL."""
@@ -332,11 +332,11 @@ class TestDependencyContractMapping:
     @pytest.mark.parametrize(
         "path",
         [
-            "Gepetto/EC/device_agents/pyproject.toml",
+            "os_organism/EC/device_agents/pyproject.toml",
             ".python-version",
-            "Gepetto/EC/device_agents/.python-version",
-            "Gepetto/E3/assessment/pyproject.toml",
-            "Gepetto/E3/assessment/.python-version",
+            "os_organism/EC/device_agents/.python-version",
+            "os_organism/E3/assessment/pyproject.toml",
+            "os_organism/E3/assessment/.python-version",
         ],
     )
     def test_the_other_dependency_contract_artifacts_are_bounded_to_the_preflight(
@@ -360,11 +360,11 @@ class TestDependencyContractMapping:
         # The two device-agent artifacts also sit inside the `EC.DeviceAgents`
         # capability; the root `.python-version` does not.
         expected = ("dev.dependency_surface_preflight",)
-        if path.startswith("Gepetto/EC/device_agents/"):
+        if path.startswith("os_organism/EC/device_agents/"):
             expected = expected + ("ec_device_agents.target_launch_contract",)
-        if path.startswith("Gepetto/E3/assessment/"):
+        if path.startswith("os_organism/E3/assessment/"):
             expected = expected + ("assessment.evaluation_pipeline",)
-        if path == "Gepetto/E3/assessment/pyproject.toml":
+        if path == "os_organism/E3/assessment/pyproject.toml":
             expected = expected + ("cross.world_lock_parity",)
         assert plan.family_ids == planned_with_additions(catalog,expected,path)
         assert plan.reasons == ()
@@ -397,7 +397,7 @@ class TestDependencyContractMapping:
             "vendor.lock",
             # Was a device-agent path until AP-3b registered that capability;
             # `EC/caddy/` is the nearest still-unmapped neighbour.
-            "Gepetto/EC/caddy/uv.lock.bak",
+            "os_organism/EC/caddy/uv.lock.bak",
         ):
             plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=product_inputs().root)
             assert plan.requested_gate is GateLevel.T2, path
@@ -412,10 +412,10 @@ class TestAssessmentContractMapping:
     def test_known_assessment_contract_surface_is_bounded_t1(self, catalog):
         plan = plan_development(changeset(
             catalog,
-            entry("Gepetto/E3/assessment/__init__.py", kind=ChangeKind.ADDED),
-            entry("Gepetto/E3/assessment/contracts.py", kind=ChangeKind.ADDED),
+            entry("os_organism/E3/assessment/__init__.py", kind=ChangeKind.ADDED),
+            entry("os_organism/E3/assessment/contracts.py", kind=ChangeKind.ADDED),
             entry(
-                "Gepetto/E3/assessment/tests/test_contracts.py",
+                "os_organism/E3/assessment/tests/test_contracts.py",
                 kind=ChangeKind.ADDED,
             ),
         ), catalog, product_root=product_inputs().root)
@@ -429,8 +429,8 @@ class TestAssessmentContractMapping:
         assert plan.family_ids == planned_with_additions(
             catalog,
             {"assessment.contracts", "assessment.evaluation_pipeline"},
-            "Gepetto/E3/assessment/__init__.py", "Gepetto/E3/assessment/contracts.py",
-            "Gepetto/E3/assessment/tests/test_contracts.py",
+            "os_organism/E3/assessment/__init__.py", "os_organism/E3/assessment/contracts.py",
+            "os_organism/E3/assessment/tests/test_contracts.py",
         )
         assert plan.reasons == ()
         # BL-147 AP-1b: the assessment evidence runs in its own world; the
@@ -453,11 +453,11 @@ class TestAssessmentContractMapping:
         """
         plan = plan_development(changeset(
             catalog,
-            entry("Gepetto/E3/assessment/runner.py", kind=ChangeKind.ADDED),
+            entry("os_organism/E3/assessment/runner.py", kind=ChangeKind.ADDED),
         ), catalog, product_root=product_inputs().root)
         assert plan.requested_gate is GateLevel.T1
         assert plan.family_ids == planned_with_additions(
-            catalog, {"assessment.evaluation_pipeline"}, "Gepetto/E3/assessment/runner.py",
+            catalog, {"assessment.evaluation_pipeline"}, "os_organism/E3/assessment/runner.py",
         )
         # The `**/*.py` Families every `.py` change selects are the one root batch.
         assert sorted(batch.provider for batch in plan.batches) == ["pytest", "pytest_assessment"]
@@ -473,7 +473,7 @@ class TestAssessmentContractMapping:
         plan = plan_development(changeset(
             catalog,
             entry(
-                "Gepetto/E3/assessment/adapters/runner_adapter.py",
+                "os_organism/E3/assessment/adapters/runner_adapter.py",
                 kind=ChangeKind.ADDED,
             ),
         ), catalog, product_root=product_inputs().root)
@@ -500,8 +500,8 @@ class TestFallbackOwnersAreReachable:
     planned `UNMAPPED_CHANGED_PATH` -- a GLOBAL sweep charged to nobody --
     while the catalog said in writing who owned it.
 
-    Writing the rule down found three more: `Gepetto/E3/tests/` and
-    `Gepetto/E3/comms_harness/` carried five Families between them, all
+    Writing the rule down found three more: `os_organism/E3/tests/` and
+    `os_organism/E3/comms_harness/` carried five Families between them, all
     `OWNER:E3`, and neither tree was mapped either.
 
     **Subtree triggers only, and no exemption list.** A Family that claims a
@@ -510,7 +510,7 @@ class TestFallbackOwnersAreReachable:
     statement and is expected to disagree with `owner_for_path` --
     `m2.displaced_s1_evidence` is the name of that case. And a surface with no
     owner at all declares `fallback=GLOBAL`, which this rule asks nothing of:
-    that is how `Gepetto/E3/quality/` stays deliberately unmapped without an
+    that is how `os_organism/E3/quality/` stays deliberately unmapped without an
     exemption anyone has to maintain.
     """
 
@@ -522,7 +522,7 @@ class TestFallbackOwnersAreReachable:
             for family in catalog.families
             if (family.fallback or "").startswith("OWNER:")
             for trigger in family.triggers
-            if trigger.startswith("Gepetto/") and trigger.endswith("/**")
+            if trigger.startswith("os_organism/") and trigger.endswith("/**")
         ]
 
     def test_every_subtree_claim_resolves_to_the_owner_it_declares(self, catalog):
@@ -565,7 +565,7 @@ class TestDevInfraCatalogInvariants:
             cohorts=catalog.cohorts,
         )
         assert serialize(reordered) == serialize(catalog)
-        path = "Gepetto/E3/devtools/provenance.py"
+        path = "os_organism/E3/devtools/provenance.py"
         forward = plan_development(changeset(catalog, entry(path)), catalog, product_root=product_inputs().root)
         reverse = plan_development(changeset(reordered, entry(path)), reordered, product_root=product_inputs().root)
         assert serialize(forward) == serialize(reverse)
@@ -602,12 +602,12 @@ class TestDevInfraCatalogInvariants:
 @cache
 def collect_world(world, *arguments):
     """Real collection in one declared world, with world-qualified node IDs."""
-    from gepetto_devinfra.quality.repository_policy import PRODUCT, DEVINFRA
+    from os_devinfra.quality.repository_policy import PRODUCT, DEVINFRA
     from tests.process_support import TOOL_ROOT
     if world not in (PRODUCT,DEVINFRA): raise AssertionError('UNKNOWN_REPOSITORY_WORLD')
     root=product_inputs().root if world==PRODUCT else TOOL_ROOT
     exclusions=()
-    if world==PRODUCT and arguments and arguments[0]=='Gepetto':
+    if world==PRODUCT and arguments and arguments[0]=='os_organism':
         exclusions=tuple('--deselect='+d.physical for d in offline_catalog(context()).repository_selectors if d.kind=='full_pytest_exclusion')
     completed=subprocess.run(
         [str(product_inputs().python),'-B','-m','pytest','--collect-only','-q','-p','no:cacheprovider',
@@ -622,8 +622,8 @@ def collect_world(world, *arguments):
 
 @cache
 def collect(*arguments):
-    from gepetto_devinfra.quality.repository_policy import maintained_location
-    requested=arguments[0] if arguments else 'Gepetto'
+    from os_devinfra.quality.repository_policy import maintained_location
+    requested=arguments[0] if arguments else 'os_organism'
     world,physical=maintained_location(requested)
     nodes=collect_world(world,physical,*arguments[1:])
     # Tests of legacy logical member identities still compare those identities;
@@ -639,7 +639,7 @@ def selects(selector: str, node: str) -> bool:
     The four shapes a member may take -- a directory, a file, a `file::Class`,
     and a `file::[Class::]test` with or without a parametrise suffix -- and
     nothing looser: the separator is always required, so `TestX` can never
-    swallow `TestXY` and `Gepetto/E3/tests` can never swallow `Gepetto/E3/testsuite`.
+    swallow `TestXY` and `os_organism/E3/tests` can never swallow `os_organism/E3/testsuite`.
     """
     return (
         node == selector
@@ -660,7 +660,7 @@ class TestSupplementalTriggers:
         `**/*.py` matches every module; without the rule it would map all of them
         and DISPLACE their owners' evidence."""
         plan = plan_development(
-            changeset(catalog, entry("Gepetto/M2/tests/test_profiles.py")), catalog,
+            changeset(catalog, entry("os_organism/M2/tests/test_profiles.py")), catalog,
             product_root=product_inputs().root,
         )
         assert "e3_devtools.repository_hygiene" in plan.family_ids
@@ -676,7 +676,7 @@ class TestDirectoryScopedFamilies:
     def _consumer_reference():
         import hashlib
         import json
-        from gepetto_devinfra.quality.planner import ConsumerMap
+        from os_devinfra.quality.planner import ConsumerMap
 
         reference = subprocess.run(
             ["git", "-C", str(product_inputs().root), "show",
@@ -685,7 +685,9 @@ class TestDirectoryScopedFamilies:
         ).stdout
         if hashlib.sha256(reference).hexdigest() != "0ef2afabd1100787c07c69e8fa12523923983e46a2d0865699ff2524068d125a":
             raise ContractError("pinned consumer reference SHA256 mismatch")
-        return ConsumerMap.from_dict(json.loads(reference))
+        # BL-205: the pinned map predates the os_organism layout; its edges are
+        # read in the current one (a pure prefix rename, D-15).
+        return ConsumerMap.from_dict(json.loads(reference.decode("utf-8").replace('"Gepetto/', '"os_organism/')))
 
 
     @staticmethod
@@ -693,11 +695,11 @@ class TestDirectoryScopedFamilies:
         """Current P6 edges, source-verified without a Product cache or map write."""
         import hashlib
         import json
-        from gepetto_devinfra.quality.consumer_map import Graph, importer_class
-        from gepetto_devinfra.quality.planner import ConsumerMap
+        from os_devinfra.quality.consumer_map import Graph, importer_class
+        from os_devinfra.quality.planner import ConsumerMap
 
         root = product_inputs().root
-        path = root / "Gepetto/E3/quality/catalog_consumers.json"
+        path = root / "os_organism/E3/quality/catalog_consumers.json"
         raw = path.read_bytes()
         value = json.loads(raw)
         files = tuple(sorted(value["modules"]))
@@ -719,8 +721,8 @@ class TestDirectoryScopedFamilies:
         print(f"P6 current reference: map={hashlib.sha256(raw).hexdigest()} source={identity}")
         return ConsumerMap.from_dict(value)
 
-    REPORTING_OFFLINE = "Gepetto/Epoptis/dependency_reporting/tests"
-    REPORTING_LIVE = "Gepetto/Epoptis/dependency_reporting/live_tests"
+    REPORTING_OFFLINE = "os_organism/Epoptis/dependency_reporting/tests"
+    REPORTING_LIVE = "os_organism/Epoptis/dependency_reporting/live_tests"
 
     @staticmethod
     def _catalog_family(catalog, family):
@@ -773,9 +775,9 @@ class TestDirectoryScopedFamilies:
         # reference candidate's own catalog, as the consumers are its real ones (F182-05).
         candidate = reference_catalog(context())
         reached = {
-            'Gepetto/persistence/_db.py': (persistence + '.wiring',),
-            'Gepetto/persistence/cli.py': (persistence + '.wiring.mk',),
-            'Gepetto/persistence/resilience_policy.py': (persistence + '.wiring.registry', persistence + '.wiring.mk'),
+            'os_organism/persistence/_db.py': (persistence + '.wiring',),
+            'os_organism/persistence/cli.py': (persistence + '.wiring.mk',),
+            'os_organism/persistence/resilience_policy.py': (persistence + '.wiring.registry', persistence + '.wiring.mk'),
         }
         for module, slots in reached.items():
             required = tuple(sorted(
@@ -788,22 +790,22 @@ class TestDirectoryScopedFamilies:
             self._prove_plan('P5:' + module, plan, GateLevel.T1, (), required, full=False)
 
     def test_internal_future_and_consumed_persistence_plans(self, catalog):
-        for path, kind in (('Gepetto/persistence/recovery.py', ChangeKind.MODIFIED),
-                           ('Gepetto/persistence/future/brand_new.py', ChangeKind.UNTRACKED)):
+        for path, kind in (('os_organism/persistence/recovery.py', ChangeKind.MODIFIED),
+                           ('os_organism/persistence/future/brand_new.py', ChangeKind.UNTRACKED)):
             plan = plan_development(changeset(catalog, entry(path, kind=kind)), catalog,
                                     consumers=self._consumer_reference(), product_root=product_inputs().root)
-            self._prove_plan('P6:' + path, plan, GateLevel.T1, (), ('Gepetto/persistence/tests',), full=False)
-        plan = plan_development(changeset(catalog, entry('Gepetto/persistence/__init__.py'), entry('Gepetto/persistence/runner.py')),
+            self._prove_plan('P6:' + path, plan, GateLevel.T1, (), ('os_organism/persistence/tests',), full=False)
+        plan = plan_development(changeset(catalog, entry('os_organism/persistence/__init__.py'), entry('os_organism/persistence/runner.py')),
                                 catalog, consumers=self._current_consumer_reference(), product_root=product_inputs().root)
         self._prove_plan('P6:consumed', plan, GateLevel.T2, (ReasonCode.INCOMPLETE_EDGE,), full=False)
         assert {'cross.persistence_library_surface', 'persistence.managed_database_lifecycle'} <= set(plan.triggered_family_ids), 'P6: declaration trigger'
 
     def test_current_persistence_consumer_omission_is_refused(self, catalog):
-        from gepetto_devinfra.quality.planner import require_plan_completeness
+        from os_devinfra.quality.planner import require_plan_completeness
 
         consumers = self._current_consumer_reference()
-        paths = ("Gepetto/persistence/__init__.py", "Gepetto/persistence/runner.py")
-        consumer = "Gepetto/MK/governance/tests/test_persistence_integration.py"
+        paths = ("os_organism/persistence/__init__.py", "os_organism/persistence/runner.py")
+        consumer = "os_organism/MK/governance/tests/test_persistence_integration.py"
         # This current source imports both the package and MigrationRunner directly.
         assert all(consumer in consumers.modules[path]["tests"] for path in paths)
         plan = plan_development(changeset(catalog, *(entry(path) for path in paths)), catalog,
@@ -833,8 +835,8 @@ class TestDirectoryScopedFamilies:
 
     @pytest.mark.parametrize('kind', [ChangeKind.MODIFIED, ChangeKind.UNTRACKED])
     def test_hooks_and_reporting_are_bounded(self, catalog, kind):
-        for path in ('.githooks/pre-push', 'Gepetto/Epoptis/dependency_reporting/tests/test_world_state.py',
-                     'Gepetto/Epoptis/dependency_reporting/observe.py'):
+        for path in ('.githooks/pre-push', 'os_organism/Epoptis/dependency_reporting/tests/test_world_state.py',
+                     'os_organism/Epoptis/dependency_reporting/observe.py'):
             plan = plan_development(changeset(catalog, entry(path, kind=kind)), catalog,
                                     consumers=self._consumer_reference(), product_root=product_inputs().root)
             self._prove_plan('P7:' + kind.value + ':' + path, plan, GateLevel.T1, (), full=False)
@@ -867,13 +869,13 @@ class TestDirectoryScopedFamilies:
             assert 'e3_devtools.master_guard_hooks' in plan.family_ids, 'P8: lost hook'
 
     def test_unowned_future_and_structural_paths_fail_closed(self, catalog):
-        path = 'Gepetto/E3/tests/nested/test_future_drill.py'
+        path = 'os_organism/E3/tests/nested/test_future_drill.py'
         for kind in (ChangeKind.MODIFIED, ChangeKind.UNTRACKED):
             plan = plan_development(changeset(catalog, entry(path, kind=kind)), catalog,
                                     consumers=self._consumer_reference(), product_root=product_inputs().root)
             self._prove_plan('P9:unowned:' + kind.value, plan, GateLevel.T2, None, full=True)
             assert not set(plan.family_ids) & set(DRILL_FAMILY_IDS), 'P9: tool-only projection'
-        path = 'Gepetto/E3/tests/contracts/test_new_shape.py'
+        path = 'os_organism/E3/tests/contracts/test_new_shape.py'
         plan = plan_development(changeset(catalog, entry(path, kind=ChangeKind.UNTRACKED)), catalog,
                                 consumers=self._consumer_reference(), product_root=product_inputs().root)
         self._prove_plan('P9:structural', plan, GateLevel.T2, (ReasonCode.STRUCTURAL_EXPANSION,), full=True)
@@ -889,7 +891,7 @@ DEV_LANES_FACADE_FAMILY_IDS = tuple(sorted((
     *LANE_LIFECYCLE_FAMILY_IDS,
     "dev.lanes_fact_sheet_consistency",
 )))
-LIFECYCLE_DRILL_MODULE = "Gepetto/E3/tests/test_lifecycle_drills.py"
+LIFECYCLE_DRILL_MODULE = "os_organism/E3/tests/test_lifecycle_drills.py"
 
 
 class TestLaneLifecycleFamilyCompletion:
@@ -929,7 +931,7 @@ class TestProcessDeselectionInvariant:
             plan_development(changeset(catalog, entry(trigger)), catalog, product_root=product_inputs().root)
             for trigger in ("tools/dev-lanes.ps1", ".githooks/pre-push")
         ]
-        plans.append(plan_development(changeset(catalog, entry("Gepetto/M2/service.py")), catalog, product_root=product_inputs().root))
+        plans.append(plan_development(changeset(catalog, entry("os_organism/M2/service.py")), catalog, product_root=product_inputs().root))
         for plan in plans:
             for batch in plan.batches:
                 if batch.provider != "full_pytest":
@@ -955,7 +957,7 @@ class TestProcessDeselectionInvariant:
         plan = plan_development(changeset(
             catalog,
             entry("tools/dev-lanes.ps1"),
-            entry("Gepetto/E3/quality/execution.py"),
+            entry("os_organism/E3/quality/execution.py"),
         ), catalog, product_root=product_inputs().root)
         assert plan.requested_gate is GateLevel.T2
         assert set(plan.family_ids) == {family.id for family in product_catalog(catalog).families}
@@ -982,7 +984,7 @@ class TestProcessDeselectionInvariant:
         # process Family TRIGGERED, so the plan really does bind marker-exempt
         # evidence for the fold to attack.
         plan = plan_development(
-            changeset(catalog, entry("Gepetto/E3/quality/planner.py")), catalog,
+            changeset(catalog, entry("os_organism/E3/quality/planner.py")), catalog,
             product_root=product_inputs().root,
         )
         validate_development_plan(plan, catalog)
@@ -1013,16 +1015,16 @@ class TestProcessDeselectionInvariant:
         with pytest.raises(ContractError, match="without executing|tool-owned|repository|Full pytest"):
             validate_development_plan(thinned, catalog)
 CATALOG_MODULES = (
-    "Gepetto/E3/quality/catalog.py",
-    "Gepetto/E3/quality/catalog_devinfra.py",
-    "Gepetto/E3/quality/catalog_scoped.py",
-    "Gepetto/E3/quality/catalog_shared.py",
+    "os_organism/E3/quality/catalog.py",
+    "os_organism/E3/quality/catalog_devinfra.py",
+    "os_organism/E3/quality/catalog_scoped.py",
+    "os_organism/E3/quality/catalog_shared.py",
 )
 MACHINERY_MODULES = (
-    "Gepetto/E3/quality/contracts.py",
-    "Gepetto/E3/quality/execution.py",
-    "Gepetto/E3/quality/integration.py",
-    "Gepetto/E3/quality/planner.py",
+    "os_organism/E3/quality/contracts.py",
+    "os_organism/E3/quality/execution.py",
+    "os_organism/E3/quality/integration.py",
+    "os_organism/E3/quality/planner.py",
 )
 
 
@@ -1066,7 +1068,7 @@ class TestSelectionProvenance:
     run."""
 
     def test_a_routine_module_change_claims_no_subprocess_evidence(self, catalog):
-        # The subject was `Gepetto/M2/service.py` until BL-138 AP-3d promoted the
+        # The subject was `os_organism/M2/service.py` until BL-138 AP-3d promoted the
         # M2 boundary, which is exactly the point of promoting it: that path is
         # contained now, not GLOBAL. What this proves is about a GLOBAL plan, so
         # it moved to a path that still is one -- `access_service.py`, under the
@@ -1078,7 +1080,7 @@ class TestSelectionProvenance:
         # real-shaped case is the pre-AP-4 hook drill projection.
         catalog = with_projected_hook_drills(catalog)
         plan = plan_development(
-            changeset(catalog, entry("Gepetto/new_unknown.py")),
+            changeset(catalog, entry("os_organism/new_unknown.py")),
             catalog,
              product_root=product_inputs().root,
          )
@@ -1101,11 +1103,11 @@ class TestSelectionProvenance:
         that attested without executing was D24's failure; a plan that executed
         without claiming would be this AP's, and neither is reachable."""
         cases = [
-            "Gepetto/M2/service.py",
+            "os_organism/M2/service.py",
             "tools/dev-lanes.ps1",
-            "Gepetto/E3/tests/test_lifecycle_drills.py",
-            "Gepetto/E3/quality/catalog.py",
-            "Gepetto/E3/quality/execution.py",
+            "os_organism/E3/tests/test_lifecycle_drills.py",
+            "os_organism/E3/quality/catalog.py",
+            "os_organism/E3/quality/execution.py",
             ".githooks/pre-push",
             "tools/lane-exec.ps1",
         ]
@@ -1178,7 +1180,7 @@ class TestSelectionProvenance:
         like the others, but it is neither the catalog nor the planning machinery,
         so it broadens the gate and claims no subprocess evidence."""
         plan = plan_development(
-            changeset(catalog, entry("Gepetto/E3/quality/source.py")), catalog,
+            changeset(catalog, entry("os_organism/E3/quality/source.py")), catalog,
             product_root=product_inputs().root,
         )
         assert plan.requested_gate is GateLevel.T2
@@ -1195,13 +1197,13 @@ class TestSelectionProvenance:
         # projection: the live product view carries none (F163-08).
         catalog = with_projected_hook_drills(catalog)
         swept = plan_development(
-            changeset(catalog, entry("Gepetto/new_unknown.py")),
+            changeset(catalog, entry("os_organism/new_unknown.py")),
             catalog,
              product_root=product_inputs().root,
          )
         validate_development_plan(swept, catalog)
         forced = plan_development(
-            changeset(catalog, entry("Gepetto/E3/quality/planner.py")), catalog,
+            changeset(catalog, entry("os_organism/E3/quality/planner.py")), catalog,
             product_root=product_inputs().root,
         )
         # Select the unclaimed process evidence, independent of batch ordering.
@@ -1233,7 +1235,7 @@ class TestSelectionProvenance:
         """Nothing else moves. Every ordinary member of every selected Family is
         still required in a swept GLOBAL plan -- the Full-pytest run really does
         execute those, so there was never anything to be honest about."""
-        plan = plan_development(changeset(catalog, entry("Gepetto/M2/service.py")), catalog, product_root=product_inputs().root)
+        plan = plan_development(changeset(catalog, entry("os_organism/M2/service.py")), catalog, product_root=product_inputs().root)
         bound = {
             (reference.family_id, reference.member_id)
             for batch in plan.batches for reference in batch.members
@@ -1278,7 +1280,7 @@ class TestMarkerLegality:
             semantic_proof_required=True,
             non_vacuity_required=False,
             members=(EvidenceMember(
-                "pytest:Gepetto/E3/tests/test_drill_harness.py::test_nothing_names_me",
+                "pytest:os_organism/E3/tests/test_drill_harness.py::test_nothing_names_me",
                 "pytest",
                 MemberRole.ORACLE,
                 MemberDerivation.INDEPENDENT,

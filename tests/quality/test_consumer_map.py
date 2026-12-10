@@ -5,7 +5,7 @@
 # CodeType: "Test"
 # System: "Gepetto"
 # Component: "Gepetto.E3.Quality.Tests.ConsumerMapParity"
-# FilePath: "Gepetto/E3/quality/tests/test_consumer_map.py"
+# FilePath: "os_organism/E3/quality/tests/test_consumer_map.py"
 # Layer: "Test"
 # C4_Level: "Component"
 # Owner: "Mirko Kubin"
@@ -39,15 +39,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ContractError,
     EvidenceCatalog,
     ReasonCode,
     plan_development,
 )
-from gepetto_devinfra.quality import planner
-from gepetto_devinfra.quality.planner import (
+from os_devinfra.quality import planner
+from os_devinfra.quality.planner import (
     ConsumerMap,
     ConsumerMapDelta,
     _is_test_module,
@@ -57,7 +57,7 @@ from gepetto_devinfra.quality.planner import (
     plan_completeness_refusals,
     world_family_ids,
 )
-from gepetto_devinfra.quality.consumer_map import (
+from os_devinfra.quality.consumer_map import (
     CONSUMER_MAP_RELATIVE,
     DECLARED_FIXTURE_PROVIDERS,
     ScanCache,
@@ -67,7 +67,7 @@ from gepetto_devinfra.quality.consumer_map import (
     render,
     scan,
 )
-from gepetto_devinfra.quality.repository_policy import PRODUCT, product_catalog
+from os_devinfra.quality.repository_policy import PRODUCT, product_catalog
 from tests.quality.test_quality_planner import (
     changeset,
     execution_context,
@@ -80,9 +80,9 @@ def _consumer_map():
 
 
 
-TOOL_CATALOG = "Gepetto/EC/contracts/tool_catalog.py"
+TOOL_CATALOG = "os_organism/EC/contracts/tool_catalog.py"
 #: A root-world module the Assessment world executes.
-ASSESSMENT_IMPORT = "Gepetto/EC/file_service/adapters/http_adapter.py"
+ASSESSMENT_IMPORT = "os_organism/EC/file_service/adapters/http_adapter.py"
 
 
 @pytest.fixture(scope="module")
@@ -121,41 +121,41 @@ class TestGenerator:
 
     def test_bare_sys_path_imports_are_edges(self, generated):
         """F-E: `import bounds` from a test beside the module is an edge now."""
-        tests = generated["modules"]["Gepetto/EC/file_service/bounds.py"]["tests"]
-        assert "Gepetto/EC/file_service/tests/test_file_ops.py" in tests
-        production = generated["modules"]["Gepetto/M2/identity/stores/session_store.py"]["production"]
-        assert "Gepetto/M2/identity/session_manager.py" in production
+        tests = generated["modules"]["os_organism/EC/file_service/bounds.py"]["tests"]
+        assert "os_organism/EC/file_service/tests/test_file_ops.py" in tests
+        production = generated["modules"]["os_organism/M2/identity/stores/session_store.py"]["production"]
+        assert "os_organism/M2/identity/session_manager.py" in production
 
     def test_only_an_import_or_a_launch_names_a_module(self):
         """BL-182 AP-9: a string is an edge only where the code imports or launches it."""
         source = (
-            '"""Docstring naming Gepetto.A.doc."""\n'
+            '"""Docstring naming os_organism.A.doc."""\n'
             "import importlib\n"
             "import sys\n"
             "from unittest import mock\n"
-            "# Gepetto.A.comment\n"
-            'MESSAGE = "run python -m Gepetto.A.message"\n'
-            'LOGGER = "Gepetto.A.logger"\n'
-            'SAME = __name__ == "Gepetto.A.compared"\n'
-            'importlib.import_module("Gepetto.A.imported")\n'
-            'ARGV = [sys.executable, "-m", "Gepetto.A.launched"]\n'
-            'CLI = "Gepetto.A.cli"\n'
+            "# os_organism.A.comment\n"
+            'MESSAGE = "run python -m os_organism.A.message"\n'
+            'LOGGER = "os_organism.A.logger"\n'
+            'SAME = __name__ == "os_organism.A.compared"\n'
+            'importlib.import_module("os_organism.A.imported")\n'
+            'ARGV = [sys.executable, "-m", "os_organism.A.launched"]\n'
+            'CLI = "os_organism.A.cli"\n'
             'RUN = [sys.executable, "-m", CLI]\n'
-            'pytest_plugins = ("Gepetto.A.plugin",)\n'
-            'mock.patch("Gepetto.A.patched.attr")\n'
+            'pytest_plugins = ("os_organism.A.plugin",)\n'
+            'mock.patch("os_organism.A.patched.attr")\n'
             "def test_it(monkeypatch):\n"
-            '    monkeypatch.setattr("Gepetto.A.monkeyed.attr", 1)\n'
-            '    monkeypatch.setattr(sys, "Gepetto.A.attribute_name", 1)\n'
+            '    monkeypatch.setattr("os_organism.A.monkeyed.attr", 1)\n'
+            '    monkeypatch.setattr(sys, "os_organism.A.attribute_name", 1)\n'
         )
-        assert sorted(scan("Gepetto/B/tests/test_it.py", source)["literals"]) == [
-            "Gepetto.A.cli", "Gepetto.A.imported", "Gepetto.A.launched",
-            "Gepetto.A.monkeyed.attr", "Gepetto.A.patched.attr", "Gepetto.A.plugin",
+        assert sorted(scan("os_organism/B/tests/test_it.py", source)["literals"]) == [
+            "os_organism.A.cli", "os_organism.A.imported", "os_organism.A.launched",
+            "os_organism.A.monkeyed.attr", "os_organism.A.patched.attr", "os_organism.A.plugin",
         ]
 
     def test_declared_fixture_providers_are_providers(self, generated):
         """Design 3.4: the four persistence/MK holes came from this file."""
-        row = generated["modules"]["Gepetto/persistence/runner.py"]
-        assert "Gepetto/EC/file_service/test_support.py" in row["providers"]
+        row = generated["modules"]["os_organism/persistence/runner.py"]
+        assert "os_organism/EC/file_service/test_support.py" in row["providers"]
 
 
 class TestClosure:
@@ -164,7 +164,7 @@ class TestClosure:
         injected = replace(consumers, modules={
             **consumers.modules,
             TOOL_CATALOG: {**consumers.modules[TOOL_CATALOG],
-                           "tests": ("Gepetto/nowhere/test_ghost.py",)},
+                           "tests": ("os_organism/nowhere/test_ghost.py",)},
         })
         assert consumer_closure(catalog, injected, TOOL_CATALOG).hole
         plan = plan_of(catalog, TOOL_CATALOG, consumers=injected)
@@ -187,7 +187,7 @@ class TestWorldReach:
         path = ASSESSMENT_IMPORT
         injected = replace(consumers, modules={
             **consumers.modules,
-            path: {**consumers.modules[path], "tests": ("Gepetto/nowhere/test_ghost.py",)},
+            path: {**consumers.modules[path], "tests": ("os_organism/nowhere/test_ghost.py",)},
         })
         closure = consumer_closure(catalog, injected, path)
         assert closure.hole and world_family_ids(catalog, "assessment") <= closure.reach
@@ -195,9 +195,9 @@ class TestWorldReach:
 
 # --- BL-160 AP-3 (F160-01): a tests-only map diff is not a catalog edit --------
 
-MAP = "Gepetto/E3/quality/catalog_consumers.json"
-TEST_MODULE = "Gepetto/config/tests/test_loader.py"
-TARGET = "Gepetto/config/models.py"
+MAP = "os_organism/E3/quality/catalog_consumers.json"
+TEST_MODULE = "os_organism/config/tests/test_loader.py"
+TARGET = "os_organism/config/models.py"
 
 
 def _edited(text: str, edit) -> bytes:
@@ -226,7 +226,7 @@ class TestTestsOnlyDiff:
     def test_planner_and_generator_agree_on_what_a_test_module_is(self, generated):
         providers = frozenset(generated["fixture_providers"])
         assert providers == frozenset(DECLARED_FIXTURE_PROVIDERS)
-        paths = {*generated["modules"], *DECLARED_FIXTURE_PROVIDERS, "Gepetto/E3/quality/node_test.py"}
+        paths = {*generated["modules"], *DECLARED_FIXTURE_PROVIDERS, "os_organism/E3/quality/node_test.py"}
         assert {p for p in paths if _is_test_module(p, providers)} == {
             p for p in paths if is_test_module(p)
         }
@@ -237,20 +237,20 @@ class TestTestsOnlyDiff:
         def edit(value):
             _add(value["modules"][TARGET]["tests"], TEST_MODULE)
             _add(value["worlds"]["root"]["distributions"]["pydantic"], TEST_MODULE)
-            value["modules"]["Gepetto/config/tests/test_new_probe.py"] = {
+            value["modules"]["os_organism/config/tests/test_new_probe.py"] = {
                 "production": [], "providers": [], "tests": [],
             }
         delta = consumer_map_delta_between(committed_text.encode(), _edited(committed_text, edit))
         assert delta == ConsumerMapDelta(
-            True, frozenset({TEST_MODULE, "Gepetto/config/tests/test_new_probe.py"}),
+            True, frozenset({TEST_MODULE, "os_organism/config/tests/test_new_probe.py"}),
         )
 
     @pytest.mark.parametrize("edit", [
-        lambda value: _add(value["modules"][TARGET]["production"], "Gepetto/nowhere/ghost.py"),
-        lambda value: _add(value["modules"][TARGET]["providers"], "Gepetto/nowhere/tests/ghost_support.py"),
-        lambda value: _add(value["worlds"]["root"]["distributions"]["pydantic"], "Gepetto/nowhere/ghost.py"),
+        lambda value: _add(value["modules"][TARGET]["production"], "os_organism/nowhere/ghost.py"),
+        lambda value: _add(value["modules"][TARGET]["providers"], "os_organism/nowhere/tests/ghost_support.py"),
+        lambda value: _add(value["worlds"]["root"]["distributions"]["pydantic"], "os_organism/nowhere/ghost.py"),
         lambda value: value["modules"].pop(TARGET),
-        lambda value: value["unowned_tests"].append("Gepetto/nowhere/test_ghost.py"),
+        lambda value: value["unowned_tests"].append("os_organism/nowhere/test_ghost.py"),
     ], ids=["production", "providers", "production-distribution", "removed-row", "unowned"])
     def test_anything_else_is_not(self, committed_text, edit):
         delta = consumer_map_delta_between(committed_text.encode(), _edited(committed_text, edit))
@@ -274,7 +274,7 @@ class TestTestsOnlyDiff:
         None,
         ConsumerMapDelta(False),
         # tests-only, but the test module whose edge moved is not in the change set
-        ConsumerMapDelta(True, frozenset({"Gepetto/M2/tests/test_profiles.py"})),
+        ConsumerMapDelta(True, frozenset({"os_organism/M2/tests/test_profiles.py"})),
     ], ids=["unmeasured", "production-or-providers", "test-module-absent"])
     def test_otherwise_the_map_stays_a_catalog_change(self, catalog, delta):
         """Red if a production/providers diff, or one not explained by the change
@@ -291,7 +291,7 @@ def NO_WORLDS(world):
     return {}, set()
 
 
-MODEL = "Gepetto/core/model.py"
+MODEL = "os_organism/core/model.py"
 
 
 @pytest.fixture
@@ -299,11 +299,11 @@ def small_tree(tmp_path):
     """A product tree of four modules whose committed map is fresh."""
     root = tmp_path / "product"
     for path, text in {
-        "Gepetto/__init__.py": "",
-        "Gepetto/core/__init__.py": "",
+        "os_organism/__init__.py": "",
+        "os_organism/core/__init__.py": "",
         MODEL: "VALUE = 1\n",
-        "Gepetto/core/tests/test_model.py": "from Gepetto.core.model import VALUE\n",
-        "Gepetto/E3/devtools/ownership_inventory.json": "{}",
+        "os_organism/core/tests/test_model.py": "from os_organism.core.model import VALUE\n",
+        "os_organism/E3/devtools/ownership_inventory.json": "{}",
     }.items():
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_text(text, encoding="utf-8", newline="\n")
@@ -320,15 +320,15 @@ class TestMapFreshness:
 
     def test_a_stale_map_is_refused_naming_the_edges(self, small_tree):
         """Negative probe: a new consumer the committed map does not know."""
-        (small_tree / "Gepetto/core/tests/test_more.py").write_text(
-            "import Gepetto.core.model\n", encoding="utf-8", newline="\n")
+        (small_tree / "os_organism/core/tests/test_more.py").write_text(
+            "import os_organism.core.model\n", encoding="utf-8", newline="\n")
         refusals = freshness_refusals(small_tree, worlds=NO_WORLDS)
         # The module and, as the interpreter runs them first, its packages.
         assert refusals == [
-            "modules: Gepetto/__init__.py lacks tests importer Gepetto/core/tests/test_more.py",
-            "modules: Gepetto/core/__init__.py lacks tests importer Gepetto/core/tests/test_more.py",
-            f"modules: {MODEL} lacks tests importer Gepetto/core/tests/test_more.py",
-            "modules: Gepetto/core/tests/test_more.py is tracked but not mapped",
+            "modules: os_organism/__init__.py lacks tests importer os_organism/core/tests/test_more.py",
+            "modules: os_organism/core/__init__.py lacks tests importer os_organism/core/tests/test_more.py",
+            f"modules: {MODEL} lacks tests importer os_organism/core/tests/test_more.py",
+            "modules: os_organism/core/tests/test_more.py is tracked but not mapped",
         ]
 
     def test_a_map_with_crlf_line_endings_is_stale(self, small_tree):
@@ -340,7 +340,7 @@ class TestMapFreshness:
 
     def test_scans_are_kept_by_content(self, small_tree, monkeypatch):
         """The cost of E1 is the parse; an unchanged file is never parsed twice."""
-        from gepetto_devinfra.quality import consumer_map
+        from os_devinfra.quality import consumer_map
         assert freshness_refusals(small_tree, worlds=NO_WORLDS) == []
         parsed = []
         original = consumer_map.scan
@@ -378,8 +378,8 @@ class TestMapFreshness:
 
 # --- BL-163 AP-5 (E2): every plan runs the map's consumers of what it changes --
 
-WORKER_LOOP = "Gepetto/EC/workerbee/worker_loop.py"
-GHOST = "Gepetto/nowhere/tests/test_ghost.py"
+WORKER_LOOP = "os_organism/EC/workerbee/worker_loop.py"
+GHOST = "os_organism/nowhere/tests/test_ghost.py"
 
 
 def _without(plan, drop):
@@ -412,7 +412,7 @@ def _sole_runner(catalog, consumers, plan, path):
 
 class TestPlanCompleteness:
     @pytest.mark.parametrize("path", [
-        TOOL_CATALOG, ASSESSMENT_IMPORT, WORKER_LOOP, "Gepetto/E3/assessment/assessment_db.py",
+        TOOL_CATALOG, ASSESSMENT_IMPORT, WORKER_LOOP, "os_organism/E3/assessment/assessment_db.py",
     ])
     def test_real_plans_are_complete(self, catalog, consumers, path):
         """Positive: real plans, root and Assessment world, are accepted."""
@@ -437,12 +437,12 @@ class TestPlanCompleteness:
         """Negative probe at plan level: the catalog loses the Family that runs a
         foreign consumer; its tests stay product tests, so the plan is refused."""
         family = "ec_mainhost_lifecycle.process_lifecycle_authority"
-        path = "Gepetto/EC/bootstrap/facts.py"
+        path = "os_organism/EC/bootstrap/facts.py"
         damaged = replace(catalog, repository_selectors=tuple(
             replace(d, product_selectors=()) if d.kind == "member" and d.family_id == family else d
             for d in catalog.repository_selectors))
         with pytest.raises(ContractError, match=(
-                f"CONSUMER_NOT_RUN: Gepetto/EC/mainhost_lifecycle/tests/test_guard.py uses {path}")):
+                f"CONSUMER_NOT_RUN: os_organism/EC/mainhost_lifecycle/tests/test_guard.py uses {path}")):
             plan_of(damaged, path, consumers=consumers)
 
     def test_an_unmapped_new_consumer_refuses_the_plan(self, catalog, consumers):
@@ -461,14 +461,14 @@ class TestPlanCompleteness:
         row = consumers.modules[WORKER_LOOP]
         injected = replace(consumers, modules={
             **consumers.modules,
-            WORKER_LOOP: {**row, "production": (*row["production"], "Gepetto/nowhere/ghost.py")},
+            WORKER_LOOP: {**row, "production": (*row["production"], "os_organism/nowhere/ghost.py")},
         })
         assert plan_completeness_refusals(plan, catalog, injected, [WORKER_LOOP], product_root=reference().root) == [
-            f"IMPORTER_NOT_BOUNDED: Gepetto/nowhere/ghost.py imports {WORKER_LOOP}",
+            f"IMPORTER_NOT_BOUNDED: os_organism/nowhere/ghost.py imports {WORKER_LOOP}",
         ]
 
     def test_a_world_that_executes_the_change_must_run(self, catalog, consumers):
-        path = "Gepetto/M2/flow/operation_router.py"
+        path = "os_organism/M2/flow/operation_router.py"
         assert path in consumers.executed["assessment"]
         plan = plan_of(catalog, path, consumers=consumers)
         damaged = SimpleNamespace(requested_gate=plan.requested_gate, lifecycle=plan.lifecycle,

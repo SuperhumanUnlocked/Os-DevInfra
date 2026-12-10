@@ -13,13 +13,13 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality.contracts import (
+from os_devinfra.quality.contracts import (
     ChangeKind,
     CommittedChangeSet,
     committed_range_identity,
 )
-from gepetto_devinfra.quality.identity import ContractError, digest_content
-from gepetto_devinfra.quality.source import (
+from os_devinfra.quality.identity import ContractError, digest_content
+from os_devinfra.quality.source import (
     collect_committed_changeset,
     committed_source_identity,
 )
@@ -189,7 +189,7 @@ def test_the_identity_moves_with_base_tip_and_catalog_only(tmp_path):
 def test_deltas_and_comment_only_are_computed_over_the_range_base(tmp_path, monkeypatch):
     """R6: a lock moved in an earlier commit of the range is still a lock move, and
     an earlier code change is not hidden by a later comment-only commit."""
-    from gepetto_devinfra.quality import planner, worlds
+    from os_devinfra.quality import planner, worlds
 
     root, base = _repository(tmp_path / "repo")
     (root / "uv.lock").write_bytes(b'version = 1\n\n[[package]]\nname = "alpha"\nversion = "1.0"\n')
@@ -231,7 +231,7 @@ def test_deltas_and_comment_only_are_computed_over_the_range_base(tmp_path, monk
 def test_a_committed_test_module_change_plans_like_the_same_dirty_change(tmp_path):
     """BL-182 R1 (a changed test module plans the Families that execute it) holds
     for the module's committed change exactly as for its dirty one."""
-    from gepetto_devinfra.quality import plan_development
+    from os_devinfra.quality import plan_development
     from tests.product_reference import reference
     from tests.quality.test_quality_planner import (
         _incomplete_only,
@@ -262,7 +262,7 @@ def test_a_committed_test_module_change_plans_like_the_same_dirty_change(tmp_pat
 
 
 def test_the_executor_refuses_half_a_committed_range(capsys):
-    from gepetto_devinfra.quality.execution import _cli
+    from os_devinfra.quality.execution import _cli
 
     code = _cli(["--plan", "p.json", "--gate", "T1", "--batch", "b", "--lane-root", ".",
                  "--lane", "1", "--canonical-python", "python", "--powershell", "pwsh",

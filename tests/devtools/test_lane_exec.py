@@ -16,13 +16,13 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ExecutionContext,
     PrivilegeLevel,
     collect_development_changeset,
     plan_development,
 )
-from gepetto_devinfra.quality.planner import ConsumerMap
+from os_devinfra.quality.planner import ConsumerMap
 
 #: A Family every `.py` change selects (see `make_plan`): the ENV-registration
 #: scan (BL-168 F168-21).
@@ -99,7 +99,7 @@ pytestmark = [
 ]
 
 # PYTHONPATH is the lane root. Provenance and T1 provider execution both import
-# Gepetto from here, so the disposable tree must carry the production modules
+# os_organism from here, so the disposable tree must carry the production modules
 # those paths load, including execution's member-coverage import closure.
 # External tool import-closure manifest; no entry is copied into a product candidate.
 
@@ -161,7 +161,7 @@ def make_plan(lane, tmp_path, *, serialized=False, bootstrap_only=False):
     # mirrored planner itself would make it: with the map unavailable.
     from tests.catalog_fixture import wrapper_dispatch_catalog
     if not bootstrap_only:
-        oracle=lane/'Gepetto/tests/test_wrapper_dispatch.py'
+        oracle=lane/'os_organism/tests/test_wrapper_dispatch.py'
         oracle.parent.mkdir(parents=True,exist_ok=True)
         oracle.write_text('def test_dispatch():\n    assert True\n',encoding='utf-8')
     (lane / ".gitignore").write_text(
@@ -178,20 +178,20 @@ def make_plan(lane, tmp_path, *, serialized=False, bootstrap_only=False):
     source=_TOOL.resolve().parents[1]
     if not bootstrap_only:
         source=tmp_path/'dispatch-source'
-        shutil.copytree(TOOL_ROOT/'gepetto_devinfra',source/'gepetto_devinfra',ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copytree(TOOL_ROOT/'os_devinfra',source/'os_devinfra',ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copytree(TOOL_ROOT/'tools',source/'tools',ignore=shutil.ignore_patterns('bin'))
         (source/'tools/bin').mkdir()
         shutil.copy2(TOOL_ROOT/'tools/bin/manifest.toml',source/'tools/bin/manifest.toml')
         model=wrapper_dispatch_catalog(ExecutionContext('1','wt',PrivilegeLevel.STANDARD,'py','EX2/Codex',False))
         family=model.families[0]
-        with (source/'gepetto_devinfra/quality/catalog.py').open('a',encoding='utf-8') as stream:
+        with (source/'os_devinfra/quality/catalog.py').open('a',encoding='utf-8') as stream:
             stream.write('\nfrom .repository_policy import RepositorySelector\n')
             stream.write(f'_dispatch_family = {family.to_dict()!r}\n_dispatch_rows = {[r.to_dict() for r in model.repository_selectors]!r}\n')
             stream.write("def representative_catalog(required_context):\n    return EvidenceCatalog(2,(EvidenceFamily.from_dict(_dispatch_family),),(ProviderContext('pytest',required_context),),(),repository_selectors=tuple(RepositorySelector.from_dict(r) for r in _dispatch_rows))\n")
             # BL-182: the execution CLI builds through `candidate_catalog`; replace that entry too.
             stream.write("def candidate_catalog(required_context, *_candidate):\n    return representative_catalog(required_context)\n")
     install_dispatch_export(lane,source)
-    provenance = lane / "Gepetto/E3/devtools/provenance.py"
+    provenance = lane / "os_organism/E3/devtools/provenance.py"
     provenance.write_text(
         provenance.read_text(encoding="utf-8") + "\n# planned test mutation\n",
         encoding="utf-8",
@@ -700,7 +700,7 @@ class TestEvidencePlanCutover:
         # Make a premature close observable, rather than relying on an import error.
         env["PYTHONPATH"] = str(_TOOL.parent.parent)
         imported = subprocess.run(
-            [sys.executable, "-B", "-c", "import gepetto_devinfra.quality.gate_timing"],
+            [sys.executable, "-B", "-c", "import os_devinfra.quality.gate_timing"],
             capture_output=True, text=True, env=env, check=True,
         )
         assert not imported.stderr, imported.stderr
@@ -1039,7 +1039,7 @@ class TestBasetempCollisions:
         marker = target / "override-refusal-sentinel.txt"
         marker.write_text("untouched", encoding="utf-8")
         child = tmp_path / "ran.txt"
-        command = (f'python -m pytest Gepetto/M2 -q --basetemp="{tmp_path / "foreign"}"'
+        command = (f'python -m pytest os_organism/M2 -q --basetemp="{tmp_path / "foreign"}"'
                    if override == "command" else sentinel_command(child))
         try:
             result = run_tool(_PWSH, lane, command, gate="T0", lane_no=1,
@@ -1063,7 +1063,7 @@ class TestBasetempCollisions:
 
         The rule lives twice -- `temp_root.resolve_temp_root` and the wrapper's
         `Resolve-DevInfraTempRoot` -- so the wrapper half is driven for real: an
-        explicit `-BasetempRoot` and, without it, `GEPETTO_DEVINFRA_TEMP_ROOT`
+        explicit `-BasetempRoot` and, without it, `OS_DEVINFRA_TEMP_ROOT`
         are both honoured, a junction into a Git checkout is followed, and a bad
         variable refuses even beside a valid parameter (the children resolve
         from it). An unsafe value stops the run with one line before
@@ -1085,7 +1085,7 @@ class TestBasetempCollisions:
             else f"Git checkout '{checkout}'"
         )
         missing = tmp_path / "missing"
-        variable = "GEPETTO_DEVINFRA_TEMP_ROOT"
+        variable = "OS_DEVINFRA_TEMP_ROOT"
         if case == "relative":
             args[at + 1] = "relative-temp-root"
             reason = "-BasetempRoot 'relative-temp-root' is not an absolute path"
@@ -1126,7 +1126,7 @@ class TestT0ParallelPolicy:
     def test_the_caller_command_is_never_rewritten(self, lane, owned_basetemps_class):
         expected = owned_basetemps_class(expected_basetemp("T0", 1))
         observation = lane / "caller-command.txt"
-        text = "python -m pytest Gepetto/M2 -q"
+        text = "python -m pytest os_organism/M2 -q"
         command = f"[IO.File]::WriteAllText('{observation}', '{text}')"
         result = run_tool(_PWSH, lane, command, gate="T0", lane_no=1)
         assert result.returncode == EXIT_OK, result.stdout + result.stderr
@@ -1135,7 +1135,7 @@ class TestT0ParallelPolicy:
 
     def test_t1_and_t2_are_untouched_by_the_policy(self, lane, tmp_path, owned_basetemps_class):
         """A real planned T1 receipt must not be replaced by the raw T0 route."""
-        from gepetto_devinfra.quality import ExecutionReceipt, validate_plan_satisfaction
+        from os_devinfra.quality import ExecutionReceipt, validate_plan_satisfaction
         from tests.catalog_fixture import wrapper_dispatch_catalog
         expected = owned_basetemps_class(expected_basetemp("T1", 1))
         plan, plan_path = make_plan(lane, tmp_path)
@@ -1152,7 +1152,7 @@ class TestT0ParallelPolicy:
             assert receipt.provider_result.passed
             # The real dispatch must still close its own run and receipt sidecars.
             import sqlite3
-            from gepetto_devinfra.quality.gate_timing import store_path
+            from os_devinfra.quality.gate_timing import store_path
 
             block = result_block(result)
             assert block["RESULT"] == "PASS"
@@ -1184,8 +1184,8 @@ class TestNoTestDeclaration:
     # Three distinct shapes the detection has to recognise: the token mid-string,
     # a path-qualified executable at the start, and the token at end-of-string.
     @pytest.mark.parametrize("command", [
-        "python -m pytest Gepetto\\M2 -q",
-        ".venv\\Scripts\\pytest.exe Gepetto\\EC",
+        "python -m pytest os_organism\\M2 -q",
+        ".venv\\Scripts\\pytest.exe os_organism\\EC",
         "python -m pytest",
     ])
     def test_obvious_pytest_invocations_are_refused(self, lane, command):

@@ -29,10 +29,10 @@ function Test-HookActivation {
        smoke executed real policy code, which on master + break-glass appends the
        audit log - a write out of a read-only preflight. The marker line is
        required, so a hook that ignored the mode cannot pass as activated. #>
-    $hadSelfTest = Test-Path Env:\GEPETTO_HOOK_SELFTEST
+    $hadSelfTest = Test-Path Env:\OS_DEVINFRA_HOOK_SELFTEST
     $previousSelfTest = ''
-    if ($hadSelfTest) { $previousSelfTest = $env:GEPETTO_HOOK_SELFTEST }
-    $env:GEPETTO_HOOK_SELFTEST = '1'
+    if ($hadSelfTest) { $previousSelfTest = $env:OS_DEVINFRA_HOOK_SELFTEST }
+    $env:OS_DEVINFRA_HOOK_SELFTEST = '1'
     try {
         $probes = @(
             @{ Name = 'prepare-commit-msg'
@@ -46,7 +46,7 @@ function Test-HookActivation {
                 Write-Bad "master guard unusable: $($probe.Name) self-test failed"
                 return $false
             }
-            $marker = 'GEPETTO_HOOK_SELFTEST ok hook=' + $probe.Name + ' guard=refs/heads/master'
+            $marker = 'OS_DEVINFRA_HOOK_SELFTEST ok hook=' + $probe.Name + ' guard=refs/heads/master'
             <# Windows PowerShell surfaces git's hook output as an ErrorRecord and
                Out-String hard-wraps it at the console width, so the marker arrives
                split across lines. Whitespace is normalised before matching; the
@@ -58,8 +58,8 @@ function Test-HookActivation {
             }
         }
     } finally {
-        if ($hadSelfTest) { $env:GEPETTO_HOOK_SELFTEST = $previousSelfTest }
-        else { Remove-Item Env:\GEPETTO_HOOK_SELFTEST -ErrorAction SilentlyContinue }
+        if ($hadSelfTest) { $env:OS_DEVINFRA_HOOK_SELFTEST = $previousSelfTest }
+        else { Remove-Item Env:\OS_DEVINFRA_HOOK_SELFTEST -ErrorAction SilentlyContinue }
     }
     Write-Ok 'master guards active (.githooks, self-test mode)'
     return $true
@@ -325,7 +325,7 @@ function Invoke-DepSurface {
        worktree usually holds a different branch while integrating a foreign lane.
        The base is supplied by the caller and is never local master: a stale local
        master attributes master's own dependency commits to the lane (concept 2.3). #>
-    $run = Invoke-CanonicalPython -Quiet -Arguments @('-m', 'gepetto_devinfra.devtools.dep_surface', '--repo-root', $script:Root,
+    $run = Invoke-CanonicalPython -Quiet -Arguments @('-m', 'os_devinfra.devtools.dep_surface', '--repo-root', $script:Root,
                      '--ref-range', "$base..$branch")
     $code = $run.Code
     if (-not $Quiet) {
@@ -382,7 +382,7 @@ function Invoke-Provenance {
        non-PASS visibility. Missing canonical Python is already Write-Bad
        inside the invoker (Code -1) and remains non-PASS. #>
     $run = Invoke-CanonicalPython @(
-        '-m', 'gepetto_devinfra.devtools.provenance',
+        '-m', 'os_devinfra.devtools.provenance',
         '--lane-root', $script:Root, '--tool-root', $script:ToolRoot
     ) -Quiet
     if ($run.Code -ne 0) {

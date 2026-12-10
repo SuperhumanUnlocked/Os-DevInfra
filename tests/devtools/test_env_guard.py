@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from gepetto_devinfra.devtools.env_guard import (
+from os_devinfra.devtools.env_guard import (
     MISSING,
     EnvFingerprint,
     capture,

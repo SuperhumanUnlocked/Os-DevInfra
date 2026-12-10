@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from gepetto_devinfra.devtools import provenance as provenance_module
-from gepetto_devinfra.devtools.provenance import (
+from os_devinfra.devtools import provenance as provenance_module
+from os_devinfra.devtools.provenance import (
     FAIL,
     PASS,
     check,
@@ -20,10 +20,10 @@ from gepetto_devinfra.devtools.provenance import (
 def make_lane(tmp_path, name, *, with_venv=False, as_repo=True):
     """Synthetic lane root — a directory tree, never a git worktree (D27)."""
     root = tmp_path / name
-    (root / "Gepetto").mkdir(parents=True)
+    (root / "os_organism").mkdir(parents=True)
     if as_repo:
         (root / "pyproject.toml").write_text("[project]\nname='fake'\n", encoding="utf-8")
-    (root / "Gepetto" / "__init__.py").write_text("", encoding="utf-8")
+    (root / "os_organism" / "__init__.py").write_text("", encoding="utf-8")
     if with_venv:
         (root / ".venv" / "Scripts").mkdir(parents=True)
     return root
@@ -43,9 +43,9 @@ def good_state(root, module_file=None):
     return {
         "cwd": str(root),
         "pythonpath": str(root),
-        "sys_path": [str(root), str(root / "Gepetto")],
+        "sys_path": [str(root), str(root / "os_organism")],
         "importer": lambda: SimpleNamespace(
-            __file__=str(module_file or (root / "Gepetto" / "__init__.py"))
+            __file__=str(module_file or (root / "os_organism" / "__init__.py"))
         ),
     }
 
@@ -64,7 +64,7 @@ class TestPass:
         assert result.render() == PASS
 
     def test_subdirectory_cwd_is_inside_the_lane(self, lane):
-        state = good_state(lane) | {"cwd": str(lane / "Gepetto")}
+        state = good_state(lane) | {"cwd": str(lane / "os_organism")}
         assert check(lane, **state).ok
 
     def test_extra_pythonpath_entries_after_lane_root_are_fine(self, lane):
@@ -110,20 +110,20 @@ class TestFail:
         result = check(lane, **(good_state(lane) | {"sys_path": [r"C:\somewhere"]}))
         assert any("lane root is not on sys.path" in r for r in result.reasons)
 
-    def test_gepetto_resolves_outside_lane(self, tmp_path, lane):
+    def test_product_resolves_outside_lane(self, tmp_path, lane):
         other = make_lane(tmp_path, "lane-2")
         state = good_state(lane) | {
-            "importer": lambda: SimpleNamespace(__file__=str(other / "Gepetto" / "__init__.py"))
+            "importer": lambda: SimpleNamespace(__file__=str(other / "os_organism" / "__init__.py"))
         }
         result = check(lane, **state)
         assert any("resolves outside the lane root" in r for r in result.reasons)
 
     def test_import_failure_is_reported_not_raised(self, lane):
         def boom():
-            raise ImportError("no Gepetto here")
+            raise ImportError("no os_organism here")
 
         result = check(lane, **(good_state(lane) | {"importer": boom}))
-        assert any("import Gepetto failed" in r for r in result.reasons)
+        assert any("import os_organism failed" in r for r in result.reasons)
 
     def test_module_without_file_cannot_prove_origin(self, lane):
         state = good_state(lane) | {"importer": lambda: SimpleNamespace()}
@@ -136,7 +136,7 @@ class TestFail:
             "cwd": str(other),
             "pythonpath": "",
             "sys_path": [str(other), str(lane)],
-            "importer": lambda: SimpleNamespace(__file__=str(other / "Gepetto" / "__init__.py")),
+            "importer": lambda: SimpleNamespace(__file__=str(other / "os_organism" / "__init__.py")),
         }
         result = check(lane, **state)
         assert len(result.reasons) >= 4
@@ -202,7 +202,7 @@ class TestTopology:
             actual_prefix=canonical.parent.parent,
             lock_path=lock,
             lock_sha256=digest,
-            modules={"Gepetto.item": SimpleNamespace(__file__=str(lane / "Gepetto" / "__init__.py"))},
+            modules={"os_organism.item": SimpleNamespace(__file__=str(lane / "os_organism" / "__init__.py"))},
         )
         assert stated["is_primary"] is None
         assert result.ok, result.reasons

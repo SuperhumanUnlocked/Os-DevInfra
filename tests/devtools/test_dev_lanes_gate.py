@@ -17,7 +17,7 @@ from tests.devtools.dev_lanes_harness import (
     EXIT_ILLEGAL,
     EXIT_OK,
 )
-from gepetto_devinfra.quality import EvidencePlan, PrivilegeLevel
+from os_devinfra.quality import EvidencePlan, PrivilegeLevel
 
 pytestmark = [
     pytest.mark.process,
@@ -93,7 +93,7 @@ class TestCandidateValidationAndProductionWorkflow:
 
         env = dict(os.environ)
         env["PYTHONPATH"] = verified_product_pythonpath(production_lanes.repo, require_run=True)
-        entry = "gepetto_devinfra.quality.integration"
+        entry = "os_devinfra.quality.integration"
         common = [
             "--repo-root", str(production_lanes.repo),
             "--candidate", production_lanes.payload()["candidate"],

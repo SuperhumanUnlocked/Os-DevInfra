@@ -11,7 +11,7 @@ from tests.product_reference import configure, reference
 DEFAULT_BASETEMP = ".pytest-tmp"
 # Host antivirus quarantines the synthetic `payloads\solo.exe` fixtures (BL-178
 # WO-1e-B, ERROR_VIRUS_INFECTED) under any basetemp outside an excluded folder.
-BASETEMP_ROOT_ENV = "GEPETTO_DEVINFRA_PYTEST_TEMP"
+BASETEMP_ROOT_ENV = "OS_DEVINFRA_PYTEST_TEMP"
 
 
 def _redirect_basetemp(config):
@@ -99,7 +99,7 @@ def pytest_unconfigure(config):
         os.replace(stage, directory / TIMINGS_PARTIAL)
 
 
-TIMING_ORDER_ENV = "GEPETTO_DEVINFRA_TIMING_ORDER"
+TIMING_ORDER_ENV = "OS_DEVINFRA_TIMING_ORDER"
 
 
 def _junit_key(nodeid):
@@ -147,7 +147,7 @@ def pytest_collection_modifyitems(config, items):
 
 def pytest_addoption(parser):
     group = parser.getgroup("product-reference")
-    group.addoption("--gepetto-product-oracle",action="store_true",default=False)
+    group.addoption("--os-product-oracle",action="store_true",default=False)
     # No defaults (BL-203): a real Product binding is always named by the caller.
     group.addoption("--product-root", default=None)
     group.addoption("--product-python", default=None)
@@ -176,12 +176,12 @@ def pytest_configure(config):
         )
     # Neither given: unbound, and every test that needs the Product skips with its reason.
     configure(product_root, product_python)
-    if config.getoption('--gepetto-product-oracle'):
+    if config.getoption('--os-product-oracle'):
         if not any(arg=='--product-root' or arg.startswith('--product-root=') for arg in config.invocation_params.args):
             raise pytest.UsageError('PRODUCT_ROOT_REQUIRED: oracle invocation must name its candidate')
         if not any(arg=='--product-python' or arg.startswith('--product-python=') for arg in config.invocation_params.args):
             raise pytest.UsageError('PRODUCT_PYTHON_REQUIRED: oracle invocation must name its interpreter')
-        from gepetto_devinfra import revisions
+        from os_devinfra import revisions
         from pathlib import Path
         from tests.product_reference import reference
         selected=revisions.selected_binding(reference().root)
@@ -194,7 +194,7 @@ def pytest_configure(config):
 def no_configured_temp_root(request, monkeypatch):
     """BL-203 (MUST 3): no self-test resolves the operator's DevInfra temp root.
 
-    `GEPETTO_DEVINFRA_TEMP_ROOT` outranks the system temp in
+    `OS_DEVINFRA_TEMP_ROOT` outranks the system temp in
     `temp_root.resolve_temp_root`, so it is removed for every test in every
     package -- and, through the environment, for every child a test starts.
     The packages under `tests/quality`, `tests/devtools` and `tests/drills`
@@ -204,7 +204,7 @@ def no_configured_temp_root(request, monkeypatch):
     """
     if "real_temp_root" in request.fixturenames:
         return
-    from gepetto_devinfra.quality.temp_root import TEMP_ROOT_ENV
+    from os_devinfra.quality.temp_root import TEMP_ROOT_ENV
 
     monkeypatch.delenv(TEMP_ROOT_ENV, raising=False)
 
@@ -221,8 +221,8 @@ def product_reference():
 @pytest.fixture(scope='session', autouse=True)
 def verified_tool_fixture(request):
     binary_store=None
-    if request.config.getoption("--gepetto-product-oracle",default=False):
-        from gepetto_devinfra import revisions
+    if request.config.getoption("--os-product-oracle",default=False):
+        from os_devinfra import revisions
         from tests.product_reference import reference
         revisions.selected_binding(reference().root,binary_names=None)
         binary_store=revisions.common_directory(reference().root)/"gepetto-devinfra/bin-store"

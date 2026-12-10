@@ -9,44 +9,44 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality import ContractError, consumer_nodes
-from gepetto_devinfra.quality.consumer_nodes import InventoryNode, NodeTestFile
+from os_devinfra.quality import ContractError, consumer_nodes
+from os_devinfra.quality.consumer_nodes import InventoryNode, NodeTestFile
 from tests.process_support import install_fixture_interpreters
 from tests.test_revisions import git, init
 
 SLOTS = frozenset({"ui.alpha", "ui.beta", "ui.gamma", "assessment.delta"})
-TAGGED = "Gepetto/ui/tests/test_tagged.py"
-UNTAGGED = "Gepetto/core/tests/test_untagged.py"
-WORLD_TEST = "Gepetto/E3/assessment/tests/test_world.py"
-NODE_TAGGED = "Gepetto/EC/ui/js/panels/a.test.js"
-NODE_PLAIN = "Gepetto/EC/ui/js/panels/b.test.js"
+TAGGED = "os_organism/ui/tests/test_tagged.py"
+UNTAGGED = "os_organism/core/tests/test_untagged.py"
+WORLD_TEST = "os_organism/E3/assessment/tests/test_world.py"
+NODE_TAGGED = "os_organism/EC/ui/js/panels/a.test.js"
+NODE_PLAIN = "os_organism/EC/ui/js/panels/b.test.js"
 UNIVERSE = {
-    "Gepetto/__init__.py": "",
+    "os_organism/__init__.py": "",
     "pytest.ini": (
         "[pytest]\nstrict_markers = true\nmarkers =\n"
-        "    tier_b: T3 only\n    gepetto_proof(slot_id): proof slot membership\n"
+        "    tier_b: T3 only\n    os_organism_proof(slot_id): proof slot membership\n"
     ),
     "pyproject.toml": '[project]\nname="inventory-disposable"\nversion="0"\n',
     "uv.lock": '[[package]]\nname="pytest"\nversion="' + pytest.__version__ + '"\n',
-    "Gepetto/E3/assessment/pyproject.toml": '[project]\nname="inventory-world"\nversion="0"\n',
-    "Gepetto/E3/assessment/uv.lock": '[[package]]\nname="pytest"\nversion="' + pytest.__version__ + '"\n',
+    "os_organism/E3/assessment/pyproject.toml": '[project]\nname="inventory-world"\nversion="0"\n',
+    "os_organism/E3/assessment/uv.lock": '[[package]]\nname="pytest"\nversion="' + pytest.__version__ + '"\n',
     ".gitignore": ".venv/\n__pycache__/\n*.pyc\n",
     TAGGED: (
         "import pytest\n"
-        'pytestmark = pytest.mark.gepetto_proof("ui.alpha")\n'
-        '@pytest.mark.gepetto_proof("ui.beta")\n'
+        'pytestmark = pytest.mark.os_organism_proof("ui.alpha")\n'
+        '@pytest.mark.os_organism_proof("ui.beta")\n'
         "@pytest.mark.tier_b\n"
         "class TestShape:\n"
         "    def test_a(self): pass\n"
-        "    @pytest.mark.gepetto_proof('ui.gamma')\n"
+        "    @pytest.mark.os_organism_proof('ui.gamma')\n"
         "    def test_b(self): pass\n"
         "def test_plain(): pass\n"
     ),
     UNTAGGED: "def test_u(): pass\n",
-    WORLD_TEST: 'import pytest\n@pytest.mark.gepetto_proof("assessment.delta")\ndef test_w(): pass\n',
-    NODE_TAGGED: "// @gepetto-proof ui.alpha\n// @gepetto-proof ui.beta\n'use strict';\n",
+    WORLD_TEST: 'import pytest\n@pytest.mark.os_organism_proof("assessment.delta")\ndef test_w(): pass\n',
+    NODE_TAGGED: "// @os-organism-proof ui.alpha\n// @os-organism-proof ui.beta\n'use strict';\n",
     NODE_PLAIN: "'use strict';\n",
-    "Gepetto/EC/ui/js/helper.js": "'use strict';\n",
+    "os_organism/EC/ui/js/helper.js": "'use strict';\n",
 }
 
 
@@ -82,26 +82,26 @@ def test_every_node_of_both_worlds_is_inventoried_with_literal_slots_and_tier(un
 
 #: case -> (files written into the committed universe, refusal the inventory must name)
 REAL_FAULTS = {
-    "non-literal-slot": ({TAGGED: 'import pytest\nSLOT = "ui.alpha"\n@pytest.mark.gepetto_proof(SLOT)\ndef test_x(): pass\n'},
+    "non-literal-slot": ({TAGGED: 'import pytest\nSLOT = "ui.alpha"\n@pytest.mark.os_organism_proof(SLOT)\ndef test_x(): pass\n'},
                          "CONSUMER_INVENTORY_SLOT_NOT_LITERAL"),
-    "non-string-slot": ({TAGGED: "import pytest\n@pytest.mark.gepetto_proof(7)\ndef test_x(): pass\n"},
+    "non-string-slot": ({TAGGED: "import pytest\n@pytest.mark.os_organism_proof(7)\ndef test_x(): pass\n"},
                         "CONSUMER_INVENTORY_SLOT_MALFORMED"),
-    "malformed-slot-grammar": ({TAGGED: 'import pytest\n@pytest.mark.gepetto_proof("UI Alpha")\ndef test_x(): pass\n'},
+    "malformed-slot-grammar": ({TAGGED: 'import pytest\n@pytest.mark.os_organism_proof("UI Alpha")\ndef test_x(): pass\n'},
                                "CONSUMER_INVENTORY_SLOT_MALFORMED"),
-    "slot-arity": ({TAGGED: 'import pytest\n@pytest.mark.gepetto_proof("ui.alpha", "ui.beta")\ndef test_x(): pass\n'},
+    "slot-arity": ({TAGGED: 'import pytest\n@pytest.mark.os_organism_proof("ui.alpha", "ui.beta")\ndef test_x(): pass\n'},
                    "CONSUMER_INVENTORY_SLOT_MALFORMED"),
-    "slot-keyword": ({TAGGED: 'import pytest\n@pytest.mark.gepetto_proof(slot_id="ui.alpha")\ndef test_x(): pass\n'},
+    "slot-keyword": ({TAGGED: 'import pytest\n@pytest.mark.os_organism_proof(slot_id="ui.alpha")\ndef test_x(): pass\n'},
                      "CONSUMER_INVENTORY_SLOT_MALFORMED"),
-    "unknown-python-slot": ({TAGGED: 'import pytest\n@pytest.mark.gepetto_proof("ui.omega")\ndef test_x(): pass\n'},
+    "unknown-python-slot": ({TAGGED: 'import pytest\n@pytest.mark.os_organism_proof("ui.omega")\ndef test_x(): pass\n'},
                             "CONSUMER_INVENTORY_SLOT_UNKNOWN"),
-    "node-header-malformed": ({NODE_TAGGED: "// @gepetto-proof ui.alpha ui.beta\n"},
+    "node-header-malformed": ({NODE_TAGGED: "// @os-organism-proof ui.alpha ui.beta\n"},
                               "CONSUMER_INVENTORY_NODE_HEADER_MALFORMED"),
-    "node-tag-after-header": ({NODE_TAGGED: "'use strict';\n// @gepetto-proof ui.alpha\n"},
+    "node-tag-after-header": ({NODE_TAGGED: "'use strict';\n// @os-organism-proof ui.alpha\n"},
                               "CONSUMER_INVENTORY_NODE_HEADER_MALFORMED"),
-    "node-header-duplicate": ({NODE_TAGGED: "// @gepetto-proof ui.alpha\n// @gepetto-proof ui.alpha\n"},
+    "node-header-duplicate": ({NODE_TAGGED: "// @os-organism-proof ui.alpha\n// @os-organism-proof ui.alpha\n"},
                               "CONSUMER_INVENTORY_NODE_HEADER_DUPLICATE"),
-    "unknown-node-slot": ({NODE_TAGGED: "// @gepetto-proof ui.omega\n"}, "CONSUMER_INVENTORY_SLOT_UNKNOWN"),
-    "node-outside-trusted-root": ({"Gepetto/EC/router/js/c.test.js": "// @gepetto-proof ui.alpha\n"},
+    "unknown-node-slot": ({NODE_TAGGED: "// @os-organism-proof ui.omega\n"}, "CONSUMER_INVENTORY_SLOT_UNKNOWN"),
+    "node-outside-trusted-root": ({"os_organism/EC/router/js/c.test.js": "// @os-organism-proof ui.alpha\n"},
                                   "CONSUMER_INVENTORY_OUTSIDE_ROOT"),
     "collection-error": ({UNTAGGED: "def test_u(:\n"}, "CONSUMER_COLLECTION_FAILED"),
     "undeclared-marker": ({UNTAGGED: "import pytest\n@pytest.mark.not_registered\ndef test_u(): pass\n"},
@@ -151,7 +151,7 @@ def _payload(root, *, world="root", file=TAGGED):
     return {"root": str(root), "python": str(Path(sys.executable).resolve()), "world": world,
             "source": "source", "nonce": "nonce", "requested": list(consumer_nodes._world_scope(world)),
             "mode": "inventory", "errors": [], "deselected": [], "initial": [node],
-            "nodes": {node: {"markers": ["gepetto_proof"], "tier_b": False,
+            "nodes": {node: {"markers": ["os_organism_proof"], "tier_b": False,
                              "proofs": [{"args": [{"type": "str", "value": "ui.alpha"}], "kwargs": []}]}}}
 
 
@@ -170,13 +170,13 @@ PAYLOAD_FAULTS = {
     "foreign-nonce": (lambda p: _set(p, "nonce", "foreign"), "CONSUMER_INVENTORY_BINDING_MISMATCH"),
     "foreign-source": (lambda p: _set(p, "source", "foreign"), "CONSUMER_INVENTORY_BINDING_MISMATCH"),
     "foreign-world": (lambda p: _set(p, "world", "assessment"), "CONSUMER_INVENTORY_BINDING_MISMATCH"),
-    "other-scope": (lambda p: _set(p, "requested", ["Gepetto/M2"]), "CONSUMER_INVENTORY_BINDING_MISMATCH"),
+    "other-scope": (lambda p: _set(p, "requested", ["os_organism/M2"]), "CONSUMER_INVENTORY_BINDING_MISMATCH"),
     "consumer-mode-payload": (lambda p: _set(p, "mode", None), "CONSUMER_INVENTORY_BINDING_MISMATCH"),
     "extra-field": (lambda p: _set(p, "extra", 1), "CONSUMER_INVENTORY_INVALID"),
-    "initial-mismatch": (lambda p: _set(p, "initial", p["initial"] + ["Gepetto/ui/tests/x.py::lost"]),
+    "initial-mismatch": (lambda p: _set(p, "initial", p["initial"] + ["os_organism/ui/tests/x.py::lost"]),
                          "CONSUMER_INVENTORY_PARTIAL"),
-    "collector-errors": (lambda p: _set(p, "errors", ["Gepetto/ui/tests/x.py"]), "CONSUMER_INVENTORY_PARTIAL"),
-    "deselected-nodes": (lambda p: _set(p, "deselected", ["Gepetto/ui/tests/x.py::t"]), "CONSUMER_INVENTORY_PARTIAL"),
+    "collector-errors": (lambda p: _set(p, "errors", ["os_organism/ui/tests/x.py"]), "CONSUMER_INVENTORY_PARTIAL"),
+    "deselected-nodes": (lambda p: _set(p, "deselected", ["os_organism/ui/tests/x.py::t"]), "CONSUMER_INVENTORY_PARTIAL"),
     "empty-world": (lambda p: _set(_set(p, "nodes", {}), "initial", []), "CONSUMER_INVENTORY_EMPTY"),
     "tier-b-disagrees-with-markers": (lambda p: _entry(p, tier_b=True), "CONSUMER_INVENTORY_INVALID"),
     "proofs-without-marker": (lambda p: _entry(p, markers=[]), "CONSUMER_INVENTORY_INVALID"),

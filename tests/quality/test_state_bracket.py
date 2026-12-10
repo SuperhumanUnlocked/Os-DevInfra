@@ -1,6 +1,6 @@
 """The mechanics under `execution.StateBracket` (BL-147 AP-3).
 
-Moved here from `Gepetto/E3/tests/test_write_boundary.py` with the snapshot code
+Moved here from `os_organism/E3/tests/test_write_boundary.py` with the snapshot code
 itself: the database-observation proofs are BL-050 AP-3 WO-3-B2b's and the
 temp-root proof BL-138 AP-X-3-FIX's, unchanged in what they assert. The two
 oracles that the bracket really decides a batch stay in that file.
@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality import ContractError, execution
-from gepetto_devinfra.quality.execution import (
+from os_devinfra.quality import ContractError, execution
+from os_devinfra.quality.execution import (
     STATE_TEMP_ROOTS,
     ExecutionReceipt,
     StateBracket,
@@ -33,9 +33,9 @@ from gepetto_devinfra.quality.execution import (
 #: the state root, so on a clean worktree these directories do not exist, and
 #: where they do they are host residue, not a property of the code.
 KNOWN_DATA_DIRS = (
-    "Gepetto/EC/file_service/data",
-    "Gepetto/var/data",
-    "Gepetto/MK/governance/data",
+    "os_organism/EC/file_service/data",
+    "os_organism/var/data",
+    "os_organism/MK/governance/data",
 )
 
 
@@ -56,9 +56,9 @@ class TestDiscovery:
         assert found == set(KNOWN_DATA_DIRS), f"data directories not discovered: {found}"
 
     def test_dependency_environments_are_not_state(self, tmp_path, real_state_roots):
-        (tmp_path / "Gepetto" / "x" / ".venv" / "data").mkdir(parents=True)
-        (tmp_path / "Gepetto" / "x" / "data").mkdir(parents=True)
-        assert state_data_directories(tmp_path) == (tmp_path / "Gepetto" / "x" / "data",)
+        (tmp_path / "os_organism" / "x" / ".venv" / "data").mkdir(parents=True)
+        (tmp_path / "os_organism" / "x" / "data").mkdir(parents=True)
+        assert state_data_directories(tmp_path) == (tmp_path / "os_organism" / "x" / "data",)
 
 
 class TestDatabaseObservation:
@@ -115,22 +115,22 @@ class TestDatabaseObservation:
 
 class TestSnapshotShape:
     def test_a_stray_wal_without_its_database_is_reported(self, tmp_path):
-        data = tmp_path / "Gepetto" / "orphan" / "data"
+        data = tmp_path / "os_organism" / "orphan" / "data"
         data.mkdir(parents=True)
         (data / "gone.db-wal").write_bytes(b"orphaned log")
         taken = state_snapshot(tmp_path, (data,))
-        assert list(taken) == ["Gepetto/orphan/data/gone.db-wal"]
-        assert not taken["Gepetto/orphan/data/gone.db-wal"].startswith("logical")
+        assert list(taken) == ["os_organism/orphan/data/gone.db-wal"]
+        assert not taken["os_organism/orphan/data/gone.db-wal"].startswith("logical")
 
     def test_a_sidecar_beside_its_database_is_not_double_counted(self, tmp_path):
-        data = tmp_path / "Gepetto" / "live" / "data"
+        data = tmp_path / "os_organism" / "live" / "data"
         data.mkdir(parents=True)
         _db(data / "live.db", rows=5)
         (data / "live.db-shm").touch()
         (data / "live.db-wal").touch()
         taken = state_snapshot(tmp_path, (data,))
-        assert list(taken) == ["Gepetto/live/data/live.db"]
-        assert taken["Gepetto/live/data/live.db"].startswith("logical:")
+        assert list(taken) == ["os_organism/live/data/live.db"]
+        assert taken["os_organism/live/data/live.db"].startswith("logical:")
 
     def test_the_difference_names_every_kind_of_change(self):
         before = {"a": "1", "b": "2"}
@@ -143,7 +143,7 @@ class TestSnapshotShape:
 class TestTheBracket:
     def _roots(self, tmp_path: Path) -> tuple[Path, Path]:
         lane = tmp_path / "lane"
-        (lane / "Gepetto" / "c" / "data").mkdir(parents=True)
+        (lane / "os_organism" / "c" / "data").mkdir(parents=True)
         temp = tmp_path / "systemp"
         for name in STATE_TEMP_ROOTS:
             (temp / name).mkdir(parents=True)
@@ -209,16 +209,16 @@ class _Receipt:
     """Just enough of a PASS receipt to reach the `state_drift` checks."""
 
     def __init__(self, state_drift: tuple[str, ...]) -> None:
-        from gepetto_devinfra.quality import (
+        from os_devinfra.quality import (
             ExecutionContext,
             PrivilegeLevel,
             ProviderOutcome,
             ProviderResult,
         )
-        from gepetto_devinfra.quality.contracts import SCHEMA_VERSION
+        from os_devinfra.quality.contracts import SCHEMA_VERSION
 
         digest = "sha256:" + "0" * 64
-        from gepetto_devinfra.quality.execution import RECEIPT_SCHEMA_VERSION
+        from os_devinfra.quality.execution import RECEIPT_SCHEMA_VERSION
         self.schema_version = RECEIPT_SCHEMA_VERSION
         self.tool_revision = "0" * 40
         self.export_content_identity = digest
@@ -241,17 +241,17 @@ class _Receipt:
 
 from types import SimpleNamespace  # noqa: E402
 
-from gepetto_devinfra.quality import integration  # noqa: E402
-from gepetto_devinfra.quality.catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER  # noqa: E402
-from gepetto_devinfra.quality.catalog_shared import POWERSHELL_SMOKE_PROVIDER  # noqa: E402
-from gepetto_devinfra.quality.contracts import ProviderOutcome  # noqa: E402
-from gepetto_devinfra.quality.integration import (  # noqa: E402
+from os_devinfra.quality import integration  # noqa: E402
+from os_devinfra.quality.catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER  # noqa: E402
+from os_devinfra.quality.catalog_shared import POWERSHELL_SMOKE_PROVIDER  # noqa: E402
+from os_devinfra.quality.contracts import ProviderOutcome  # noqa: E402
+from os_devinfra.quality.integration import (  # noqa: E402
     IntegrationBundle,
     IntegrationPolicy,
     execute_integration_batch,
     validate_integration_bundle,
 )
-from gepetto_devinfra.quality.member_coverage import write_covering_trace_from_argv  # noqa: E402
+from os_devinfra.quality.member_coverage import write_covering_trace_from_argv  # noqa: E402
 
 # The class is aliased: a `Test*` name in this namespace is collected again here.
 from tests.quality.test_quality_integration import (  # noqa: E402
@@ -299,14 +299,14 @@ def _t3_receipt(plan, catalog, batch, lane: Path, write, *, policy=IntegrationPo
 
 
 def basetemp_lane(batch) -> str:
-    from gepetto_devinfra.quality.member_coverage import lane_key
+    from os_devinfra.quality.member_coverage import lane_key
 
     return lane_key(batch.required_context)
 
 
 def _lane(tmp_path: Path) -> Path:
     lane = tmp_path / "lane"
-    (lane / "Gepetto" / "c" / "data").mkdir(parents=True)
+    (lane / "os_organism" / "c" / "data").mkdir(parents=True)
     return lane
 
 
@@ -315,7 +315,7 @@ def _nothing(lane, temp, basetemp):
 
 
 def _live_write(lane, temp, basetemp):
-    (lane / "Gepetto" / "c" / "data" / "live.txt").write_text("written by a test")
+    (lane / "os_organism" / "c" / "data" / "live.txt").write_text("written by a test")
 
 
 class TestTheT3PathIsBracketed:
@@ -339,7 +339,7 @@ class TestTheT3PathIsBracketed:
         batch = next(b for b in plan.batches if b.provider == provider)
         receipt = _t3_receipt(plan, catalog, batch, _lane(tmp_path), _live_write, policy=policy)
         assert receipt.provider_result.outcome is ProviderOutcome.EXECUTION_ERROR
-        assert receipt.state_drift == ("created:   Gepetto/c/data/live.txt",)
+        assert receipt.state_drift == ("created:   os_organism/c/data/live.txt",)
         assert "state bracket: 1 entry changed outside" in receipt.provider_result.detail
         # ...and a drifted receipt can never enter a bundle.
         bundle = IntegrationBundle.create(plan=plan, policy=policy, receipts=(receipt,))
@@ -390,11 +390,11 @@ class TestTheT3PathIsBracketed:
 
         root, _catalog, plan, plan_path = _ProductionBundleCLI.prepare(tmp_path, monkeypatch)
         batch = plan.batches[0]
-        (root / "Gepetto" / "c" / "data").mkdir(parents=True)
+        (root / "os_organism" / "c" / "data").mkdir(parents=True)
 
         def drifting(argv, cwd):
             write_covering_trace_from_argv(argv, batch)
-            (root / "Gepetto" / "c" / "data" / "live.txt").write_text("x")
+            (root / "os_organism" / "c" / "data" / "live.txt").write_text("x")
             return SimpleNamespace(returncode=0, stdout="ok", stderr="")
 
         monkeypatch.setattr(integration, "_default_runner", drifting)
@@ -405,5 +405,5 @@ class TestTheT3PathIsBracketed:
             "--output", str(output),
         ]) == 2
         receipt = ExecutionReceipt.from_dict(json.loads(output.read_text(encoding="utf-8")))
-        assert receipt.state_drift == ("created:   Gepetto/c/data/live.txt",)
+        assert receipt.state_drift == ("created:   os_organism/c/data/live.txt",)
         assert "[BLOCKED] state bracket drift:" in capsys.readouterr().err

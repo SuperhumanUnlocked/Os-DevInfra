@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     ChangeKind,
     ExecutionContext,
     PrivilegeLevel,
@@ -32,12 +32,12 @@ from gepetto_devinfra.quality import (
     plan_development,
     trigger_matches,
 )
-from gepetto_devinfra.quality.source import collect_development_changeset
+from os_devinfra.quality.source import collect_development_changeset
 from tests.catalog_support import offline_catalog
 
 
-UNTRACKED_TEST = "Gepetto/M2/tests/test_untracked_probe.py"
-UNTRACKED_BUNDLE = "Gepetto/EC/device_agents/dist/agent-bundle.bin"
+UNTRACKED_TEST = "os_organism/M2/tests/test_untracked_probe.py"
+UNTRACKED_BUNDLE = "os_organism/EC/device_agents/dist/agent-bundle.bin"
 IGNORED = "build/artifact.bin"
 
 

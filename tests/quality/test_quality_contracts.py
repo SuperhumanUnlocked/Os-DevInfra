@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from gepetto_devinfra.quality import (
+from os_devinfra.quality import (
     Attestation,
     ChangeKind,
     ChangeSet,
@@ -56,7 +56,7 @@ def family(
         owner="S1",
         evidence_category=EvidenceCategory.DEVINFRA,
         observation_scope=ObservationScope.BOUNDED,
-        triggers=("Gepetto/EC/file_service/**", "Gepetto/EC/contracts/**"),
+        triggers=("os_organism/EC/file_service/**", "os_organism/EC/contracts/**"),
         edge_quality=edge_quality,
         fallback=fallback,
         semantic_proof_required=True,
@@ -229,7 +229,7 @@ class TestCatalogPlanAndAttestationIdentity:
     def test_unknown_reason_code_fails_closed(self):
         raw = {
             "code": "IMPROVISED_REASON",
-            "affected_surface": "Gepetto/EC/new.py",
+            "affected_surface": "os_organism/EC/new.py",
         }
         with pytest.raises(ContractError, match="unknown reason code"):
             PlanReason.from_dict(raw)

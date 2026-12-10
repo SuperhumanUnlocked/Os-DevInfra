@@ -6,9 +6,9 @@ import time
 
 import pytest
 
-from gepetto_devinfra import revisions as rev
-from gepetto_devinfra.quality.contracts import EvidencePlan, ContractError
-from gepetto_devinfra.quality.execution import ExecutionReceipt
+from os_devinfra import revisions as rev
+from os_devinfra.quality.contracts import EvidencePlan, ContractError
+from os_devinfra.quality.execution import ExecutionReceipt
 from tests.test_revisions import candidate, git
 
 
@@ -186,12 +186,12 @@ def test_verified_revision_module_refuses_a_foreign_loaded_engine_namespace(cand
     # the loader caches bytecode inside the export and its inventory refuses.
     monkeypatch.setattr(sys, 'dont_write_bytecode', True)
     source, sha, product, common, payload = candidate
-    (source / 'gepetto_devinfra/revisions.py').write_bytes(Path(rev.__file__).read_bytes())
+    (source / 'os_devinfra/revisions.py').write_bytes(Path(rev.__file__).read_bytes())
     git(source, 'add', '.')
     git(source, 'commit', '-m', 'tool verifier')
     sha = git(source, 'rev-parse', 'HEAD')
     rev.activate(product, sha, source_root=source, binary_source=payload, pl=True)
-    path = common / 'gepetto-devinfra' / sha / 'gepetto_devinfra/revisions.py'
+    path = common / 'gepetto-devinfra' / sha / 'os_devinfra/revisions.py'
     spec = importlib.util.spec_from_file_location('export_revision_probe', path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
@@ -220,7 +220,7 @@ def test_cleanup_refuses_ambiguous_targets_and_foreign_lock_names(candidate):
 
 @pytest.mark.parametrize('reader', ['execution', 'integration'])
 def test_contract_file_readers_refuse_duplicate_binding_keys(tmp_path, reader):
-    from gepetto_devinfra.quality import execution, integration
+    from os_devinfra.quality import execution, integration
     path = tmp_path / 'ambiguous.json'
     path.write_text('{"tool_revision":"old","tool_revision":"new"}', encoding='utf-8')
     load = execution._strict_json_file if reader == 'execution' else integration._json_object

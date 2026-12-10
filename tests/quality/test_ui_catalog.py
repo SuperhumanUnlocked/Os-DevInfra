@@ -12,9 +12,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from gepetto_devinfra.quality import GateLevel, ProviderOutcome, plan_development
-from gepetto_devinfra.quality.catalog import UI_PREFIX, representative_catalog
-from gepetto_devinfra.quality.node_test import (
+from os_devinfra.quality import GateLevel, ProviderOutcome, plan_development
+from os_devinfra.quality.catalog import UI_PREFIX, representative_catalog
+from os_devinfra.quality.node_test import (
     node_result,
     node_selectors,
     resolve_node_runtime,
@@ -54,7 +54,7 @@ def reference_ui_batch():
     # Real Node runs against the reference Product, so its batch is that
     # candidate's own: whatever Node tests it tags (added, renamed or moved)
     # are what run, and no fixed path can go stale (BL-182 A1).
-    from gepetto_devinfra.quality.execution import node_addressed_batch
+    from os_devinfra.quality.execution import node_addressed_batch
     cat = reference_catalog(execution_context())
     return node_addressed_batch(ui_batch(cat), cat)
 
@@ -74,7 +74,7 @@ def test_ui_batch_member_evidence_cannot_be_vacuous(damage):
 
 def test_global_full_pytest_never_substitutes_node():
     cat = catalog()
-    plan = plan_development(changeset(cat, snapshot_entry("Gepetto/E3/quality/catalog.py")), cat, product_root=reference().root)
+    plan = plan_development(changeset(cat, snapshot_entry("os_organism/E3/quality/catalog.py")), cat, product_root=reference().root)
     assert plan.requested_gate is GateLevel.T2
     assert any(b.provider == "full_pytest" for b in plan.batches)
     assert {m.member_id for b in plan.batches if b.provider == "node_test" for m in b.members} == {
@@ -86,7 +86,7 @@ def test_disposable_orchestration_members_execute_real_node(tmp_path):
     # A controller fixture is not UI product evidence; it still needs structured
     # Node results when the catalog binds Node members. Its tagged carriers are
     # the members, so the catalog is built from what was planted.
-    from gepetto_devinfra.quality.member_coverage import plant_member_stubs
+    from os_devinfra.quality.member_coverage import plant_member_stubs
     carriers = plant_member_stubs(tmp_path)
     cat = representative_catalog(execution_context(), inventory=carriers)
     batch = ui_batch(cat)
@@ -102,17 +102,17 @@ def test_a_directory_member_runs_its_declared_files(tmp_path):
     # A DYNAMIC Node member id may be a directory: the residual's Node part, or a
     # slot whose candidate tagged several files. Execution addresses the declared
     # files (`execution.node_addressed_batch`); the raw id is no file at all.
-    from gepetto_devinfra.quality import ContractError
-    from gepetto_devinfra.quality.consumer_nodes import NodeTestFile
-    from gepetto_devinfra.quality.execution import node_addressed_batch
-    from gepetto_devinfra.quality.member_coverage import plant_member_stubs
+    from os_devinfra.quality import ContractError
+    from os_devinfra.quality.consumer_nodes import NodeTestFile
+    from os_devinfra.quality.execution import node_addressed_batch
+    from os_devinfra.quality.member_coverage import plant_member_stubs
     carriers = plant_member_stubs(tmp_path)
     extra = UI_PREFIX + "untagged-extra.test.js"
     (tmp_path / extra).write_text("require('node:test').test('untagged extra', () => {});\n", encoding="utf-8")
     inventory = carriers._replace(node=tuple(sorted((*carriers.node, NodeTestFile(extra, ())))))
     cat = representative_catalog(execution_context(), inventory=inventory)
     batch = ui_batch(cat)
-    assert "node_test:Gepetto/EC/ui" in {m.member_id for m in batch.members}
+    assert "node_test:os_organism/EC/ui" in {m.member_id for m in batch.members}
     with pytest.raises(ContractError, match="invalid repo-relative Node test-file member"):
         node_selectors(batch, tmp_path)
     addressed = node_addressed_batch(batch, cat)

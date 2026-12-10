@@ -13,8 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import gepetto_devinfra.quality.integration as integration_module
-from gepetto_devinfra.quality import (
+import os_devinfra.quality.integration as integration_module
+from os_devinfra.quality import (
     ChangeKind,
     ChangeSet,
     ContractError,
@@ -44,12 +44,12 @@ from gepetto_devinfra.quality import (
     validate_integration_bundle,
     validate_integration_plan,
 )
-from gepetto_devinfra.quality import execution as execution_module
-from gepetto_devinfra.quality.catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER
-from gepetto_devinfra.quality.catalog_shared import POWERSHELL_SMOKE_PROVIDER
-from gepetto_devinfra.quality.execution import ExecutionReceipt, execute_plan_batch
-from gepetto_devinfra.quality.member_coverage import write_covering_trace_from_argv
-from gepetto_devinfra.quality.worlds import (
+from os_devinfra.quality import execution as execution_module
+from os_devinfra.quality.catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER
+from os_devinfra.quality.catalog_shared import POWERSHELL_SMOKE_PROVIDER
+from os_devinfra.quality.execution import ExecutionReceipt, execute_plan_batch
+from os_devinfra.quality.member_coverage import write_covering_trace_from_argv
+from os_devinfra.quality.worlds import (
     ASSESSMENT_PYTEST_PROVIDER,
     WORLD_ROOTS,
     world_interpreter_identity,
@@ -112,18 +112,18 @@ def synthetic_catalog():
         family(
             "bounded.pytest",
             "bounded.py",
-            "pytest:Gepetto/E3/quality/tests/test_quality_contracts.py",
+            "pytest:os_organism/E3/quality/tests/test_quality_contracts.py",
         ),
         family(
             "bounded.powershell",
             "powershell.py",
-            "powershell:Gepetto/smoke_test.ps1",
+            "powershell:os_organism/smoke_test.ps1",
             provider=POWERSHELL_SMOKE_PROVIDER,
         ),
         family(
             "optional.diagnostic",
             "diagnostic.py",
-            "powershell:Gepetto/smoke_test.ps1",
+            "powershell:os_organism/smoke_test.ps1",
             provider=POWERSHELL_SMOKE_PROVIDER,
             role=MemberRole.DIAGNOSTIC,
             required=False,
@@ -233,7 +233,7 @@ def production_catalog(
     evidence = family(
         "bounded.pytest",
         "bounded.py",
-        "pytest:Gepetto/E3/tests/test_cli_evidence.py",
+        "pytest:os_organism/E3/tests/test_cli_evidence.py",
     )
     world = world_family()
     return fixture_catalog(
@@ -285,7 +285,7 @@ class TestProductionBundleCLI:
     @staticmethod
     def prepare(tmp_path, monkeypatch, policy=IntegrationPolicy.OFF):
         root = tmp_path / "candidate"
-        evidence = root / "Gepetto" / "E3" / "tests" / "test_cli_evidence.py"
+        evidence = root / "os_organism" / "E3" / "tests" / "test_cli_evidence.py"
         evidence.parent.mkdir(parents=True)
         evidence.write_text("def test_cli_evidence():\n    assert True\n", encoding="utf-8")
         (root / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
@@ -347,7 +347,7 @@ class TestProductionBundleCLI:
         assert receipt_value.batch_id == batch.id
         assert receipt_value.provider_result.outcome is ProviderOutcome.PASS
         assert receipt_value.execution_context == batch.required_context
-        from gepetto_devinfra.quality.member_coverage import node_trace_path
+        from os_devinfra.quality.member_coverage import node_trace_path
         assert not node_trace_path(plan, batch).exists()
         assert "validated_members=" in receipt_value.provider_result.detail
 
@@ -482,8 +482,8 @@ class TestProductionBundleCLI:
         # D21: package-wide scope, with the live marker deselected. The T3 path
         # builds its argv through the same helper, so the exclusion is not
         # something a policy can opt out of.
-        assert "Gepetto" in full
-        assert ("-m", "not live") == tuple(full[full.index("Gepetto") + 1:][:2])
+        assert "os_organism" in full
+        assert ("-m", "not live") == tuple(full[full.index("os_organism") + 1:][:2])
         assert f"--ignore={WORLD_ROOTS['assessment']}" in full
         assert full[-3:] == ("-q", "-n", "auto")
         # ...and the ignored tree runs under the world's own interpreter.
@@ -854,8 +854,8 @@ class TestIntegrationMarkerDeselection:
     def test_the_policy_batch_binds_the_process_matrix_it_will_execute(self, catalog):
         heavy = family(
             "bounded.process",
-            "Gepetto/E3/devtools/tests/test_dev_lanes.py",
-            "pytest:Gepetto/E3/devtools/tests/test_dev_lanes.py::TestAbort",
+            "os_organism/E3/devtools/tests/test_dev_lanes.py",
+            "pytest:os_organism/E3/devtools/tests/test_dev_lanes.py::TestAbort",
             deselected_markers=("process",),
         )
         extended = fixture_catalog(
@@ -865,7 +865,7 @@ class TestIntegrationMarkerDeselection:
             catalog.owner_boundaries,
         )
         plan = plan_integration(
-            changeset(extended, "Gepetto/E3/devtools/tests/test_dev_lanes.py"),
+            changeset(extended, "os_organism/E3/devtools/tests/test_dev_lanes.py"),
             extended, CANDIDATE, policy=IntegrationPolicy.REQUIRE_FULL_PYTEST,
         )
         assert "bounded.process" in plan.triggered_family_ids
@@ -884,7 +884,7 @@ class TestIntegrationMarkerDeselection:
             lane_root=Path("."), canonical_python=Path("python"),
             powershell_path=Path("pwsh"),
         ).argv)
-        assert argv[argv.index("Gepetto") + 1:argv.index("Gepetto") + 3] == ["-m", "not live"]
+        assert argv[argv.index("os_organism") + 1:argv.index("os_organism") + 3] == ["-m", "not live"]
 
     def test_a_member_the_integration_run_would_drop_cannot_be_bound_to_it(self, catalog):
         """The `live` half, which the integration run does still deselect. No
@@ -892,8 +892,8 @@ class TestIntegrationMarkerDeselection:
         outright -- so the refusal is proven against a catalog that does."""
         dropped = family(
             "bounded.live",
-            "Gepetto/Epoptis/dependency_reporting/live_tests/test_live_smoke.py",
-            "pytest:Gepetto/Epoptis/dependency_reporting/live_tests/test_live_smoke.py",
+            "os_organism/Epoptis/dependency_reporting/live_tests/test_live_smoke.py",
+            "pytest:os_organism/Epoptis/dependency_reporting/live_tests/test_live_smoke.py",
             deselected_markers=("live",),
         )
         extended = fixture_catalog(
@@ -903,7 +903,7 @@ class TestIntegrationMarkerDeselection:
             catalog.owner_boundaries,
         )
         plan = plan_integration(
-            changeset(extended, "Gepetto/Epoptis/dependency_reporting/live_tests/test_live_smoke.py"),
+            changeset(extended, "os_organism/Epoptis/dependency_reporting/live_tests/test_live_smoke.py"),
             extended, CANDIDATE, policy=IntegrationPolicy.REQUIRE_FULL_PYTEST,
         )
         with pytest.raises(ContractError, match="cannot attest member"):
@@ -917,7 +917,7 @@ class TestT3UsesTheSharedHelpers:
 
 
     def test_a_t3_timeout_is_blocked_exit_two(self, tmp_path, monkeypatch):
-        from gepetto_devinfra.quality import execution as execution_module
+        from os_devinfra.quality import execution as execution_module
 
         root, _catalog, plan, plan_path = TestProductionBundleCLI.prepare(tmp_path, monkeypatch)
         script = tmp_path / "slow.py"
