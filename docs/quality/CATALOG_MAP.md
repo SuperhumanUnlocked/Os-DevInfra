@@ -44,7 +44,7 @@ that catalog's digest; a planning catalog is the candidate's (`candidate_catalog
 
 117 Families over 306 members and 16 owner boundaries.
 
-Catalog policy digest (map context): `sha256:41e85477ab55f5fa034efd63ef18f3844dff4b9197a0bcf24a3064bc709514c9`
+Catalog policy digest (map context): `sha256:c6208bd2be398a89cc6ae8f55194649ec5b532969b380dd305a18f738fef0d3b`
 
 Catalog schema: 2; digest-bound repository addresses: 765.
 

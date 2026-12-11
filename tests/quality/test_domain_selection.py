@@ -218,9 +218,9 @@ class TestBoundedRules:
         """Fail-closed edge: same owner, no Family, nothing consumes it."""
         assert is_global(plan(catalog, "tools/zz_no_domain_probe.ps1"))
 
-    def test_the_root_icon_is_irrelevant(self, catalog):
-        """Design §1 #8, on the UI favicon precedent."""
-        result = plan(catalog, "os_organism/Gepetto.ico")
+    def test_the_ui_favicon_is_irrelevant(self, catalog):
+        """Design §1 #8: the UI favicon is decorative, no code reads it."""
+        result = plan(catalog, "os_organism/EC/ui/assets/os.ico")
         assert not result.reasons and not is_global(result)
 
 

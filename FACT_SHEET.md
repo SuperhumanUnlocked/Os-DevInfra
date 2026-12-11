@@ -1,12 +1,12 @@
-# Gepetto DevInfra
+# Os-DevInfra
 
 | Field | Contract |
 |---|---|
-| Purpose | Separate development infrastructure from the Gepetto product repository. |
+| Purpose | Separate development infrastructure from the Os product repository. |
 | Ownership | Lane 9. Who may change, commit and activate it is set by the issued work order, not by this repository (optional PM pointer: `<GEPETTO_PM_HOME>\master.md` §2.8). |
 | Status | Active DevInfra operating reference. |
 | Repository | <DevInfraRoot> |
-| Package | os_devinfra; never Gepetto.* |
+| Package | os_devinfra; never os_organism.* |
 | Python | >=3.14,<3.15; .python-version is the Product root's exact patch pin, served by a uv-managed interpreter under .uv-python/ (Dev-tool parity). |
 | Interpreter | <DevInfraRoot>\.venv\Scripts\python.exe |
 | Environment | <DevInfraRoot>\.venv; DevInfra self-tests and local diagnostics, never the product provider interpreter. |
@@ -41,7 +41,7 @@ Placeholders in this repository's documentation stand for machine-local location
 | docs/quality/CATALOG_MAP.md / docs/quality/FACT_SHEET.md | Generated catalog and moved engine behaviour reference. |
 | tests/test_product_map_interface.py | Explicit map ownership, CLI write opt-in, fail-closed loading, canonical metadata and registry equivalence. |
 | Ownership contract | Maintained repository declarations in code; operating authority comes from the issued work order. |
-| tests/test_foundation.py | Local package origin, local Python 3.14 environment and absent Gepetto namespace. |
+| tests/test_foundation.py | Local package origin only (tests/test_foundation.py:9-12). The absent Product namespace `os_organism` is proved by tests/test_import_contract.py:21. |
 | pyproject.toml / .python-version / uv.lock | Project, interpreter patch pin, dev tooling with Ruff configuration, and resolved dependency contract. |
 | tests/test_dev_tool_parity.py | Dev-tool parity guard against the configured Product root: dev group, locked versions and Python pin, each with a red-half proof. |
 | .gitignore / .gitattributes | Local artifacts excluded; LF text, CRLF PowerShell/CMD, binary preservation where applicable. |
@@ -104,10 +104,10 @@ uv sync --locked --python-preference only-managed
 
 | Context | Contract |
 |---|---|
-| DevInfra self-tests | Own Lane-9 interpreter and package from this tool root; Gepetto must not be importable. |
+| DevInfra self-tests | Own Lane-9 interpreter and package from this tool root; the Product package os_organism must not be importable. |
 | Engine execution | Canonical PRODUCT interpreter loads os_devinfra from the explicit tool root; the Lane-9 venv is not a product provider interpreter. |
 | Product providers | Product-root and product-world interpreters are explicit, including -CanonicalPython; never fall back to the DevInfra venv. |
-| Namespace | No Gepetto directory, compatibility package or product runtime dependency is shipped here. Product collection uses a separate explicit product-interpreter subprocess; it never makes the product a DevInfra runtime fallback. |
+| Namespace | No os_organism directory, compatibility package or product runtime dependency is shipped here. Product collection uses a separate explicit product-interpreter subprocess; it never makes the product a DevInfra runtime fallback. |
 
 ## Revision identities
 

@@ -290,7 +290,7 @@ M2 governance and E3 Observer Control, so the S1 partition includes their eviden
 
 **Exact triggers outside a boundary.** `os_organism/EC/caddy/Caddyfile` lies under no
 boundary prefix and is mapped by exact trigger in two Families, one per thing its bytes
-are proved for: `ec_bootstrap.start_decision_core` (its `{$GEPETTO_*}` placeholders ==
+are proved for: `ec_bootstrap.start_decision_core` (its `{$OS_ORGANISM_*}` placeholders ==
 `facts._CADDY_ENV`, `EC/bootstrap/tests/test_facts.py`) and `ec_ui.runtime`
 (the C1 cohort policy, `proof_slots.C1`; the runtime Node oracle reads the UI handler's
 revalidation header). A Caddyfile edit plans those Families bounded, not `UNMAPPED_CHANGED_PATH`.
@@ -489,8 +489,8 @@ and a real trigger — would never be seen as triggered.
    pytest ORACLE member naming the declared consumer. Conflicting prose/irrelevant
    declarations or an invalid oracle contract raise instead of silently skipping.
 2. **Irrelevant surface** → skipped entirely. The live catalog declares
-   `os_organism/EC/ui/assets/os.ico` and `os_organism/Gepetto.ico`: decorative icons with no
-   behavioral contract (`catalog.py::representative_catalog`).
+   `os_organism/EC/ui/assets/os.ico`: a decorative icon with no behavioral contract
+   (`catalog.py::representative_catalog`).
 3. **Positively declared prose** → skipped before broad infrastructure rules.
    `documentation_only` requires membership in `DECLARED_DOCUMENTATION` and absence
    from both `DOCUMENTATION_ORACLE_FAMILIES` and `machine_consumed_documents`.

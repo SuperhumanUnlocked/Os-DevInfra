@@ -809,11 +809,7 @@ def representative_catalog(
             *capability_boundaries,
         ),
         # The favicon is decorative; prose exemptions use documentation_only.
-        # BL-147 AP-4 WO-4-C (design §1 #8): the package-root icon is the same
-        # bytes' kind -- a shortcut icon no code reads -- on the UI precedent.
-        # BL-185 X-3c moved the UI favicon to assets/os.ico. os_organism/Gepetto.ico
-        # is still tracked and stays irrelevant.
-        irrelevant_surfaces=(UI_PREFIX + "assets/os.ico", "os_organism/Gepetto.ico"),
+        irrelevant_surfaces=(UI_PREFIX + "assets/os.ico",),
         machine_consumed_documents=tuple(
             document for document, _consumer in DOCUMENTATION_CONSUMERS
         ),
