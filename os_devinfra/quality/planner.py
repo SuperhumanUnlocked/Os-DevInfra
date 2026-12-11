@@ -974,25 +974,24 @@ def _introduced_bytes(
 ) -> bytes | None:
     """The bytes the changeset introduces at `entry.path`, or None if they cannot be had.
 
-    Committed: the tip's blob, read from git. Dirty: the worktree file under
-    `product_root`, admitted only if it still has the entry's content digest.
+    Read as `comment_only_paths` reads a planned version (`_planned_bytes`).
+    Committed: the tip's blob. Dirty: the entry's own area under `product_root` --
+    the index blob for a staged entry, the worktree file otherwise -- admitted only
+    if it still has the entry's content digest.
     """
     if isinstance(changeset, CommittedChangeSet):
-        try:
-            shown = subprocess.run(
-                ("git", "-C", str(changeset.repository), "show", f"{changeset.tip_commit}:{entry.path}"),
-                capture_output=True, check=False,
-            )
-        except OSError:
-            return None
-        return shown.stdout if shown.returncode == 0 else None
-    if product_root is None or entry.content_digest is None:
+        root, tip_revision = Path(changeset.repository), changeset.tip_commit
+    elif product_root is None or entry.content_digest is None:
         return None
-    from .identity import digest_content
+    else:
+        root, tip_revision = Path(product_root), None
     try:
-        raw = (Path(product_root) / entry.path).read_bytes()
-    except OSError:
+        raw = _planned_bytes(root, entry, tip_revision)
+    except (ContractError, OSError):
         return None
+    if tip_revision is not None:
+        return raw
+    from .identity import digest_content
     return raw if digest_content(raw) == entry.content_digest else None
 
 
@@ -1113,6 +1112,17 @@ def _python_tree(raw: bytes) -> tuple[str, str] | None:
     return encoding, ast.dump(tree, include_attributes=False)
 
 
+def _planned_bytes(root: Path, entry: SnapshotEntry, tip_revision: str | None) -> bytes:
+    """The planned version of `entry.path`: the tip's blob, else the index blob for a
+    staged entry, else the worktree file. Raises `ContractError` or `OSError`."""
+    from .source import _git
+    if tip_revision is not None:
+        return _git(root, "show", f"{tip_revision}:{entry.path}")
+    if entry.area is SnapshotArea.INDEX:
+        return _git(root, "show", f":{entry.path}")
+    return (root / entry.path).read_bytes()
+
+
 def comment_only_paths(changeset: ChangeSet | CommittedChangeSet, product_root: Path | None) -> frozenset[str]:
     """Changed `.py` paths whose every planned version has the base's syntax tree (F178-03).
 
@@ -1147,12 +1157,7 @@ def comment_only_paths(changeset: ChangeSet | CommittedChangeSet, product_root: 
         try:
             listing = _git(root, "ls-tree", "-z", base_revision, "--", path)
             base = _git(root, "show", f"{base_revision}:{path}")
-            planned = [
-                _git(root, "show", f"{tip_revision}:{path}") if tip_revision is not None
-                else _git(root, "show", f":{path}") if entry.area is SnapshotArea.INDEX
-                else (root / path).read_bytes()
-                for entry in versions
-            ]
+            planned = [_planned_bytes(root, entry, tip_revision) for entry in versions]
         except (ContractError, OSError):
             continue
         base_mode = listing.split(b" ", 1)[0].decode("ascii", errors="replace")

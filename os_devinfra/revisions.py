@@ -684,12 +684,18 @@ def executing_identity(product_root=None):
         _fail('PRODUCT_ROOT_REQUIRED', 'executed identity requires explicit product root')
     selected = selected_binding(root)
     export = Path(selected['export']).resolve()
-    layout = package_layout({f'{name}/__init__.py' for name in PACKAGE_LAYOUTS
-                             if (export / name / '__init__.py').is_file()})
-    if Path(__file__).resolve() != export / layout / 'revisions.py':
+    # Checked against the executing package -- the directory this file runs from --
+    # rather than re-deriving the export's layout: the export is verified to carry
+    # exactly one layout, so a layout package with its own `__init__.py` there is it.
+    # An export of another layout (a pre-rename `gepetto_devinfra` revision) answers
+    # through its own engine, never this one.
+    executing = Path(__file__).resolve()
+    package = executing.parent.name
+    if (package not in PACKAGE_LAYOUTS or not (export / package / '__init__.py').is_file()
+            or executing != export / package / 'revisions.py'):
         _fail('EXECUTED_EXPORT_MISMATCH', 'engine must execute from the verified selected export')
     for name, module in tuple(sys.modules.items()):
-        if name == layout or name.startswith(layout + '.'):
+        if name == package or name.startswith(package + '.'):
             origin = getattr(module, '__file__', None)
             if origin is not None and not Path(origin).resolve().is_relative_to(export):
                 _fail('EXECUTED_MODULE_ORIGIN_MISMATCH', name)

@@ -329,8 +329,9 @@ try:
     listed=git(source,"ls-tree","-z","--name-only",sha,"--","os_devinfra/__init__.py","gepetto_devinfra/__init__.py")
     if listed.returncode: raise ValueError("RUN_BINDING_INVALID: bound revision unreadable")
     found=sorted(name.decode("utf-8").split("/")[0] for name in listed.stdout.split(b"\0") if name)
-    if len(found)>1: raise ValueError("DEVINFRA_NAMESPACE_AMBIGUOUS: bound revision carries both "+" and ".join(found))
-    if not found: raise ValueError("DEVINFRA_NAMESPACE_MISSING: bound revision carries neither os_devinfra nor gepetto_devinfra")
+    # Same refusal as revisions.package_layout; restated here because this probe runs
+    # before the export's own revisions.py is verified and so cannot import it.
+    if len(found)!=1: raise ValueError("EXPORT_LAYOUT_INVALID: exactly one of os_devinfra/__init__.py and gepetto_devinfra/__init__.py required, found "+(" and ".join(name for name in ("os_devinfra","gepetto_devinfra") if name in found) or "neither"))
     namespace=found[0]
     verifier=common/"gepetto-devinfra"/sha/namespace/"revisions.py"
     for path in (verifier,*verifier.parents):

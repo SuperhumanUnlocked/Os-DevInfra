@@ -62,13 +62,16 @@ BOOTSTRAP_ROOT = "os_organism/EC/bootstrap"
 
 BOOTSTRAP_TESTS = "os_organism/EC/bootstrap/tests"
 
-# BL-160 AP-3 (F160-02). The one path outside the prefix this Family maps: the
+# BL-160 AP-3 (F160-02). A path outside the prefix this Family maps: the
 # campaign spawns Caddy on it and exports exactly the keys it dereferences
 # (`facts._CADDY_ENV`), which `tests/test_facts.py` proves against the file's
 # `{$OS_ORGANISM_*}` placeholders. An exact trigger, so it never widens the prefix
 # claim; the boundary stays the prefix. `ec_ui.runtime` maps it too, for the
 # UI cache-revalidation header its Node oracle reads from the same file.
 CADDYFILE = "os_organism/EC/caddy/Caddyfile"
+# The release-level entries. `tests/test_entry_wrappers.py`, under this Family's
+# whole-tree member, reads both (existence, address, interpreter binding).
+ENTRY_WRAPPERS: tuple[str, ...] = ("bin/os.cmd", "bin/os-mcp.cmd")
 
 # The modules that read the live OS: TCP state and the process table (`probes`),
 # PATH and App Execution Alias resolution (`spawn`), pid liveness and the
@@ -190,7 +193,7 @@ def bootstrap_families() -> tuple[EvidenceFamily, ...]:
             # checked by `tests/test_evidence_category.py`, never trusted here.
             evidence_category=EvidenceCategory.PRODUCT,
             observation_scope=ObservationScope.NOT_ASSESSED,
-            triggers=(f"{BOOTSTRAP_ROOT}/**", CADDYFILE),
+            triggers=(f"{BOOTSTRAP_ROOT}/**", CADDYFILE, *ENTRY_WRAPPERS),
             edge_quality=EdgeQuality.DERIVABLE_COMPLETE,
             fallback=f"OWNER:{BOOTSTRAP_OWNER}",
             semantic_proof_required=True,

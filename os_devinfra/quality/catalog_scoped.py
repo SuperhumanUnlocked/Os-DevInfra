@@ -157,11 +157,11 @@ OBSERVATION_MODULES: tuple[str, ...] = (
     f"{_REPORTING_ROOT}/worlds.py",
 )
 
-# BL-205 WO-3-G (PL E-12, R5). The stdlib-only `test_justification` package
-# had no Family: its one test module is `dependency_reporting/tests/
-# test_test_justification.py`, which the reporting Family's root member already
-# runs, so that Family owns it by its tests. Named module by module, not by
-# prefix: the package's FACT_SHEET.md and disposition.json stay where they were.
+# The stdlib-only `test_justification` package is owned by the reporting Family
+# through its tests: its one test module is `dependency_reporting/tests/
+# test_test_justification.py`, which that Family's root member runs. Named module
+# by module, not by prefix, so the package's FACT_SHEET.md and disposition.json
+# keep their own classification.
 _JUSTIFICATION_ROOT = "os_organism/Epoptis/test_justification"
 TEST_JUSTIFICATION_MODULES: tuple[str, ...] = tuple(
     f"{_JUSTIFICATION_ROOT}/{name}.py"
@@ -172,26 +172,13 @@ TEST_JUSTIFICATION_MODULES: tuple[str, ...] = tuple(
 # hook Family and the omissible drill surface are separately deselectable.
 HOOK_DRILLS = "os_organism/E3/tests/test_hook_drills.py"
 
-# BL-138 AP-X-3-FIX (F138-11) retired `_WORLD_STATE_OFFLINE`, the 26 node ids
-# that used to sit here, and the eight file selectors beside them.
-#
-# They existed for D22-b: `test_world_state.py` held three `live`-marked tests
-# among its offline ones, and D21's provider runs with `-m "not live"`, so a
-# file-level member would have been credited with evidence the run never
-# produced. Naming the offline tests kept the member set and the executed set
-# the same set -- but at the cost of a hand-maintained enumeration that a new
-# offline test in that module joined only if someone remembered, and that a new
-# module in the package did not join at all: the equality ratchet in
-# `test_devinfra_catalog.py` failed, and paying it cost a CATALOG_CHANGE gate.
-#
-# The mixing is gone instead of being described. Every `live` node in the
-# package now lives in `os_organism/Epoptis/dependency_reporting/live_tests/`, a
-# sibling of the offline tests rather than a file among them, so the offline
-# directory can be claimed whole the way the persistence and drill trees are:
-# one member, no enumeration, and a test written later is covered the day it
-# lands. A directory member cannot exclude a file -- that is exactly why AP-10
-# WO-C gave one up for the drill tree -- so the file that had to be excluded was
-# moved out of the directory instead.
+# The `dependency_reporting` tests are claimed as one directory member, not node
+# by node. That is sound only while the directory holds no `live` node: D21's
+# provider runs with `-m "not live"`, and a directory member cannot exclude a
+# file, so a `live` node inside it would credit the member with evidence the run
+# never produced. Today the package carries no `live` node at all, so the member
+# set and the executed set are the same set, and a test written later is covered
+# the day it lands, with no enumeration to maintain.
 
 
 def _member(
@@ -490,10 +477,9 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             "epoptis.dependency_reporting",
             "Dependency observation, declaration loading, world state, and rendering stay contract-bound and free of observation interference; a lockfile change re-proves declaration truth, lock currency, environment population and interpreter conformity in every uv world, and proves nothing about the consumer impact of the versions it moved.",
             "os_organism/Epoptis/dependency_reporting",
-            # One directory, holding every offline test in the package and no
-            # live one. `live_tests/` beside it is triggered by this Family (the
-            # trigger is the whole package root) and claimed by no member, which
-            # is the honest statement: its nodes never run in a gate.
+            # One directory, holding every test in the package. The package carries
+            # no `live` node, so the root member claims all of them and nothing it
+            # triggers is left unrun.
             (),
             # The lockfiles, exactly — one per uv world, not the whole dependency-
             # contract set. This Family answers "do the worlds still read consistently", and a
@@ -504,7 +490,7 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             # `dev.dependency_surface_preflight`; naming them here too would claim
             # evidence this Family does not hold.
             # The `test_justification` modules: tested only from this Family's
-            # test directory (BL-205 WO-3-G).
+            # test directory.
             extra_triggers=(*LOCKFILES, *TEST_JUSTIFICATION_MODULES),
             # The reporter protects product observation truth; lockfiles are reach triggers.
             evidence_category=EvidenceCategory.PRODUCT,

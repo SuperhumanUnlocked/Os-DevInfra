@@ -1352,6 +1352,34 @@ def test_r5_exempts_only_pure_package_markers(catalog, tmp_path, name, source, r
     assert found == ((path,) if reported else ())
 
 
+@pytest.mark.parametrize(("staged", "worktree", "reported"), [
+    ('"""A package."""\n', "import os\n", False),
+    ('"""A package."""\n', None, False),
+    ("import os\n", '"""A package."""\n', True),
+], ids=["marker-staged-worktree-edited", "marker-staged-worktree-deleted", "import-staged-worktree-marker"])
+def test_r5_judges_a_staged_init_by_its_index_blob(catalog, tmp_path, staged, worktree, reported):
+    # The planned version of a staged entry is the index blob, as `comment_only_paths` reads it.
+    import subprocess
+    from os_devinfra.quality.planner import unbound_new_production_files
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "core.autocrlf=false", *args], check=True,
+                       capture_output=True)
+    path = f"{_MARKER_PACKAGE}/__init__.py"
+    git("init", "-q")
+    (tmp_path / _MARKER_PACKAGE).mkdir(parents=True)
+    (tmp_path / path).write_bytes(staged.encode())
+    git("add", "--", path)
+    if worktree is None:
+        (tmp_path / path).unlink()
+    else:
+        (tmp_path / path).write_bytes(worktree.encode())
+    entry = SnapshotEntry(path=path, area=SnapshotArea.INDEX, kind=ChangeKind.ADDED,
+                          content_digest=digest_content(staged.encode()), file_mode="100644")
+    found = unbound_new_production_files(catalog, changeset(catalog, entry), tmp_path)
+    assert found == ((path,) if reported else ())
+
+
 def test_the_report_reaches_the_qualification_result_and_leaves_the_selection():
     from os_devinfra.quality.qualification import qualify_development
     catalog, _view, consumers = _r1_inputs()

@@ -193,7 +193,7 @@ There is no development-plan command; the owning PM/EX calls the API
 
 The planner emits `T1` or `T2` and **cannot emit a development T3** — `GateLevel` has
 exactly `T1`/`T2`/`T3` (`contracts.py:292`), `plan_development` sets only the first two
-(`planner.py:2144-2167`), and `validate_development_plan` refuses anything else
+(`planner.py:2149-2172`), and `validate_development_plan` refuses anything else
 (`execution.py:578-579`). T0 is not a planner concept at all: it appears nowhere in
 `GateLevel`, and is a wrapper-only label (`tools/lane-exec.ps1:191-192`).
 
@@ -210,7 +210,7 @@ exactly `T1`/`T2`/`T3` (`contracts.py:292`), `plan_development` sets only the fi
 
 The catalog is content-addressed: `catalog.digest` feeds the ChangeSet, the plan and
 every receipt, so a catalog edit invalidates a plan built before it
-(`planner.py:1743`, `execution.py:580`).
+(`planner.py:1748`, `execution.py:580`).
 
 The generated `CATALOG_MAP.md` is the current Family/domain/ownership inventory; historical counts, digests and node totals are not pinned here. Provider categories are `pytest`, `pytest_elevated`, `full_pytest`, `powershell_smoke`, `node_test` and `pytest_assessment`. Full pytest is a policy/substitution batch, not an individual Family member. The machine-consumed documents `tools/dev-lanes.FACT_SHEET.md` and `docs/quality/CATALOG_MAP.md` have dedicated guards; this prose is documentation-only.
 
@@ -328,9 +328,9 @@ inventory records no `unregistered` nodes.
     collect_development_changeset(...)            source.py:97  (via __init__.py:51)
     collect_committed_changeset(root, digest, base=, tip=)   source.py:262
     committed_source_identity(root, digest, base=, tip=)     source.py:241
-    plan_worktree(root, catalog)                  planner.py:1621
-    plan_committed_range(root, catalog, base=, tip=)         planner.py:1640
-    plan_development(changeset, catalog)          planner.py:1676
+    plan_worktree(root, catalog)                  planner.py:1626
+    plan_committed_range(root, catalog, base=, tip=)         planner.py:1645
+    plan_development(changeset, catalog)          planner.py:1681
     validate_development_plan(plan, catalog)      execution.py:570
     execute_plan_batch(...)                       execution.py:2308
     validate_plan_satisfaction(...)               execution.py:2493
@@ -474,7 +474,7 @@ That node scans every production `.py`, while its owner `config.runtime_configur
 triggers on `os_organism/config/**` only. So the scan runs in every plan that changes a `.py`
 file, and the rest of the config suite does not (BL-168 F168-21).
 
-**Provenance is measured first, outside the loop** (`planner.py:1768`): every Family
+**Provenance is measured first, outside the loop** (`planner.py:1773`): every Family
 any changed path triggers, computed before the loop can short-circuit on a broadening
 surface. Without that, `os_organism/E3/quality/execution.py` — both a `SHARED_GLOBAL_SURFACE`
 and a real trigger — would never be seen as triggered.
@@ -625,7 +625,7 @@ diagnostic, digest-bearing plan field `EvidencePlan.lock_deltas` (present only w
 non-empty).
 
 **Reason precedence** (`planner.py:289` `REASON_PRECEDENCE`, data applied by
-`resolve_primary`, `:329`). Of a surface's candidates the highest in this table is its
+`resolve_primary`, `:321`). Of a surface's candidates the highest in this table is its
 one **primary** reason (`EvidencePlan.reasons`: exactly one per surface, refused
 otherwise by `EvidencePlan`); the rest are `EvidencePlan.secondary_reasons`, diagnostic
 and without plan-shape effect. Only the primary's effect is applied.
@@ -648,7 +648,7 @@ when empty (uncontested plans keep their identity). Held by
 `tests/quality/test_reason_precedence.py`.
 
 **The `os_organism/E3/quality/**` refinement** (`planner.py:395` `quality_surface_class`,
-`:458` `_quality_bounded`). GLOBAL is kept where gate semantics change; the rest is
+`:452` `_quality_bounded`). GLOBAL is kept where gate semantics change; the rest is
 bounded.
 
 | class | paths | plans |
@@ -681,23 +681,23 @@ include `adapter(s)`/`contract(s)`/`provider(s)`/`route(s)`, or whose stem ends
 otherwise affected owners → the union of their boundaries' `blocking_family_ids` and
 `peer_family_ids`, `T2`; otherwise an `INCOMPLETE_EDGE` resolved by closure, package rule
 or domain → `T2`; otherwise `T1`. A recorded owner whose boundary is not `complete` turns
-the plan GLOBAL (`planner.py:2124-2129`); the later raise (`:2150-2151`) is a guard that
+the plan GLOBAL (`planner.py:2129-2134`); the later raise (`:2155-2156`) is a guard that
 cannot be reached.
 
-**The D26 conservative sweep** (`planner.py:2135-2142`): if any primary reason is
+**The D26 conservative sweep** (`planner.py:2140-2147`): if any primary reason is
 `CATALOG_CHANGE`, or any changed path is `contracts.py` / `execution.py` /
 `integration.py` / `planner.py` (`planner.py:73-78`), then every Family carrying a required
 member with a deselected marker is forced `TRIGGERED`. The triggered set is derived from the current catalog.
-Finally `triggered &= selected` (`planner.py:2169`).
+Finally `triggered &= selected` (`planner.py:2174`).
 
 ---
 
 ## 5. From plan to attestation
 
-**Batching** (`planner.py:1552-1613`). Members are grouped by
+**Batching** (`planner.py:1557-1618`). Members are grouped by
 `(provider, digest(execution context))` and one `ProviderBatch` is emitted per group,
 id = `batch:` + 20 hex of a domain-separated digest over provider, members and context
-(`planner.py:1529-1549`).
+(`planner.py:1534-1554`).
 
 Two rules decide what enters a batch:
 
@@ -705,8 +705,8 @@ Two rules decide what enters a batch:
   deselected marker is claimed **only** when its Family is triggered. Untriggered means
   neither executed nor attested, so the claim and the execution are the same set.
 - **Substitution.** A `pytest` member with **no** deselected markers may be replaced by
-  the `full_pytest` provider when the plan is a GLOBAL fallback (`planner.py:1588-1592`,
-  `full_pytest_substitution=global_fallback` at `planner.py:2174`). A member the full run
+  the `full_pytest` provider when the plan is a GLOBAL fallback (`planner.py:1593-1597`,
+  `full_pytest_substitution=global_fallback` at `planner.py:2179`). A member the full run
   deselects is exempted and stays on an ordinary pytest batch that really runs it.
 
 **Full-pytest scope and deselection** (`execution.py::full_pytest_deselected`,
@@ -971,13 +971,13 @@ a basetemp and is never removed recursively; only the producers' own leaves belo
 | `NoTest` | none; `PYTEST_ADDOPTS` untouched |
 
 An elevated caller gets the same name with `-elevated` appended
-(`tools/lane-exec.ps1:955`). The wrapper **deletes the leaf before the run**
-(`tools/lane-exec.ps1:968-983`), which is why T1 and T2 must not share one.
+(`tools/lane-exec.ps1:956`). The wrapper **deletes the leaf before the run**
+(`tools/lane-exec.ps1:969-984`), which is why T1 and T2 must not share one.
 
 **xdist.** T1/T2 get `-n auto` from the wrapper unless `-Serialized`
-(`tools/lane-exec.ps1:743-744`, `:989`). T0 is caller-selected, so its policy is the
+(`tools/lane-exec.ps1:743-744`, `:990`). T0 is caller-selected, so its policy is the
 heuristic `Get-T0ParallelDecision` (`tools/lane-exec.ps1:332`) and the wrapper **says
-which way it went** on a line of its own (`tools/lane-exec.ps1:993-999`):
+which way it went** on a line of its own (`tools/lane-exec.ps1:994-1000`):
 
 | `-Command` targets | `-n auto`? |
 |---|---|
@@ -1041,7 +1041,7 @@ never inside it (`tools/lane-exec.ps1:517`).
 | catalog digest mismatch | Either an argument differs or the catalog content moved. `catalog_digest_causes` (`execution.py:521`) separates the two; `DEVELOPMENT_CONTEXT_ARGUMENTS` (`execution.py:443`) names the CLI flag behind each context field. | Read the named cause before re-planning. |
 | `T3 plan is stale before provider execution` | The candidate fingerprint moved between planning and execution (`integration.py:800`). | Re-prepare; never re-point an old plan. |
 | `provider … has no owned basetemp` | Run outside the wrapper (`execution.py:1009-1013`). | Run through `tools\lane-exec.ps1`, or pass `pytest_basetemp` explicitly. |
-| `Basetemp removal failed` | Something still holds the leaf open. Names are privilege- and lane-separated, so this is **not** a foreign owner (`tools/lane-exec.ps1:976-981`). | Close the holder. The command is not executed. |
+| `Basetemp removal failed` | Something still holds the leaf open. Names are privilege- and lane-separated, so this is **not** a foreign owner (`tools/lane-exec.ps1:977-982`). | Close the holder. The command is not executed. |
 | `PYTEST_ADDOPTS is not parseable` | Inherited garbage in the variable (`execution.py:930-956`). | Clear it and re-run through the wrapper. |
 
 **Locked or corrupt timing store.** A lock is not corruption: `database is locked` is
@@ -1077,17 +1077,20 @@ holds it.
 
 - **T0 makes no completeness claim and no plan.** It is a wrapper label with a basetemp
   and a heuristic, nothing more. It cannot satisfy T1/T2.
-- **`peer_family_ids` is populated for `S1` only.** `planner.py:2159` unions a contained
-  owner's peers into the selection. The S1 boundary names M2 and E3 Families whose evidence
-  lives under its prefix (`catalog.py:580`, `S1_BOUNDARY_PEERS`); every other
-  `OwnerBoundary` passes `()` (`catalog.py:673-682` for the nine capability boundaries,
-  `:683`, `:719`, `:729`, `:732-734`). A peer is evidence located in the owner, never
-  borrowed coverage — `TestS1CompletenessPartition` asserts it.
+- **`peer_family_ids` is populated for `S1` and `E3.DevTools` only.** `planner.py:2164` unions
+  a contained owner's peers into the selection. The S1 boundary names M2 and E3 Families whose
+  evidence lives under its prefix (`catalog.py:580`, `S1_BOUNDARY_PEERS`; boundary `:715-718`);
+  the `E3.DevTools` boundary names `cross.world_lock_parity` and `dev.release_tooling`, E3-owned
+  evidence in the devtools folder (`:781-785`). Every other `OwnerBoundary` passes `()`
+  (`catalog.py:673-682` for the nine capability boundaries; M2 `:740-743`, E3 `:767-777`,
+  `E3.CommsHarness` `:789-793`, `EC.Bootstrap` `:800-803`, `EC.UI` `:806-808`). A peer is
+  evidence located in the owner, never borrowed coverage — `TestS1CompletenessPartition`
+  asserts it for S1.
 - **A prefix trigger can never satisfy the introduced-completeness check**, which demands
-  an *exact* trigger (`planner.py:499-505`, `:1912-1916`). A new **structural** file under
+  an *exact* trigger (`planner.py:499-505`, `:1917-1921`). A new **structural** file under
   a complete capability prefix is contained by its owner (T2); under
   `os_organism/EC/contracts/` it broadens to GLOBAL, since `contracts` is itself a structural
-  component (`planner.py:1902-1909`, `catalog_capabilities.py:55-63`).
+  component (`planner.py:1907-1914`, `catalog_capabilities.py:55-63`).
 - **The Test Center bounds a change to itself only outside its machinery and catalog**
   (§4 refinement). The four machinery modules, the catalog and every unclassified module
   still plan GLOBAL (machinery and catalog with the D26 sweep); tests (except

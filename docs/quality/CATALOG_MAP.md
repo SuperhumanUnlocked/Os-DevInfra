@@ -44,9 +44,9 @@ that catalog's digest; a planning catalog is the candidate's (`candidate_catalog
 
 117 Families over 306 members and 16 owner boundaries.
 
-Catalog policy digest (map context): `sha256:d9e2b908fa03f8d8e42e9fe4b7449e5bd478b2cecc72ad84d4bd8cd20acd8fa6`
+Catalog policy digest (map context): `sha256:41e85477ab55f5fa034efd63ef18f3844dff4b9197a0bcf24a3064bc709514c9`
 
-Catalog schema: 2; digest-bound repository addresses: 763.
+Catalog schema: 2; digest-bound repository addresses: 765.
 
 Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWNERSHIP_EXEMPT_REASONS`, enforced by the T3 ownership census):
 
@@ -461,7 +461,7 @@ Ownership inventory: the only admissible `exempt` reasons (`catalog_devinfra.OWN
 | family | evidence category | observation scope | disposition | edge quality | fallback | trigger surface | protected property | repository worlds | candidate members |
 |---|---|---|---|---|---|---|---|---|---|
 | `ec_bootstrap.real_observation_contract` | product | — | KEEP | EXPLICIT | OWNER:EC.Bootstrap | 3 exact | Every reading of the live OS this package makes -- TCP state, the process table and its parent chain, PATH and App Execution Alias resolution, pid liveness, environment presence and the argv of the persistence dry-run -- is proved against the real host rather than an injected transcript of it: the parse matches what the tool actually emits, and a value the observation calls present is one the system can actually use. | product-candidate | DYNAMIC: 10 slots |
-| `ec_bootstrap.start_decision_core` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.Bootstrap | `os_organism/EC/bootstrap/**` · `os_organism/EC/caddy/Caddyfile` | The MainHost bootstrap turns service facts, preflight results and injected observations into a deterministic, classified start plan: port classes, per-service actions and the campaign verdict are pure functions of their inputs, and no outcome is unexplained. | product-candidate | DYNAMIC: 2 slots |
+| `ec_bootstrap.start_decision_core` | product | — | KEEP | DERIVABLE_COMPLETE | OWNER:EC.Bootstrap | `os_organism/EC/bootstrap/**` · 3 exact | The MainHost bootstrap turns service facts, preflight results and injected observations into a deterministic, classified start plan: port classes, per-service actions and the campaign verdict are pure functions of their inputs, and no outcome is unexplained. | product-candidate | DYNAMIC: 2 slots |
 
 ### EC.Contracts — boundary complete
 

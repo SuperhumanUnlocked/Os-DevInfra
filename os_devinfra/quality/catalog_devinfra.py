@@ -177,7 +177,12 @@ DEV_LANES_FACT_SHEET = "tools/dev-lanes.FACT_SHEET.md"
 # A declaration outranks every trigger (the planner skips a declared path
 # before it matches any Family). So a sheet is declared only when no program or
 # test reads, parses or pins its content; a directory-wide trigger or a pointer
-# citing its path is not such a reader.
+# citing its path is not such a reader. Two documented exceptions, both open for
+# BL-201 (docs/quality/FACT_SHEET.md, "Positively declared prose"):
+# `os_organism/EC/caddy/README.md` is declared although the dependency manifest
+# anchors on its text, because that anchor is verified only at runtime and no
+# test owns it; and the sheets the UI consumer ledger lists stay declared
+# although its repository-wide scan reads them.
 DECLARED_DOCUMENTATION = frozenset({
     "AGENTS.md",
     ".githooks/FACT_SHEET.md",

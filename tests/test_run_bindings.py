@@ -157,6 +157,35 @@ def test_source_checkout_cannot_claim_an_executed_export_identity(candidate):
 
 
 
+@pytest.mark.parametrize('layout', ['os_devinfra', 'gepetto_devinfra'])
+def test_executed_identity_is_checked_against_the_executing_package(candidate, layout):
+    """D-16: the engine proves it runs from the selected export under its own package.
+
+    An export of the current layout runs its own engine and gets its identity. With a
+    pre-rename `gepetto_devinfra` export selected, this engine is not that export's and
+    fails closed; such an export answers through its own engine.
+    """
+    import subprocess
+    import sys
+    source, _, product, _, payload = candidate
+    if layout != 'os_devinfra':
+        git(source, 'mv', 'os_devinfra', layout)
+    (source / layout / 'revisions.py').write_bytes(Path(rev.__file__).read_bytes())
+    git(source, 'add', '.')
+    git(source, 'commit', '-m', layout)
+    sha = git(source, 'rev-parse', 'HEAD')
+    rev.activate(product, sha, source_root=source, binary_source=payload, pl=True)
+    selected = rev.selected_binding(product)
+    with pytest.raises(rev.RevisionError, match='EXECUTED_EXPORT_MISMATCH'):
+        rev.executing_identity(product)
+    probe = ("import sys; sys.path.insert(0, sys.argv[1]); "
+             f"from {layout} import revisions as r; print(*r.executing_identity(sys.argv[2]))")
+    run = subprocess.run([sys.executable, '-I', '-B', '-c', probe, selected['export'], str(product)],
+                         capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.split() == [sha, selected['binding']['export_identity']]
+
+
 def test_explicit_pl_cleanup_can_remove_only_proved_dead_control_lock(candidate):
     source, sha, product, common, payload = candidate
     activated(candidate)
