@@ -3,7 +3,7 @@
 | Field | Contract |
 |---|---|
 | Purpose | Separate development infrastructure from the Gepetto product repository. |
-| Ownership | Lane 9; current PL/PM/EX authority follows <GEPETTO_PM_HOME>/master.md §2.8 and the issued WO. |
+| Ownership | Lane 9. Who may change, commit and activate it is set by the issued work order, not by this repository (optional PM pointer: `<GEPETTO_PM_HOME>\master.md` §2.8). |
 | Status | Active DevInfra operating reference. |
 | Repository | <DevInfraRoot> |
 | Package | os_devinfra; never Gepetto.* |
@@ -18,7 +18,7 @@
 
 Current authority is the selected source, component contracts and approved WO; historical acceptance results are not activation prerequisites.
 
-Placeholders in this repository's documentation stand for machine-local locations; substitute them before running a command. `<DevInfraRoot>`: this checkout. `<LaneRoot>`: the Product lane (worktree) being operated on. `<GEPETTO_PM_HOME>`: the PM document home. `<TempRoot>`: the one DevInfra temp root — `OS_DEVINFRA_TEMP_ROOT` when set, else the system temp directory ([docs/quality/FACT_SHEET.md](docs/quality/FACT_SHEET.md), *The one temp root*).
+Placeholders in this repository's documentation stand for machine-local locations; substitute them before running a command. `<DevInfraRoot>`: this checkout. `<LaneRoot>`: the Product lane (worktree) being operated on. `<GEPETTO_PM_HOME>`: the optional PM document home; no command or check in this repository reads it. `<TempRoot>`: the one DevInfra temp root — `OS_DEVINFRA_TEMP_ROOT` when set, else the system temp directory ([docs/quality/FACT_SHEET.md](docs/quality/FACT_SHEET.md), *The one temp root*).
 
 ## Layout
 
@@ -40,7 +40,7 @@ Placeholders in this repository's documentation stand for machine-local location
 | tests/test_import_contract.py | Engine isolation and canonical product-interpreter side-by-side provenance. |
 | docs/quality/CATALOG_MAP.md / docs/quality/FACT_SHEET.md | Generated catalog and moved engine behaviour reference. |
 | tests/test_product_map_interface.py | Explicit map ownership, CLI write opt-in, fail-closed loading, canonical metadata and registry equivalence. |
-| Ownership contract | <GEPETTO_PM_HOME>/master.md §2.8 and maintained repository declarations in code. |
+| Ownership contract | Maintained repository declarations in code; operating authority comes from the issued work order. |
 | tests/test_foundation.py | Local package origin, local Python 3.14 environment and absent Gepetto namespace. |
 | pyproject.toml / .python-version / uv.lock | Project, interpreter patch pin, dev tooling with Ruff configuration, and resolved dependency contract. |
 | tests/test_dev_tool_parity.py | Dev-tool parity guard against the configured Product root: dev group, locked versions and Python pin, each with a red-half proof. |
@@ -68,7 +68,7 @@ uv run python -B tools/fetch_dev_binaries.py --check
 if ($LASTEXITCODE -ne 0) { throw 'Pinned developer binary verification failed' }
 ~~~
 
-Direct DevInfra self-tests run under this repository's locked venv. WO-specific test lists and former one-off provider smoke results are not standing entry checks. Choose authorized scope by `<GEPETTO_PM_HOME>\master.md` §2.8 and the changed contract.
+Direct DevInfra self-tests run under this repository's locked venv. WO-specific test lists and former one-off provider smoke results are not standing entry checks. The authorized scope follows from the issued work order and the changed contract.
 Reproducibility contract: after removing only this repository's .venv, repeat the setup block.
 uv must recreate .venv from uv.lock without changing its SHA-256.
 The entry command is the WO's approved direct check; it is not plan-bound gate evidence.
@@ -97,6 +97,8 @@ uv sync --locked --python-preference only-managed
 ~~~
 
 `--no-bin` leaves the user-wide `python3.x` shims untouched. A package that cannot resolve to the Product version is escalated, never forced.
+
+**Environment fingerprint** (`os_devinfra/devtools/env_guard.py`). The zero-mutation proof for a dependency world: `python -m os_devinfra.devtools.env_guard capture <world-root>... [--out <file>]` records, per root, the `uv.lock` hash, the `pyvenv.cfg` text and the installed top-level names; `compare <before> <after>` exits 1 on any difference. It only reads: it never creates, syncs or repairs a `.venv`. Self-test: `tests/devtools/test_env_guard.py`.
 
 ## Import and interpreter boundary
 
@@ -159,7 +161,7 @@ Current hook/state contract is represented by the tests in `tests/devtools/` and
 
 ## Evidence categories and omission
 
-The active catalog, `docs/quality/REPOSITORY_WORLDS.md` and `docs/quality/FACT_SHEET.md` §§2, 4–5 own evidence categories, observation scope, repository worlds and technical omission. PM Stage-5 governance: `<GEPETTO_PM_HOME>\master.md` §6.7.
+The active catalog, `docs/quality/REPOSITORY_WORLDS.md` and `docs/quality/FACT_SHEET.md` §§2, 4–5 own evidence categories, observation scope, repository worlds and technical omission. Whether an omission is acceptable is decided outside this repository (optional PM pointer: `<GEPETTO_PM_HOME>\master.md` §6.7).
 ## Verified revision exports and PL activation
 
 | Surface | Contract |

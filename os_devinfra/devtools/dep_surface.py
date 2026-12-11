@@ -7,11 +7,12 @@ regenerates the lock indirectly, so each tracked file of such a world is a
 verdict on its own.
 
 Whether a Python world requires ``Maintenance`` is a declared attribute of the
-world (BL-147 AP-X WO-X-B, PL R1/R2). The Assessment world
+world (`DEPENDENCY_WORLDS`). The Assessment world
 declares it false: its contract files stay TRACKED (they remain catalog triggers
 and the report still lists them), but touching them is not a verdict. What keeps
 a shared-package move MX is the lock-parity tripwire
-(``tests/test_dep_surface.py::TestWorldLockParity``), not this scan.
+(Product ``os_organism/E3/devtools/tests/test_dep_surface.py::TestWorldLockParity``),
+not this scan.
 
 Rust provisioning is guarded separately from Python worlds: every
 ``rust-toolchain.toml``, the entire seed tree, tool pins and the provisioner

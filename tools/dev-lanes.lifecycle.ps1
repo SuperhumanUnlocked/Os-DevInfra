@@ -545,7 +545,7 @@ function Complete-SyncPrepare($state, [string]$branch) {
     Write-Field 'SYNC_MERGE_HEAD' $mergeHead
     Write-Host "phase: $PHASE_SYNC_PREPARED" -ForegroundColor Green
     Write-Host ''
-    Write-Host 'The merge is staged and uncommitted. Run the master.md 6.3 verification' -ForegroundColor Gray
+    Write-Host 'The merge is staged and uncommitted. Run the required development verification' -ForegroundColor Gray
     Write-Host 'against exactly this state; this tool never asserts that you did.' -ForegroundColor Gray
     Write-Host 'After PASS:' -ForegroundColor Gray
     Write-Host "  & '$script:ToolPath' -CanonicalPython '$(Resolve-CanonicalPython)' sync finalize -RepoRoot '$script:Root' -Apply" -ForegroundColor White

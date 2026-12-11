@@ -12,7 +12,7 @@ DevInfra catalog authority; it does not replace it.
 [Technical reference](../../docs/TEST_JUSTIFICATION.md) owns detailed methodology.
 Implementation owns executable behavior; discrepancies require investigation, not
 a weakened check. [Repository overview](../../FACT_SHEET.md) owns environment and
-tool entry points; `<GEPETTO_PM_HOME>/master.md` owns PL/PM/EX authority.
+tool entry points; operating authority comes from the issued work order.
 
 | Component | Source of truth / responsibility |
 |---|---|

@@ -223,7 +223,7 @@ class TestBoundedSelection:
         plan = plan_development(changeset(
             catalog,
             snapshot_entry("os_organism/EC/file_service/path_resolver.py"),
-            snapshot_entry("os_organism/EC/file_service/access-service-factsheet.md"),
+            snapshot_entry("os_organism/EC/file_service/FACT_SHEET.md"),
         ), catalog, product_root=reference().root)
         assert plan.requested_gate is GateLevel.T1
         # The prose neighbour adds nothing; the resolver adds its consumers.

@@ -2,7 +2,7 @@
 
 ## Scope, authority and entry point
 
-This sheet describes executable **behaviour**, not authorization policy. `<GEPETTO_PM_HOME>\master.md` governs who may operate and what constitutes acceptable evidence; the controller's live run state, selected immutable export and Git facts determine the technical outcome. `status` is only a projection.
+This sheet describes executable **behaviour**, not authorization policy. Who may operate and what counts as acceptable evidence is set by the issued work order (optional PM pointer: `<GEPETTO_PM_HOME>\master.md`); the controller's live run state, selected immutable export and Git facts determine the technical outcome. `status` is only a projection.
 
 **Product operator entry:** `<LaneRoot>\tools\dev-lanes.ps1` verifies and delegates to the activated or run-bound DevInfra export. Never execute the mutable DevInfra checkout as the product controller. `-RepoRoot` binds the product repository and `-CanonicalPython` its interpreter; product-root-first, DevInfra-root-second imports are verified against the selected export. PL-controlled activation and cleanup are specified by the DevInfra root `FACT_SHEET.md`.
 
@@ -40,8 +40,7 @@ be named with `-Branch`, because it never guesses what it deletes.
 | `abort` | Undo a run that has published nothing, and prove the undo. |
 | `release` | Confirm the operator's merge commit is the tested candidate; leave `master` (re-park at the new master, or switch to the recorded return branch); close the run. |
 
-`prepare` / `verify` / `abort` / `release` are the hand-driven T3 path of `master.md`
-§6.4. `integrate start|continue|elevated` drives the same ladder end to end. A run
+`prepare` / `verify` / `abort` / `release` are the hand-driven T3 path. `integrate start|continue|elevated` drives the same ladder end to end. A run
 records which entry point opened it, and only offers the matching continuation:
 `integrate continue|elevated` refuse a run opened by `prepare`.
 
@@ -329,7 +328,7 @@ Real limits, so nobody discovers them at 2 a.m.
   stays occupancy-detection-only and never auto-parks.
 - **A WO that changes T3 planning runs `-m process` in its inner loop.** The drills that
   exercise the orchestration this controller drives —
-  `Gepetto/E3/tests/test_t3_orchestration_drills.py`, the `integrate start | elevated |
+  `tests/drills/test_t3_orchestration_drills.py`, the `integrate start | elevated |
   continue` paths of §9 — are `process`-marked, and neither a module-scoped T0 loop nor
   a development Full-pytest batch (which runs `-m "not live and not process"`) reaches
   them; they run on their own standard batch only when their Family is triggered (its
@@ -374,7 +373,7 @@ Real limits, so nobody discovers them at 2 a.m.
 
   | `-Command` targets | `-n auto`? |
   |---|---|
-  | a directory (`… pytest Gepetto\M2 -q`) | **yes** |
+  | a directory (`… pytest os_organism\M2 -q`) | **yes** |
   | more than one path | **yes** |
   | no path at all (`… pytest -q`) — pytest collects the whole rootdir | **yes** |
   | a single file | no |
@@ -428,8 +427,8 @@ Real limits, so nobody discovers them at 2 a.m.
   `preflight`/`prepare` refuse `UNDECLARED_DEPENDENCY_MAINTENANCE` when a
   non-`Maintenance` branch touches a contract file of a world that requires it: root
   `pyproject.toml`, `uv.lock` and `.python-version`, and the same three under
-  `Gepetto/EC/device_agents/`; an `UNKNOWN` dependency surface (could not be determined)
-  refuses too. The Assessment world (`Gepetto/E3/assessment/`) declares
+  `os_organism/EC/device_agents/`; an `UNKNOWN` dependency surface (could not be determined)
+  refuses too. The Assessment world (`os_organism/E3/assessment/`) declares
   `maintenance_required=False` (`dep_surface.DEPENDENCY_WORLDS`, restated independently
   in the `selfcheck` oracle). Its contract files still show as touched (`~`) but never
   refuse, so an Assessment-only dependency change is an ordinary BL. What keeps a
@@ -548,8 +547,8 @@ batches are **not** run in parallel, and the driver does not support starting th
 elevated shell early. Payload files under the run's output root: `evidence-plan.json`,
 `receipt-<batch>.json`, `evidence-bundle.json`. Each T3 batch writes its receipt,
 `<receipt>.output.txt` and the `<receipt>.timing.json` sidecar
-(`Gepetto/E3/quality/integration.py`); the run's total is accumulated into the timing
-store (`integration.py::close_run`). **T3 writes no closure report**: the
+(`os_devinfra/quality/integration.py`); the run's total is accumulated into the timing
+store (`gate_timing.py::close_run`, called from `integration.py`). **T3 writes no closure report**: the
 `<receipt>.closure.json` and the printed closure table come from `tools\lane-exec.ps1` at
 the close of a development gate (`gate_timing --close --sidecar`) only.
 

@@ -174,30 +174,40 @@ DEV_LANES_FACT_SHEET = "tools/dev-lanes.FACT_SHEET.md"
 
 # Exact declarations from the tracked Markdown inventory. Unknown Markdown is
 # deliberately absent: a suffix cannot distinguish prose from fixtures or data.
+# A declaration outranks every trigger (the planner skips a declared path
+# before it matches any Family). So a sheet is declared only when no program or
+# test reads, parses or pins its content; a directory-wide trigger or a pointer
+# citing its path is not such a reader.
 DECLARED_DOCUMENTATION = frozenset({
     "AGENTS.md",
+    ".githooks/FACT_SHEET.md",
     "CLAUDE.md",
+    "README.md",
     "os_organism/E3/assessment/FACT_SHEET.md",
     "os_organism/E3/comms_harness/README.md",
     "docs/quality/FACT_SHEET.md",
     "os_organism/EC/bootstrap/FACT_SHEET.md",
     "os_organism/EC/caddy/README.md",
+    "os_organism/EC/contracts/FACT_SHEET.md",
     "os_organism/EC/device_agents/FACT_SHEET.md",
-    "os_organism/EC/file_service/access-service-factsheet.md",
+    "os_organism/EC/file_service/FACT_SHEET.md",
+    "os_organism/EC/mainhost_lifecycle/FACT_SHEET.md",
     "os_organism/EC/profiles/FACT_SHEET.md",
     "os_organism/EC/registry/FACT_SHEET.md",
     "os_organism/EC/router/FACT_SHEET.md",
-    "os_organism/EC/ui/FACT_SHEET.md",
     "os_organism/EC/workerbee/FACT_SHEET.md",
     "os_organism/Epoptis/database_reporting/FACT_SHEET.md",
     "os_organism/Epoptis/dependency_reporting/FACT_SHEET.md",
     "os_organism/Epoptis/observer/FACT_SHEET.md",
+    "os_organism/Epoptis/test_justification/FACT_SHEET.md",
     "os_organism/M2/FACT_SHEET.md",
     "os_organism/M2/policy/FACT_SHEET.md",
     "os_organism/MK/governance/ANCHOR_RUNBOOK.md",
     "os_organism/MK/governance/FACT_SHEET.md",
     "os_organism/config/FACT_SHEET.md",
     "os_organism/persistence/FACT_SHEET.md",
+    "tools/Invoke-EnvironmentProvision.FACT_SHEET.md",
+    "tools/rust/FACT_SHEET.md",
 })
 
 DOCUMENTATION_CONSUMERS: tuple[tuple[str, str], ...] = (

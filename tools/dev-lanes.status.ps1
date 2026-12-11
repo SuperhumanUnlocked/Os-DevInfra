@@ -572,7 +572,7 @@ function Cmd-Status {
     # D7. The tool reports what git can prove and stops there. Assignment and
     # Maintenance approval are organizational authority, not technical facts, and
     # a tool that guessed at them would be inventing permission.
-    Write-Field 'DECLARED' 'not asserted by this tool - see <GEPETTO_PM_HOME> (master.md 2.10, Core\Backlog.md)'
+    Write-Field 'DECLARED' 'not asserted by this tool: lane assignment and Maintenance approval - confirm both against the issued work order (optional PM pointer: master.md 2.10)'
 
     foreach ($worktree in (Get-Worktrees)) {
         Write-LaneBlock $worktree $fresh $state
