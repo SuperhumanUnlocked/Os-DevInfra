@@ -36,17 +36,18 @@ INVENTORY_TIMEOUT = 110
 SLOT_ID = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+")
 SLOT_ID_MAX = 96
 PROOF_MARKER = "os_organism_proof"
-#: Every spelling the reader accepts: the current one first, then the pre-M2
-#: `gepetto_proof` / `@gepetto-proof` (BL-205, read until M2.4). Writers emit
-#: PROOF_MARKER only.
-PROOF_MARKERS = (PROOF_MARKER, "gepetto_proof")
+#: Every spelling the reader accepts. The pre-M2 `gepetto_proof` /
+#: `@gepetto-proof` read is gone (BL-205 WO-X-7b): no Product ref this revision
+#: can plan (an `os_organism/__init__.py` root, `worlds.resolve_product_world`)
+#: carries it.
+PROOF_MARKERS = (PROOF_MARKER,)
 #: Node test files: `*.test.js` under these trusted roots, tagged only by a
 #: leading comment header of at most NODE_HEADER_LINES lines; never evaluated.
 NODE_TEST_ROOTS = ("os_organism/EC/ui/",)
 NODE_TEST_SUFFIX = ".test.js"
 NODE_HEADER_LINES = 16
-_NODE_TAGS = ("@os-organism-proof", "@gepetto-proof")
-_NODE_HEADER = re.compile(r"// @(?:os-organism|gepetto)-proof (\S+)")
+_NODE_TAGS = ("@os-organism-proof",)
+_NODE_HEADER = re.compile(r"// @os-organism-proof (\S+)")
 
 
 class InventoryNode(NamedTuple):
@@ -353,9 +354,8 @@ def _require_literal_slots(root, nodes):
 
     Collection reports the evaluated mark, so a variable, expression, imported
     base-class mark or hook-added mark yielding a valid id looks the same there.
-    The textual witness `os_organism_proof("<slot>")` (or the pre-M2 `gepetto_proof`)
-    in the node's module file is the
-    bounded literal check: a byte search, not AST inference of membership.
+    The textual witness `os_organism_proof("<slot>")` in the node's module file is
+    the bounded literal check: a byte search, not AST inference of membership.
     """
     from .identity import ContractError
     texts = {}

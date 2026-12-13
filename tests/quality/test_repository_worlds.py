@@ -177,13 +177,18 @@ def test_tool_only_consumer_is_not_a_product_hole_but_unknown_product_importer_i
     from os_devinfra.quality.planner import committed_consumer_map,consumer_closure
     from tests.product_reference import reference
     view=product_catalog(catalog)
-    assert not view.is_product_consumer('os_organism/E3/comms_harness/capture.py')
+    # Synthetic tool module: only the self-test Family `e3.comms_harness_capture`
+    # bounds it (folder trigger). The harness's real modules are no example since
+    # PL E-12 bound them to the Product Family `e3_comms_harness.residual_tests`.
+    tool_module='os_organism/E3/comms_harness/synthetic_tool.py'
+    assert not view.is_product_consumer(tool_module)
     assert view.is_product_consumer('os_organism/E3/comms_harness/tests/test_comms_harness.py')
     source='os_organism/EC/contracts/facet_model.py'
     current=committed_consumer_map(reference().root)
-    row={'tests':(), 'providers':(), 'production':('os_organism/E3/comms_harness/capture.py',)}
+    row={'tests':(), 'providers':(), 'production':(tool_module,)}
     tool=replace(current,modules={source:row})
-    assert consumer_closure(view,tool,source).hole is None
+    closure=consumer_closure(view,tool,source)
+    assert closure.hole is None and closure.families==closure.reach
     damaged=replace(current,modules={source:{**row,'production':('unmapped/product_importer.py',)}})
     assert 'no Family bounds importer' in consumer_closure(view,damaged,source).hole
 

@@ -64,18 +64,15 @@ _STRUCTURAL_COMPONENTS = frozenset({
 })
 
 # D26 conservative sweep, the fail-closed core of provenance. Provenance decides
-# what to skip by trusting Family triggers; these are exactly the changes that can
-# make that trust wrong. A catalog change can move a trigger, and a change to the
-# machinery below can change what a trigger means, so both force every Family that
-# carries marker-exempt evidence to count as TRIGGERED and pay full price.
+# what to skip by trusting Family triggers; a catalog change can move a trigger, so
+# it forces every Family that carries marker-exempt evidence to count as TRIGGERED
+# and pay full price. `_CATALOG_MODULE` is a logical prefix: in a Product candidate
+# it matches the consumer map `os_organism/E3/quality/catalog_consumers.json`. The
+# planning machinery is the DevInfra export's own code (`os_devinfra/quality/`),
+# which no Product candidate holds; it changes only by activating a new export
+# (BL-205 WO-X-7b, E-3), so no candidate path forces the sweep.
 _CATALOG_MODULE = "os_organism/E3/quality/catalog"
 _SWEEP_FORCING_REASONS = frozenset({ReasonCode.CATALOG_CHANGE})
-_SWEEP_FORCING_PATHS = frozenset({
-    "os_organism/E3/quality/contracts.py",
-    "os_organism/E3/quality/execution.py",
-    "os_organism/E3/quality/integration.py",
-    "os_organism/E3/quality/planner.py",
-})
 
 
 @dataclass(frozen=True, slots=True)
@@ -331,10 +328,11 @@ class _Candidate:
 #
 # Until AP-4 any path under the quality package was SHARED_GLOBAL_SURFACE before
 # a trigger was read, so every AP of BL-147 planned GLOBAL for editing a test.
-# GLOBAL is now kept for what changes gate semantics: the planning/execution
-# machinery and the catalog. Tests are bounded to the Families that name them.
-# Anything else under the package -- a new module, or one not classified here --
-# stays GLOBAL. The catalog digest is fed by the export's own modules
+# GLOBAL is now kept for what changes gate semantics: the catalog. Tests are
+# bounded to the Families that name them. Anything else under the package -- a
+# new module, or one not classified here -- stays GLOBAL (`SHARED_GLOBAL_SURFACE`).
+# The machinery class is gone with the machinery's move into the DevInfra export
+# (BL-205 WO-X-7b, E-3): no Product candidate holds those modules. The catalog digest is fed by the export's own modules
 # (`os_devinfra/quality/worlds.py`, `os_devinfra/devtools/dep_surface.py`), which
 # no Product candidate holds, so no candidate path is digest-bound (WO-X-7a).
 
@@ -342,7 +340,6 @@ QUALITY_ROOT = "os_organism/E3/quality/"
 QUALITY_TESTS_ROOT = "os_organism/E3/quality/tests/"
 
 QUALITY_CATALOG = "CATALOG"
-QUALITY_MACHINERY = "MACHINERY"
 QUALITY_BOUNDED = "BOUNDED"
 QUALITY_UNKNOWN = "UNKNOWN"
 
@@ -366,8 +363,6 @@ def quality_surface_class(path: str) -> str | None:
         return None
     if _catalog_module(path):
         return QUALITY_CATALOG
-    if path in _SWEEP_FORCING_PATHS:
-        return QUALITY_MACHINERY
     if path.startswith(QUALITY_TESTS_ROOT) and not path.endswith("/conftest.py"):
         return QUALITY_BOUNDED
     if path in _QUALITY_BOUNDED_MODULES:
@@ -389,7 +384,7 @@ def _special_global_reasons(path: str) -> tuple[ReasonCode, ...]:
     quality = quality_surface_class(path)
     if quality == QUALITY_CATALOG:
         codes.append(ReasonCode.CATALOG_CHANGE)
-    elif quality in (QUALITY_MACHINERY, QUALITY_UNKNOWN):
+    elif quality == QUALITY_UNKNOWN:
         codes.append(ReasonCode.SHARED_GLOBAL_SURFACE)
     if path in _GLOBAL_TEST_INFRA or path.endswith("/conftest.py"):
         codes.append(ReasonCode.GLOBAL_TEST_INFRA_CHANGE)
@@ -2073,13 +2068,10 @@ def _select_architecture(
                 global_fallback = True
                 break
 
-    # The conservative sweep. Reason- and path-based, evaluated once the reasons
-    # are known: if the catalog or the planning machinery itself moved, no trigger
-    # is trustworthy enough to skip on, so every Family carrying marker-exempt
-    # evidence counts as TRIGGERED and its matrix runs.
-    if any(reason.code in _SWEEP_FORCING_REASONS for reason in reasons) or any(
-        surface.path in _SWEEP_FORCING_PATHS for surface in surfaces
-    ):
+    # The conservative sweep, evaluated once the reasons are known: if the catalog
+    # moved, no trigger is trustworthy enough to skip on, so every Family carrying
+    # marker-exempt evidence counts as TRIGGERED and its matrix runs.
+    if any(reason.code in _SWEEP_FORCING_REASONS for reason in reasons):
         triggered |= {
             family.id for family in catalog.families
             if any(member.required and set(member.deselected_markers) & set(TRIGGER_DEPENDENT_MARKERS)

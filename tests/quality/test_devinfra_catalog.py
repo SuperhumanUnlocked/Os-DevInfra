@@ -948,14 +948,14 @@ class TestProcessDeselectionInvariant:
         plan = plan_development(changeset(
             catalog,
             entry("tools/dev-lanes.ps1"),
-            entry("os_organism/E3/quality/execution.py"),
+            entry(CONSUMER_MAP),
         ), catalog, product_root=product_inputs().root)
         assert plan.requested_gate is GateLevel.T2
         assert set(plan.family_ids) == {family.id for family in product_catalog(catalog).families}
         assert_global_substitution_shape(catalog, plan)
         ordinary = [batch for batch in plan.batches if batch.provider == "pytest"]
         assert len(ordinary) == 1
-        # `execution.py` is a machinery path, so the D26 sweep forces every
+        # The consumer map is a catalog change, so the D26 sweep forces every
         # process Family TRIGGERED here -- the whole exemption is bound and runs.
         assert {
             (reference.family_id, reference.member_id) for reference in ordinary[0].members
@@ -971,11 +971,11 @@ class TestProcessDeselectionInvariant:
         # The live product view has no marker-exempt member since BL-163 AP-4; the
         # real-shaped case is the pre-AP-4 hook drill projection.
         catalog = with_projected_hook_drills(catalog)
-        # A machinery path: GLOBAL, and the conservative sweep makes every
+        # A catalog change: GLOBAL, and the conservative sweep makes every
         # process Family TRIGGERED, so the plan really does bind marker-exempt
         # evidence for the fold to attack.
         plan = plan_development(
-            changeset(catalog, entry("os_organism/E3/quality/planner.py")), catalog,
+            changeset(catalog, entry(CONSUMER_MAP)), catalog,
             product_root=product_inputs().root,
         )
         validate_development_plan(plan, catalog)
@@ -1011,12 +1011,9 @@ CATALOG_MODULES = (
     "os_organism/E3/quality/catalog_scoped.py",
     "os_organism/E3/quality/catalog_shared.py",
 )
-MACHINERY_MODULES = (
-    "os_organism/E3/quality/contracts.py",
-    "os_organism/E3/quality/execution.py",
-    "os_organism/E3/quality/integration.py",
-    "os_organism/E3/quality/planner.py",
-)
+#: The one path a Product candidate holds under the logical quality package: the
+#: committed consumer map, a catalog file (BL-205 WO-X-7b, E-3).
+CONSUMER_MAP = "os_organism/E3/quality/catalog_consumers.json"
 
 
 def process_families(catalog):
@@ -1130,12 +1127,13 @@ class TestSelectionProvenance:
         assert not set(plan.family_ids)&set(DEV_LANES_FACADE_FAMILY_IDS)
         validate_development_plan(plan,catalog)
 
-    @pytest.mark.parametrize("path", CATALOG_MODULES + MACHINERY_MODULES)
+    @pytest.mark.parametrize("path", CATALOG_MODULES + (CONSUMER_MAP,))
     def test_every_forcing_condition_sweeps_every_process_family(self, catalog, path):
         """The fail-closed core. Provenance decides what to skip by trusting
-        triggers; these are the changes that can make that trust wrong -- the
-        catalog defines the triggers, the machinery decides what a trigger means
-        -- so both pay full price regardless of what they appear to point at."""
+        triggers; a catalog change can make that trust wrong -- the catalog
+        defines the triggers -- so it pays full price regardless of what it
+        appears to point at. The machinery that decides what a trigger means is
+        the DevInfra export's own code, which no candidate holds."""
         # The live product view has no marker-exempt member since BL-163 AP-4; the
         # real-shaped case is the pre-AP-4 hook drill projection.
         catalog = with_projected_hook_drills(catalog)
@@ -1154,17 +1152,6 @@ class TestSelectionProvenance:
     def test_a_catalog_module_forces_the_sweep_through_its_reason(self, catalog, path):
         plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=product_inputs().root)
         assert tuple(reason.code for reason in plan.reasons) == (ReasonCode.CATALOG_CHANGE,)
-
-    @pytest.mark.parametrize("path", MACHINERY_MODULES)
-    def test_a_machinery_module_forces_the_sweep_through_its_path(self, catalog, path):
-        """Not through its reason: `contracts.py` and its neighbours report the
-        ordinary shared-surface reason, so the forcing has to be path-based or
-        they would broaden the gate without paying for the trust they undermine."""
-        plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=product_inputs().root)
-        assert tuple(reason.code for reason in plan.reasons) == (
-            ReasonCode.SHARED_GLOBAL_SURFACE,
-        )
-        assert process_families(product_catalog(catalog)) <= set(plan.triggered_family_ids)
 
     def test_a_neighbouring_quality_module_broadens_without_forcing(self, catalog):
         """The rule is narrow on purpose. `source.py` is a shared global surface
@@ -1194,7 +1181,7 @@ class TestSelectionProvenance:
          )
         validate_development_plan(swept, catalog)
         forced = plan_development(
-            changeset(catalog, entry("os_organism/E3/quality/planner.py")), catalog,
+            changeset(catalog, entry(CONSUMER_MAP)), catalog,
             product_root=product_inputs().root,
         )
         # Select the unclaimed process evidence, independent of batch ordering.

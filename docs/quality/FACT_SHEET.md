@@ -31,7 +31,7 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
   - The literal `os_organism_proof("<slot>")` must appear in the node's own module file. This is a byte search, not AST membership inference.
 - **Node.** `*.test.js` files under `NODE_TEST_ROOTS` are inventoried from bytes only; JS is never evaluated.
   - Tags are `// @os-organism-proof <slot-id>` lines, one slot each, several per file. They must sit in the leading comment/blank header of at most `NODE_HEADER_LINES` lines.
-- **Spellings (BL-205).** The reader accepts `os_organism_proof` / `// @os-organism-proof` and, until M2.4, the pre-M2 `gepetto_proof` / `// @gepetto-proof` (`consumer_nodes.PROOF_MARKERS`); generated carriers write the new spelling only.
+- **Spelling (BL-205).** The reader accepts `os_organism_proof` / `// @os-organism-proof` only (`consumer_nodes.PROOF_MARKERS`). The pre-M2 `gepetto_proof` / `// @gepetto-proof` read was removed in WO-X-7b: no Product ref this revision can plan carries it.
 - **Budget.** One `INVENTORY_TIMEOUT` (110 s) covers all world collections; the owned process tree is killed when it runs out.
   - Source identity (`_source_state`) is taken first and rechecked after each world and at the end; each world's identity (`_world_identity`) is rechecked after its collection.
   - Requested-module `collect_consumers` keeps its payload, cache and `COLLECTION_TIMEOUT`.
@@ -515,8 +515,7 @@ and a real trigger — would never be seen as triggered.
    5 on, every rule adds the reasons it finds as *candidates*; none decides alone.
 5. **Special global reasons** (`planner.py::_special_global_reasons`, `:420`), each GLOBAL:
    - a catalog module (`catalog.py`, `catalog/…`, `catalog_*`) → `CATALOG_CHANGE`
-   - a quality machinery path or an unclassified quality path (refinement below)
-     → `SHARED_GLOBAL_SURFACE`
+   - an unclassified quality path (refinement below) → `SHARED_GLOBAL_SURFACE`
    - `pyproject.toml`, `pytest.ini`, root `conftest.py`, `.gitignore`,
      `.gitattributes` or a nested `conftest.py` not bounded above
      → `GLOBAL_TEST_INFRA_CHANGE`. Root `pyproject.toml` is **section-aware** when the
@@ -642,15 +641,18 @@ bounded.
 
 | class | paths | plans |
 |---|---|---|
-| `MACHINERY` | `planner.py`, `execution.py`, `integration.py`, `contracts.py` | `SHARED_GLOBAL_SURFACE` + D26 sweep |
 | `CATALOG` | `catalog.py`, `catalog/…`, `catalog_*` | `CATALOG_CHANGE` + D26 sweep (`catalog_consumers.json`: bounded for a measured tests-only diff) |
 | `BOUNDED` | `tests/**` except `conftest.py`; `gate_timing.py` (diagnostic, cannot alter a receipt) | the Families whose bounding trigger matches or whose required member runs the path, plus any `**/<glob>` Family matching it |
-| `UNKNOWN` | anything else: `__init__`, `identity`, `source`, `node_test`, `member_coverage`, `os_node_trace`, `worlds.py`, `tests/**/conftest.py`, any new module | `SHARED_GLOBAL_SURFACE` (fail-closed) |
+| `UNKNOWN` | anything else: `__init__`, `identity`, `source`, `node_test`, `member_coverage`, `os_node_trace`, `worlds.py`, the legacy machinery names `planner.py` / `execution.py` / `integration.py` / `contracts.py`, `tests/**/conftest.py`, any new module | `SHARED_GLOBAL_SURFACE` (fail-closed) |
+
+A Product candidate holds one path under this logical package, the consumer map
+`catalog_consumers.json`. The planning machinery is the DevInfra export's own code,
+which changes only by activating a new export, so it has no class and forces no sweep
+(BL-205 WO-X-7b).
 
 The bounded branch selects the naming Families **regardless of their declared edge**:
-`dev.quality_engine_core` and `dev.quality_catalog` declare INCOMPLETE/GLOBAL because the
-machinery and the catalog can change what every trigger means, and those paths keep
-their GLOBAL through rule 5. No candidate path is digest-bound: the catalog digest is fed
+`dev.quality_engine_core` and `dev.quality_catalog` declare INCOMPLETE/GLOBAL; catalog and
+unclassified paths keep their GLOBAL through rule 5. No candidate path is digest-bound: the catalog digest is fed
 by the export's own `os_devinfra/quality/worlds.py` and `os_devinfra/devtools/dep_surface.py`,
 which no Product candidate holds (BL-205 WO-X-7a). An introduced file keeps rule 6's `STRUCTURAL_EXPANSION`
 (a new test module still sweeps). Held by `tests/quality/test_quality_refinement.py`, which also
@@ -668,10 +670,9 @@ or domain → `T2`; otherwise `T1`. A recorded owner whose boundary is not `comp
 the plan GLOBAL (`planner.py:2129-2134`); the later raise (`:2155-2156`) is a guard that
 cannot be reached.
 
-**The D26 conservative sweep** (`planner.py:2140-2147`): if any primary reason is
-`CATALOG_CHANGE`, or any changed path is `contracts.py` / `execution.py` /
-`integration.py` / `planner.py` (`planner.py:73-78`), then every Family carrying a required
-member with a deselected marker is forced `TRIGGERED`. The triggered set is derived from the current catalog.
+**The D26 conservative sweep** (`planner.py:2071-2079`): if any primary reason is
+`CATALOG_CHANGE` (`planner.py:66-75`), every Family carrying a required member with a
+deselected marker is forced `TRIGGERED`. The triggered set is derived from the current catalog.
 Finally `triggered &= selected` (`planner.py:2174`).
 
 ---
@@ -1076,10 +1077,10 @@ holds it.
   `os_organism/EC/contracts/` it broadens to GLOBAL, since `contracts` is itself a structural
   component (`planner.py:1907-1914`, `catalog_capabilities.py:55-63`).
 - **The Test Center bounds a change to itself only outside its machinery and catalog**
-  (§4 refinement). The four machinery modules, the catalog and every unclassified module
-  still plan GLOBAL (machinery and catalog with the D26 sweep); tests (except
+  (§4 refinement). The catalog and every unclassified module still plan GLOBAL (the
+  catalog with the D26 sweep); tests (except
   `conftest.py`), fixtures, the two documents, `gate_timing.py` and a digest-neutral
-  `worlds.py` plan bounded. Budget a sweep for any AP that touches the machinery or the
+  `worlds.py` plan bounded. Budget a sweep for any AP that touches the
   catalog.
 - **`live` is deselected from every development and integration gate**
   (`execution.py::full_pytest_deselected`). Evidence that only runs under `live` is asserted

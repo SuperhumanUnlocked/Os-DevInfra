@@ -28,7 +28,6 @@ from os_devinfra.quality.contracts import selector_path
 from os_devinfra.quality.planner import (
     QUALITY_BOUNDED,
     QUALITY_CATALOG,
-    QUALITY_MACHINERY,
     QUALITY_UNKNOWN,
     is_documentation,
     quality_surface_class,
@@ -72,16 +71,18 @@ DECLARED = {
     "os_organism/E3/quality/catalog_shared.py": QUALITY_CATALOG,
     "os_organism/E3/quality/consumer_nodes.py": QUALITY_UNKNOWN,
     "os_organism/E3/quality/qualification.py": QUALITY_UNKNOWN,
-    "os_organism/E3/quality/contracts.py": QUALITY_MACHINERY,
-    "os_organism/E3/quality/execution.py": QUALITY_MACHINERY,
+    # BL-205 WO-X-7b (E-3): the machinery class is gone; these legacy paths are
+    # unclassified modules and fail closed like any other.
+    "os_organism/E3/quality/contracts.py": QUALITY_UNKNOWN,
+    "os_organism/E3/quality/execution.py": QUALITY_UNKNOWN,
     # BL-147 AP-4 WO-4-C (design §1 #3): diagnostic by construction.
     "os_organism/E3/quality/gate_timing.py": QUALITY_BOUNDED,
     "os_organism/E3/quality/os_node_trace.py": QUALITY_UNKNOWN,
     "os_organism/E3/quality/identity.py": QUALITY_UNKNOWN,
-    "os_organism/E3/quality/integration.py": QUALITY_MACHINERY,
+    "os_organism/E3/quality/integration.py": QUALITY_UNKNOWN,
     "os_organism/E3/quality/member_coverage.py": QUALITY_UNKNOWN,
     "os_organism/E3/quality/node_test.py": QUALITY_UNKNOWN,
-    "os_organism/E3/quality/planner.py": QUALITY_MACHINERY,
+    "os_organism/E3/quality/planner.py": QUALITY_UNKNOWN,
     # BL-182 AP-2 WO-2-B: slot policy + resolver, unwired; fails closed until a
     # factory consumes it (WO-2-C decides its class).
     "os_organism/E3/quality/proof_slots.py": QUALITY_UNKNOWN,
@@ -193,12 +194,6 @@ class TestTheClassification:
 
 
 class TestGlobalOnlyWhereGateSemanticsChange:
-    @pytest.mark.parametrize("path", sorted(p for p, c in DECLARED.items() if c == QUALITY_MACHINERY))
-    def test_the_machinery_stays_global(self, catalog, path):
-        plan = plan_of(catalog, path)
-        assert is_global(catalog, plan)
-        assert primaries(plan) == ("SHARED_GLOBAL_SURFACE",)
-
     @pytest.mark.parametrize("path", sorted(p for p, c in DECLARED.items() if c == QUALITY_CATALOG))
     def test_the_catalog_stays_global(self, catalog, path):
         plan = plan_of(catalog, path)
