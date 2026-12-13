@@ -254,7 +254,6 @@ class TestCrossDomainCatalogInvariants:
                 catalog.provider_contexts,
                 tuple(invalid if item.owner == "E3" else item for item in catalog.owner_boundaries),
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )
 
     def test_catalog_ordering_digest_and_plan_identity_are_deterministic(self, catalog):
@@ -265,7 +264,6 @@ class TestCrossDomainCatalogInvariants:
             tuple(reversed(catalog.provider_contexts)),
             tuple(reversed(catalog.owner_boundaries)),
             tuple(reversed(catalog.irrelevant_surfaces)),
-            tuple(reversed(catalog.machine_consumed_documents)),
             # BL-182: C1's projection and record come from the candidate's inventory,
             # not from the Families, so the reordered copy carries them (reversed).
             repository_selectors=tuple(reversed(catalog.repository_selectors)),
@@ -286,7 +284,6 @@ class TestCrossDomainCatalogInvariants:
                 catalog.provider_contexts,
                 catalog.owner_boundaries,
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )
         boundaries = tuple(
             replace(
@@ -302,5 +299,4 @@ class TestCrossDomainCatalogInvariants:
                 catalog.provider_contexts,
                 boundaries,
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )

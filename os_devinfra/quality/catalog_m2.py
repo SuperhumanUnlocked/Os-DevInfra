@@ -322,14 +322,8 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
         # --- BL-138 AP-3d: the mapping half of `complete=True` ------------------
         _m2_family(
             "m2.package_surface",
-            "The M2 surfaces that carry no behaviour of their own - the package re-exports its callers import, and the fact sheet that documents them - stay claimed by M2 evidence instead of falling through the boundary unnamed.",
+            "The M2 surfaces that carry no behaviour of their own - the package re-exports its callers import - stay claimed by M2 evidence instead of falling through the boundary unnamed.",
             (
-                # Not a package surface, and mapped here for the same reason they
-                # are: under a complete boundary every tracked path owes a
-                # trigger, and this one owed none. The capability
-                # boundaries map their own FACT_SHEET.md through `<root>/**`
-                # without noticing -- M2 enumerates, so it has to be named.
-                "os_organism/M2/FACT_SHEET.md",
                 "os_organism/M2/__init__.py",
                 "os_organism/M2/boundary/__init__.py",
                 "os_organism/M2/dtos/__init__.py",

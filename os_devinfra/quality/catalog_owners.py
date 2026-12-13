@@ -35,15 +35,33 @@ UI_ROOT = "os_organism/EC/ui"
 
 IMPORT_BOUNDARY_CHECKER = "tools/check_import_boundaries.py"
 
+#: BL-205 WO-X-7a (PL ruling 2): the documents a program reads as input, so that
+#: a change to their bytes changes what the system does. Exact repository paths;
+#: each entry is ruled by the PL one by one, with its consumer, the invariant it
+#: protects and the evidence. Not a place for documents a test merely reads.
+#: `planner.is_documentation` plans a listed document like code, as source and as
+#: target of a change; the hygiene Family keeps its line-ending protection (PL
+#: ruling 11). Empty by PL ruling 10 (2026-12-13): the Assessment instrument
+#: documents (Judge rubrics, repository case READMEs) select no test; the terminal
+#: T3 runs the Assessment world in full whatever changed.
+SYSTEM_CRITICAL_DOCUMENTS: tuple[str, ...] = ()
+#: Documentation by exact repository-root path although not Markdown (PL ruling 12).
+#: Legal review and release integrity do not run through test selection.
+ROOT_DOCUMENTATION: frozenset[str] = frozenset({"LICENSE", "NOTICE"})
+
+
 #: Every path the EOL policy declares a line ending for: the `eol=` rules of the
 #: root `.gitattributes`, the hooks folder (`.githooks/.gitattributes`:
 #: `* text eol=lf`), and the two files that declare the policy. Kept equal to the
-#: `eol=` patterns of the product's `.gitattributes` files.
+#: `eol=` patterns of the product's `.gitattributes` files, except `*.md`:
+#: documentation selects no test (BL-205 PL rulings 2 and 11); a system-critical
+#: document keeps its exact trigger.
 EOL_POLICY_SURFACE: tuple[str, ...] = (
     *(f"**/*.{ext}" for ext in (
-        "py", "md", "json", "jsonl", "yaml", "yml", "sh", "bash", "ps1", "cmd", "bat",
+        "py", "json", "jsonl", "yaml", "yml", "sh", "bash", "ps1", "cmd", "bat",
     )),
     ".githooks/**", ".gitattributes", ".githooks/.gitattributes",
+    *SYSTEM_CRITICAL_DOCUMENTS,
 )
 
 #: owner -> (residual Family id, owned folder). One entry per complete owner whose

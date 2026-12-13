@@ -253,11 +253,10 @@ def s1_families() -> tuple[EvidenceFamily, ...]:
         _family(
             "s1.package_surface",
             "The S1 surfaces that carry no behaviour of their own - the package markers and UI DTO "
-            "re-exports its callers import, the access-service fact sheet and the MCP client config "
+            "re-exports its callers import and the MCP client config "
             "template - stay claimed by S1 evidence instead of falling through the boundary unnamed.",
             "S1",
             (
-                "os_organism/EC/file_service/FACT_SHEET.md",
                 "os_organism/EC/file_service/__init__.py",
                 "os_organism/EC/file_service/adapters/__init__.py",
                 "os_organism/EC/file_service/config/claude_desktop_mcp.json.template",

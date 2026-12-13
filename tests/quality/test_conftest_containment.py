@@ -111,7 +111,6 @@ def with_boundaries(catalog: EvidenceCatalog, boundaries) -> EvidenceCatalog:
         catalog.provider_contexts,
         tuple(boundaries),
         catalog.irrelevant_surfaces,
-        catalog.machine_consumed_documents,
     )
 
 
@@ -230,7 +229,6 @@ class TestEverythingElseStaysGlobal:
                 "Nested", ("os_organism/M2/tests/nested/",), ("nested.fixture",), (), True,
             ),),
             catalog.irrelevant_surfaces,
-            catalog.machine_consumed_documents,
         )
         assert_global(
             extended, plan(extended, M2_CONFTEST), M2_CONFTEST,
@@ -249,7 +247,6 @@ class TestEverythingElseStaysGlobal:
             catalog.provider_contexts,
             catalog.owner_boundaries,
             catalog.irrelevant_surfaces,
-            catalog.machine_consumed_documents,
         )
         assert_global(
             extended, plan(extended, M2_CONFTEST), M2_CONFTEST,

@@ -85,7 +85,7 @@ def mystery_catalog(catalog, trigger):
     return fixture_catalog(
         1, catalog.families + (EvidenceFamily.from_dict(raw),),
         catalog.provider_contexts, catalog.owner_boundaries,
-        catalog.irrelevant_surfaces, catalog.machine_consumed_documents,
+        catalog.irrelevant_surfaces,
     )
 
 

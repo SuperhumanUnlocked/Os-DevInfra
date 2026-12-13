@@ -555,7 +555,6 @@ class TestMessagePrecision:
             catalog.provider_contexts,
             (OwnerBoundary("E3", ("owned/",), ("test.pytest",), (), False),),
             catalog.irrelevant_surfaces,
-            catalog.machine_consumed_documents,
         )
         with pytest.raises(ContractError) as raised:
             validate_development_plan(plan, drifted)

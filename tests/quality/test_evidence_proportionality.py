@@ -229,7 +229,6 @@ class TestRefutedDeclarationIsNotOmitted:
             ),
             catalog.provider_contexts, catalog.owner_boundaries,
             catalog.irrelevant_surfaces,
-            catalog.machine_consumed_documents,
         )
         assert target not in omissible_family_ids(
             refuted, {"ec_bootstrap.start_decision_core"}

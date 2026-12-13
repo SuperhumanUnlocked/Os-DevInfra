@@ -130,7 +130,6 @@ def incomplete_m2_boundary(catalog: EvidenceCatalog) -> EvidenceCatalog:
             for boundary in catalog.owner_boundaries
         ),
         catalog.irrelevant_surfaces,
-        catalog.machine_consumed_documents,
     )
 
 
@@ -361,7 +360,6 @@ class TestM2CatalogInvariants:
             tuple(reversed(catalog.provider_contexts)),
             tuple(reversed(catalog.owner_boundaries)),
             tuple(reversed(catalog.irrelevant_surfaces)),
-            tuple(reversed(catalog.machine_consumed_documents)),
             # BL-182: C1's projection and record come from the candidate's inventory,
             # not from the Families, so the reordered copy carries them (reversed).
             repository_selectors=tuple(reversed(catalog.repository_selectors)),
@@ -391,7 +389,6 @@ class TestM2CatalogInvariants:
             catalog.provider_contexts,
             catalog.owner_boundaries,
             catalog.irrelevant_surfaces,
-            catalog.machine_consumed_documents,
         )
         assert mutated.digest != catalog.digest
         path = "os_organism/M2/flow/action_registry.py"
@@ -407,7 +404,6 @@ class TestM2CatalogInvariants:
                 catalog.provider_contexts,
                 catalog.owner_boundaries,
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )
 
         boundaries = tuple(
@@ -424,5 +420,4 @@ class TestM2CatalogInvariants:
                 catalog.provider_contexts,
                 boundaries,
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )

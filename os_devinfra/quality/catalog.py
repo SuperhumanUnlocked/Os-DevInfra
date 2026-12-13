@@ -16,7 +16,6 @@ from .catalog_capabilities import (
     capability_families,
 )
 from .catalog_devinfra import (
-    DOCUMENTATION_CONSUMERS,
     ELEVATED_PYTEST_PROVIDER,
     devinfra_families,
 )
@@ -170,11 +169,6 @@ class EvidenceCatalog:
     provider_contexts: tuple[ProviderContext, ...]
     owner_boundaries: tuple[OwnerBoundary, ...]
     irrelevant_surfaces: tuple[str, ...] = ()
-    # BL-138 AP-10 WO-D. Documents a machine reads, so 6.1's documentation-only
-    # exemption may not reach them. Catalog data rather than a planner constant:
-    # what counts as machine-consumed decides whether a change is gated at all,
-    # so it belongs in the digest a plan is bound to.
-    machine_consumed_documents: tuple[str, ...] = ()
 
     repository_selectors: tuple[RepositorySelector, ...] = ()
     # BL-182 WO-2-C (R6: an extension of v2). One record per resolved cohort.
@@ -264,18 +258,6 @@ class EvidenceCatalog:
             raise ContractError("catalog.irrelevant_surfaces contains duplicates")
         object.__setattr__(self, "irrelevant_surfaces", tuple(sorted(self.irrelevant_surfaces)))
 
-        if not isinstance(self.machine_consumed_documents, tuple) or not all(
-            isinstance(path, str) and path for path in self.machine_consumed_documents
-        ):
-            raise ContractError(
-                "catalog.machine_consumed_documents must be a tuple of strings"
-            )
-        if len(self.machine_consumed_documents) != len(set(self.machine_consumed_documents)):
-            raise ContractError("catalog.machine_consumed_documents contains duplicates")
-        object.__setattr__(
-            self, "machine_consumed_documents", tuple(sorted(self.machine_consumed_documents))
-        )
-
         validate_declarations(self.families,self.repository_selectors)
         require_cohort_records(self)
 
@@ -313,7 +295,6 @@ class EvidenceCatalog:
             "repository_selectors": [item.to_dict() for item in sorted(self.repository_selectors,key=lambda d:d.key)],
             "families": [family.to_dict() for family in self.families],
             "irrelevant_surfaces": list(self.irrelevant_surfaces),
-            "machine_consumed_documents": list(self.machine_consumed_documents),
             "owner_boundaries": [item.to_dict() for item in self.owner_boundaries],
             "provider_contexts": [item.to_dict() for item in self.provider_contexts],
             "schema_version": self.schema_version,
@@ -331,7 +312,6 @@ class EvidenceCatalog:
             required=(
                 "repository_selectors", "schema_version", "families", "provider_contexts",
                 "owner_boundaries", "irrelevant_surfaces",
-                "machine_consumed_documents",
                 # Present whenever cohorts were resolved; never empty then.
                 *(("cohorts",) if isinstance(value, dict) and "cohorts" in value else ()),
             ),
@@ -341,7 +321,6 @@ class EvidenceCatalog:
             raise ContractError("catalog.cohorts must be a non-empty array when present")
         for field in (
             "repository_selectors", "families", "provider_contexts", "owner_boundaries", "irrelevant_surfaces",
-            "machine_consumed_documents",
         ):
             if not isinstance(item[field], list):
                 raise ContractError(f"catalog.{field} must be an array")
@@ -351,7 +330,6 @@ class EvidenceCatalog:
             tuple(ProviderContext.from_dict(value) for value in item["provider_contexts"]),
             tuple(OwnerBoundary.from_dict(value) for value in item["owner_boundaries"]),
             tuple(item["irrelevant_surfaces"]),
-            tuple(item["machine_consumed_documents"]),
             tuple(RepositorySelector.from_dict(value) for value in item["repository_selectors"]),
             tuple(CohortRecord.from_dict(value) for value in item.get("cohorts", ())),
         )
@@ -725,7 +703,7 @@ def representative_catalog(
             #
             # The difference from those boundaries is that M2 does not get there
             # with one prefix trigger and one module-root member: it is the
-            # M2 Families of `CATALOG_MAP.md` over a tree that S1, the WorkerBee suite and
+            # M2 Families of the catalog map over a tree that S1, the WorkerBee suite and
             # the comms harness all consume. AP-3b WO-9 closed the ownership gap
             # (119 of 634 collected nodes claimed by nothing), AP-3c closed the
             # consumer losses the audit found, and five further WIRING members --
@@ -808,11 +786,8 @@ def representative_catalog(
                           (), True),
             *capability_boundaries,
         ),
-        # The favicon is decorative; prose exemptions use documentation_only.
+        # The favicon is decorative; documentation is `planner.is_documentation`.
         irrelevant_surfaces=(UI_PREFIX + "assets/os.ico",),
-        machine_consumed_documents=tuple(
-            document for document, _consumer in DOCUMENTATION_CONSUMERS
-        ),
         cohorts=tuple(cohort_record(r, inventory) for _name, r in sorted(resolutions.items())),
     )
     require_structural_ownership(catalog)

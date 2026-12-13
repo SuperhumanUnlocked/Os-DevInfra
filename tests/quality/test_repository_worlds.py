@@ -115,14 +115,14 @@ def test_repository_world_contract_fails_closed(catalog,damage):
     with pytest.raises(ContractError):EvidenceCatalog.from_dict(value)
 
 
-def test_catalog_roundtrip_world_identity_and_distinct_fact_sheets(catalog):
+def test_catalog_roundtrip_and_world_identity(catalog):
     restored = EvidenceCatalog.from_dict(catalog.to_dict())
     assert restored.to_dict()==catalog.to_dict()
     assert restored.digest==catalog.digest
-    declaration=catalog.declaration('dev.lanes_fact_sheet_consistency','trigger','tools/dev-lanes.FACT_SHEET.md')
+    declaration=catalog.declaration('dev.mutation_sentinel','trigger','tools/dev-lanes.ps1')
     assert declaration.world==DEVINFRA
     assert (TOOL_ROOT/declaration.physical).is_file()
-    assert declaration.physical=='tools/dev-lanes.FACT_SHEET.md'
+    assert declaration.physical=='tools/dev-lanes.ps1'
     assert not any(declaration.physical in f.triggers for f in product_catalog(catalog).families)
     altered=replace(declaration,world=PRODUCT)
     changed=replace(catalog,repository_selectors=tuple(altered if r==declaration else r for r in catalog.repository_selectors))

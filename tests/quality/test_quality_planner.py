@@ -32,7 +32,7 @@ from os_devinfra.quality import (
     plan_development,
     serialize,
 )
-from os_devinfra.quality.catalog_devinfra import DECLARED_DOCUMENTATION
+from os_devinfra.quality import planner as planner_module
 from os_devinfra.quality.planner import ConsumerMap
 from tests.quality import (
     owner_sweep_family_ids,
@@ -173,7 +173,6 @@ def with_complete_boundary(catalog: EvidenceCatalog, owner: str) -> EvidenceCata
             for boundary in catalog.owner_boundaries
         ),
         catalog.irrelevant_surfaces,
-        catalog.machine_consumed_documents,
     )
 
 
@@ -328,7 +327,6 @@ class TestContainment:
             catalog.provider_contexts,
             catalog.owner_boundaries,
             catalog.irrelevant_surfaces,
-            catalog.machine_consumed_documents,
         )
         path = "os_organism/mystery.py"
         plan = plan_development(changeset(custom, snapshot_entry(path)), custom, product_root=reference().root)
@@ -461,7 +459,6 @@ class TestDeterminismAndValidation:
             tuple(reversed(catalog.provider_contexts)),
             tuple(reversed(catalog.owner_boundaries)),
             tuple(reversed(catalog.irrelevant_surfaces)),
-            tuple(reversed(catalog.machine_consumed_documents)),
             # BL-182: C1's projection and record come from the candidate's inventory,
             # not from the Families, so the reordered copy carries them (reversed).
             repository_selectors=tuple(reversed(catalog.repository_selectors)),
@@ -484,7 +481,6 @@ class TestDeterminismAndValidation:
             catalog.provider_contexts,
             catalog.owner_boundaries,
             catalog.irrelevant_surfaces,
-            catalog.machine_consumed_documents,
         )
         path = original.triggers[0]
         old_plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
@@ -508,7 +504,6 @@ class TestDeterminismAndValidation:
             ),
             catalog.owner_boundaries,
             catalog.irrelevant_surfaces,
-            catalog.machine_consumed_documents,
         )
         with pytest.raises(ContractError, match="full_pytest"):
             plan_development(
@@ -534,7 +529,6 @@ class TestDeterminismAndValidation:
             ),
             catalog.owner_boundaries,
             catalog.irrelevant_surfaces,
-            catalog.machine_consumed_documents,
         )
         plan = plan_development(
             changeset(custom, snapshot_entry("os_organism/unmapped.py")), custom,
@@ -559,7 +553,6 @@ class TestDeterminismAndValidation:
                 catalog.provider_contexts,
                 catalog.owner_boundaries,
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )
 
     def test_duplicate_owner_path_prefix_authority_fails_closed(self, catalog):
@@ -577,7 +570,6 @@ class TestDeterminismAndValidation:
                 catalog.provider_contexts,
                 catalog.owner_boundaries + (duplicate,),
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )
 
     def test_unknown_family_metadata_fails_closed(self, catalog):
@@ -600,55 +592,105 @@ class TestDeterminismAndValidation:
         assert all(plan.lifecycle is PlanLifecycle.DEVELOPMENT for plan in plans)
 
 
-class TestPositiveDocumentation:
-    @pytest.mark.parametrize("path", sorted(DECLARED_DOCUMENTATION))
-    def test_declared_prose_has_no_product_evidence(self, catalog, path):
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
-        assert plan.family_ids == plan.batches == plan.triggered_family_ids == ()
+#: BL-205 WO-X-7a. The Assessment instrument documents PL ruling 10 left unlisted,
+#: and the code paths the rule must not hide.
+_RUBRIC = "os_organism/E3/assessment/instruments/judge/rubrics/sanity/v1.md"
+_CASE_README = "os_organism/E3/assessment/instruments/repository/cases/repository-priority-order/repository/README.md"
+#: WO-X-7a-R. The list is empty by PL ruling 10, so the mechanism is proven on a
+#: synthetic entry: a path no repository holds, under a folder code evidence covers.
+_LISTED = "os_organism/E3/assessment/instruments/judge/rubrics/synthetic/v1.md"
+_CODE = ("os_organism/EC/router/service.py", "os_organism/M2/policy/capability_gate.py")
 
-    @pytest.mark.parametrize("path", (
-        "unknown.md", "docs/new.md", "tests/fixtures/input.md", "data/input.md",
-        "assets/prompt.md",
-        "os_organism/EC/file_service/README.md",
-    ))
-    def test_unknown_and_runtime_markdown_fails_closed(self, catalog, path):
-        from os_devinfra.quality.planner import documentation_only
-        assert not documentation_only(catalog, path)
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
-        assert plan.requested_gate is GateLevel.T2
-        assert plan.batches
 
-    def test_markdown_under_the_ui_prefix_is_gated_by_the_ui_families(self, catalog):
-        # BL-182 R4: every path under the UI prefix selects the four UI Families,
-        # so UI markdown is not documentation-only and plans their Node oracles.
-        from os_devinfra.quality.planner import documentation_only
-        path = "os_organism/EC/ui/assets/help.md"
-        assert not documentation_only(catalog, path)
-        plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
-        assert {"ec_ui.behavior", "ec_ui.completion", "ec_ui.pending", "ec_ui.runtime"} <= set(plan.family_ids)
-        assert any(b.provider == "node_test" for b in plan.batches)
+def _selection(catalog, *entries, integration=False):
+    """Families and members of one plan; T3 through the real candidate rewrite."""
+    if integration:
+        from os_devinfra.quality.integration import (
+            IntegrationPolicy,
+            _select_integration,
+        )
+        selection = _select_integration(changeset(catalog, *entries), catalog, "0" * 64,
+                                        policy=IntegrationPolicy.REQUIRE_FULL_PYTEST,
+                                        product_root=reference().root)
+    else:
+        selection = plan_development(changeset(catalog, *entries), catalog, product_root=reference().root)
+    members = {(r.family_id, r.member_id) for batch in selection.batches for r in batch.members}
+    return selection.requested_gate, set(selection.family_ids), members
 
-    def test_markdown_under_the_quality_tests_is_gated_by_the_quality_suite(self, catalog):
-        from os_devinfra.quality.planner import documentation_only
-        path='os_organism/E3/quality/tests/fixtures/input.md'
-        assert not documentation_only(catalog,path)
-        plan=plan_development(changeset(catalog,snapshot_entry(path)),catalog,product_root=reference().root)
-        assert plan.requested_gate is GateLevel.T2
-        assert 'dev.quality_engine_core' not in plan.family_ids
-        assert plan.batches
+
+@pytest.fixture
+def listed(monkeypatch):
+    """`_LISTED` injected as the one system-critical document for one test."""
+    monkeypatch.setattr(planner_module, "SYSTEM_CRITICAL_DOCUMENTS", (_LISTED,))
+    return _LISTED
+
+
+class TestDocumentationRule:
+    """BL-205 PL ruling 2: a documentation change selects no test.
+
+    Failure mechanisms: a document edit planning tests (every prose fix paying a
+    GLOBAL sweep, which is how documents came to be declared one by one); a listed
+    system-critical document, or a functional file, leaving qualification by an
+    edit, rename, move or deletion that the rule reads as prose.
+    """
+
+    @pytest.mark.parametrize("entries", (
+        (snapshot_entry("os_organism/EC/router/FACT_SHEET.md"),),
+        (snapshot_entry("NEW_NOTES.md", kind=ChangeKind.ADDED),),
+        (snapshot_entry("os_organism/EC/router/FACT_SHEET.md", kind=ChangeKind.DELETED),),
+        (snapshot_entry("os_organism/EC/router/docs/FACT_SHEET.md", kind=ChangeKind.RENAMED,
+                        old_path="os_organism/EC/router/FACT_SHEET.md"),),
+        (snapshot_entry("tools/dev-lanes.FACT_SHEET.md"),),
+        (snapshot_entry("os_organism/EC/ui/assets/help.md"),),
+        (snapshot_entry("LICENSE"), snapshot_entry("NOTICE")),
+        (snapshot_entry(_RUBRIC),),
+        (snapshot_entry(_CASE_README),),
+    ), ids=("modified", "added", "deleted", "renamed", "forwarder", "ui-prefix", "license-notice",
+            "judge-rubric", "case-readme"))
+    def test_documentation_selects_no_test(self, catalog, entries):
+        plan = plan_development(changeset(catalog, *entries), catalog, product_root=reference().root)
+        assert plan.family_ids == plan.batches == plan.triggered_family_ids == plan.reasons == ()
+
+    @pytest.mark.parametrize("integration", (False, True), ids=("development", "T3"))
+    def test_documents_beside_code_select_what_the_code_selects(self, catalog, integration):
+        documents = (snapshot_entry("os_organism/M2/FACT_SHEET.md"), snapshot_entry("README.md"),
+                     snapshot_entry("os_organism/EC/router/NOTES.md", kind=ChangeKind.ADDED),
+                     snapshot_entry("NOTICE"))
+        code = tuple(snapshot_entry(path) for path in _CODE)
+        assert _selection(catalog, *code, *documents, integration=integration) == _selection(
+            catalog, *code, integration=integration)
+
+    def test_a_listed_document_is_planned_like_code(self, catalog, monkeypatch):
+        unlisted = _selection(catalog, snapshot_entry(_LISTED))
+        assert not unlisted[1] and not unlisted[2]
+        monkeypatch.setattr(planner_module, "SYSTEM_CRITICAL_DOCUMENTS", (_LISTED,))
+        _gate, families, members = _selection(catalog, snapshot_entry(_LISTED))
+        assert families and members
+
+    @pytest.mark.parametrize("entries", (
+        (snapshot_entry(_LISTED, kind=ChangeKind.DELETED),),
+        (snapshot_entry("docs/rubrics/synthetic.md", kind=ChangeKind.RENAMED, old_path=_LISTED),),
+        (snapshot_entry(_LISTED, kind=ChangeKind.RENAMED,
+                        old_path="os_organism/E3/assessment/instruments/judge/rubrics/synthetic/draft.md"),),
+    ), ids=("deleted", "moved-out", "renamed-onto"))
+    def test_a_listed_document_cannot_leave_qualification(self, catalog, listed, entries):
+        _gate, edited, _members = _selection(catalog, snapshot_entry(listed))
+        assert edited
+        _gate, families, members = _selection(catalog, *entries)
+        assert edited <= families and members
+
+    def test_a_functional_file_renamed_to_markdown_keeps_its_old_rules(self, catalog):
+        source = _CODE[0]
+        renamed = _selection(catalog, snapshot_entry(
+            source.removesuffix(".py") + ".md", kind=ChangeKind.RENAMED, old_path=source))
+        assert renamed == _selection(catalog, snapshot_entry(source, kind=ChangeKind.DELETED))
+        assert renamed[1]
 
     @pytest.mark.parametrize("path", (".gitignore", ".gitattributes"))
     def test_git_controls_remain_global(self, catalog, path):
         plan = plan_development(changeset(catalog, snapshot_entry(path)), catalog, product_root=reference().root)
         assert set(plan.family_ids) == {f.id for f in product_catalog(catalog).families}
         assert plan.requested_gate is GateLevel.T2
-
-    def test_rename_from_unknown_to_document_does_not_hide_old_surface(self, catalog):
-        plan = plan_development(changeset(catalog, snapshot_entry(
-            "CLAUDE.md", kind=ChangeKind.RENAMED, old_path="data/runtime.md",
-        )), catalog, product_root=reference().root)
-        assert plan.requested_gate is GateLevel.T2
-        assert plan.batches
 
     def test_only_a_python_edit_with_the_base_syntax_tree_is_documentation(self, tmp_path):
         """F178-03: comments and layout are documentation; a docstring, a statement, an
@@ -813,15 +855,9 @@ class TestScopedConftest:
         )), catalog, product_root=reference().root)
         assert plan.family_ids == plan.triggered_family_ids == ("fixture.a", "fixture.b")
 
-    def test_declared_product_markdown_mapping_keeps_executable_evidence(self, catalog):
-        catalog = scoped_catalog(catalog)
-        plan = plan_development(changeset(catalog, snapshot_entry("fixture/a/input.md")), catalog, product_root=reference().root)
-        assert plan.family_ids == ("fixture.a",)
-        assert len(plan.batches[0].members) == 1
-
 
 class TestEmptyEvidenceRefusal:
-    @pytest.mark.parametrize("path", ("fixture/a/diagnostic.py", "fixture/a/diagnostic.md", "fixture/a/diagnostic.json"))
+    @pytest.mark.parametrize("path", ("fixture/a/diagnostic.py", "fixture/a/diagnostic.json"))
     def test_explicit_optional_diagnostics_select_without_claiming_evidence(self, catalog, path):
         catalog = scoped_catalog(catalog)
         family = replace(catalog.families[0], semantic_proof_required=False, non_vacuity_required=False,
@@ -858,7 +894,7 @@ class TestEmptyEvidenceRefusal:
         with pytest.raises(ContractError, match="zero executable members"):
             plan_development(changeset(catalog, snapshot_entry("fixture/a/product.py")), catalog, product_root=reference().root)
 
-    @pytest.mark.parametrize("path", ("fixture/a/product.py", "fixture/a/data.md", "fixture/a/config.json"))
+    @pytest.mark.parametrize("path", ("fixture/a/product.py", "fixture/a/config.json"))
     @pytest.mark.parametrize("role", (MemberRole.ORACLE, MemberRole.WIRING, MemberRole.NON_VACUITY))
     def test_optional_only_mapping_cannot_green(self, catalog, path, role):
         catalog = scoped_catalog(catalog)
@@ -877,12 +913,12 @@ class TestEmptyEvidenceRefusal:
         catalog = scoped_catalog(catalog)
         family = replace(catalog.families[0], edge_quality=EdgeQuality.DERIVABLE_COMPLETE,
             members=(replace(catalog.families[0].members[0], deselected_markers=("process",)),))
-        document_family = offline_catalog(execution_context()).family("dev.catalog_map_consistency")
-        catalog = replace(catalog, families=(family, document_family), owner_boundaries=(replace(
+        catalog = replace(catalog, families=(family, catalog.families[1]), owner_boundaries=(replace(
             catalog.owner_boundaries[0], blocking_family_ids=(family.id,)),))
         entries = [snapshot_entry("fixture/unmapped.json")]
         if with_document:
-            entries.append(snapshot_entry("docs/quality/CATALOG_MAP.md"))
+            # Documentation beside the change does not unlock the empty-plan allowance.
+            entries.append(snapshot_entry("fixture/a/README.md"))
         with pytest.raises(ContractError, match="zero executable members"):
             plan_development(changeset(catalog, *entries), catalog, product_root=reference().root)
 

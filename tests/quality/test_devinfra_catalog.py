@@ -78,8 +78,6 @@ EXPECTED_IDS = (
     "dev.integration_candidate_state_machine",
     "dev.gate_evidence_verified",
     "dev.mutation_sentinel",
-    "dev.lanes_fact_sheet_consistency",
-    "dev.catalog_map_consistency",
     "dev.mirror_parity",
     "dev.bound_export_execution",
     "dev.t0_parallel_policy",
@@ -148,7 +146,6 @@ def complete_e3_boundary(catalog: EvidenceCatalog) -> EvidenceCatalog:
             for boundary in catalog.owner_boundaries
         ),
         catalog.irrelevant_surfaces,
-        catalog.machine_consumed_documents,
     )
 
 
@@ -172,7 +169,7 @@ class TestDevInfraPlanning:
         incomplete_path = "os_organism/Epoptis/dep_surface.py"
         incomplete = plan_development(changeset(catalog, entry(incomplete_path)), catalog, product_root=product_inputs().root)
         assert incomplete.requested_gate is GateLevel.T2
-        assert not set(incomplete.family_ids)&{'dev.dependency_surface_preflight','dev.catalog_map_consistency'}
+        assert 'dev.dependency_surface_preflight' not in incomplete.family_ids
         assert any(b.provider=='full_pytest' for b in incomplete.batches)
 
         unknown_path = "os_organism/Epoptis/new_guard.py"
@@ -558,7 +555,6 @@ class TestDevInfraCatalogInvariants:
             tuple(reversed(catalog.provider_contexts)),
             tuple(reversed(catalog.owner_boundaries)),
             tuple(reversed(catalog.irrelevant_surfaces)),
-            tuple(reversed(catalog.machine_consumed_documents)),
             # BL-182: C1's projection and record come from the candidate's inventory,
             # not from the Families, so the reordered copy carries them (reversed).
             repository_selectors=tuple(reversed(catalog.repository_selectors)),
@@ -579,7 +575,6 @@ class TestDevInfraCatalogInvariants:
                 catalog.provider_contexts,
                 catalog.owner_boundaries,
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )
         boundaries = tuple(
             replace(
@@ -595,7 +590,6 @@ class TestDevInfraCatalogInvariants:
                 catalog.provider_contexts,
                 boundaries,
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )
 
 
@@ -887,10 +881,7 @@ LANE_LIFECYCLE_FAMILY_IDS = (
     "dev.integration_candidate_state_machine",
     "dev.mutation_sentinel",
 )
-DEV_LANES_FACADE_FAMILY_IDS = tuple(sorted((
-    *LANE_LIFECYCLE_FAMILY_IDS,
-    "dev.lanes_fact_sheet_consistency",
-)))
+DEV_LANES_FACADE_FAMILY_IDS = tuple(sorted(LANE_LIFECYCLE_FAMILY_IDS))
 LIFECYCLE_DRILL_MODULE = "os_organism/E3/tests/test_lifecycle_drills.py"
 
 
@@ -1294,7 +1285,6 @@ class TestMarkerLegality:
             catalog.provider_contexts,
             catalog.owner_boundaries,
             catalog.irrelevant_surfaces,
-            catalog.machine_consumed_documents,
         )
         # ...and refused the moment it is not.
         without_drills = tuple(
@@ -1316,5 +1306,4 @@ class TestMarkerLegality:
                     ) for boundary in catalog.owner_boundaries
                 ),
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )

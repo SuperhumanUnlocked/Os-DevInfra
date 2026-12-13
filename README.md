@@ -74,7 +74,7 @@ Copyright © 2025–2026 Mirko Kubin — SuperhumanUnlocked / Project Gepetto.
 | `os_devinfra/` | Development and qualification engine, export and identity mechanisms. |
 | `tools/` | Development lane and execution tooling. |
 | `tests/` | DevInfra self-verification. |
-| `docs/quality/` | Quality-engine contracts, catalog map and repository-world boundaries. |
+| `docs/quality/` | Quality-engine contracts and repository-world boundaries. |
 
 ### Technical documentation
 
@@ -82,7 +82,7 @@ Copyright © 2025–2026 Mirko Kubin — SuperhumanUnlocked / Project Gepetto.
 |---|---|
 | Repository operation, revision activation and immutable exports | [FACT_SHEET.md](FACT_SHEET.md) |
 | Quality engine, planning, execution and attestations | [docs/quality/FACT_SHEET.md](docs/quality/FACT_SHEET.md) |
-| Test Family catalog policy | [docs/quality/CATALOG_MAP.md](docs/quality/CATALOG_MAP.md) |
+| Test Family catalog policy | rendered on demand: `python -m os_devinfra.quality.catalog_map --product-root <product> --product-python <python>` |
 | Repository and dependency worlds | [docs/quality/REPOSITORY_WORLDS.md](docs/quality/REPOSITORY_WORLDS.md) |
 | Lane controller, integration and recovery | [tools/dev-lanes.FACT_SHEET.md](tools/dev-lanes.FACT_SHEET.md) |
 

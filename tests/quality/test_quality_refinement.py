@@ -26,13 +26,11 @@ from os_devinfra.quality import (
 from os_devinfra.quality import planner
 from os_devinfra.quality.contracts import selector_path
 from os_devinfra.quality.planner import (
-    CATALOG_MAP_PATH,
-    DIGEST_PIN_ORACLE,
     QUALITY_BOUNDED,
     QUALITY_CATALOG,
-    QUALITY_DIGEST_BOUND,
     QUALITY_MACHINERY,
     QUALITY_UNKNOWN,
+    is_documentation,
     quality_surface_class,
 )
 from tests.quality.test_quality_planner import (
@@ -55,8 +53,6 @@ WORLDS = "os_organism/E3/quality/worlds.py"
 #: The classes of every non-test file in the package, pinned by hand: deriving
 #: them from `quality_surface_class` could not notice it moving a file.
 DECLARED = {
-    "docs/quality/CATALOG_MAP.md": QUALITY_BOUNDED,
-    "docs/quality/FACT_SHEET.md": QUALITY_BOUNDED,
     "os_organism/E3/quality/__init__.py": QUALITY_UNKNOWN,
     "os_organism/E3/quality/catalog.py": QUALITY_CATALOG,
     # BL-147 AP-4 WO-4-C: the generated consumer map is catalog data (PL R3).
@@ -93,7 +89,9 @@ DECLARED = {
     # planner has no bounded class for it, so an edit fails closed like any module.
     "os_organism/E3/quality/slot_delta.py": QUALITY_UNKNOWN,
     "os_organism/E3/quality/source.py": QUALITY_UNKNOWN,
-    WORLDS: QUALITY_DIGEST_BOUND,
+    # BL-205 WO-X-7a: no candidate path feeds the catalog digest any more, so the
+    # legacy `worlds.py` path is an unclassified module and fails closed.
+    WORLDS: QUALITY_UNKNOWN,
     "os_organism/E3/quality/tests/consumer_map.py": QUALITY_BOUNDED,
     "os_organism/E3/quality/tests/catalog_map.py": QUALITY_BOUNDED,
     "os_organism/E3/quality/repository_policy.py": QUALITY_UNKNOWN,
@@ -173,10 +171,9 @@ def runs(catalog, plan, path) -> bool:
     )
 
 
-def bounded_source(catalog, path, changed=None):
+def bounded_source(catalog, path):
     """Test the unfiltered classification rule; product audience is a separate invariant."""
-    return planner._quality_bounded(catalog, planner._Surface(path, ChangeKind.MODIFIED, False),
-                                    frozenset(changed or {path}), set())
+    return planner._quality_bounded(catalog, planner._Surface(path, ChangeKind.MODIFIED, False), set())
 
 
 class TestTheClassification:
@@ -231,13 +228,13 @@ class TestGlobalOnlyWhereGateSemanticsChange:
     def test_a_new_test_module_is_still_a_structural_expansion(self, catalog):
         """R4: STRUCTURAL_EXPANSION is untouched, so a new test file sweeps."""
         path = "os_organism/E3/quality/tests/test_new.py"
-        reasons, families = planner._quality_bounded(catalog, planner._Surface(path, ChangeKind.ADDED, True), frozenset({path}), set())
+        reasons, families = planner._quality_bounded(catalog, planner._Surface(path, ChangeKind.ADDED, True), set())
         assert [reason.code for reason in reasons] == [ReasonCode.STRUCTURAL_EXPANSION]
         assert not families
         assert is_global(catalog, plan_of(catalog, path, kind=ChangeKind.ADDED))
 
 
-class TestTestsAndDocumentsAreBounded:
+class TestTestsAreBounded:
 
     def test_an_incomplete_quality_family_that_names_the_file_is_selected(self, catalog):
         reasons, families = bounded_source(catalog, 'os_organism/E3/quality/tests/test_bootstrap_catalog.py')
@@ -248,37 +245,6 @@ class TestTestsAndDocumentsAreBounded:
         reasons, families = bounded_source(catalog, 'os_organism/E3/quality/tests/fixtures/node_minimal.test.cjs')
         assert not reasons
         assert 'dev.quality_engine_core' in {family.id for family in families}
-
-    def test_the_fact_sheet_needs_no_gate(self, catalog):
-        plan = plan_of(catalog, "docs/quality/FACT_SHEET.md")
-        assert plan.family_ids == plan.batches == ()
-
-    def test_the_catalog_map_runs_its_oracle_only(self, catalog):
-        assert planner._document_oracle(catalog, CATALOG_MAP_PATH) == 'dev.catalog_map_consistency'
-        row = catalog.declaration('dev.catalog_map_consistency', 'member', 'pytest:' + DIGEST_PIN_ORACLE)
-        assert row.world == DEVINFRA
-        assert (TOOL_ROOT / row.physical).is_file()
-        assert 'dev.catalog_map_consistency' not in plan_of(catalog, CATALOG_MAP_PATH).family_ids
-
-
-class TestWorldsIsBoundedWhileTheDigestHolds:
-    def test_alone_it_runs_the_quality_suite_including_the_pin(self, catalog):
-        reasons, families = bounded_source(catalog, WORLDS)
-        assert not reasons
-        assert 'dev.quality_engine_core' in {family.id for family in families}
-        assert any(planner._member_covers(family, DIGEST_PIN_ORACLE) for family in families)
-
-    def test_beside_a_moved_map_it_is_a_catalog_change(self, catalog):
-        reasons, families = bounded_source(catalog, WORLDS, changed={WORLDS, CATALOG_MAP_PATH})
-        assert [reason.code for reason in reasons] == [ReasonCode.CATALOG_CHANGE]
-        assert not families
-
-    def test_without_the_pin_oracle_in_reach_it_is_a_catalog_change(self, catalog, monkeypatch):
-        monkeypatch.setattr(planner, 'DIGEST_PIN_ORACLE', 'os_organism/E3/elsewhere/test_pin.py')
-        reasons, families = bounded_source(catalog, WORLDS)
-        assert [reason.code for reason in reasons] == [ReasonCode.CATALOG_CHANGE]
-        assert not families
-
 
 
 class TestTheApTwoApThreeReplay:
@@ -297,16 +263,14 @@ class TestTheApTwoApThreeReplay:
         for kind, path in self.rows():
             world, physical = maintained_location(path)
             if world == DEVINFRA and REPLAYED[path] == ('T1', ()):
-                if path == CATALOG_MAP_PATH:
-                    assert planner._document_oracle(catalog, path) == 'dev.catalog_map_consistency'
-                elif quality_surface_class(path) != QUALITY_BOUNDED or not path.endswith('.md'):
+                if not is_documentation(path):
                     reasons, families = bounded_source(catalog, path)
                     assert not reasons and families, path
                 assert not set(plan_of(catalog, path, kind=kind).family_ids) & set(SELF_TEST_FAMILY_IDS)
                 continue
             plan = plan_of(catalog, path, kind=kind)
             if world == DEVINFRA and REPLAYED[path] == ('GLOBAL', ('STRUCTURAL_EXPANSION',)):
-                reasons, families = planner._quality_bounded(catalog, planner._Surface(path, kind, True), frozenset({path}), set())
+                reasons, families = planner._quality_bounded(catalog, planner._Surface(path, kind, True), set())
                 assert [reason.code for reason in reasons] == [ReasonCode.STRUCTURAL_EXPANSION]
                 assert not families and is_global(catalog, plan)
                 continue
@@ -324,7 +288,6 @@ class TestTheApTwoApThreeReplay:
 @pytest.mark.parametrize('logical,physical', [
     ('os_organism/E3/quality/tests/consumer_map.py','os_devinfra/quality/consumer_map.py'),
     ('os_organism/E3/quality/tests/catalog_map.py','os_devinfra/quality/catalog_map.py'),
-    (DIGEST_PIN_ORACLE,'tests/quality/test_catalog_map.py'),
 ])
 def test_logical_selector_resolves_final_physical_location(logical,physical):
     assert maintained_location(logical) == (DEVINFRA,physical)

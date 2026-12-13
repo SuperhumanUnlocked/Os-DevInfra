@@ -170,68 +170,15 @@ DEV_LANES_CONTROLLER: tuple[str, ...] = (
     "tools/dev-lanes.lifecycle.ps1",
     "tools/dev-lanes.recover.ps1",
 )
+#: Read only by `tests/devtools/test_dev_lanes_fact_sheet.py`, which BL-205
+#: WO-X-7b decouples from the sheet; no Family or planner rule names the sheet.
 DEV_LANES_FACT_SHEET = "tools/dev-lanes.FACT_SHEET.md"
-
-# Exact declarations from the tracked Markdown inventory. Unknown Markdown is
-# deliberately absent: a suffix cannot distinguish prose from fixtures or data.
-# A declaration outranks every trigger (the planner skips a declared path
-# before it matches any Family). So a sheet is declared only when no program or
-# test reads, parses or pins its content; a directory-wide trigger or a pointer
-# citing its path is not such a reader. Two documented exceptions, both open for
-# BL-201 (docs/quality/FACT_SHEET.md, "Positively declared prose"):
-# `os_organism/EC/caddy/README.md` is declared although the dependency manifest
-# anchors on its text, because that anchor is verified only at runtime and no
-# test owns it; and the sheets the UI consumer ledger lists stay declared
-# although its repository-wide scan reads them.
-DECLARED_DOCUMENTATION = frozenset({
-    "AGENTS.md",
-    ".githooks/FACT_SHEET.md",
-    "CLAUDE.md",
-    "README.md",
-    "os_organism/E3/assessment/FACT_SHEET.md",
-    "os_organism/E3/comms_harness/README.md",
-    "docs/quality/FACT_SHEET.md",
-    "os_organism/EC/bootstrap/FACT_SHEET.md",
-    "os_organism/EC/caddy/README.md",
-    "os_organism/EC/contracts/FACT_SHEET.md",
-    "os_organism/EC/device_agents/FACT_SHEET.md",
-    "os_organism/EC/file_service/FACT_SHEET.md",
-    "os_organism/EC/mainhost_lifecycle/FACT_SHEET.md",
-    "os_organism/EC/profiles/FACT_SHEET.md",
-    "os_organism/EC/registry/FACT_SHEET.md",
-    "os_organism/EC/router/FACT_SHEET.md",
-    "os_organism/EC/workerbee/FACT_SHEET.md",
-    "os_organism/Epoptis/database_reporting/FACT_SHEET.md",
-    "os_organism/Epoptis/dependency_reporting/FACT_SHEET.md",
-    "os_organism/Epoptis/observer/FACT_SHEET.md",
-    "os_organism/Epoptis/test_justification/FACT_SHEET.md",
-    "os_organism/M2/FACT_SHEET.md",
-    "os_organism/M2/policy/FACT_SHEET.md",
-    "os_organism/MK/governance/ANCHOR_RUNBOOK.md",
-    "os_organism/MK/governance/FACT_SHEET.md",
-    "os_organism/config/FACT_SHEET.md",
-    "os_organism/persistence/FACT_SHEET.md",
-    "tools/Invoke-EnvironmentProvision.FACT_SHEET.md",
-    "tools/rust/FACT_SHEET.md",
-})
-
-DOCUMENTATION_CONSUMERS: tuple[tuple[str, str], ...] = (
-    (DEV_LANES_FACT_SHEET, "tests/devtools/test_dev_lanes_fact_sheet.py"),
-    ("docs/quality/CATALOG_MAP.md", "tests/quality/test_catalog_map.py"),
-)
-DOCUMENTATION_ORACLE_FAMILIES = {
-    DEV_LANES_FACT_SHEET: "dev.lanes_fact_sheet_consistency",
-    "docs/quality/CATALOG_MAP.md": "dev.catalog_map_consistency",
-}
 DEV_LANES_HARNESS = "os_organism/E3/devtools/tests/dev_lanes_harness.py"
 DEV_LANES_STATE = "os_organism/E3/devtools/tests/test_dev_lanes_state.py"
 DEV_LANES_GATE = "os_organism/E3/devtools/tests/test_dev_lanes_gate.py"
 DEV_LANES_MUTATION = "os_organism/E3/devtools/tests/test_dev_lanes_mutation.py"
 DEV_LANES_DEPENDENCY = "os_organism/E3/devtools/tests/test_dev_lanes_dependency.py"
 DEV_LANES_FORBIDDEN = "os_organism/E3/devtools/tests/test_dev_lanes_forbidden.py"
-DEV_LANES_FACT_SHEET_TESTS = (
-    "os_organism/E3/devtools/tests/test_dev_lanes_fact_sheet.py"
-)
 LIFECYCLE_DRILLS = "os_organism/E3/tests/test_lifecycle_drills.py"
 CONTROL_STATE_DRILLS = "os_organism/E3/tests/test_control_state_drills.py"
 PARK_DRILLS = "os_organism/E3/tests/test_park_drills.py"
@@ -712,31 +659,6 @@ def devinfra_families() -> tuple[EvidenceFamily, ...]:
             tuple(
                 _process_member(selector) for selector in _MUTATION_SENTINEL_EVIDENCE
             ),
-        ),
-        _family(
-            "dev.catalog_map_consistency",
-            "The generated catalog map matches the live catalog and preserves its validated-document declarations.",
-            # BL-147 AP-4 WO-4-D (PL R7): `dep_surface.py` feeds the catalog
-            # digest, so editing it runs the digest pin this Family carries.
-            (
-                "docs/quality/CATALOG_MAP.md", "os_organism/E3/quality/tests/test_catalog_map.py",
-                "os_organism/E3/devtools/dep_surface.py",
-            ),
-            EdgeQuality.EXPLICIT,
-            (_member("os_organism/E3/quality/tests/test_catalog_map.py"),),
-            fallback="GLOBAL",
-            observation_scope=ObservationScope.REPO_WIDE,
-        ),
-        _family(
-            "dev.lanes_fact_sheet_consistency",
-            "The operating FACT_SHEET command, result, phase, recovery, and reference contracts match the live controller.",
-            (
-                *DEV_LANES_CONTROLLER,
-                DEV_LANES_FACT_SHEET,
-                DEV_LANES_FACT_SHEET_TESTS,
-            ),
-            EdgeQuality.DERIVABLE_COMPLETE,
-            (_member(DEV_LANES_FACT_SHEET_TESTS),),
         ),
         # BL-138 AP-7b. The S16 seam. `source.py` reads `lstat` and maps what it
         # finds onto `120000` / `100755` / `100644`; that mapping is the only

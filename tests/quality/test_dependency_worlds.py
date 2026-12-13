@@ -151,7 +151,6 @@ class TestCatalogPlacement:
                 catalog.provider_contexts,
                 catalog.owner_boundaries,
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )
 
 

@@ -36,7 +36,7 @@ from os_devinfra.quality import (
     trigger_matches,
 )
 from os_devinfra.quality.member_coverage import selector_matches_nodeid
-from os_devinfra.quality.planner import documentation_only
+from os_devinfra.quality.planner import is_documentation
 from tests.quality import (
     owner_sweep_family_ids,
     PYTHON_CHANGE_FAMILIES,
@@ -312,7 +312,6 @@ class TestS1Planning:
                 for item in catalog.owner_boundaries
             ),
             catalog.irrelevant_surfaces,
-            catalog.machine_consumed_documents,
         )
         incomplete = plan_development(
             changeset(incomplete_catalog, entry(path)), incomplete_catalog,
@@ -403,7 +402,7 @@ class TestS1CompletenessPartition:
         boundary = catalog.boundary("S1")
         return [
             path for path in _s1_tracked()
-            if not documentation_only(catalog, path)
+            if not is_documentation(path)
             and not any(trigger_matches(trigger, path) for trigger in triggers)
             # The planner handles conftest by name (GLOBAL_TEST_INFRA_CHANGE).
             and not path.endswith("/conftest.py")
@@ -463,7 +462,6 @@ class TestCatalogValidation:
             tuple(reversed(catalog.provider_contexts)),
             tuple(reversed(catalog.owner_boundaries)),
             tuple(reversed(catalog.irrelevant_surfaces)),
-            tuple(reversed(catalog.machine_consumed_documents)),
             # BL-182: C1's projection and record come from the candidate's inventory,
             # not from the Families, so the reordered copy carries them (reversed).
             repository_selectors=tuple(reversed(catalog.repository_selectors)),
@@ -487,7 +485,6 @@ class TestCatalogValidation:
             catalog.provider_contexts,
             catalog.owner_boundaries,
             catalog.irrelevant_surfaces,
-            catalog.machine_consumed_documents,
         )
         assert changed.digest != catalog.digest
 
@@ -499,7 +496,6 @@ class TestCatalogValidation:
                 catalog.provider_contexts,
                 catalog.owner_boundaries,
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )
         boundary = catalog.boundary("S1")
         unknown = replace(
@@ -513,5 +509,4 @@ class TestCatalogValidation:
                 catalog.provider_contexts,
                 tuple(unknown if item.owner == "S1" else item for item in catalog.owner_boundaries),
                 catalog.irrelevant_surfaces,
-                catalog.machine_consumed_documents,
             )

@@ -63,13 +63,13 @@ and gate eligibility. Product-proposed roles cannot weaken an obligation.
   - Entry points: `execution._cli` (each T1/T2 batch command) and `integration._catalog` (T3). A development plan is built the same way by its caller (no plan CLI exists): `candidate_catalog(...)` then `planner.plan_worktree`.
   - **Node members are their declared files.** A resolved Node member id is the common parent of the files its slot's candidate tagged, or the residual's root; `execution.node_addressed_batch` addresses each member by its declared `product_selectors`, both for the launch and for the per-file verdict (`run_bracketed_batch(..., outcome_batch=...)`, development and T3).
 - **Committed artifacts are candidate-independent (BL-182 WO-3-A A1).** No committed DevInfra file and no DevInfra self-test may go stale or red because a candidate adds, renames, moves or deletes a tagged C1 test.
-  - `catalog.policy_catalog(context)` builds every cohort from `proof_slots.policy_inventory()`, one canonical carrier per slot (`policy_carriers()`), so it is a pure function of the export. `docs/quality/CATALOG_MAP.md` renders it: cohort Families show their slots, roles, providers, allowed roots and triggers (a "Cohort C1 ... DYNAMIC, policy" section, and `DYNAMIC: <n> slots` per Family), never a candidate's members, and the map pins `Catalog policy digest (map context)`. `catalog_map --check` and `tests/quality/test_catalog_map.py` compare that policy view only.
+  - `catalog.policy_catalog(context)` builds every cohort from `proof_slots.policy_inventory()`, one canonical carrier per slot (`policy_carriers()`), so it is a pure function of the export. The rendered catalog map shows it: cohort Families show their slots, roles, providers, allowed roots and triggers (a "Cohort C1 ... DYNAMIC, policy" section, and `DYNAMIC: <n> slots` per Family), never a candidate's members, and the map names `Catalog policy digest (map context)`.
   - Self-tests: `tests/catalog_support.offline_catalog` resolves C1 from test-owned carriers and every other cohort from the configured reference Product's own inventory, so DevInfra names no Product test for them; `reference_catalog` is that candidate's catalog unchanged. Pure resolver cases and disposable repositories use the export's policy carriers (`with_ap4`, `ap4_carriers`).
   - `representative_catalog(context)` without the inventory refuses (`COHORT_INVENTORY_REQUIRED`). The test-justification reporter reads no Product by design (`os_devinfra/test_justification/eligibility.py`, `load`), so its current eligibility refuses that way. `member_coverage.plant_member_stubs` (disposable T3 fixture repos) plants one tagged carrier per slot and builds its catalog from exactly those carriers.
   - `representative_catalog` accepts only a `CandidateInventory`; anything else refuses (`COHORT_INVENTORY_INVALID`). Self-tests pass test-owned inventories (`tests/catalog_support.py`).
 - **A Product ref without the slot tags cannot plan** under this export. Empty mandatory slots refuse `SLOT_EMPTY`; unknown tags refuse under an older export that does not define them. BL-192 adds `epoptis.observer_control.oracle`: the historical BL-182 tag commits alone no longer suffice. PM1 must mark the compatible Observer Control evidence before qualification with this export. Older incompatible candidates require their previous compatible export, explicitly coordinated by PL; retained exports are not automatically selected by Product revision.
 - **Observer Control (BL-192).** `epoptis.observer_control` is E3-owned PRODUCT evidence with INCOMPLETE edges and GLOBAL fallback. Its three exact production triggers are the Observer HTTP adapter, UI DTO and control executor under `os_organism/EC/file_service/` (`catalog_scoped.scoped_families`). Mandatory C6 slot `epoptis.observer_control.oracle` resolves independent pytest/Root oracle members from Product markers under `os_organism/EC/file_service/tests`; no Product test paths are pinned. S1 keeps physical ownership and names the Family as a peer. Governance Families and slots are unchanged. `os_organism/Epoptis/observer/FACT_SHEET.md` alone is positively declared prose; Rust sources and Cargo contracts retain their existing classification.
-- **Database Guard (BL-194).** `epoptis.database_reporting` is E3-owned PRODUCT evidence with a DERIVABLE_COMPLETE edge and `OWNER:E3` fallback: one prefix trigger, `os_organism/Epoptis/database_reporting/**` (`catalog_scoped.scoped_families`), so an edit of an existing package file plans bounded on it instead of INCOMPLETE_EDGE through the incomplete `os_organism/Epoptis/` boundary. Mandatory C6 root slot `epoptis.database_reporting.oracle` resolves every collected node under `os_organism/Epoptis/database_reporting/tests`, untagged; no Product test path is pinned and no Product tag is needed. A new module still plans `CATALOG_CHANGE` through the regenerated consumer map. `os_organism/Epoptis/database_reporting/FACT_SHEET.md` is declared prose (`catalog_devinfra.DECLARED_DOCUMENTATION`). Rust and Cargo paths keep GLOBAL planning.
+- **Database Guard (BL-194).** `epoptis.database_reporting` is E3-owned PRODUCT evidence with a DERIVABLE_COMPLETE edge and `OWNER:E3` fallback: one prefix trigger, `os_organism/Epoptis/database_reporting/**` (`catalog_scoped.scoped_families`), so an edit of an existing package file plans bounded on it instead of INCOMPLETE_EDGE through the incomplete `os_organism/Epoptis/` boundary. Mandatory C6 root slot `epoptis.database_reporting.oracle` resolves every collected node under `os_organism/Epoptis/database_reporting/tests`, untagged; no Product test path is pinned and no Product tag is needed. A new module still plans `CATALOG_CHANGE` through the regenerated consumer map. `os_organism/Epoptis/database_reporting/FACT_SHEET.md` is documentation (§4 rule 1). Rust and Cargo paths keep GLOBAL planning.
 - **Cost.** One inventory collection per catalog build: about 25–53 s measured on the Product (WO-1-D, WO-2-C), inside `INVENTORY_TIMEOUT` (110 s). A plan pays it once; each batch command pays it once more, because the executor rebuilds the plan's catalog.
 - **Policy.** Export-owned source; a tag declares membership only.
   - `COHORTS` and `SLOTS` hold, per slot: Families, role, provider, world, allowed roots, `kind`, `derivation` and `ruling` (an open PL ruling).
@@ -180,7 +180,7 @@ separate operational reference in
 
 ## Source and generated-map boundary
 
-The product owns `os_organism/E3/quality/catalog_consumers.json`; DevInfra owns its generator and the generated `docs/quality/CATALOG_MAP.md`. `consumer_map --product-root <product> --product-python <canonical-python> --check` verifies without writing; only explicit `--write` permits output. `--output` alone is not write authority. The planner refuses stale candidate maps (`CONSUMER_MAP_STALE`) and incomplete plans (`PLAN_INCOMPLETE`). §2 lists canonical sources; §4 owns algorithm details. The quality engine is `os_devinfra.quality`, executed from the verified selected export rather than an old product extraction or mutable checkout.
+The product owns `os_organism/E3/quality/catalog_consumers.json`; DevInfra owns its generator and renders the catalog map on demand (§10). `consumer_map --product-root <product> --product-python <canonical-python> --check` verifies without writing; only explicit `--write` permits output. `--output` alone is not write authority. The planner refuses stale candidate maps (`CONSUMER_MAP_STALE`) and incomplete plans (`PLAN_INCOMPLETE`). §2 lists canonical sources; §4 owns algorithm details. The quality engine is `os_devinfra.quality`, executed from the verified selected export rather than an old product extraction or mutable checkout.
 
 ---
 
@@ -205,14 +205,14 @@ exactly `T1`/`T2`/`T3` (`contracts.py:292`), `plan_development` sets only the fi
 |---|---|---|
 | **Catalog** | `catalog.py:634` `representative_catalog(ctx)` | Families, triggers, members, provider contexts, owner boundaries, irrelevant surfaces. Assembled in-process (`catalog.py:645-660`) from the Family factories `catalog_s1`, `catalog_m2`, `catalog_devinfra`, `catalog_scoped`, `catalog_shared`, `catalog_bootstrap` and `catalog_capabilities`, the assessment and UI Families inside `catalog.py`, and the residual owner Families of `catalog_owners`; cohort members are then applied (`catalog_cohorts.apply_cohorts`). There is no catalog file to read. |
 | **Ownership inventory** | `os_organism/E3/devtools/ownership_inventory.json` | The declared debt of nodes no Family claims. Hand-edited by design, shrink-only. |
-| **Generated maps** | `os_organism/E3/quality/catalog_consumers.json`, `docs/quality/CATALOG_MAP.md` | Generated, never hand-edited: `python -m os_devinfra.quality.consumer_map --product-root <product> --product-python <canonical-python> --check` and `python -m os_devinfra.quality.catalog_map --product-root <product> --product-python <canonical-python> --write`; each is regenerated and compared by its parity test (`tests/quality/test_consumer_map.py::TestMapFreshness` and the planner map-freshness checks (the former `dev.consumer_map_parity` Family is retired); `tests/quality/test_catalog_map.py`, Family `dev.catalog_map_consistency`). |
+| **Generated maps** | `os_organism/E3/quality/catalog_consumers.json` | Generated, never hand-edited: `python -m os_devinfra.quality.consumer_map --product-root <product> --product-python <canonical-python> --check`; regenerated and compared by `tests/quality/test_consumer_map.py::TestMapFreshness` and the planner map-freshness checks (the former `dev.consumer_map_parity` Family is retired). The catalog map is rendered on demand (§10) and not committed. |
 | **Timing store** | `<TempRoot>\gepetto-gate-timing\gate-timing.sqlite3` (`gate_timing.py::store_path`) | Rolling gate cost. **Diagnostic** — its only gate-relevant use is the provider **timeout** bound (§5). |
 
 The catalog is content-addressed: `catalog.digest` feeds the ChangeSet, the plan and
 every receipt, so a catalog edit invalidates a plan built before it
 (`planner.py:1748`, `execution.py:580`).
 
-The generated `CATALOG_MAP.md` is the current Family/domain/ownership inventory; historical counts, digests and node totals are not pinned here. Provider categories are `pytest`, `pytest_elevated`, `full_pytest`, `powershell_smoke`, `node_test` and `pytest_assessment`. Full pytest is a policy/substitution batch, not an individual Family member. The machine-consumed documents `tools/dev-lanes.FACT_SHEET.md` and `docs/quality/CATALOG_MAP.md` have dedicated guards; this prose is documentation-only.
+The rendered catalog map (§10) is the current Family/domain/ownership inventory; historical counts, digests and node totals are not pinned here. Provider categories are `pytest`, `pytest_elevated`, `full_pytest`, `powershell_smoke`, `node_test` and `pytest_assessment`. Full pytest is a policy/substitution batch, not an individual Family member. This prose is documentation (§4 rule 1).
 
 ### Evidence domains, observation scope and disposition
 
@@ -234,7 +234,7 @@ its import region (declarers: `bin/*`, `os_organism/bin/*`, the bootstrap servic
 `os_organism/Epoptis/**/*.ps1` for product; `tools/*.ps1` for devinfra); a test file or other
 non-module path → the tree it sits in, and where that is only the mixed `os_organism/` root,
 the repository modules and paths it references. There is no free-form `category` slug.
-Each Family's live domain is in the generated `CATALOG_MAP.md`; no count is pinned here.
+Each Family's live domain is in the rendered catalog map (§10); no count is pinned here.
 
 **`cross` is declared, never derived by default.** A P6 oracle is ONE oracle, so its
 paths have one role and the oracle rule cannot produce `cross`; the only `cross` Families
@@ -250,7 +250,7 @@ version and the root runtime dependencies are declared verbatim in the Assessmen
 `not_assessed`, declared and only ever *refutable* by the detector in
 `tests/quality/test_evidence_category.py`. It is assessed — required, and required to be one of
 the first two — exactly on `devinfra` and `assessment` Families (`SCOPED_CATEGORIES`),
-and refused anywhere else. Each Family's live scope is in `CATALOG_MAP.md`.
+and refused anywhere else. Each Family's live scope is in the rendered catalog map (§10).
 
 **Omission:** only `devinfra` + `bounded` with independent closure proof may be omitted
 at T3, when candidate reach is proven product-only and the invocation actually narrows
@@ -265,7 +265,7 @@ its record, a dissolved parent leaves the catalog with it and its successors are
 `MERGE` / `RETIRE` leave the catalog, so no live Family carries them. One declaration,
 `catalog.py::FAMILY_DISPOSITIONS` (`catalog.py:549`); an id there naming no live Family
 refuses the catalog. It is catalog identity (it moves the digest) and **not a planner
-input**. Each Family's live disposition is in `CATALOG_MAP.md`.
+input**. Each Family's live disposition is in the rendered catalog map (§10).
 
 **Split evidence and ownership.** Current Family IDs, physical selectors and repository-world projections are owned by the catalog, generated map and `REPOSITORY_WORLDS.md`. Retired Families `dev.ownership_ratchet` and `dev.consumer_map_parity` must never be requested as new WO evidence. The active planner, T3 ownership census and direct DevInfra tests now own the relevant checks; `tools/check_import_boundaries.py` remains a separately authorized T0/quality probe.
 
@@ -481,29 +481,18 @@ and a real trigger — would never be seen as triggered.
 
 **Order of decision per surface** (`planner.py::plan_development`):
 
-1. **Validated document** → select and trigger its dedicated oracle Family before
-   other surface rules. `tools/dev-lanes.FACT_SHEET.md` maps to
-   `dev.lanes_fact_sheet_consistency`; `docs/quality/CATALOG_MAP.md` maps to
-   `dev.catalog_map_consistency`. `_document_oracle` requires machine consumption,
-   an exact trigger, an `EXPLICIT`/`DERIVABLE_COMPLETE` edge and exactly one required
-   pytest ORACLE member naming the declared consumer. Conflicting prose/irrelevant
-   declarations or an invalid oracle contract raise instead of silently skipping.
+1. **Documentation** → skipped before any Family, owner or UNMAPPED rule; it selects no
+   Family and no batch (BL-205 PL ruling 2). `planner.is_documentation` is the one
+   classification every decision asks (selection, provenance, the empty-plan allowance,
+   T3 reach): a path ending in `.md` that is not in `catalog_owners.SYSTEM_CRITICAL_DOCUMENTS`,
+   and the root `LICENSE` and `NOTICE`. A listed document is planned like code. The rule
+   is asked per surface, so it holds for the source and the target of a rename or move:
+   a listed document renamed, moved or deleted is planned like code, and a functional file
+   renamed to `.md` keeps its old path's rules through the deleted source surface.
 2. **Irrelevant surface** → skipped entirely. The live catalog declares
    `os_organism/EC/ui/assets/os.ico`: a decorative icon with no behavioral contract
    (`catalog.py::representative_catalog`).
-3. **Positively declared prose** → skipped before broad infrastructure rules.
-   `documentation_only` requires membership in `DECLARED_DOCUMENTATION` and absence
-   from both `DOCUMENTATION_ORACLE_FAMILIES` and `machine_consumed_documents`.
-   This FACT_SHEET is declared prose. A document extension or lack of an exact
-   trigger alone does not exempt an undeclared document from normal planning.
-   A sheet is declared only when no program or test reads, parses or pins its content (a
-   directory-wide trigger or a pointer citing its path is not such a reader), with two
-   documented exceptions, both open for BL-201: `os_organism/EC/caddy/README.md` stays
-   declared although `dependency_manifest.yaml` anchors on its text, because that anchor is
-   verified only at runtime (`--verify-anchors`) and no test owns it; and the UI consumer
-   ledger (`test_ui_external_consumer_ledger.py`, `ec_ui.*`) scans every file for UI
-   references repository-wide, so a declared sheet's edit can break it unplanned.
-   A development plan also skips a modified `.py` whose every planned version has the
+3. **Comment-only Python** → a development plan skips a modified `.py` whose every planned version has the
    base's location-free AST (`planner.comment_only_paths`: comments and layout only; a
    docstring, mode, encoding or line-ending change, an unparsable file, an add, delete or
    rename, and every T3 candidate keep normal planning; BL-178 WO-1h-A, F178-03).
@@ -655,20 +644,15 @@ bounded.
 |---|---|---|
 | `MACHINERY` | `planner.py`, `execution.py`, `integration.py`, `contracts.py` | `SHARED_GLOBAL_SURFACE` + D26 sweep |
 | `CATALOG` | `catalog.py`, `catalog/…`, `catalog_*` | `CATALOG_CHANGE` + D26 sweep (`catalog_consumers.json`: bounded for a measured tests-only diff) |
-| `BOUNDED` | `tests/**` except `conftest.py`; `FACT_SHEET.md`; `CATALOG_MAP.md`; `gate_timing.py` (diagnostic, cannot alter a receipt) | the Families whose bounding trigger matches or whose required member runs the path, plus any `**/<glob>` Family matching it (the two documents keep rules 1/3) |
-| `DIGEST_BOUND` | `worlds.py` | bounded as above while the catalog digest is unchanged, else `CATALOG_CHANGE` |
-| `UNKNOWN` | anything else: `__init__`, `identity`, `source`, `node_test`, `member_coverage`, `os_node_trace`, `tests/**/conftest.py`, any new module | `SHARED_GLOBAL_SURFACE` (fail-closed) |
+| `BOUNDED` | `tests/**` except `conftest.py`; `gate_timing.py` (diagnostic, cannot alter a receipt) | the Families whose bounding trigger matches or whose required member runs the path, plus any `**/<glob>` Family matching it |
+| `UNKNOWN` | anything else: `__init__`, `identity`, `source`, `node_test`, `member_coverage`, `os_node_trace`, `worlds.py`, `tests/**/conftest.py`, any new module | `SHARED_GLOBAL_SURFACE` (fail-closed) |
 
 The bounded branch selects the naming Families **regardless of their declared edge**:
 `dev.quality_engine_core` and `dev.quality_catalog` declare INCOMPLETE/GLOBAL because the
 machinery and the catalog can change what every trigger means, and those paths keep
-their GLOBAL through rule 5. "Digest unchanged" is decided from the changeset: the map
-pins the map-context policy catalog digest (`Catalog policy digest (map context)` in `CATALOG_MAP.md`, rendered from `catalog.policy_catalog`;
-rendered by `os_devinfra/quality/catalog_map.py`, refused stale by `tests/quality/test_catalog_map.py`), so a
-digest move cannot land without `CATALOG_MAP.md` in the same change. `worlds.py` beside a
-changed `CATALOG_MAP.md`, or with no selected member running `test_catalog_map.py`, is
-`CATALOG_CHANGE`. `os_organism/E3/devtools/dep_surface.py`, which also feeds the digest, is
-judged by the same digest rule. An introduced file keeps rule 6's `STRUCTURAL_EXPANSION`
+their GLOBAL through rule 5. No candidate path is digest-bound: the catalog digest is fed
+by the export's own `os_devinfra/quality/worlds.py` and `os_devinfra/devtools/dep_surface.py`,
+which no Product candidate holds (BL-205 WO-X-7a). An introduced file keeps rule 6's `STRUCTURAL_EXPANSION`
 (a new test module still sweeps). Held by `tests/quality/test_quality_refinement.py`, which also
 replays a recorded dirty set (`tests/quality/fixtures/bl147_ap2_ap3_dirty_set.txt`).
 
@@ -1176,21 +1160,13 @@ holds it.
 
 ## 10. Catalog map
 
-The map is `docs/quality/CATALOG_MAP.md`: every Family in the live catalog, one row
-each, grouped by owner, with its evidence category, observation scope, disposition, edge
-quality, fallback, trigger surface and declared property.
+The map lists every Family in the live catalog, one row each, grouped by owner, with its
+evidence category, observation scope, disposition, edge quality, fallback, trigger surface
+and declared property. It is rendered on demand from the catalog and not committed
+(BL-205 PL ruling 3), to standard output or to a file named with `--output`:
 
-It is **generated, never written** — `os_devinfra/quality/catalog_map.py` renders it and
-`tests/quality/test_catalog_map.py` regenerates it and refuses any difference — and it is
-therefore machine-consumed, so an edit to it is gated:
-
-    python -m os_devinfra.quality.catalog_map --product-root <product> --product-python <canonical-python> --write
-
-It lives in its own file so that this sheet can stay documentation-only
-(`planner.documentation_only`): a machine-consumed document keeps a dedicated oracle
-Family and earns a gate (§4 rule 1), and a map embedded here would make every line of
-prose cost one.
+    python -m os_devinfra.quality.catalog_map --product-root <product> --product-python <canonical-python> [--output <file>]
 
 ## Repository-world and tool-oracle binding
 
-Catalog v2 requires a declared repository world and physical selector for each trigger/member. Candidate-facing DevInfra oracles run from the verified selected export against the explicit product root/interpreter, using `devinfra/`-qualified node IDs. Product Full pytest cannot replace required Tool-world oracle evidence; an absent or skipped-only required selector refuses acceptance. Direct DevInfra self-tests are separate from candidate-bound product proof. Tool-world oracle batches pass `--rootdir <product root>`, so pytest loads the product root `pytest.ini` (including its `strict_markers`) and not the DevInfra `pyproject.toml`. Every marker a DevInfra test uses must therefore be registered there or by a DevInfra conftest (`process`: `tests/devtools/conftest.py`, `tests/drills/conftest.py`). The authoritative mapping, counts and obligations live in `REPOSITORY_WORLDS.md`, the generated `CATALOG_MAP.md`, the catalog and receipt validators, not prior WO measurements.
+Catalog v2 requires a declared repository world and physical selector for each trigger/member. Candidate-facing DevInfra oracles run from the verified selected export against the explicit product root/interpreter, using `devinfra/`-qualified node IDs. Product Full pytest cannot replace required Tool-world oracle evidence; an absent or skipped-only required selector refuses acceptance. Direct DevInfra self-tests are separate from candidate-bound product proof. Tool-world oracle batches pass `--rootdir <product root>`, so pytest loads the product root `pytest.ini` (including its `strict_markers`) and not the DevInfra `pyproject.toml`. Every marker a DevInfra test uses must therefore be registered there or by a DevInfra conftest (`process`: `tests/devtools/conftest.py`, `tests/drills/conftest.py`). The authoritative mapping, counts and obligations live in `REPOSITORY_WORLDS.md`, the rendered catalog map (§10), the catalog and receipt validators, not prior WO measurements.

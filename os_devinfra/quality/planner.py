@@ -13,9 +13,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER, EvidenceCatalog, residual_family_ids
+from .catalog_owners import ROOT_DOCUMENTATION, SYSTEM_CRITICAL_DOCUMENTS
 from .catalog_devinfra import (
-    CONSUMER_MAP_DATA, DECLARED_DOCUMENTATION, DOCUMENTATION_CONSUMERS,
-    DOCUMENTATION_ORACLE_FAMILIES, ELEVATED_PYTEST_PROVIDER,
+    CONSUMER_MAP_DATA, ELEVATED_PYTEST_PROVIDER,
 )
 from .contracts import (
     ChangeKind,
@@ -117,37 +117,21 @@ def _exact_trigger(trigger: str, path: str) -> bool:
     return not trigger.endswith("/**") and trigger == path
 
 
-def documentation_only(catalog: EvidenceCatalog, path: str) -> bool:
-    """Positive prose declaration shared by planning and completeness proofs."""
-    return (
-        path in DECLARED_DOCUMENTATION
-        and path not in DOCUMENTATION_ORACLE_FAMILIES
-        and path not in catalog.machine_consumed_documents
-    )
+def is_documentation(path: str) -> bool:
+    """Whether a changed path is documentation, which selects no test (PL ruling 2).
 
-
-def _document_oracle(catalog: EvidenceCatalog, path: str) -> str | None:
-    family_id = DOCUMENTATION_ORACLE_FAMILIES.get(path)
-    if family_id is None:
-        return None
-    consumer = dict(DOCUMENTATION_CONSUMERS).get(path)
-    if hasattr(catalog,"source") and family_id not in {f.id for f in catalog.families}: return None
-    family = catalog.family(family_id)
-    required = tuple(member for member in family.members if member.required)
-    if (
-        path not in catalog.machine_consumed_documents
-        or path in DECLARED_DOCUMENTATION
-        or path in catalog.irrelevant_surfaces
-        or consumer is None
-        or path not in family.triggers
-        or family.edge_quality not in (EdgeQuality.EXPLICIT, EdgeQuality.DERIVABLE_COMPLETE)
-        or len(required) != 1
-        or catalog.declaration(family_id,'member',required[0].id).physical != consumer
-        or required[0].provider != PYTEST_PROVIDER
-        or required[0].role is not MemberRole.ORACLE
-    ):
-        raise ContractError(f"validated document {path!r} has no exact dedicated oracle")
-    return family_id
+    The one classification every planning decision asks (selection, provenance,
+    the empty-plan allowance, T3 reach); there is no second exception rule. A
+    `*.md` path is documentation unless it is on the system-critical list; a
+    listed document is planned like code. Asked per surface, so it holds for the
+    source and the target of a rename or move alike: a listed document cannot
+    leave qualification by being renamed, and a functional file renamed to `.md`
+    keeps its old path's rules through the deleted source surface. The suffix is
+    matched exactly: `README.MD` is not documentation and is planned like code.
+    """
+    if path in ROOT_DOCUMENTATION:
+        return True
+    return path.endswith(".md") and path not in SYSTEM_CRITICAL_DOCUMENTS
 
 
 def _scoped_conftest(catalog: EvidenceCatalog, path: str) -> set[str] | None:
@@ -348,40 +332,24 @@ class _Candidate:
 # Until AP-4 any path under the quality package was SHARED_GLOBAL_SURFACE before
 # a trigger was read, so every AP of BL-147 planned GLOBAL for editing a test.
 # GLOBAL is now kept for what changes gate semantics: the planning/execution
-# machinery and the catalog. Tests and the two documents are bounded to the
-# Families that name them. `worlds.py` feeds the catalog digest, so it is
-# bounded only while the digest provably did not move. Anything else under the
-# package -- a new module, or one not classified here -- stays GLOBAL.
+# machinery and the catalog. Tests are bounded to the Families that name them.
+# Anything else under the package -- a new module, or one not classified here --
+# stays GLOBAL. The catalog digest is fed by the export's own modules
+# (`os_devinfra/quality/worlds.py`, `os_devinfra/devtools/dep_surface.py`), which
+# no Product candidate holds, so no candidate path is digest-bound (WO-X-7a).
 
 QUALITY_ROOT = "os_organism/E3/quality/"
 QUALITY_TESTS_ROOT = "os_organism/E3/quality/tests/"
-CATALOG_MAP_PATH = "docs/quality/CATALOG_MAP.md"
-#: The oracle that pins the catalog digest (`tests/catalog_map.py` renders it
-#: into CATALOG_MAP.md; `tests/test_catalog_map.py` refuses any difference).
-DIGEST_PIN_ORACLE = "os_organism/E3/quality/tests/test_catalog_map.py"
 
 QUALITY_CATALOG = "CATALOG"
 QUALITY_MACHINERY = "MACHINERY"
 QUALITY_BOUNDED = "BOUNDED"
-QUALITY_DIGEST_BOUND = "DIGEST_BOUND"
 QUALITY_UNKNOWN = "UNKNOWN"
 
-_QUALITY_BOUNDED_DOCUMENTS = frozenset({
-    "docs/quality/FACT_SHEET.md", CATALOG_MAP_PATH,
-})
 #: BL-147 AP-4 WO-4-C (design §1 #3). Modules that cannot alter a receipt or a
 #: selection: `gate_timing.py` records durations into a diagnostic store after
 #: the verdict is fixed (FACT_SHEET §5). Bounded like a test module.
 _QUALITY_BOUNDED_MODULES = frozenset({"os_organism/E3/quality/gate_timing.py"})
-#: Modules that feed the catalog digest without being the catalog: bounded while
-#: the digest is unchanged, CATALOG_CHANGE when it moved.
-_QUALITY_DIGEST_FEEDING = frozenset({"os_organism/E3/quality/worlds.py"})
-#: BL-147 AP-4 WO-4-D (PL R7). Digest-feeding modules OUTSIDE the quality package:
-#: `dep_surface.py` supplies `DEPENDENCY_CONTRACT_TRIGGERS`, which the catalog
-#: reads. Same rule as `worlds.py` -- bounded while the digest provably held
-#: (no `CATALOG_MAP.md` beside it, and a selected member runs the pin), else
-#: CATALOG_CHANGE.
-_DIGEST_FEEDING_ELSEWHERE = frozenset({"os_organism/E3/devtools/dep_surface.py"})
 
 
 def _catalog_module(path: str) -> bool:
@@ -394,8 +362,6 @@ def _catalog_module(path: str) -> bool:
 
 def quality_surface_class(path: str) -> str | None:
     """R3's class for a path under the quality package; None outside it."""
-    if path in _QUALITY_BOUNDED_DOCUMENTS:
-        return QUALITY_BOUNDED
     if not path.startswith(QUALITY_ROOT):
         return None
     if _catalog_module(path):
@@ -404,10 +370,8 @@ def quality_surface_class(path: str) -> str | None:
         return QUALITY_MACHINERY
     if path.startswith(QUALITY_TESTS_ROOT) and not path.endswith("/conftest.py"):
         return QUALITY_BOUNDED
-    if path in _QUALITY_BOUNDED_DOCUMENTS or path in _QUALITY_BOUNDED_MODULES:
+    if path in _QUALITY_BOUNDED_MODULES:
         return QUALITY_BOUNDED
-    if path in _QUALITY_DIGEST_FEEDING:
-        return QUALITY_DIGEST_BOUND
     return QUALITY_UNKNOWN
 
 
@@ -450,8 +414,7 @@ def _member_covers(family: EvidenceFamily, path: str) -> bool:
 
 
 def _quality_bounded(
-    catalog: EvidenceCatalog, surface: _Surface, changed_paths: frozenset[str],
-    triggered: set[str],
+    catalog: EvidenceCatalog, surface: _Surface, triggered: set[str],
     gate: GateLevel = GateLevel.T1,
 ) -> tuple[list[_Candidate], list[EvidenceFamily]]:
     """R3: a bounded quality surface selects the quality Families naming it.
@@ -460,12 +423,10 @@ def _quality_bounded(
     Their declared edge is deliberately not consulted: `dev.quality_engine_core`
     and `dev.quality_catalog` declare INCOMPLETE/GLOBAL because the machinery and
     the catalog can change what every trigger means, and those two paths keep
-    their GLOBAL through `_special_global_reasons`. For a test module or
-    `worlds.py` the Families that name it are the evidence that bounds it.
+    their GLOBAL through `_special_global_reasons`. For a test module the
+    Families that name it are the evidence that bounds it.
 
-    Fail-closed: nothing naming it is SHARED_GLOBAL_SURFACE; a digest-feeding
-    module whose digest may have moved -- CATALOG_MAP.md changed beside it, or no
-    selected member runs the digest pin -- is CATALOG_CHANGE; a new file keeps
+    Fail-closed: nothing naming it is SHARED_GLOBAL_SURFACE; a new file keeps
     the STRUCTURAL_EXPANSION rule every other surface has.
     """
     path = surface.path
@@ -491,11 +452,6 @@ def _quality_bounded(
         if family not in families
         and any(trigger_matches(trigger, path) for trigger in family.triggers)
     ]
-    if quality_surface_class(path) == QUALITY_DIGEST_BOUND and (
-        CATALOG_MAP_PATH in changed_paths
-        or not any(_member_covers(family, DIGEST_PIN_ORACLE) for family in families)
-    ):
-        return [_Candidate(ReasonCode.CATALOG_CHANGE)], []
     introduced_complete = any(
         family.edge_quality in (EdgeQuality.EXPLICIT, EdgeQuality.DERIVABLE_COMPLETE)
         and any(_exact_trigger(trigger, path) for trigger in family.triggers)
@@ -1374,6 +1330,7 @@ def supplemental_only_family_ids(
         matched = [
             surface for surface in surfaces
             if surface.path not in catalog.irrelevant_surfaces
+            and not is_documentation(surface.path)
             and any(trigger_matches(trigger, surface.path) for trigger in family.triggers)
         ]
         if matched and not any(
@@ -1781,7 +1738,7 @@ def _select_architecture(
         for family in catalog.families
         for surface in surfaces
         if surface.path not in catalog.irrelevant_surfaces
-        and not documentation_only(catalog, surface.path)
+        and not is_documentation(surface.path)
         and any(trigger_matches(trigger, surface.path) for trigger in family.triggers)
     }
 
@@ -1831,10 +1788,8 @@ def _select_architecture(
         closure = None if special else consumer_closure(catalog, consumers, path)
         usable = closure is not None and closure.hole is None
 
-        if not special and quality_surface_class(path) in (
-            QUALITY_BOUNDED, QUALITY_DIGEST_BOUND,
-        ):
-            found, selections = _quality_bounded(catalog, surface, changed_paths, triggered, binding_gate)
+        if not special and quality_surface_class(path) == QUALITY_BOUNDED:
+            found, selections = _quality_bounded(catalog, surface, triggered, binding_gate)
             candidates.extend(found)
         else:
             matching = tuple(
@@ -1958,16 +1913,6 @@ def _select_architecture(
                 else:
                     candidates.append(_Candidate(ReasonCode.UNMAPPED_CHANGED_PATH))
 
-        if not special and path in _DIGEST_FEEDING_ELSEWHERE and (
-            CATALOG_MAP_PATH in changed_paths
-            or not any(
-                _member_covers(family, DIGEST_PIN_ORACLE)
-                for family in [*selections, *(catalog.family(f) for f in (
-                    closure.families if usable else ()
-                ))]
-            )
-        ):
-            candidates.append(_Candidate(ReasonCode.CATALOG_CHANGE))
         if special:
             # A path-declared GLOBAL surface selects nothing on its own account;
             # its trigger matches above only report, as secondaries.
@@ -2073,20 +2018,15 @@ def _select_architecture(
     for surface in surfaces:
         # Pre-emptive classifications. Each is a proof about the surface, not a
         # reason to broaden, so none of them enters the precedence competition:
-        # a validated document's oracle, a declared irrelevance or prose file,
-        # a conftest whose affected pytest set is derived, and a conftest whose
-        # directory a complete owner holds entirely. The last one is what
-        # GLOBAL_TEST_INFRA_CHANGE means by its absence -- "a conftest not
-        # proven contained" -- which is why it is decided before that code is.
-        oracle = _document_oracle(catalog, surface.path)
-        if oracle is not None:
-            selected.add(oracle)
-            triggered.add(oracle)
+        # documentation, a declared irrelevance, a conftest whose affected pytest
+        # set is derived, and a conftest whose directory a complete owner holds
+        # entirely. The last one is what GLOBAL_TEST_INFRA_CHANGE means by its
+        # absence -- "a conftest not proven contained" -- which is why it is
+        # decided before that code is. Documentation is decided first, before any
+        # Family, owner or UNMAPPED rule (PL ruling 2).
+        if is_documentation(surface.path):
             continue
         if surface.path in catalog.irrelevant_surfaces:
-            continue
-        # Explicit prose declarations precede broad infrastructure triggers.
-        if documentation_only(catalog, surface.path):
             continue
 
         old_name = surface.path.rsplit("/", 1)[-1]
@@ -2182,7 +2122,7 @@ def _select_architecture(
             and all(_optional_diagnostic_only(catalog.family(family_id)) for family_id in selected)
         ) and any(
             surface.path not in catalog.irrelevant_surfaces
-            and not documentation_only(catalog, surface.path)
+            and not is_documentation(surface.path)
             for surface in surfaces
         ):
             raise ContractError("non-documentation mapping selects zero executable members")
