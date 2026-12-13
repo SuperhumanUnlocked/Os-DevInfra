@@ -111,7 +111,7 @@ BATTERY_SELF_CLASSES = ("TestBatteryFile","TestPromptsAreVerbatim","TestRootCove
 # under `os_organism/E3/devtools/tests`. Only these names relocate: any other file in
 # that folder is product evidence of the complete `E3.DevTools` owner, so a new
 # product test there can never be silently turned into a DevInfra selector.
-DEVINFRA_DEVTOOLS_TESTS = frozenset({'dev_lanes_harness.py','test_dev_lanes_dependency.py','test_dev_lanes_fact_sheet.py','test_dev_lanes_forbidden.py','test_dev_lanes_gate.py','test_dev_lanes_mutation.py','test_dev_lanes_state.py','test_env_guard.py','test_fetch_dev_binaries.py','test_lane_exec.py','test_mirror_parity.py','test_provenance.py'})
+DEVINFRA_DEVTOOLS_TESTS = frozenset({'dev_lanes_harness.py','test_dev_lanes_dependency.py','test_dev_lanes_forbidden.py','test_dev_lanes_gate.py','test_dev_lanes_mutation.py','test_dev_lanes_state.py','test_env_guard.py','test_fetch_dev_binaries.py','test_lane_exec.py','test_mirror_parity.py','test_provenance.py'})
 
 # A complete owner's residual Family (`catalog_owners`) owns, and an owner sweep
 # runs, every test under the owner's folder; the suffix is how the exclusion guard

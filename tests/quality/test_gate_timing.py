@@ -128,7 +128,8 @@ class TestLocation:
 
         `collect_development_changeset` hashes untracked non-ignored files and
         `execute_plan_batch` probes the source identity before AND after the
-        provider runs, so a database inside `D:\\Gepetto_Os` would change that
+        provider runs, so a database inside a lane root such as `D:\\Os\\Dev_Lane1`
+        would change that
         identity mid-run and turn every gate into an EXECUTION_ERROR. Asserted
         against this repo's own root, which is the worktree that would break.
         """

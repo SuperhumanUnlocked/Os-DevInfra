@@ -42,7 +42,6 @@ def repository(tmp_path, files):
     ('.githooks/pre-commit', 'ENGINE'),
     ('os_devinfra/test_justification/report.py', 'OTHER_CODE'),
     ('README.md', 'DOCUMENTATION'), ('pyproject.toml', 'CONFIGURATION'),
-    ('docs/quality/CATALOG_MAP.md', 'EXCLUDED'),
     ('vendor/tests/test_vendor.py', 'EXCLUDED'), ('.venv/test_env.py', 'EXCLUDED'),
 ])
 def test_path_taxonomy_is_not_catalog_or_product_audience(path, expected):

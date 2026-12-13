@@ -170,9 +170,6 @@ DEV_LANES_CONTROLLER: tuple[str, ...] = (
     "tools/dev-lanes.lifecycle.ps1",
     "tools/dev-lanes.recover.ps1",
 )
-#: Read only by `tests/devtools/test_dev_lanes_fact_sheet.py`, which BL-205
-#: WO-X-7b decouples from the sheet; no Family or planner rule names the sheet.
-DEV_LANES_FACT_SHEET = "tools/dev-lanes.FACT_SHEET.md"
 DEV_LANES_HARNESS = "os_organism/E3/devtools/tests/dev_lanes_harness.py"
 DEV_LANES_STATE = "os_organism/E3/devtools/tests/test_dev_lanes_state.py"
 DEV_LANES_GATE = "os_organism/E3/devtools/tests/test_dev_lanes_gate.py"

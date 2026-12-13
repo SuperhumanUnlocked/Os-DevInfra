@@ -4,7 +4,7 @@
 # DocType: "Code"
 # CodeType: "Library"
 # System: "Gepetto"
-# Component: "Gepetto.E3.Quality.Tests.CatalogMap"
+# Component: "os_devinfra.quality.catalog_map"
 # FilePath: "os_devinfra/quality/catalog_map.py"
 # Layer: "Test"
 # C4_Level: "Component"
@@ -14,7 +14,7 @@
 # Summary: "Renders the live evidence catalog on demand as a Markdown map: one row per Family, grouped by owner, carrying category, observation scope, declared property, trigger surface, edge quality and fallback."
 # DocID: "bl138-ap10-catalog-map-v1"
 # Visibility: "Visible"
-# Calls: ["Gepetto.E3.QualityCatalog"]
+# Calls: ["os_devinfra.quality.catalog"]
 # DependsOn: []
 # ---
 

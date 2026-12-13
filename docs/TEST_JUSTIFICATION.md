@@ -43,8 +43,8 @@ Source taxonomy: fixture assets → HARNESS; reporter implementation → OTHER_C
 DevInfra implementation/tools/hooks → ENGINE before generic filename matching;
 remaining conventional test-source filenames → SELF_TEST; test support/conftest
 → HARNESS. Docs/config/assets remain separate.
-Environment/vendor/generated/build directories and generated CATALOG_MAP.md are
-excluded from maintained totals.
+Environment/vendor/generated/build directories are excluded from maintained
+totals.
 Classification is not Family ownership, evidence audience or a necessity decision.
 Module-local helpers remain part of their source-test file, not a hidden transfer.
 

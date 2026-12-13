@@ -4,7 +4,7 @@
 # DocType: "Code"
 # CodeType: "Library"
 # System: "Gepetto"
-# Component: "Gepetto.E3.Quality.Tests.ConsumerMap"
+# Component: "os_devinfra.quality.consumer_map"
 # FilePath: "os_devinfra/quality/consumer_map.py"
 # Layer: "Test"
 # C4_Level: "Component"
@@ -14,7 +14,7 @@
 # Summary: "Derives catalog_consumers.json from the tracked tree and the two dependency-world venvs: every Python module's direct test, fixture-provider and production importers, each world's executed module set, and the third-party distributions each world imports."
 # DocID: "bl147-ap4-consumer-map-v1"
 # Visibility: "Visible"
-# Calls: ["Gepetto.E3.QualityWorlds"]
+# Calls: ["os_devinfra.quality.worlds"]
 # DependsOn: []
 # ---
 

@@ -84,7 +84,7 @@ def snapshot(root: Path) -> Snapshot:
 
 EXCLUDED_PARTS = frozenset({'.venv', 'venv', 'node_modules', 'vendor', 'vendored',
                            'generated', '__pycache__', 'build', 'dist'})
-EXCLUDED_FILES = frozenset({'docs/quality/CATALOG_MAP.md'})
+EXCLUDED_FILES: frozenset[str] = frozenset()
 SOURCE_SUFFIXES = frozenset({'.py', '.ps1', '.psm1', '.sh', '.js', '.mjs', '.cjs', '.bat', '.cmd'})
 
 

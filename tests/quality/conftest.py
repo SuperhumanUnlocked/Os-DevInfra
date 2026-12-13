@@ -122,8 +122,8 @@ def isolated_state_roots(request, monkeypatch):
     """Keep the executor's state bracket (BL-147 AP-3) off real lanes' live data.
 
     The synthetic plans here run `execute_plan_batch` with a `lane_root` that is
-    a real lane path on the development host (`D:/Gepetto_Os_Worktrees/lane-2`
-    in `test_quality_execution.py`), so the bracket would snapshot another lane's
+    a real lane path on the development host (see `test_quality_execution.py`),
+    so the bracket would snapshot another lane's
     live `os_organism/**/data` and a concurrent gate there could flip a unit test.
     Discovery answers "none" instead; the temp-root half already follows the
     `isolated_temp_root` redirect above. Opt out with `real_state_roots`.

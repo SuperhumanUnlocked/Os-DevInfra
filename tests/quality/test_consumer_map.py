@@ -4,7 +4,7 @@
 # DocType: "Code"
 # CodeType: "Test"
 # System: "Gepetto"
-# Component: "Gepetto.E3.Quality.Tests.ConsumerMapParity"
+# Component: "tests.quality.test_consumer_map"
 # FilePath: "os_organism/E3/quality/tests/test_consumer_map.py"
 # Layer: "Test"
 # C4_Level: "Component"
@@ -14,7 +14,7 @@
 # Summary: "Proves the planner's own map-truth (E1) and plan-completeness (E2) checks with negative probes, the generator's edge rules, and the closure's fail-closed edges: a hole, an absent row and an unavailable map."
 # DocID: "bl147-ap4-consumer-map-tests-v1"
 # Visibility: "Visible"
-# Calls: ["Gepetto.E3.QualityPlanner", "Gepetto.E3.QualityCatalog"]
+# Calls: ["os_devinfra.quality.planner", "os_devinfra.quality.catalog"]
 # DependsOn: ["pip:pytest"]
 # ---
 
