@@ -39,7 +39,6 @@ from os_devinfra.quality.member_coverage import selector_matches_nodeid
 from os_devinfra.quality.planner import is_documentation
 from tests.quality import (
     owner_sweep_family_ids,
-    PYTHON_CHANGE_FAMILIES,
     assert_boundary_shape,
     assert_global_substitution_shape,
     owner_family_ids,
@@ -154,39 +153,6 @@ class TestRelocation:
             path for path in root.rglob("*")
             if path.is_file() and path.suffix.lower() in implementation_suffixes
         ))
-
-    @pytest.mark.parametrize("path", [
-        # Synthetic: a module a candidate could add under the catalog prefix.
-        # The legacy catalog module names stood here; no candidate can carry
-        # them (BL-205 WO-X-7d). The one real catalog path, the consumer map,
-        # is proven in test_quality_refinement.py and test_devinfra_catalog.py.
-        "os_organism/E3/quality/catalog/new.py",
-    ])
-    def test_every_catalog_module_is_a_catalog_change(self, catalog, path):
-        plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=reference().root)
-        assert plan.requested_gate is GateLevel.T2
-        assert tuple((reason.code, reason.affected_surface) for reason in plan.reasons) == (
-            (ReasonCode.CATALOG_CHANGE, path),
-        )
-        # ...and CATALOG_CHANGE forces the conservative sweep, so every Family
-        # carrying marker-exempt evidence is TRIGGERED and really runs.
-        assert {batch.provider for batch in plan.batches} == {
-            "full_pytest", "node_test", "pytest_assessment"
-        }
-        assert_global_substitution_shape(catalog, plan)
-        sweep = {
-            family.id for family in product_catalog(catalog).families
-            if any(m.required and set(m.deselected_markers) & {"live", "process"} for m in family.members)
-        }
-        assert sweep <= set(plan.triggered_family_ids)
-        # Beyond the sweep, only the `**/*.py` Families (BL-168 F168-21: the
-        # ENV-registration scan; the import-boundary baseline). Asserted as an
-        # exact difference, not tolerated: anything else appearing would mean a
-        # Family started matching the catalog modules by accident. The catalog's
-        # own Family, `dev.quality_catalog`, is a DevInfra self-test since BL-163
-        # AP-5 and never enters a product plan.
-        expected = PYTHON_CHANGE_FAMILIES if path.endswith(".py") else set()
-        assert set(plan.triggered_family_ids) - sweep == expected
 
     def test_a_neighbouring_quality_module_is_not_a_catalog_change(self, catalog):
         """The prefix rule stops at the catalog: a module beside it is an

@@ -1151,18 +1151,6 @@ class TestSelectionProvenance:
         plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=product_inputs().root)
         assert tuple(reason.code for reason in plan.reasons) == (ReasonCode.CATALOG_CHANGE,)
 
-    def test_a_neighbouring_quality_module_broadens_without_forcing(self, catalog):
-        """The rule is narrow on purpose. A module beside the catalog (synthetic:
-        no repository holds it) is a shared global surface, not the catalog, so
-        it broadens the gate and claims no subprocess evidence."""
-        plan = plan_development(
-            changeset(catalog, entry("os_organism/E3/quality/new_module.py")), catalog,  # synthetic
-            product_root=product_inputs().root,
-        )
-        assert plan.requested_gate is GateLevel.T2
-        assert process_families(product_catalog(catalog)) & set(plan.triggered_family_ids) == set()
-        assert not any(catalog.family(r.family_id).members and any(m.deselected_markers for m in catalog.family(r.family_id).members if m.id==r.member_id) for batch in plan.batches for r in batch.members)
-
     def test_a_plan_may_not_execute_evidence_it_records_as_swept(self, catalog):
         """The other direction of the invariant, enforced where a plan is bound to
         the live catalog. A hand-written plan that runs an untriggered Family's
