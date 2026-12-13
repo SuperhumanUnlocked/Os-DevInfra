@@ -39,63 +39,26 @@ from tests.quality.test_quality_planner import (
 )
 from tests.catalog_support import offline_catalog
 
-TOOL_ROOT = Path(__file__).resolve().parents[2]
 from os_devinfra.quality.repository_policy import (
     DEVINFRA,
     maintained_location,
     product_catalog,
     SELF_TEST_FAMILY_IDS,
 )
+TOOL_ROOT = Path(__file__).resolve().parents[2]
 REPLAY = Path(__file__).resolve().parent / "fixtures" / "bl147_ap2_ap3_dirty_set.txt"
-WORLDS = "os_organism/E3/quality/worlds.py"
-
-#: The classes of every non-test file in the package, pinned by hand: deriving
-#: them from `quality_surface_class` could not notice it moving a file.
+#: The classes of the package paths a candidate can hold, pinned by hand: deriving
+#: them from `quality_surface_class` could not notice it moving a file. BL-205
+#: WO-X-7d: only the committed consumer map remains a Product path under the
+#: logical quality root; the legacy module names of the DevInfra package (no
+#: plannable Product ref holds them, no planner input carries them) are gone.
 DECLARED = {
-    "os_organism/E3/quality/__init__.py": QUALITY_UNKNOWN,
-    "os_organism/E3/quality/catalog.py": QUALITY_CATALOG,
     # BL-147 AP-4 WO-4-C: the generated consumer map is catalog data (PL R3).
     # The class stands; BL-160 F160-01 only exempts a measured tests-only diff.
     "os_organism/E3/quality/catalog_consumers.json": QUALITY_CATALOG,
-    "os_organism/E3/quality/catalog_bootstrap.py": QUALITY_CATALOG,
-    "os_organism/E3/quality/catalog_capabilities.py": QUALITY_CATALOG,
-    # BL-182 AP-2 WO-2-C: the cohort record and DYNAMIC build checks (catalog data).
-    "os_organism/E3/quality/catalog_cohorts.py": QUALITY_CATALOG,
-    # BL-182 AP-4 WO-4-A: the generated slot policy of every non-C1 binding.
-    "os_organism/E3/quality/catalog_slots.py": QUALITY_CATALOG,
-    "os_organism/E3/quality/catalog_devinfra.py": QUALITY_CATALOG,
-    "os_organism/E3/quality/catalog_m2.py": QUALITY_CATALOG,
-    "os_organism/E3/quality/catalog_owners.py": QUALITY_CATALOG,
-    "os_organism/E3/quality/catalog_s1.py": QUALITY_CATALOG,
-    "os_organism/E3/quality/catalog_scoped.py": QUALITY_CATALOG,
-    "os_organism/E3/quality/catalog_shared.py": QUALITY_CATALOG,
-    "os_organism/E3/quality/consumer_nodes.py": QUALITY_UNKNOWN,
-    "os_organism/E3/quality/qualification.py": QUALITY_UNKNOWN,
-    # BL-205 WO-X-7b (E-3): the machinery class is gone; these legacy paths are
-    # unclassified modules and fail closed like any other.
-    "os_organism/E3/quality/contracts.py": QUALITY_UNKNOWN,
-    "os_organism/E3/quality/execution.py": QUALITY_UNKNOWN,
-    # BL-147 AP-4 WO-4-C (design §1 #3): diagnostic by construction.
+    # BL-147 AP-4 WO-4-C (design §1 #3): diagnostic by construction. Its R3
+    # class goes with `_QUALITY_BOUNDED_MODULES` (BL-201).
     "os_organism/E3/quality/gate_timing.py": QUALITY_BOUNDED,
-    "os_organism/E3/quality/os_node_trace.py": QUALITY_UNKNOWN,
-    "os_organism/E3/quality/identity.py": QUALITY_UNKNOWN,
-    "os_organism/E3/quality/integration.py": QUALITY_UNKNOWN,
-    "os_organism/E3/quality/member_coverage.py": QUALITY_UNKNOWN,
-    "os_organism/E3/quality/node_test.py": QUALITY_UNKNOWN,
-    "os_organism/E3/quality/planner.py": QUALITY_UNKNOWN,
-    # BL-182 AP-2 WO-2-B: slot policy + resolver, unwired; fails closed until a
-    # factory consumes it (WO-2-C decides its class).
-    "os_organism/E3/quality/proof_slots.py": QUALITY_UNKNOWN,
-    # BL-182 AP-10 WO-10-A: the slot delta diagnostic. Nothing imports it, but the
-    # planner has no bounded class for it, so an edit fails closed like any module.
-    "os_organism/E3/quality/slot_delta.py": QUALITY_UNKNOWN,
-    "os_organism/E3/quality/source.py": QUALITY_UNKNOWN,
-    # BL-205 WO-X-7a: no candidate path feeds the catalog digest any more, so the
-    # legacy `worlds.py` path is an unclassified module and fails closed.
-    WORLDS: QUALITY_UNKNOWN,
-    "os_organism/E3/quality/tests/consumer_map.py": QUALITY_BOUNDED,
-    "os_organism/E3/quality/tests/catalog_map.py": QUALITY_BOUNDED,
-    "os_organism/E3/quality/repository_policy.py": QUALITY_UNKNOWN,
 }
 
 #: MUST 2. The AP-2/AP-3 commit (`ce9cf5ab`) replayed file by file under R3:
@@ -179,6 +142,8 @@ def bounded_source(catalog, path):
 
 class TestTheClassification:
 
+    # Synthetic paths: no repository holds them; each stands for a file a
+    # candidate could add under the logical quality root (BL-205 WO-X-7d).
     @pytest.mark.parametrize(("path", "expected"), (
         ("os_organism/E3/quality/tests/test_anything.py", QUALITY_BOUNDED),
         ("os_organism/E3/quality/tests/fixtures/deep/input.json", QUALITY_BOUNDED),
@@ -200,15 +165,12 @@ class TestGlobalOnlyWhereGateSemanticsChange:
         assert is_global(catalog, plan)
         assert primaries(plan) == ("CATALOG_CHANGE",)
 
-    @pytest.mark.parametrize("path", sorted(p for p, c in DECLARED.items() if c == QUALITY_UNKNOWN))
-    def test_an_unclassified_module_fails_closed(self, catalog, path):
-        plan = plan_of(catalog, path)
-        assert is_global(catalog, plan)
-        assert primaries(plan) == ("SHARED_GLOBAL_SURFACE",)
-
-    def test_a_new_module_fails_closed(self, catalog):
-        path = "os_organism/E3/quality/new_module.py"
-        plan = plan_of(catalog, path, kind=ChangeKind.ADDED)
+    # MODIFIED keeps the case of a module a candidate already holds (BL-205
+    # WO-X-7d: it replaces the legacy module names no candidate can carry).
+    @pytest.mark.parametrize("kind", (ChangeKind.ADDED, ChangeKind.MODIFIED), ids=lambda k: k.value)
+    def test_a_new_module_fails_closed(self, catalog, kind):
+        path = "os_organism/E3/quality/new_module.py"  # synthetic
+        plan = plan_of(catalog, path, kind=kind)
         assert is_global(catalog, plan)
         assert primaries(plan) == ("SHARED_GLOBAL_SURFACE",)
 
@@ -280,9 +242,12 @@ class TestTheApTwoApThreeReplay:
         )
         assert is_global(catalog, plan)
 
+
+# `CONSUMER_MAP_GENERATOR` (`catalog_devinfra.py`) is a live `dev.quality_engine_core`
+# trigger under its legacy logical id; the catalog projects it onto the module that
+# exists. Its sibling `catalog_map.py` had no caller and left (BL-205 WO-X-7d).
 @pytest.mark.parametrize('logical,physical', [
     ('os_organism/E3/quality/tests/consumer_map.py','os_devinfra/quality/consumer_map.py'),
-    ('os_organism/E3/quality/tests/catalog_map.py','os_devinfra/quality/catalog_map.py'),
 ])
 def test_logical_selector_resolves_final_physical_location(logical,physical):
     assert maintained_location(logical) == (DEVINFRA,physical)

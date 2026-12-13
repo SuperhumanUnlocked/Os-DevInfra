@@ -105,6 +105,8 @@ class TestStructuralCompleteness:
 
 
 class TestResidualOwnership:
+    # Synthetic: no repository holds these modules; each is a test file a
+    # candidate could add after the catalog was built.
     @pytest.mark.parametrize("path", [
         "os_organism/M2/tests/test_added_after_the_catalog.py",
         "os_organism/E3/devtools/tests/test_added_after_the_catalog.py",
@@ -206,6 +208,7 @@ class TestOwnershipInventoryRules:
     @pytest.mark.parametrize("groups", [
         {"os_organism/M2/": ["os_organism/Epoptis/dependency_reporting/live_tests/x.py::t"]},
         {"os_organism/Epoptis/": []},
+        # Synthetic node id: no repository holds `quality/tests/test_x.py`.
         {"os_organism/E3/quality/": ["os_organism/E3/quality/tests/test_x.py::t"]},
     ], ids=["outside-its-group", "empty-group", "exemptible-filed-as-debt"])
     def test_a_misfiled_unregistered_group_is_refused(self, groups):

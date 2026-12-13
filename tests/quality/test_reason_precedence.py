@@ -120,7 +120,7 @@ class TestEffectiveOrderIsTheTable:
         assert resolve_primary(reversed(codes)) == (codes[0], tuple(codes[1:]))
 
     @pytest.mark.parametrize(("path", "kind", "primary", "secondary"), (
-        ("os_organism/E3/quality/catalog.py", ChangeKind.MODIFIED,
+        ("os_organism/E3/quality/catalog_consumers.json", ChangeKind.MODIFIED,
          ReasonCode.CATALOG_CHANGE, [ReasonCode.UNMAPPED_CHANGED_PATH]),
         ("os_organism/E3/quality/tests/conftest.py", ChangeKind.MODIFIED,
          ReasonCode.SHARED_GLOBAL_SURFACE, [ReasonCode.GLOBAL_TEST_INFRA_CHANGE, ReasonCode.UNMAPPED_CHANGED_PATH]),
@@ -153,7 +153,7 @@ class TestEffectiveOrderIsTheTable:
 
     def test_the_table_decides_not_the_order_of_the_rules(self, catalog, monkeypatch):
         """Reverse the table and the same surface reports the other primary."""
-        path = "os_organism/E3/quality/catalog.py"
+        path = "os_organism/E3/quality/catalog_consumers.json"
         assert codes_on(plan_of(catalog, path), path)[0] == [ReasonCode.CATALOG_CHANGE]
         reversed_rank = {code: -rank for code, rank in RANK.items()}
         monkeypatch.setattr(planner, "_REASON_RANK", reversed_rank)
@@ -200,8 +200,9 @@ class TestEveryCodeKeepsItsShape:
         assert set(plan.family_ids) < {family.id for family in product_catalog(catalog).families}
 
     @pytest.mark.parametrize(("path", "kind", "code"), (
-        ("os_organism/E3/quality/catalog.py", ChangeKind.MODIFIED, ReasonCode.CATALOG_CHANGE),
-        ("os_organism/E3/quality/planner.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
+        ("os_organism/E3/quality/catalog_consumers.json", ChangeKind.MODIFIED, ReasonCode.CATALOG_CHANGE),
+        # Synthetic: no repository holds it; a module a candidate could add.
+        ("os_organism/E3/quality/new_module.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
         ("pytest.ini", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
         ("os_organism/new_area/adapters/test_new.py", ChangeKind.ADDED, ReasonCode.STRUCTURAL_EXPANSION),
         # BL-147 AP-4 WO-4-C: the two package markers that stood here are

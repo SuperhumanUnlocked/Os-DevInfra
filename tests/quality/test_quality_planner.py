@@ -338,8 +338,8 @@ class TestContainment:
         ("path", "code"),
         [
             ("pytest.ini", ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
-            ("os_organism/E3/quality/planner.py", ReasonCode.SHARED_GLOBAL_SURFACE),
-            ("os_organism/E3/quality/catalog.py", ReasonCode.CATALOG_CHANGE),
+            # Synthetic quality-root paths (BL-205 WO-X-7d): no repository holds them.
+            ("os_organism/E3/quality/new_module.py", ReasonCode.SHARED_GLOBAL_SURFACE),
             ("os_organism/E3/quality/catalog/new.py", ReasonCode.CATALOG_CHANGE),
         ],
     )

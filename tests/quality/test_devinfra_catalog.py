@@ -863,6 +863,7 @@ class TestDirectoryScopedFamilies:
             assert 'e3_devtools.master_guard_hooks' in plan.family_ids, 'P8: lost hook'
 
     def test_unowned_future_and_structural_paths_fail_closed(self, catalog):
+        # Synthetic paths: no repository holds them (future drill files).
         path = 'os_organism/E3/tests/nested/test_future_drill.py'
         for kind in (ChangeKind.MODIFIED, ChangeKind.UNTRACKED):
             plan = plan_development(changeset(catalog, entry(path, kind=kind)), catalog,
@@ -1005,12 +1006,9 @@ class TestProcessDeselectionInvariant:
         )
         with pytest.raises(ContractError, match="without executing|tool-owned|repository|Full pytest"):
             validate_development_plan(thinned, catalog)
-CATALOG_MODULES = (
-    "os_organism/E3/quality/catalog.py",
-    "os_organism/E3/quality/catalog_devinfra.py",
-    "os_organism/E3/quality/catalog_scoped.py",
-    "os_organism/E3/quality/catalog_shared.py",
-)
+#: Synthetic: no repository holds it; a module a candidate could add under the
+#: catalog prefix (BL-205 WO-X-7d replaced the legacy catalog module names).
+CATALOG_MODULE = "os_organism/E3/quality/catalog/new.py"
 #: The one path a Product candidate holds under the logical quality package: the
 #: committed consumer map, a catalog file (BL-205 WO-X-7b, E-3).
 CONSUMER_MAP = "os_organism/E3/quality/catalog_consumers.json"
@@ -1127,7 +1125,7 @@ class TestSelectionProvenance:
         assert not set(plan.family_ids)&set(DEV_LANES_FACADE_FAMILY_IDS)
         validate_development_plan(plan,catalog)
 
-    @pytest.mark.parametrize("path", CATALOG_MODULES + (CONSUMER_MAP,))
+    @pytest.mark.parametrize("path", (CATALOG_MODULE, CONSUMER_MAP))
     def test_every_forcing_condition_sweeps_every_process_family(self, catalog, path):
         """The fail-closed core. Provenance decides what to skip by trusting
         triggers; a catalog change can make that trust wrong -- the catalog
@@ -1148,17 +1146,17 @@ class TestSelectionProvenance:
             if any(m.id==reference.member_id and set(m.deselected_markers) & {"live", "process"} for m in catalog.family(reference.family_id).members)
         } == marker_exempt_members(product_catalog(catalog))
 
-    @pytest.mark.parametrize("path", CATALOG_MODULES)
+    @pytest.mark.parametrize("path", (CONSUMER_MAP,))
     def test_a_catalog_module_forces_the_sweep_through_its_reason(self, catalog, path):
         plan = plan_development(changeset(catalog, entry(path)), catalog, product_root=product_inputs().root)
         assert tuple(reason.code for reason in plan.reasons) == (ReasonCode.CATALOG_CHANGE,)
 
     def test_a_neighbouring_quality_module_broadens_without_forcing(self, catalog):
-        """The rule is narrow on purpose. `source.py` is a shared global surface
-        like the others, but it is neither the catalog nor the planning machinery,
-        so it broadens the gate and claims no subprocess evidence."""
+        """The rule is narrow on purpose. A module beside the catalog (synthetic:
+        no repository holds it) is a shared global surface, not the catalog, so
+        it broadens the gate and claims no subprocess evidence."""
         plan = plan_development(
-            changeset(catalog, entry("os_organism/E3/quality/source.py")), catalog,
+            changeset(catalog, entry("os_organism/E3/quality/new_module.py")), catalog,  # synthetic
             product_root=product_inputs().root,
         )
         assert plan.requested_gate is GateLevel.T2

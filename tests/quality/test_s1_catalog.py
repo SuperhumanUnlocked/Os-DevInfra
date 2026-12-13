@@ -156,19 +156,10 @@ class TestRelocation:
         ))
 
     @pytest.mark.parametrize("path", [
-        "os_organism/E3/quality/catalog.py",
-        # The catalog is several modules; each of them
-        # defines Family triggers and marker declarations, so each is a catalog
-        # change. Reporting them as ordinary shared surfaces was harmless while
-        # GLOBAL swept everything and is not harmless now that D26 lets a plan
-        # skip evidence on the strength of a trigger.
-        "os_organism/E3/quality/catalog_capabilities.py",
-        "os_organism/E3/quality/catalog_devinfra.py",
-        "os_organism/E3/quality/catalog_m2.py",
-        "os_organism/E3/quality/catalog_owners.py",
-        "os_organism/E3/quality/catalog_s1.py",
-        "os_organism/E3/quality/catalog_scoped.py",
-        "os_organism/E3/quality/catalog_shared.py",
+        # Synthetic: a module a candidate could add under the catalog prefix.
+        # The legacy catalog module names stood here; no candidate can carry
+        # them (BL-205 WO-X-7d). The one real catalog path, the consumer map,
+        # is proven in test_quality_refinement.py and test_devinfra_catalog.py.
         "os_organism/E3/quality/catalog/new.py",
     ])
     def test_every_catalog_module_is_a_catalog_change(self, catalog, path):
@@ -198,11 +189,10 @@ class TestRelocation:
         assert set(plan.triggered_family_ids) - sweep == expected
 
     def test_a_neighbouring_quality_module_is_not_a_catalog_change(self, catalog):
-        """The prefix rule stops at the catalog: `catalog_devinfra.py` is one,
-        `contracts.py` beside it is a shared global surface (and forces the sweep
-        for its own reason, as a machinery path)."""
+        """The prefix rule stops at the catalog: a module beside it is an
+        unclassified shared global surface, not a catalog change."""
         plan = plan_development(
-            changeset(catalog, entry("os_organism/E3/quality/source.py")), catalog,
+            changeset(catalog, entry("os_organism/E3/quality/new_module.py")), catalog,  # synthetic
             product_root=reference().root,
         )
         assert tuple(reason.code for reason in plan.reasons) == (

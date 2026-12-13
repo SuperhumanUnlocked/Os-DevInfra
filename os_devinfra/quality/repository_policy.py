@@ -123,7 +123,7 @@ def maintained_location(selector):
     retained=path.rsplit('/',1)[-1]
     if path.startswith('tests/'): return DEVINFRA,selector
     if path=='os_organism/E3/quality/catalog_consumers.json': return PRODUCT,selector
-    if path in {'os_organism/E3/quality/tests/consumer_map.py','os_organism/E3/quality/tests/catalog_map.py'}:
+    if path=='os_organism/E3/quality/tests/consumer_map.py':
         return DEVINFRA,'os_devinfra/quality/'+retained+(sep+suffix if sep else '')
     if path=='os_organism/E3/devtools/tests/test_dep_surface.py' and suffix and not suffix.startswith('TestWorldLockParity'):
         return DEVINFRA,'tests/devtools/test_dep_surface.py'+sep+suffix

@@ -87,12 +87,10 @@ def with_family(catalog, **fields) -> EvidenceCatalog:
 # (path, kind, expected primary code). Each is a retained GLOBAL of the design's
 # §1 table; each must still plan GLOBAL with Full-pytest substitution.
 RETAINED = (
-    ("os_organism/E3/quality/catalog_shared.py", ChangeKind.MODIFIED, ReasonCode.CATALOG_CHANGE),
     # Unmeasured map diff (no `consumer_delta`): fail-closed. A measured
     # tests-only diff plans bounded -- BL-160 F160-01, `test_consumer_map.py`.
     ("os_organism/E3/quality/catalog_consumers.json", ChangeKind.MODIFIED, ReasonCode.CATALOG_CHANGE),
-    ("os_organism/E3/quality/planner.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
-    ("os_organism/E3/quality/identity.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
+    # Synthetic: a module a candidate could add under the logical quality root.
     ("os_organism/E3/quality/brand_new_module.py", ChangeKind.ADDED, ReasonCode.SHARED_GLOBAL_SURFACE),
     ("os_organism/E3/quality/tests/conftest.py", ChangeKind.MODIFIED, ReasonCode.SHARED_GLOBAL_SURFACE),
     ("pytest.ini", ChangeKind.MODIFIED, ReasonCode.GLOBAL_TEST_INFRA_CHANGE),
