@@ -153,10 +153,38 @@ def pytest_addoption(parser):
     group.addoption("--product-python", default=None)
 
 
+def _require_devinfra_session_root(config):
+    """A self-test session is rooted in this worktree and configured by its pyproject.
+
+    pytest settles rootdir and config file before this conftest registers
+    `--product-root`/`--product-python`, so a space-separated value
+    (`--product-root D:\\Os\\Dev_Lane1`) is read as a path argument and, ahead of
+    the test paths, roots the session in the Product under its `pytest.ini`.
+    Every conftest here then lies outside the rootdir; pytest attaches such
+    orphaned conftests to the Session, so a package's autouse fixtures reach
+    every collected test -- `tests/quality`'s synthetic tool identity then plans
+    a `tests/devtools` case that the real executor refuses
+    (EXECUTED_EXPORT_MISMATCH) whenever both packages are collected together
+    (BL-205 WO-X-7g). A Product-oracle run is rooted by its executor and keeps
+    its fixtures inert, so it is not held to this.
+    """
+    if config.getoption("--os-product-oracle"):
+        return
+    root = Path(__file__).resolve().parents[1]
+    inipath = config.inipath.resolve() if config.inipath else None
+    if config.rootpath.resolve() != root or inipath != root / "pyproject.toml":
+        raise pytest.UsageError(
+            f"DEVINFRA_SESSION_ROOT_MISMATCH: rootdir {config.rootpath} with config {config.inipath} "
+            f"is not this worktree {root} with its pyproject.toml; give the Product binding as "
+            "--product-root=<dir> --product-python=<python>, so pytest never reads it as a test path"
+        )
+
+
 # tryfirst: the tmpdir plugin freezes basetemp in its own pytest_configure, and
 # xdist hands each worker <that basetemp>/popen-gwN.
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
+    _require_devinfra_session_root(config)
     _redirect_basetemp(config)
     _persist_timings(config)
     # Children that import a verified export would write __pycache__ into it, and
@@ -207,6 +235,28 @@ def no_configured_temp_root(request, monkeypatch):
     from os_devinfra.quality.temp_root import TEMP_ROOT_ENV
 
     monkeypatch.delenv(TEMP_ROOT_ENV, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def restored_product_root_context():
+    """No test hands its Product root to the next test in its worker (BL-205 WO-X-7g).
+
+    The execution and integration `_cli` entries publish their root as
+    `OS_DEVINFRA_PRODUCT_ROOT` -- the root `revisions.executing_identity` falls
+    back to, and their children inherit -- and leave it set: as a process entry
+    they end with the process. Run in-process by a test, the value would outlive
+    it, so the value the test started with is restored on every exit, a failed
+    assertion or exception included.
+    """
+    name = "OS_DEVINFRA_PRODUCT_ROOT"
+    before = os.environ.get(name)
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = before
 
 
 @pytest.fixture(scope="session")

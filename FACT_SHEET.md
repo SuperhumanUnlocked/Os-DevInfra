@@ -36,7 +36,7 @@ Placeholders in this repository's documentation stand for machine-local location
 | tools/dev-lanes.FACT_SHEET.md | Moved controller behaviour/invocation and scoped adapter contracts. |
 | tests/devtools/ / tests/drills/ / tests/process_support.py | Synthetic products and external-engine process/drill harnesses. |
 | tests/quality/ | Engine self-tests, isolation fixtures and synthetic fixtures. |
-| tests/product_reference.py / tests/conftest.py | One explicit product reference passed to planner/generator APIs; no map-path monkeypatch. `--product-root` and `--product-python` have no default and go together; without them a test that needs the Product is skipped with `PRODUCT_BINDING_REQUIRED`. |
+| tests/product_reference.py / tests/conftest.py | One explicit product reference passed to planner/generator APIs; no map-path monkeypatch. `--product-root` and `--product-python` have no default and go together; without them a test that needs the Product is skipped with `PRODUCT_BINDING_REQUIRED`. Give them as `--product-root=<dir> --product-python=<python>`: pytest settles its rootdir before the options exist, so a space-separated value can root the session in the Product, and a self-test session not rooted in this worktree under its `pyproject.toml` is refused (`DEVINFRA_SESSION_ROOT_MISMATCH`). |
 | tests/test_import_contract.py | Engine isolation and canonical product-interpreter side-by-side provenance. |
 | docs/quality/FACT_SHEET.md | Moved engine behaviour reference; the catalog map is rendered on demand by `os_devinfra.quality.catalog_map` and not committed. |
 | tests/test_product_map_interface.py | Explicit map ownership, CLI write opt-in, fail-closed loading, canonical metadata and registry equivalence. |
@@ -93,7 +93,7 @@ $env:UV_PYTHON_INSTALL_DIR = '<DevInfraRoot>\.uv-python'
 uv python install <Product .python-version> --no-bin
 uv lock -P <package>==<Product locked version> ...   # one -P per package the guard names
 uv sync --locked --python-preference only-managed
-.venv\Scripts\python.exe -m pytest tests/test_dev_tool_parity.py --product-root <LaneRoot> --product-python <LaneRoot>\.venv\Scripts\python.exe
+.venv\Scripts\python.exe -m pytest tests/test_dev_tool_parity.py --product-root=<LaneRoot> --product-python=<LaneRoot>\.venv\Scripts\python.exe
 ~~~
 
 `--no-bin` leaves the user-wide `python3.x` shims untouched. A package that cannot resolve to the Product version is escalated, never forced.
