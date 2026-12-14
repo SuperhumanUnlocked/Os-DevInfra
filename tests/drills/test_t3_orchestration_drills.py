@@ -309,12 +309,19 @@ def test_a_killed_receipt_that_cannot_be_set_aside_is_refused_not_reused(
     started = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                cwd=str(repo.root), env=env)
     payload = repo.base / "payload"
+
+    def run_directories() -> list[Path]:
+        # The payload convention (D3): <OutputRoot>/<run-id>/ holds the run's plan,
+        # receipts and bundle. Only those two known levels are listed.
+        return sorted(path for path in payload.iterdir() if path.is_dir()) if payload.is_dir() else []
+
     holder = None
     deadline = time.monotonic() + 240
     try:
         while holder is None and started.poll() is None and time.monotonic() < deadline:
-            published = [path for path in payload.rglob(RECEIPT_NAME_PREFIX + "*.json")
-                         if not path.name.endswith(".timing.json")] if payload.is_dir() else []
+            published = [path for run in run_directories()
+                         for path in sorted(run.glob(RECEIPT_NAME_PREFIX + "*.json"))
+                         if not path.name.endswith(".timing.json")]
             if published:
                 # Python's open() shares read/write but not delete: the rename fails.
                 holder = published[0].open("rb")
@@ -327,7 +334,8 @@ def test_a_killed_receipt_that_cannot_be_set_aside_is_refused_not_reused(
         if started.poll() is None:
             started.kill()
     assert holder is not None, ("the executor never published its receipt", text,
-                                sorted(str(path) for path in payload.rglob("*")))
+                                [(str(run), sorted(path.name for path in run.iterdir()))
+                                 for run in run_directories()])
     assert f"exceeded its decided child bound {child_bound} s" in text, text
     assert "could not be set aside" in text, text
     assert "the file at its receipt path is refused, not reused" in text, text
