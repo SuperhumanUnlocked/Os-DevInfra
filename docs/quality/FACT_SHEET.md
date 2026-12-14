@@ -2,14 +2,14 @@
 
 ## Scope and authority
 
-This sheet describes **executable Test Center behaviour**, not authorization: approved scope, cadence and acceptance come from the issued work order (optional PM pointer: `<GEPETTO_PM_HOME>\master.md` §6). Where this sheet and the source disagree, the source wins. Neighbours:
+This sheet describes **executable Test Center behaviour**, not authorization: approved scope, cadence and acceptance come from the issued work order (optional PM pointer: `<PMRoot>\master.md` §6). Where this sheet and the source disagree, the source wins. Neighbours:
 
 | Topic | Owner |
 |---|---|
 | Activation, immutable exports, dev-tool parity | root `FACT_SHEET.md` |
 | Repository worlds, physical selectors, world recovery | [REPOSITORY_WORLDS.md](REPOSITORY_WORLDS.md) |
 | T3 controller (`dev-lanes`) | `tools/dev-lanes.FACT_SHEET.md` |
-| Test-justification reporting | `os_devinfra/test_justification/FACT_SHEET.md`, `docs/TEST_JUSTIFICATION.md` |
+| Test-justification reporting | `os_devinfra/test_justification/FACT_SHEET.md` |
 | Live Families, triggers, domains, scopes, dispositions | the catalog, rendered on demand (§10) |
 
 Read only the sections a task needs. Symbol references (`module.symbol`) are stable; counts are not pinned here.
@@ -613,7 +613,7 @@ Cleanup is producer-owned and exact: only entries shaped like the producer's are
 - **Bytecode.** Child bytecode output is disabled to protect verified exports.
 - **Timing files** live outside basetemp: complete runs advance `current.xml`/`previous.xml`, partial runs update `partial.xml`. `OS_DEVINFRA_TIMING_ORDER=off` disables longest-first scheduling.
 
-**Admission.** Permanent tests are admitted and retired by the project test strategy (optional PM pointer: `<GEPETTO_PM_HOME>\Core\Test_Strategy.md`). It forbids permanent tests of tests and handwritten catalog mirrors; engine refusal tests use malformed inputs to prove engine behaviour. Catalog structure is refused by the engine at build time (`EvidenceCatalog` construction, `require_structural_ownership`), not by committed tests that restate catalog content.
+**Admission.** Permanent tests are admitted and retired by the project test strategy (optional PM pointer: `<PMRoot>\Core\Test_Strategy.md`). It forbids permanent tests of tests and handwritten catalog mirrors; engine refusal tests use malformed inputs to prove engine behaviour. Catalog structure is refused by the engine at build time (`EvidenceCatalog` construction, `require_structural_ownership`), not by committed tests that restate catalog content.
 
 **Guards.**
 - `consumer_nodes.collect_consumers` collects per interpreter world and verifies source identity against concurrent edits.

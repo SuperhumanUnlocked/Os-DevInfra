@@ -85,6 +85,7 @@ Copyright © 2025–2026 Mirko Kubin — SuperhumanUnlocked / Project Gepetto.
 | Test Family catalog policy | rendered on demand: `python -m os_devinfra.quality.catalog_map --product-root <product> --product-python <python>` |
 | Repository and dependency worlds | [docs/quality/REPOSITORY_WORLDS.md](docs/quality/REPOSITORY_WORLDS.md) |
 | Lane controller, integration and recovery | [tools/dev-lanes.FACT_SHEET.md](tools/dev-lanes.FACT_SHEET.md) |
+| Test-justification reporting (observation only) | [os_devinfra/test_justification/FACT_SHEET.md](os_devinfra/test_justification/FACT_SHEET.md) |
 
 ### Getting started
 

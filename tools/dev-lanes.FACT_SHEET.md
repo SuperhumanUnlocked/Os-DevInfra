@@ -2,14 +2,14 @@
 
 ## Scope, authority and entry point
 
-This sheet describes executable **behaviour**, not authorization. Who may operate and what counts as acceptable evidence is set by the issued work order (optional PM pointer: `<GEPETTO_PM_HOME>\master.md`). The technical outcome is decided by the controller's live run state, the selected immutable export and Git facts; `status` is only a projection. Exact syntax of the selected revision: the controller's help.
+This sheet describes executable **behaviour**, not authorization. Who may operate and what counts as acceptable evidence is set by the issued work order (optional PM pointer: `<PMRoot>\master.md`). The technical outcome is decided by the controller's live run state, the selected immutable export and Git facts; `status` is only a projection. Exact syntax of the selected revision: the controller's help.
 
 | Topic | Owner |
 |---|---|
 | Lane operations (`assign`, `sync`, `retire`, `park`, `recover`) | §§1–8 |
 | Candidate-bound T3 operator path | §9 (recovery: §§4, 6–8) |
 | Selection, providers, basetemp, xdist, timing, evidence | `docs/quality/FACT_SHEET.md` |
-| Activation, immutable exports, cleanup, launcher dispatch | root `FACT_SHEET.md`, "Verified revision exports and PL activation" |
+| Activation, immutable exports, cleanup, launcher dispatch | root `FACT_SHEET.md`: "Verified revision exports and PL activation", "Immutable run and evidence binding", "Product launchers"; Update: `docs/DEVINFRA_UPDATE.md` |
 | Repository-world bindings | `docs/quality/REPOSITORY_WORLDS.md` |
 
 **Product operator entry:** `<LaneRoot>\tools\dev-lanes.ps1`. It verifies and delegates to the run-bound export, or else the PL-activated one; never run the mutable DevInfra checkout as the Product controller.
@@ -422,6 +422,6 @@ Product `tools/dev-lanes.ps1` and `tools/lane-exec.ps1` are thin PowerShell 7 ve
 | activation, state, export or origin missing or invalid | refuse; there is no fallback to the source checkout |
 
 - Binding probes strip inherited `GIT_*` variables **in their children**; the caller environment is unchanged.
-- Source HEAD never activates automatically. Activation, update and cleanup are PL operations of `tools/devinfra-revision.ps1` (`-Action Status|Activate|Update|Cleanup`; `Status` is read-only). The contract and commands are in the root `FACT_SHEET.md`.
+- Source HEAD never activates automatically. Activation, update and cleanup are PL operations of `tools/devinfra-revision.ps1` (`-Action Status|Activate|Update|Cleanup`; `Status` is read-only). The contract and commands are in the root `FACT_SHEET.md`; Update in `docs/DEVINFRA_UPDATE.md`.
 - Executed revision and export identity are checked against the plan before provider work, rechecked at receipt creation, and required equal at satisfaction. A plan made under export A and executed under activated B refuses `EXECUTED_EXPORT_MISMATCH`.
 - Candidate-facing DevInfra oracles run from the selected export with `devinfra/`-qualified node ids, and Product Full pytest cannot replace them (`docs/quality/REPOSITORY_WORLDS.md`).
