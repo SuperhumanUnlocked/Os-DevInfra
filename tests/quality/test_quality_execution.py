@@ -1682,12 +1682,10 @@ def test_world_timing_uses_real_plugin_trace_and_preserves_timeout_history(
         plan, batch, plan.requested_gate, path=database,
     ).seconds == 3600.0
     record_batch_unguarded(seed, path=database)
-    plan_path = tmp_path / "plan.json"
-    plan_path.write_bytes(canonical_json(plan.to_dict()))
     before = execution_module.provider_timeout(plan, batch, plan.requested_gate, path=database)
-    wrapper_before = execution_module.wrapper_child_timeout(
-        plan_path, batch.id, plan.requested_gate.value, path=database,
-    )
+    child_before = execution_module.decide_batch_timeout(
+        plan, batch.id, plan.requested_gate, path=database,
+    ).child_seconds
     stream = io.StringIO()
     receipt = execute(plan, catalog, runner=runner, timing_db=database,
                       timing_output=output, timing_stream=stream)
@@ -1750,9 +1748,9 @@ def test_world_timing_uses_real_plugin_trace_and_preserves_timeout_history(
         plan, batch, plan.requested_gate, path=database,
     ) == bound_before_attribution_change
     assert bound_before_attribution_change.seconds == before.seconds
-    assert execution_module.wrapper_child_timeout(
-        plan_path, batch.id, plan.requested_gate.value, path=database,
-    ) == wrapper_before == before.seconds + 900
+    assert execution_module.decide_batch_timeout(
+        plan, batch.id, plan.requested_gate, path=database,
+    ).child_seconds == child_before == before.seconds + 900
     assert max(comparable_walls(gate=plan.requested_gate.value, provider=batch.provider,
                                catalog_digest=plan.catalog_digest, basis=seed.basis,
                                path=database)) == 2000.0
@@ -1771,6 +1769,9 @@ class TestTimeoutTable:
         plan = plan_for(catalog)
         batch = plan.batches[0]
         database = tmp_path / "t.sqlite3"
+        floor = execution_module.decide_batch_timeout(plan, batch.id, plan.requested_gate, path=database)
+        assert (floor.provider_seconds, floor.child_seconds) == (3600, 4500)
+        assert floor.source == "floor 3600 s (no comparable history)"
         for wall in (1500.0, 2000.0):
             record_batch_unguarded(BatchTiming(
                 run_id=f"run:{wall}", gate=plan.requested_gate.value, lane_id="2",
@@ -1785,6 +1786,16 @@ class TestTimeoutTable:
         )
         assert decision.seconds == 6000.0
         assert decision.source.startswith("history 3 x 2000.0 s")
+        # E1: the whole-child bound follows the provider bound past any fixed
+        # ceiling, and the executor accepts exactly what was decided.
+        decided = execution_module.decide_batch_timeout(plan, batch.id, plan.requested_gate, path=database)
+        assert (decided.provider_seconds, decided.child_seconds) == (6000, 6900)
+        accepted = execution_module.accept_batch_timeout(
+            decided.to_text(), plan, batch, plan.requested_gate,
+        )
+        assert accepted.seconds == 6000.0
+        with pytest.raises(ContractError, match="TIMEOUT_DECISION_REFUSED"):
+            execution_module.decide_batch_timeout(plan, "batch:" + "0" * 20, plan.requested_gate, path=database)
 
 
 @pytest.mark.parametrize('field,value', [('tool_revision', '3' * 40), ('export_content_identity', 'sha256:' + '4' * 64)])

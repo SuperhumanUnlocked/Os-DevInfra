@@ -204,6 +204,12 @@ $Basetemp = ''
 # batch owns.
 $PlanBoundExecution = $false
 $TimingClosureEligible = $false
+$ExecutorKilled = $false
+# X-7f F1: what sat at -AttestationOutput before the executor started, and the
+# plan digest of the batch's decision. A receipt is this invocation's only if the
+# executor created or replaced that file AND it names this plan and batch.
+$ReceiptBefore = $null
+$DecidedPlanDigest = ''
 $RunStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
 # D8: one identity per run, minted here so it exists on every terminal path -
@@ -213,15 +219,14 @@ $RunStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $RunId = 'run:' + [guid]::NewGuid().ToString('N')
 
 # BL-147 AP-5 (PL R5). Every child this wrapper starts is bounded. These are the
-# `wrapper:*` rows of os_devinfra.quality.execution.TIMEOUT_TABLE, restated here
-# because this script runs before any interpreter is proven; a test asserts the
-# two tables agree. The execution child's bound is the batch's own provider
-# bound (asked of the store) plus the 'wrapper:execution_child' margin.
+# `wrapper:*` rows of os_devinfra.quality.execution.TIMEOUT_TABLE, restated by
+# hand because this script runs before any interpreter is proven. The execution
+# child has no row here: its bound is the `child_seconds` of the batch's one
+# timeout decision (E1), which the executor receives unchanged.
 $WrapperTimeouts = @{
     'wrapper:provenance'      = 300
     'wrapper:shell_probe'     = 60
     'wrapper:timeout_query'   = 120
-    'wrapper:execution_child' = 900
     'wrapper:close'           = 120
     'wrapper:command'         = 3600
 }
@@ -327,6 +332,98 @@ function Invoke-BoundedChild {
     $code = -1
     if ($finished) { $code = $process.ExitCode }
     return [pscustomobject]@{ TimedOut = (-not $finished); ExitCode = $code; Lines = $lines }
+}
+
+function Get-OutputSnapshot {
+    <#
+        X-7f F1. The bytes at a path, as '<length>:<sha256>', or '' when there is
+        no file. Taken before and after the execution child, it tells a receipt
+        the executor published from one that was only already there.
+    #>
+    param([string]$Path)
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+    $item = Get-Item -LiteralPath $Path
+    return ('{0}:{1}' -f $item.Length, (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash)
+}
+
+function Test-PublishedReceipt {
+    <#
+        X-7f F1. True only when this invocation's executor published the receipt
+        at -AttestationOutput: the file is there, its bytes are not the bytes that
+        were there before the launch (a refusal before publication leaves them
+        alone; every receipt carries its own start time), and it names this plan
+        digest and batch. Anything else is reported as no receipt, never as one.
+    #>
+    if (-not $AttestationOutput -or $null -eq $ReceiptBefore) { return $false }
+    $after = Get-OutputSnapshot $AttestationOutput
+    if (-not $after -or $after -ceq $ReceiptBefore) { return $false }
+    try {
+        $value = Get-Content -LiteralPath $AttestationOutput -Raw | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        return $false
+    }
+    return ([string]$value.batch_id -ceq $BatchId -and $DecidedPlanDigest -and
+            [string]$value.plan_digest -ceq $DecidedPlanDigest)
+}
+
+function Get-BatchTimeoutDecision {
+    <#
+        E1. Ask the selected export for the ONE timeout decision of this batch
+        invocation and check that it is one: exactly one TIMEOUT_DECISION= line,
+        naming this plan digest, batch and gate, with a positive provider bound
+        below the child bound. Returns Text (handed to the executor unchanged,
+        which validates it again), Provider, Child and Source -- or $null after
+        printing why. A refusal never falls back to a fixed bound.
+    #>
+    param([Parameter(Mandatory = $true)][string]$PlanPath)
+    $query = Invoke-BoundedChild -FilePath $CanonicalPython -Arguments @(
+        '-m', 'os_devinfra.quality.gate_timing', '--timeout-for',
+        '--plan', $PlanPath, '--batch', $BatchId, '--gate', $GateName
+    ) -TimeoutSeconds $WrapperTimeouts['wrapper:timeout_query'] -Capture
+    $why = ''
+    $value = $null
+    $text = ''
+    $provider = 0
+    $child = 0
+    $answers = @(@($query.Lines) | Where-Object { ([string]$_).StartsWith('TIMEOUT_DECISION=') })
+    if ($query.TimedOut) {
+        $why = "query exceeded $($WrapperTimeouts['wrapper:timeout_query']) s; process tree killed"
+    } elseif ($query.ExitCode -ne 0) {
+        $why = "query exit $($query.ExitCode)"
+    } elseif ($answers.Count -ne 1) {
+        $why = "expected one TIMEOUT_DECISION line, got $($answers.Count)"
+    } else {
+        $text = ([string]$answers[0]).Substring('TIMEOUT_DECISION='.Length)
+        $planDigest = ''
+        try {
+            $value = $text | ConvertFrom-Json -ErrorAction Stop
+            $planDigest = [string]((Get-Content -LiteralPath $PlanPath -Raw | ConvertFrom-Json -ErrorAction Stop).plan_digest)
+        } catch {
+            $why = "unreadable decision or plan: $($_.Exception.Message)"
+            $value = $null
+        }
+        if ($null -ne $value) {
+            $provider = $value.provider_seconds
+            $child = $value.child_seconds
+            if ([string]$value.batch -cne $BatchId -or [string]$value.gate -cne $GateName -or
+                [string]$value.plan_digest -cne $planDigest) {
+                $why = 'decision names another plan, batch or gate'
+            } elseif (-not ($provider -is [long] -or $provider -is [int]) -or
+                      -not ($child -is [long] -or $child -is [int]) -or
+                      $provider -le 0 -or $child -le $provider) {
+                $why = 'decision bounds are not positive integers with child > provider'
+            }
+        }
+    }
+    if ($why) {
+        Write-Host "[BLOCKED] TIMEOUT_DECISION_REFUSED: $why" -ForegroundColor Red
+        foreach ($line in @(@($query.Lines) | Select-Object -Last 5)) { Write-Host "        $line" -ForegroundColor Gray }
+        return $null
+    }
+    return [pscustomobject]@{
+        Text = $text; Provider = [long]$provider; Child = [long]$child; Source = [string]$value.source
+        PlanDigest = $planDigest
+    }
 }
 
 function Get-T0ParallelDecision {
@@ -1130,30 +1227,38 @@ if ($PlanBoundExecution) {
         Write-Host "[*] Source: committed range base=$CommittedBase tip=$CommittedTip" -ForegroundColor Cyan
         $executionArgs += @('--committed-base', $CommittedBase, '--committed-tip', $CommittedTip)
     }
-    # BL-147 AP-5 (PL R5). The child's bound: this batch's provider bound as the
-    # store derives it, plus the declared margin, so the executor's own timeout
-    # fires first and writes its BLOCKED receipt. A query that cannot answer
-    # falls back to the largest provider floor plus the margin.
-    $childTimeout = 3600 + $WrapperTimeouts['wrapper:execution_child']
-    $query = Invoke-BoundedChild -FilePath $CanonicalPython -Arguments @(
-        '-m', 'os_devinfra.quality.gate_timing', '--timeout-for',
-        '--plan', $planPath, '--batch', $BatchId, '--gate', $GateName
-    ) -TimeoutSeconds $WrapperTimeouts['wrapper:timeout_query'] -Capture
-    $answered = 0
-    if ((-not $query.TimedOut) -and $query.ExitCode -eq 0 -and
-        [int]::TryParse([string](@($query.Lines) | Select-Object -Last 1), [ref]$answered) -and
-        $answered -gt 0) {
-        $childTimeout = $answered
-    }
-    Write-Host "[*] Running authorized ProviderBatch: $BatchId (bound $childTimeout s)" -ForegroundColor Cyan
-    $child = Invoke-BoundedChild -FilePath $CanonicalPython -Arguments $executionArgs `
-        -TimeoutSeconds $childTimeout
-    # A returned execution child permits diagnostic closure, regardless of verdict.
-    $TimingClosureEligible = $true
-    $ChildExit = $child.ExitCode
-    if ($child.TimedOut) {
-        Write-Host "[BLOCKED] execution child exceeded $childTimeout s; process tree killed" -ForegroundColor Red
+    # E1. ONE timeout decision for this invocation: the provider bound (floor, or
+    # 3 x the slowest comparable PASS) and the child bound = provider bound + the
+    # declared `batch:child_overhead` allowance. This child is bounded by the
+    # child bound; the executor receives the same decision and bounds its
+    # provider by it instead of re-reading history. A query that fails, or
+    # answers anything but one decision for this plan, batch and gate, blocks:
+    # there is no fallback bound.
+    $decision = Get-BatchTimeoutDecision -PlanPath $planPath
+    if ($null -eq $decision) {
+        Write-Host '[BLOCKED] no timeout decision for this batch; nothing was executed' -ForegroundColor Red
         $ChildExit = 2
+    } else {
+        $childTimeout = [long]$decision.Child
+        $DecidedPlanDigest = [string]$decision.PlanDigest
+        $executionArgs += @('--timeout-decision', $decision.Text)
+        $ReceiptBefore = Get-OutputSnapshot $AttestationOutput
+        Write-Host ("[*] Running authorized ProviderBatch: $BatchId (provider bound $($decision.Provider) s, " +
+            "$($decision.Source); child bound $childTimeout s)") -ForegroundColor Cyan
+        $child = Invoke-BoundedChild -FilePath $CanonicalPython -Arguments $executionArgs `
+            -TimeoutSeconds $childTimeout
+        $ChildExit = $child.ExitCode
+        if ($child.TimedOut) {
+            # The outer watchdog, not the provider bound: the executor itself was
+            # killed, so no file at the output path -- one it published before the
+            # kill, or one left by an earlier run -- is reported as this run's.
+            Write-Host "[BLOCKED] execution child exceeded its child bound $childTimeout s; process tree killed, no receipt" -ForegroundColor Red
+            $ChildExit = 2
+            $ExecutorKilled = $true
+        } else {
+            # A returned execution child permits diagnostic closure, regardless of verdict.
+            $TimingClosureEligible = $true
+        }
     }
 } else {
     Write-Host "[*] Running: $Command" -ForegroundColor Cyan
@@ -1212,6 +1317,24 @@ if ($PlanBoundExecution) {
     }
 }
 
+# X-7f F1. A returned executor is credited with a receipt only if it published
+# one for this plan and batch during this invocation. A PASS or FAIL exit without
+# that proof is not a verdict this wrapper can stand behind: it becomes BLOCKED,
+# so a file left at the output path can never stand in for this run's evidence.
+$ReceiptPublished = $false
+if ($PlanBoundExecution -and $TimingClosureEligible -and -not $ExecutorKilled) {
+    $ReceiptPublished = Test-PublishedReceipt
+    if (-not $ReceiptPublished) {
+        if ($AttestationOutput -and (Test-Path -LiteralPath $AttestationOutput -PathType Leaf)) {
+            Write-Host "[*] The file at $AttestationOutput was not published by this invocation; it is not this run's receipt." -ForegroundColor Yellow
+        }
+        if ($ChildExit -in @(0, 1)) {
+            Write-Host "[BLOCKED] execution child exited $ChildExit without publishing a receipt for this batch" -ForegroundColor Red
+            $ChildExit = 2
+        }
+    }
+}
+
 # The exit code keeps its meaning exactly; the block only says out loud what it
 # already meant. A plan-bound child speaks the same codes as this script - 0 pass,
 # 1 red batch, 2 refusal, 3 defect - so the mapping is a translation, not a policy.
@@ -1235,7 +1358,7 @@ if ($PlanBoundExecution) {
 # file is really there - naming a path that was never written would be worse than
 # naming none. PYTEST_ADDOPTS is cleared inside Complete-Run, on every path.
 $ReceiptPath = ''
-if ($PlanBoundExecution -and $AttestationOutput -and (Test-Path -LiteralPath $AttestationOutput -PathType Leaf)) {
+if ($ReceiptPublished) {
     $ReceiptPath = (Resolve-Path -LiteralPath $AttestationOutput).Path
 }
 

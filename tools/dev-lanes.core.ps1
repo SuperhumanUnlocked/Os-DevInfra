@@ -219,9 +219,12 @@ function Set-BoundRunId($state) {
 $DRIVER_TIMEOUTS = [ordered]@{
     'git'             = 120    # local git: rev-parse, switch, merge, commit, branch, write-tree, hook run
     'git-network'     = 300    # fetch, push, ls-remote - a remote that stops answering
-    'python'          = 600    # provenance, dep_surface, fingerprint, T3 plan / assemble / validate
-    'python-t3-batch' = 5400   # one T3 batch: provider bound (3600 s floor) + 900 s margin + slack
+    'python'          = 600    # provenance, dep_surface, fingerprint, timeout query, T3 plan / assemble / validate
 }
+<# E1: a T3 batch child has no fixed row. It is bounded by the child bound of
+   that batch's one timeout decision (execution.BatchTimeoutDecision: provider
+   bound + the declared child allowance), and the executor bounds its provider
+   by the same decision - Invoke-IntegrateBatch passes both. #>
 $GIT_NETWORK_VERBS = @('fetch', 'push', 'ls-remote', 'pull')
 $EXIT_CHILD_TIMEOUT = 124
 <# After the child exits, a grandchild that inherited its pipes can keep them open
@@ -264,11 +267,15 @@ function Stop-ProcessTree([int]$RootId) {
     return $tree.Count
 }
 
-function Write-TimeoutRecovery([string]$Site, [string]$What, [int]$Limit) {
+function Write-TimeoutRecovery([string]$Site, [string]$What, [long]$Limit, [switch]$Decided) {
     <# Phase-safe by construction: nothing here writes the control state. The
        phase is read raw, never through Read-ControlState, because this runs from
        inside other commands and must not be able to end the process itself. #>
-    Write-Bad "TIMEOUT: $What exceeded $Limit s (declared floor '$Site'); its process tree was killed"
+    if ($Decided) {
+        Write-Bad "TIMEOUT: $What exceeded its decided child bound $Limit s ('$Site'); its process tree was killed and no receipt is claimed"
+    } else {
+        Write-Bad "TIMEOUT: $What exceeded $Limit s (declared floor '$Site'); its process tree was killed"
+    }
     $phase = $PHASE_IDLE
     try {
         if ($script:StatePath -and (Test-Path -LiteralPath $script:StatePath)) {
@@ -300,10 +307,20 @@ function Invoke-BoundedProcess {
         [string[]]$Arguments = @(),
         [Parameter(Mandatory = $true)][string]$Site,
         [scriptblock]$OnLine = $null,
-        [string]$Label = ''
+        [string]$Label = '',
+        # E1: a bound decided for this one call (a T3 batch's child bound). Only
+        # a site without a declared row takes one, so no declared floor can be
+        # lowered or raised by a caller.
+        [long]$TimeoutSeconds = 0
     )
-    $limit = [int]$DRIVER_TIMEOUTS[$Site]
-    if ($limit -le 0) { throw "no declared timeout for driver site '$Site'" }
+    $limit = [long]0
+    if ($DRIVER_TIMEOUTS.Contains($Site)) {
+        if ($TimeoutSeconds -gt 0) { throw "driver site '$Site' has a declared timeout; no per-call bound" }
+        $limit = [long]$DRIVER_TIMEOUTS[$Site]
+    } else {
+        $limit = $TimeoutSeconds
+    }
+    if ($limit -le 0) { throw "no declared or decided timeout for driver site '$Site'" }
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = $FilePath
     foreach ($argument in $Arguments) { [void]$info.ArgumentList.Add([string]$argument) }
@@ -368,7 +385,7 @@ function Invoke-BoundedProcess {
         $null = $process.WaitForExit(30000)
         $what = $Label
         if (-not $what) { $what = (@([System.IO.Path]::GetFileName($FilePath)) + $Arguments) -join ' ' }
-        Write-TimeoutRecovery $Site $what $limit
+        Write-TimeoutRecovery $Site $what $limit -Decided:($TimeoutSeconds -gt 0)
         $lines.Add("TIMEOUT: $what exceeded $limit s; process tree killed")
     } else {
         $code = $process.ExitCode
@@ -905,7 +922,7 @@ function Invoke-CanonicalPython {
         Returns the child's exit code and its output; every caller decides what a
         non-zero code means for the step it was running.
     #>
-    param([string[]]$Arguments, [switch]$Quiet, [string]$Site = 'python')
+    param([string[]]$Arguments, [switch]$Quiet, [string]$Site = 'python', [long]$TimeoutSeconds = 0)
     $Arguments = @('-B') + $Arguments
     $py = Resolve-CanonicalPython
     if (-not (Test-Path -LiteralPath $py -PathType Leaf)) {
@@ -946,7 +963,8 @@ function Invoke-CanonicalPython {
         Push-Location -LiteralPath $script:Root
         try {
             $run = Invoke-BoundedProcess -FilePath $py -Arguments $Arguments -Site $Site -OnLine $relay `
-                -Label ('python ' + ((@($Arguments) | Select-Object -First 4) -join ' '))
+                -Label ('python ' + ((@($Arguments) | Select-Object -First 4) -join ' ')) `
+                -TimeoutSeconds $TimeoutSeconds
         } finally { Pop-Location }
     } finally {
         if ($hadBytecodeFlag) { $env:PYTHONDONTWRITEBYTECODE = $oldBytecodeFlag }
@@ -955,7 +973,7 @@ function Invoke-CanonicalPython {
         if ($hadPath) { $env:PYTHONPATH = $previousPath }
         else { Remove-Item Env:\PYTHONPATH -ErrorAction SilentlyContinue }
     }
-    return [pscustomobject]@{ Code = $run.Code; Lines = @($run.Lines) }
+    return [pscustomobject]@{ Code = $run.Code; Lines = @($run.Lines); TimedOut = [bool]$run.TimedOut }
 }
 
 function Get-CandidateFingerprint {

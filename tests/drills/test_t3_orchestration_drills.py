@@ -156,6 +156,9 @@ def test_a_standard_only_plan_runs_start_to_verified_in_one_invocation(standard_
     state = _state(repo)
     assert state["phase"] == "VERIFIED"
     assert not _batches(repo, "elevated") and "ELEVATED_COMMAND=" not in result.stdout
+    # E1: each batch ran on one decision - here the floor, as there is no history.
+    assert ("timeout decision: provider bound 3600 s (floor 3600 s (no comparable history)); "
+            "child bound 4500 s") in result.stdout, result.stdout
     assert _result_block(result) == {
         "RESULT": "PASS", "EXIT_CODE": str(EXIT_OK), "RUN_ID": state["run_id"],
         "RECEIPT_PATH": str(repo.bundle_path()),
@@ -182,6 +185,201 @@ def test_a_standard_only_plan_runs_start_to_verified_in_one_invocation(standard_
     assert "RETURN_SYNC: REQUIRED" in _output(released)
     assert repo.sha(f"refs/heads/{RETURN_BRANCH}") == return_tip
     assert repo.sha(DEFAULT_BRANCH) == merge
+
+
+def _accelerated_timeouts(overhead: float) -> str:
+    return "".join(
+        f'\n_TIMEOUTS["{site}"] = TimeoutRule("{site}", {floor}, {multiplier}, "drill")'
+        for site, floor, multiplier in (
+            ("provider:pytest-family", 1.0, 3.0), ("provider:full_pytest", 1.0, 3.0),
+            ("provider:node_test", 1.0, 3.0), ("provider:powershell_smoke", 1.0, 3.0),
+            ("batch:child_overhead", overhead, 0.0),
+        )
+    ) + "\n"
+
+
+# Where the disposable export hangs its executor: before anything is launched,
+# or after the receipt is published but before the executor exits (X-7f F2).
+_HANGS = {
+    "before-launch": ("os_devinfra/quality/catalog.py", 3.0, (
+        "\n_drill_candidate_catalog = candidate_catalog\n"
+        "def candidate_catalog(required_context, *candidate):\n"
+        "    import sys, time\n"
+        "    if 'execute' in sys.argv:\n"
+        "        time.sleep(120)\n"
+        "    return _drill_candidate_catalog(required_context, *candidate)\n"
+    )),
+    "after-publication": ("os_devinfra/quality/integration.py", 40.0, (
+        "\n_drill_publish_receipt = _publish_receipt\n"
+        "def _publish_receipt(*args, **kwargs):\n"
+        "    import time\n"
+        "    _drill_publish_receipt(*args, **kwargs)\n"
+        "    time.sleep(120)\n"
+    )),
+}
+
+
+def _activate_hanging_export(repo: DrillRepo, tmp_path: Path, hang: str) -> int:
+    """Activate a disposable export whose executor hangs at `hang`; return the
+    child bound its timeout decision will carry."""
+    import shutil
+
+    from os_devinfra import revisions
+    from tests import process_support
+
+    hung_file, overhead, hang_text = _HANGS[hang]
+    source = tmp_path / "accelerated-export"
+    shutil.copytree(process_support._ORCHESTRATION_SOURCE, source)
+    for relative, text in (("os_devinfra/quality/execution.py", _accelerated_timeouts(overhead)),
+                           (hung_file, hang_text)):
+        with (source / relative).open("a", encoding="utf-8") as stream:
+            stream.write(text)
+    env = process_support.fixture_git_env(tmp_path / "git-config")
+    for args in (("add", "-A"), ("-c", "core.hooksPath=NUL", "commit", "-qm", "accelerated drill export")):
+        subprocess.run(["git", "-C", str(source), *args], check=True, capture_output=True, env=env)
+    sha = subprocess.run(["git", "-C", str(source), "rev-parse", "HEAD"], check=True,
+                         capture_output=True, text=True, env=env).stdout.strip()
+    revisions.activate(repo.root, sha, source_root=source, pl=True)
+    return int(1 + overhead)
+
+
+def _verify(repo: DrillRepo):
+    return repo.run_dev_lanes(
+        "verify", "-EvidenceBundlePath", str(repo.base / "payload" / "any-bundle.json"),
+        "-ExecutionOwner", OWNER, "-CanonicalPython", str(repo.root / ".venv/Scripts/python.exe"),
+    )
+
+
+@pytest.mark.parametrize("hang", sorted(_HANGS))
+def test_a_t3_batch_past_its_decided_child_bound_is_killed_and_left_to_rerun(
+    standard_lane: DrillRepo, tmp_path: Path, hang: str,
+) -> None:
+    """E1 at the controller: the executor outlives the child bound of its own
+    decision (tables shrunk to seconds in a disposable export). It is killed
+    with its tree, no receipt is credited, the run stays INTEGRATING, and the
+    batch runs again on `continue` instead of being skipped as done -- also when
+    the executor had already published its receipt before the kill (X-7f F2):
+    that file is set aside, never reused."""
+    repo = standard_lane
+    child_bound = _activate_hanging_export(repo, tmp_path, hang)
+
+    set_aside: list[Path] = []
+    for attempt in (_start(repo), _continue(repo)):
+        text = _output(attempt)
+        assert _result_block(attempt)["RESULT"] == "BLOCKED", text
+        assert ("timeout decision: provider bound 1 s (floor 1 s (no comparable history)); "
+                f"child bound {child_bound} s") in text, text
+        assert f"exceeded its decided child bound {child_bound} s ('python-t3-batch')" in text, text
+        assert "executor killed, no receipt" in text and "Run stays at INTEGRATING" in text
+        assert "already receipted" not in text, "a killed batch was skipped as done"
+        state = _state(repo)
+        assert state["phase"] == "INTEGRATING"
+        # The first batch is killed and the controller stops there: none is credited.
+        failed = [b for b in repo.plan_batches() if b["status"] == "FAIL"]
+        assert len(failed) == 1 and failed[0]["receipt"] == ""
+        assert not any(repo.receipt_path(str(b["id"])).exists() for b in repo.plan_batches())
+        receipt = repo.receipt_path(str(failed[0]["id"]))
+        set_aside = sorted(receipt.parent.glob(receipt.name + ".watchdog-killed-*"))
+        if hang == "after-publication":
+            assert "set aside as" in text, text
+        else:
+            assert not set_aside and "set aside as" not in text
+    # One receipt per killed invocation was published, and each was set aside.
+    assert len(set_aside) == (2 if hang == "after-publication" else 0)
+
+
+def test_a_killed_receipt_that_cannot_be_set_aside_is_refused_not_reused(
+    standard_lane: DrillRepo, tmp_path: Path,
+) -> None:
+    """X-7f F2, failure path: the executor publishes its receipt and hangs; the
+    drill holds that file open, so the controller's move-aside after the
+    watchdog kill fails. The recorded FAIL status then keeps the file out of
+    every consumer: `continue` neither skips the batch as receipted nor
+    overwrites the file, and verify refuses - nothing reuses it."""
+    import time
+
+    from tests.drills.drill_harness import RECEIPT_NAME_PREFIX
+
+    repo = standard_lane
+    child_bound = _activate_hanging_export(repo, tmp_path, "after-publication")
+    argv, env = repo._dev_lanes_invocation(
+        "integrate", "start", "-Branch", TARGET, "-OutputRoot", str(repo.base / "payload"),
+        "-ExecutionOwner", OWNER, "-CanonicalPython", str(repo.root / ".venv/Scripts/python.exe"),
+    )
+    started = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                               cwd=str(repo.root), env=env)
+    payload = repo.base / "payload"
+    holder = None
+    deadline = time.monotonic() + 240
+    try:
+        while holder is None and started.poll() is None and time.monotonic() < deadline:
+            published = [path for path in payload.rglob(RECEIPT_NAME_PREFIX + "*.json")
+                         if not path.name.endswith(".timing.json")] if payload.is_dir() else []
+            if published:
+                # Python's open() shares read/write but not delete: the rename fails.
+                holder = published[0].open("rb")
+            else:
+                time.sleep(0.05)
+        text, _ = started.communicate(timeout=300)
+    finally:
+        if holder is not None:
+            holder.close()
+        if started.poll() is None:
+            started.kill()
+    assert holder is not None, ("the executor never published its receipt", text,
+                                sorted(str(path) for path in payload.rglob("*")))
+    assert f"exceeded its decided child bound {child_bound} s" in text, text
+    assert "could not be set aside" in text, text
+    assert "the file at its receipt path is refused, not reused" in text, text
+    (failed,) = [b for b in repo.plan_batches() if b["status"] == "FAIL"]
+    receipt = repo.receipt_path(str(failed["id"]))
+    assert receipt.is_file(), "the move-aside failed, so the file is still at the path"
+    held_bytes = receipt.read_bytes()
+
+    again = _continue(repo)
+    text = _output(again)
+    assert _result_block(again)["RESULT"] == "BLOCKED", text
+    assert "already receipted" not in text, "the invalidated receipt was consumed"
+    assert "a file already sits at batch" in text and "that file is not its evidence" in text, text
+    assert "executor killed" not in text and "nothing was executed" in text, text
+    assert _state(repo)["phase"] == "INTEGRATING"
+    assert [b["status"] for b in repo.plan_batches() if b["id"] == failed["id"]] == ["FAIL"]
+    assert receipt.read_bytes() == held_bytes and not repo.bundle_path().exists()
+
+    refused = _verify(repo)
+    assert _result_block(refused)["RESULT"] == "BLOCKED", _output(refused)
+    assert "are FAIL; no bundle can verify it" in _output(refused)
+
+
+def test_a_failed_elevated_batch_receipt_is_not_received_by_continue_or_verify(
+    lane: DrillRepo,
+) -> None:
+    """X-7f F2, elevated handoff: the elevated shell recorded its batch FAIL (a
+    watchdog kill whose receipt could not be set aside) and a real receipt sits
+    at the batch's path. The standard shell's `continue` must not receive it,
+    must keep the FAIL, and must hand the batch off again; verify refuses."""
+    started = _start(lane)
+    assert started.returncode == EXIT_OK, _output(started)
+    (elevated,) = _batches(lane, "elevated")
+    lane.elevated_receipt(batch_id=str(elevated["id"]), execution_owner=OWNER,
+                          canonical_python=lane.root / ".venv/Scripts/python.exe")
+    assert lane.receipt_path(str(elevated["id"])).is_file()
+    state_path = lane.control_state_path()
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    for batch in state["integrate"]["batches"]:
+        if batch["id"] == elevated["id"]:
+            batch["status"], batch["receipt"] = "FAIL", ""
+    state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+
+    resumed = _continue(lane)
+    text = _output(resumed)
+    assert [b["status"] for b in _batches(lane, "elevated")] == ["FAIL"], text
+    assert "ELEVATED_COMMAND=" in resumed.stdout, "the FAIL batch is handed off again"
+    assert not lane.bundle_path().exists(), "the FAIL batch's receipt was assembled"
+
+    refused = _verify(lane)
+    assert _result_block(refused)["RESULT"] == "BLOCKED", _output(refused)
+    assert "are FAIL; no bundle can verify it" in _output(refused)
 
 
 # --- (b) the D9 handoff ---------------------------------------------------

@@ -1146,7 +1146,8 @@ def _cli(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--closure", action="store_true")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--plan-build-seconds", type=float)
-    # BL-147 AP-5 (PL R5): the wrapper asks for the execution child's bound.
+    # E1: a parent (lane-exec, dev-lanes) asks for the one timeout decision of
+    # the batch invocation it is about to bound.
     parser.add_argument("--timeout-for", action="store_true")
     parser.add_argument("--plan", type=Path)
     parser.add_argument("--batch")
@@ -1183,9 +1184,19 @@ def _cli(argv: Sequence[str] | None = None) -> int:
         if not (arguments.plan and arguments.batch and arguments.gate):
             print("--timeout-for needs --plan, --batch and --gate", file=sys.stderr)
             return 2
-        from .execution import wrapper_child_timeout
+        # One line on stdout, or a refusal: a parent must never run a batch on a
+        # bound nobody decided, so there is no fallback answer here.
+        from .contracts import EvidencePlan
+        from .execution import _strict_json_file, decide_batch_timeout
+        from .identity import ContractError
 
-        print(f"{wrapper_child_timeout(arguments.plan, arguments.batch, arguments.gate, path=arguments.db):.0f}")
+        try:
+            plan = EvidencePlan.from_dict(_strict_json_file(arguments.plan))
+            decision = decide_batch_timeout(plan, arguments.batch, arguments.gate, path=arguments.db)
+        except (ContractError, OSError, ValueError) as error:
+            print(f"TIMEOUT_DECISION_REFUSED: {error}", file=sys.stderr)
+            return 2
+        print("TIMEOUT_DECISION=" + decision.to_text())
         return 0
     if arguments.report:
         payload: dict[str, Any] = {"schema": SCHEMA_ID, "path": str(arguments.db or "")}

@@ -150,8 +150,16 @@ def _git(root, *args):
     )
 
 
-def make_plan(lane, tmp_path, *, serialized=False, bootstrap_only=False):
-    """Create a real bounded T1 plan for a disposable dirty repository."""
+def make_plan(lane, tmp_path, *, serialized=False, bootstrap_only=False, export_patches=None,
+              oracle_body='    assert True\n'):
+    """Create a real bounded T1 plan for a disposable dirty repository.
+
+    ``export_patches`` maps a path under the disposable dispatch export to text
+    appended to it before the export is installed: the accelerated-timeout cases
+    shrink the export's own table there, never the code under test. Text lands
+    before a module's `if __name__ == "__main__":` guard, so it also applies when
+    the module itself is the `-m` entry point.
+    """
     # BL-147 AP-4 WO-4-C (PL R3). Every `.py` change also selects the
     # consumer-map parity Family, and since BL-168 F168-21 the ENV-registration
     # scan; the mirror carries neither's oracles. A passing stub stands at each
@@ -163,7 +171,7 @@ def make_plan(lane, tmp_path, *, serialized=False, bootstrap_only=False):
     if not bootstrap_only:
         oracle=lane/'os_organism/tests/test_wrapper_dispatch.py'
         oracle.parent.mkdir(parents=True,exist_ok=True)
-        oracle.write_text('def test_dispatch():\n    assert True\n',encoding='utf-8')
+        oracle.write_text('def test_dispatch():\n' + oracle_body,encoding='utf-8')
     (lane / ".gitignore").write_text(
         "__pycache__/\n*.pyc\n.pytest_cache/\n.venv/\n", encoding="utf-8"
     )
@@ -190,6 +198,14 @@ def make_plan(lane, tmp_path, *, serialized=False, bootstrap_only=False):
             stream.write("def representative_catalog(required_context):\n    return EvidenceCatalog(2,(EvidenceFamily.from_dict(_dispatch_family),),(ProviderContext('pytest',required_context),),(),repository_selectors=tuple(RepositorySelector.from_dict(r) for r in _dispatch_rows))\n")
             # BL-182: the execution CLI builds through `candidate_catalog`; replace that entry too.
             stream.write("def candidate_catalog(required_context, *_candidate):\n    return representative_catalog(required_context)\n")
+        for relative, text in (export_patches or {}).items():
+            # Before a module's `-m` entry guard, which never returns.
+            patched=source/relative
+            body=patched.read_text(encoding='utf-8')
+            guard='\nif __name__ == "__main__":'
+            at=body.rfind(guard)
+            body=body+'\n'+text if at<0 else body[:at]+'\n'+text+body[at:]
+            patched.write_text(body,encoding='utf-8',newline='\n')
     install_dispatch_export(lane,source)
     provenance = lane / "os_organism/E3/devtools/provenance.py"
     provenance.write_text(
@@ -1148,6 +1164,9 @@ class TestT0ParallelPolicy:
             assert not output.exists()
         else:
             assert result.returncode == EXIT_OK, result.stdout + result.stderr
+            # E1: no history -> the floor decision, one bound on each side.
+            assert ("(provider bound 3600 s, floor 3600 s (no comparable history); "
+                    "child bound 4500 s)") in result.stdout, result.stdout
             receipt = ExecutionReceipt.from_dict(json.loads(output.read_text(encoding="utf-8")))
             assert receipt.provider_result.passed
             # The real dispatch must still close its own run and receipt sidecars.
@@ -1176,6 +1195,104 @@ class TestT0ParallelPolicy:
             assert [batch["batch_id"] for batch in closure["batches"]] == [receipt.batch_id]
             validate_plan_satisfaction(plan=plan, catalog=wrapper_dispatch_catalog(plan.batches[0].required_context),
                                       receipts=(receipt,), fresh_source_identity=collect_development_changeset(lane, plan.catalog_digest).development_identity)
+
+
+_ACCELERATED_TIMEOUTS = (
+    '_TIMEOUTS["provider:pytest-family"] = TimeoutRule("provider:pytest-family", 1.0, 3.0, "accelerated")\n'
+    '_TIMEOUTS["batch:child_overhead"] = TimeoutRule("batch:child_overhead", 3.0, 0.0, "accelerated")\n'
+)
+_REFUSING_CATALOG = (
+    "def candidate_catalog(required_context, *_candidate):\n"
+    "    import sys\n"
+    "    from .identity import ContractError\n"
+    "    if '--timeout-decision' in sys.argv:\n"
+    "        raise ContractError('drill refusal before receipt publication')\n"
+    "    return representative_catalog(required_context)\n"
+)
+_SLOW_PROVIDER_TIMEOUTS = (
+    '_TIMEOUTS["provider:pytest-family"] = TimeoutRule("provider:pytest-family", 2.0, 3.0, "accelerated")\n'
+    '_TIMEOUTS["batch:child_overhead"] = TimeoutRule("batch:child_overhead", 90.0, 0.0, "accelerated")\n'
+)
+_HANGING_CATALOG = (
+    "def candidate_catalog(required_context, *_candidate):\n"
+    "    import time\n"
+    "    time.sleep(120)\n"
+    "    return representative_catalog(required_context)\n"
+)
+
+
+@pytest.mark.skipif(_ELEVATED, reason="the plan-bound T1 route refuses an elevated runner")
+class TestBatchTimeoutDecision:
+    """E1 at the wrapper boundary: one decision bounds both sides, a failed
+    decision runs nothing, and a killed executor is never credited a receipt."""
+
+    def test_a_batch_without_a_decision_runs_nothing_and_claims_no_receipt(self, lane, tmp_path):
+        plan, plan_path = make_plan(lane, tmp_path)
+        output = tmp_path / "receipt.json"
+        output.write_text("stale receipt of an earlier run\n", encoding="utf-8")
+        result = run_plan_tool(_PWSH, lane, plan_path, "batch:" + "0" * 20, output)
+        assert "TIMEOUT_DECISION_REFUSED" in result.stdout, result.stdout + result.stderr
+        assert "nothing was executed" in result.stdout
+        assert "Running authorized ProviderBatch" not in result.stdout
+        block = result_block(result)
+        assert block["RESULT"] == "BLOCKED" and block["RECEIPT_PATH"] == ""
+        assert output.read_text(encoding="utf-8") == "stale receipt of an earlier run\n"
+
+    def test_a_refusal_before_publication_does_not_claim_the_file_already_there(self, lane, tmp_path):
+        """X-7f F1: the executor returns normally but refuses before publishing; a
+        file left at the output path by an earlier run is not this run's receipt."""
+        plan, plan_path = make_plan(lane, tmp_path, export_patches={
+            "os_devinfra/quality/catalog.py": _REFUSING_CATALOG,
+        })
+        output = tmp_path / "receipt.json"
+        output.write_text("stale receipt of an earlier run\n", encoding="utf-8")
+        result = run_plan_tool(_PWSH, lane, plan_path, plan.batches[0].id, output)
+        text = result.stdout + result.stderr
+        assert "drill refusal before receipt publication" in text, text
+        assert "was not published by this invocation" in text, text
+        block = result_block(result)
+        assert block["RESULT"] == "BLOCKED" and block["RECEIPT_PATH"] == ""
+        assert output.read_text(encoding="utf-8") == "stale receipt of an earlier run\n"
+
+    def test_a_provider_timeout_receipt_replacing_an_old_file_is_claimed(self, lane, tmp_path):
+        """X-7f F1, the legitimate case: the provider hits its decided bound, the
+        executor publishes a BLOCKED receipt over an older file and returns. That
+        receipt is this run's and is named; closure still runs."""
+        plan, plan_path = make_plan(lane, tmp_path, oracle_body="    import time\n    time.sleep(60)\n",
+                                    export_patches={"os_devinfra/quality/execution.py": _SLOW_PROVIDER_TIMEOUTS})
+        output = tmp_path / "receipt.json"
+        output.write_text("stale receipt of an earlier run\n", encoding="utf-8")
+        result = run_plan_tool(_PWSH, lane, plan_path, plan.batches[0].id, output)
+        text = result.stdout + result.stderr
+        assert "(provider bound 2 s, floor 2 s (no comparable history); child bound 92 s)" in text, text
+        block = result_block(result)
+        assert block["RESULT"] == "BLOCKED", text
+        assert Path(block["RECEIPT_PATH"]) == output.resolve(), text
+        from os_devinfra.quality import ExecutionReceipt
+
+        receipt = ExecutionReceipt.from_dict(json.loads(output.read_text(encoding="utf-8")))
+        assert receipt.batch_id == plan.batches[0].id
+        assert "provider timeout after 2 s" in receipt.provider_result.detail
+        sidecar = json.loads(output.with_suffix(".timing.json").read_text(encoding="utf-8"))
+        assert sidecar["run_id"] == block["RUN_ID"], "a returned child keeps its timing closure"
+
+    def test_the_child_bound_kills_a_hung_executor_and_names_no_receipt(self, lane, tmp_path):
+        plan, plan_path = make_plan(lane, tmp_path, export_patches={
+            "os_devinfra/quality/execution.py": _ACCELERATED_TIMEOUTS,
+            "os_devinfra/quality/catalog.py": _HANGING_CATALOG,
+        })
+        output = tmp_path / "receipt.json"
+        output.write_text("stale receipt of an earlier run\n", encoding="utf-8")
+        started = time.monotonic()
+        result = run_plan_tool(_PWSH, lane, plan_path, plan.batches[0].id, output)
+        elapsed = time.monotonic() - started
+        text = result.stdout + result.stderr
+        assert "(provider bound 1 s, floor 1 s (no comparable history); child bound 4 s)" in text, text
+        assert "exceeded its child bound 4 s; process tree killed, no receipt" in text, text
+        block = result_block(result)
+        assert block["RESULT"] == "BLOCKED" and block["RECEIPT_PATH"] == ""
+        assert output.read_text(encoding="utf-8") == "stale receipt of an earlier run\n"
+        assert elapsed < 100, "the hung executor outlived its child bound"
 
 
 # === NoTest is a declaration, and it is guarded only against obvious misuse ===

@@ -940,3 +940,91 @@ class TestT3UsesTheSharedHelpers:
         assert receipt_value.provider_result.outcome is ProviderOutcome.EXECUTION_ERROR
         assert "provider timeout after 2 s" in receipt_value.provider_result.detail
         assert "partial" in output.with_suffix(".output.txt").read_text(encoding="utf-8")
+
+    @staticmethod
+    def _seed_t3_history(plan, batch, wall_seconds):
+        from os_devinfra.quality import execution as execution_module
+        from os_devinfra.quality.gate_timing import BatchTiming, record_batch_unguarded
+
+        record_batch_unguarded(BatchTiming(
+            run_id="run:history", gate="T3", lane_id="1", privilege="standard",
+            serialized=False, batch_id=batch.id, provider=batch.provider,
+            basis=execution_module._batch_basis(plan, batch), plan_digest=plan.plan_digest,
+            catalog_digest=plan.catalog_digest, invocation_identity="history",
+            receipt_digest="history", outcome="PASS", wall_seconds=wall_seconds,
+        ))
+
+    def test_a_t3_batch_is_bounded_by_the_callers_decision_not_by_later_history(
+        self, tmp_path, monkeypatch, capsys,
+    ):
+        """E1: the controller decides once and bounds its child with the decision;
+        history recorded between that decision and the launch must not move the
+        provider bound inside the child away from it."""
+        from os_devinfra.quality import execution as execution_module
+
+        root, _catalog, plan, plan_path = TestProductionBundleCLI.prepare(tmp_path, monkeypatch)
+        batch = plan.batches[0]
+        decision = execution_module.decide_batch_timeout(plan, batch.id, "T3")
+        assert (decision.provider_seconds, decision.child_seconds) == (3600, 4500)
+        self._seed_t3_history(plan, batch, 2000.0)
+        later = execution_module.decide_batch_timeout(plan, batch.id, "T3")
+        assert (later.provider_seconds, later.child_seconds) == (6000, 6900)
+        # The parent's query boundary answers the same >5400 s decision, unclamped.
+        from os_devinfra.quality import gate_timing as gate_timing_module
+
+        assert gate_timing_module._cli([
+            "--timeout-for", "--plan", str(plan_path), "--batch", batch.id, "--gate", "T3",
+        ]) == 0
+        assert capsys.readouterr().out == "TIMEOUT_DECISION=" + later.to_text() + "\n"
+        seen = []
+        real_launch = integration_module.provider_launch
+
+        def launch(*args, **kwargs):
+            seen.append(kwargs["timeout"].seconds)
+            return real_launch(*args, **kwargs)
+
+        monkeypatch.setattr(integration_module, "provider_launch", launch)
+        output = tmp_path / "receipt.json"
+        assert integration_module._cli([
+            "execute", *cli_base(root), "--plan", str(plan_path),
+            "--batch", batch.id, "--powershell", sys.executable,
+            "--output", str(output), "--timeout-decision", decision.to_text(),
+        ]) == 0
+        assert seen == [3600.0]
+
+    @pytest.mark.parametrize("case", [
+        "not-json", "foreign-batch", "other-gate", "below-floor", "child-not-provider-plus-allowance",
+        "extra-field",
+    ])
+    def test_an_invalid_timeout_decision_is_refused_before_anything_runs(
+        self, tmp_path, monkeypatch, capsys, case,
+    ):
+        from os_devinfra.quality import execution as execution_module
+
+        root, _catalog, plan, plan_path = TestProductionBundleCLI.prepare(tmp_path, monkeypatch)
+        batch = plan.batches[0]
+        value = json.loads(execution_module.decide_batch_timeout(plan, batch.id, "T3").to_text())
+        if case == "foreign-batch":
+            value["batch"] = "batch:" + "0" * 20
+        elif case == "other-gate":
+            value["gate"] = "T2"
+        elif case == "below-floor":
+            value.update(provider_seconds=60, child_seconds=60 + execution_module.child_overhead_seconds())
+        elif case == "child-not-provider-plus-allowance":
+            value["child_seconds"] = value["provider_seconds"] + 1
+        elif case == "extra-field":
+            value["fallback"] = True
+        text = "{" if case == "not-json" else json.dumps(value)
+
+        def never(*_args, **_kwargs):
+            raise AssertionError("a provider was launched on a refused decision")
+
+        monkeypatch.setattr(integration_module, "provider_launch", never)
+        output = tmp_path / "receipt.json"
+        assert integration_module._cli([
+            "execute", *cli_base(root), "--plan", str(plan_path),
+            "--batch", batch.id, "--powershell", sys.executable,
+            "--output", str(output), "--timeout-decision", text,
+        ]) == 2
+        assert not output.exists()
+        assert "TIMEOUT_DECISION_INVALID" in capsys.readouterr().err

@@ -301,15 +301,20 @@ Any failure of an abort proof leaves the control state in place and returns `BLO
   |---|---|
   | local `git` | 120 s |
   | network `git` (`fetch`, `push`, `ls-remote`, `pull`) | 300 s |
-  | Python children (provenance, `dep_surface`, fingerprint, T3 plan/assemble/validate) | 600 s |
-  | one T3 batch | 5400 s, fixed |
+  | Python children (provenance, `dep_surface`, fingerprint, timeout query, T3 plan/assemble/validate) | 600 s |
+  | one T3 batch | no fixed row: the `child_seconds` of that batch's timeout decision |
 
-  - **T3 batch versus provider bound.** The executor's provider bound for a T3 pytest batch is max(3600 s, 3 × the slowest comparable PASS wall), with no cap (`execution.provider_timeout`).
-    - The controller's 5400 s covers the whole batch child, not only the provider run. Inside it the child also rebuilds the candidate catalog (including the candidate inventory, about 25–53 s on the Product) and spends time on validation, source probes, state-bracket snapshots, collection and receipt assembly (§5 phases in `docs/quality/FACT_SHEET.md`).
-    - So the provider bound expires first only when it plus that overhead stays below 5400 s; a provider bound below 5400 s alone does not guarantee it.
-    - Above that, the controller's fixed bound kills the batch, and the executor's own timeout and receipt never happen.
+  - **T3 batch versus provider bound (E1).** Before each batch `Invoke-IntegrateBatch` asks the bound export once for the batch's `TIMEOUT_DECISION` (`docs/quality/FACT_SHEET.md` §5 *Timeouts*): provider bound = max(3600 s, 3 × the slowest comparable PASS wall), uncapped; child bound = provider bound + 900 s (`batch:child_overhead`).
+    - The controller bounds the batch child by the child bound (`Invoke-BoundedProcess -TimeoutSeconds`, accepted only for a site without a declared row) and passes the same decision as `--timeout-decision`; the executor bounds its provider by it. So the provider expires first, with its receipt, whatever the history.
+    - A refused or inconsistent decision blocks before launch: nothing runs, the batch keeps its status, the run stays `INTEGRATING`.
+  - **Receipt attribution (X-7f).** Receipts are found by path convention, but a file there is consumed only when the batch's recorded status is not `FAIL` (`Test-ReceiptUsable`). `FAIL` means this controller ran the batch and saw it fail: a non-zero exit, or a watchdog kill.
+    - The status, not the file, decides for every consumer: the standard loop's "already receipted" skip, the standard shell's intake of elevated receipts, `integrate elevated`'s pending list, `Complete-Integration` and `verify`. The last two refuse outright while any batch is `FAIL`. A `FAIL` elevated batch keeps its status when handed off again; it is not reset to `AWAITING_ELEVATED`.
+    - `Invoke-IntegrateBatch` refuses to launch when any file already sits at the batch's receipt path. For a `FAIL` batch it says that file is not its evidence: remove it to re-run the batch, or abort.
+    - After a watchdog kill, a receipt the killed executor had already published is moved aside to `<receipt>.watchdog-killed-<UTC>`, kept for diagnosis and read by nothing. If the move fails, the file stays at the path. The recorded `FAIL` still keeps it out of every consumer, which is an enforced refusal, not an instruction.
+    - An exit 0 that left no receipt is `FAIL`. A later PASS by the controller replaces `FAIL`; no state field was added.
+    - Unchanged: the hand-driven `prepare` path, which runs no batches here and so has none `FAIL`; elevated receipts that are not `FAIL`; recovery; abort; and assemble's candidate-bound validation. A normal non-zero `FAIL` with a receipt still blocks the run, as before. It now blocks at `continue` ("a file already sits…") instead of at assemble.
   - **On expiry** the controller kills the whole process tree and prints `TIMEOUT:` with the phase the run is still in and `status` / `recover resume` as the way on. The timeout path writes no control state. The calling step then fails exactly as for a non-zero exit (exit 124), under its own contract:
-    - a T3 batch is recorded `FAIL` and the run stays `INTEGRATING`;
+    - a T3 batch is recorded `FAIL` with no receipt, and the run stays `INTEGRATING`. The message says the decided child bound was exceeded. A receipt published before the kill is moved aside (above), so `continue` runs the batch again. If the move failed, `continue` refuses instead (above);
     - a failed push leaves its pending state (§4);
     - a failed park fetch leaves `PARKING`;
     - only steps that close on failure (`assign`'s `switch -c`, the retire lease) close the run `ABORTED`.

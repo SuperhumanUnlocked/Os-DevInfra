@@ -50,6 +50,7 @@ from .execution import (
     ProviderRun,
     TimeoutDecision,
     _BatchProgress,
+    accept_batch_timeout,
     _batch_basis,
     _batch_identity,
     _publish_receipt,
@@ -1159,6 +1160,8 @@ def _cli(argv: Sequence[str] | None = None) -> int:
     execution.add_argument("--batch", required=True)
     execution.add_argument("--powershell", required=True, type=Path)
     execution.add_argument("--output", required=True, type=Path)
+    # E1: the controller's one timeout decision for this batch invocation.
+    execution.add_argument("--timeout-decision")
     assembly = subparsers.choices["assemble"]
     assembly.add_argument("--plan", required=True, type=Path)
     assembly.add_argument("--receipt", action="append", default=[], type=Path)
@@ -1249,6 +1252,16 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             if actual_tool != (plan.tool_revision, plan.export_content_identity):
                 raise ContractError("EXECUTED_EXPORT_MISMATCH: T3 operation/plan identity")
             _require_locked_plan(root, plan, live_candidate, policy)
+            decided = None
+            if arguments.timeout_decision is not None:
+                decided_batch = next(
+                    (item for item in plan.batches if item.id == arguments.batch), None,
+                )
+                if decided_batch is None:
+                    raise ContractError(f"batch {arguments.batch!r} is not authorized by the T3 plan")
+                decided = accept_batch_timeout(
+                    arguments.timeout_decision, plan, decided_batch, GateLevel.T3,
+                )
             receipt = execute_integration_batch(
                 plan=plan,
                 catalog=catalog,
@@ -1267,6 +1280,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
                 run_id=run_id,
                 receipt_output=arguments.output,
                 started_utc=started_utc,
+                provider_timeout_override=decided,
             )
             _publish_receipt(arguments.output, receipt, plan, root, catalog=catalog)
             retire_t3_basetemp(plan, receipt)

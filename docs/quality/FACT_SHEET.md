@@ -475,8 +475,14 @@ A runtime skip inside a member that also ran is admitted. The rule is deliberate
   | `pytest` family, `full_pytest` | floor 3600 s, or 3 × the slowest comparable PASS wall if larger |
   | `node_test`, PowerShell smoke | floor 600 s, same history rule |
   | `git`, world-interpreter probe | 120 s |
-  | `wrapper:*` rows | restated in `tools/lane-exec.ps1` (`$WrapperTimeouts`, parity asserted by a test) |
-  | wrapper execution child | the batch's provider bound + 900 s (`gate_timing --timeout-for`) |
+  | `wrapper:*` rows | restated by hand in `tools/lane-exec.ps1` (`$WrapperTimeouts`; no test compares them) |
+  | `batch:child_overhead` | 900 s: the whole-child allowance beyond the provider run |
+
+  - **One decision per batch invocation** (`execution.BatchTimeoutDecision`, E1). The parent (lane-exec for T1/T2, `dev-lanes` for T3) asks `gate_timing --timeout-for --plan --batch --gate` once, before launch, and gets one line `TIMEOUT_DECISION=<canonical JSON>`: plan digest, batch, gate, `provider_seconds` (the provider bound above, rounded up, uncapped), `child_seconds` = provider + `batch:child_overhead`, and the source. The allowance covers interpreter start, catalog construction (candidate inventory, about 25–53 s on the Product), validation, source probes, state brackets, collection and receipt publication.
+  - The parent bounds the executor child by `child_seconds` and passes the same JSON as `--timeout-decision`. The executor accepts it only if it names this plan, batch and gate, has exactly the declared fields, does not undercut the provider floor and keeps the declared allowance (`accept_batch_timeout`; else `TIMEOUT_DECISION_INVALID`, nothing runs). It then bounds the provider by `provider_seconds` and does not re-read history, so a PASS recorded between decision and launch cannot move either side. A standalone executor run without the argument decides for itself.
+  - No comparable history is a valid answer: the floor. A query that times out, exits non-zero, prints no or several decision lines, or names another plan, batch or gate refuses (`TIMEOUT_DECISION_REFUSED`, exit 2) and the parent runs nothing. There is no fallback bound.
+  - **Two expiries.** Provider expiry happens inside the executor: process tree killed, `EXECUTION_ERROR` receipt, BLOCKED (below). Child-bound expiry is the parent's watchdog killing the executor's tree. No receipt is claimed then, and lane-exec reports an empty `RECEIPT_PATH`.
+  - **Receipt attribution (lane-exec).** A receipt is this invocation's only if it was published during it. lane-exec snapshots the output path (length and SHA-256) before launch. After a normal return it names the file only if the bytes changed and the receipt's `batch_id` and `plan_digest` match this batch's decision. A refusal before publication therefore never claims a file an earlier run left there, and the wrapper says so. A PASS or FAIL exit without that proof becomes BLOCKED. A provider-timeout receipt published over an older file is claimed as before, and diagnostic closure is unchanged.
 
   - *Comparable* = same gate, provider, catalog digest **and basis** (member set), PASS only (`gate_timing.comparable_walls`).
   - Expiry kills the whole process tree (`execution._ProcessTree`: a Job Object on Windows, `taskkill /T /F` as fallback) and keeps the partial output.
@@ -497,7 +503,7 @@ A runtime skip inside a member that also ran is admitted. The rule is deliberate
 - **Closure.** `gate_timing --close --sidecar …` writes `<receipt>.closure.json` and prints it; `gate_timing --closure --sidecar …` builds one over a plan's batches.
   - Schema `gepetto-gate-closure-v1`, built from each batch's `<receipt>.timing.json` (`gepetto-gate-timing-sidecar-v2`).
   - Per batch: `plan_us`/`actual_us`/`gate_us`, the measured phases and `unmeasured_us`. Family and domain rows carry `allocated_us` and `share_bp`, basis points of attributed node work summing to exactly 10 000 (largest remainder).
-  - Written at the close of a **development** gate by `tools\lane-exec.ps1`, only after the provider child returns (any result). Early admission refusals print the gate total and verdict without it. A closure failure never changes the verdict.
+  - Written at the close of a **development** gate by `tools\lane-exec.ps1`, only after the execution child returns on its own (any result); a child killed at its child bound gets none. Early admission refusals print the gate total and verdict without it. A closure failure never changes the verdict.
   - A T3 batch writes receipt, output and timing sidecar, but no closure.
 
 **Canonical bytes.** Every digest and written payload goes through `identity.canonical_json`: sorted keys, no NaN, no whitespace, and **floats refused**. Digests are domain-separated. `digest_content` hashes exact bytes, so LF and CRLF are different identities.

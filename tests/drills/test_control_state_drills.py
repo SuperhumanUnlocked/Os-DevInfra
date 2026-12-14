@@ -521,10 +521,9 @@ def test_a_hung_child_is_killed_with_its_tree_and_the_run_keeps_its_phase(
     from tests.drills.drill_harness import LANE_ROOT, PWSH, process_gone
 
     table = _driver_timeouts()
-    assert set(table) == {"git", "git-network", "python", "python-t3-batch"}
+    # E1: a T3 batch has no fixed row; its bound is the batch's decided child bound.
+    assert set(table) == {"git", "git-network", "python"}
     assert all(value > 0 for value in table.values())
-    # The driver's bound must leave room for the provider's own 3600 s floor.
-    assert table["python-t3-batch"] > 3600
     assert table["git-network"] >= table["git"]
 
     lane.write_integrate_state(branch=TARGET, return_branch=RETURN_BRANCH, phase="VERIFIED")
@@ -532,6 +531,7 @@ def test_a_hung_child_is_killed_with_its_tree_and_the_run_keeps_its_phase(
     script = lane.base / "hung.py"
     script.write_text(_HUNG_CHILD, encoding="utf-8")
     marker = lane.base / "grandchild.pid"
+    decided_marker = lane.base / "decided-grandchild.pid"
     tools = (LANE_ROOT / "tools").as_posix()
     command = "; ".join([
         "Set-StrictMode -Version 2.0",
@@ -547,6 +547,13 @@ def test_a_hung_child_is_killed_with_its_tree_and_the_run_keeps_its_phase(
          f"-Arguments @('{script.as_posix()}', '{marker.as_posix()}') -Site 'python' -Label 'drill child'"),
         "Write-Host \"CODE=$($run.Code) TIMEDOUT=$($run.TimedOut)\"",
         "Write-Host (\"LINES=\" + ($run.Lines -join '|'))",
+        # E1: the same runner on a decided bound, and a declared floor no caller may move.
+        (f"$decided = Invoke-BoundedProcess -FilePath '{Path(sys.executable).as_posix()}' "
+         f"-Arguments @('{script.as_posix()}', '{decided_marker.as_posix()}') -Site 'python-t3-batch' "
+         "-Label 'drill batch' -TimeoutSeconds 2"),
+        "Write-Host \"DECIDED=$($decided.Code) TIMEDOUT=$($decided.TimedOut)\"",
+        ("try { $null = Invoke-BoundedProcess -FilePath 'x' -Site 'python' -TimeoutSeconds 9999; "
+         "Write-Host 'MOVED' } catch { Write-Host \"REFUSED=$($_.Exception.Message)\" }"),
     ])
     result = subprocess.run(
         [str(PWSH), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
@@ -562,5 +569,13 @@ def test_a_hung_child_is_killed_with_its_tree_and_the_run_keeps_its_phase(
     assert f"recover resume -RepoRoot '{lane.root.as_posix()}'" in text.replace("\\", "/")
     assert lane.control_state_path().read_bytes() == state_before, "the timeout path never writes the run"
 
-    pid = int(marker.read_text(encoding="utf-8"))
-    assert process_gone(pid), f"grandchild {pid} survived the tree kill"
+    assert "DECIDED=124 TIMEDOUT=True" in text, text
+    assert ("TIMEOUT: drill batch exceeded its decided child bound 2 s ('python-t3-batch'); "
+            "its process tree was killed and no receipt is claimed") in text
+    assert "REFUSED=driver site 'python' has a declared timeout; no per-call bound" in text
+    assert "MOVED" not in text
+    assert lane.control_state_path().read_bytes() == state_before, "the timeout path never writes the run"
+
+    for recorded in (marker, decided_marker):
+        pid = int(recorded.read_text(encoding="utf-8"))
+        assert process_gone(pid), f"grandchild {pid} survived the tree kill"

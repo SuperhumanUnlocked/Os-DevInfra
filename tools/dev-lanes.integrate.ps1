@@ -354,6 +354,16 @@ function Cmd-Verify {
         Write-Host ("  [BLOCK] " + ('control state does not carry the mandatory production T3 policy')) -ForegroundColor Red
         return $EXIT_ILLEGAL
     }
+    <# X-7f F2: a batch this controller ran and recorded FAIL has no evidence in
+       this run, whatever file sits at its receipt path, so no bundle proves the
+       candidate. The hand-driven path never runs batches here, so it never has
+       a FAIL batch and is unchanged. #>
+    $failed = @(Get-FailedBatchIds $state)
+    if ($failed.Count -gt 0) {
+        Write-Host ("  [BLOCK] " + ("$($failed.Count) batch(es) of this run are FAIL; no bundle can verify it")) -ForegroundColor Red
+        foreach ($id in $failed) { Write-Host "        $id" -ForegroundColor Cyan }
+        return $EXIT_BLOCKED
+    }
     <# The owner is a RECORDED fact of the run, so verify asks for it only when
        the run never wrote one - a state an older build opened, or one this build
        did not open at all. An explicitly given owner still wins, and still has to
@@ -808,6 +818,120 @@ function Write-ElevatedHandoff($state, $pending) {
     }
 }
 
+function Test-ReceiptUsable($state, $batch) {
+    <#
+        X-7f F2. Whether the file at a batch's receipt path may be consumed as that
+        batch's evidence: it must be there, and the batch must not be FAIL. A FAIL
+        batch is one this controller ran and saw fail - a non-zero exit, or a
+        watchdog kill whose published receipt could not be set aside - so the
+        recorded status, not the file's presence, decides. Every consumer goes
+        through here: the standard loop, the elevated receipt intake, `integrate
+        elevated`, Complete-Integration and verify. Nothing new is recorded: the
+        status field already says FAIL, and a later PASS by this controller
+        replaces it.
+    #>
+    $receipt = Get-BatchReceiptPath $state $batch
+    if (-not $receipt -or -not (Test-Path -LiteralPath $receipt -PathType Leaf)) { return $false }
+    return ((Get-BatchField $batch 'status') -cne $BATCH_FAIL)
+}
+
+function Get-FailedBatchIds($state) {
+    $payload = Get-StatePayload $state
+    if ($null -eq $payload -or $null -eq $payload.PSObject.Properties['batches']) { return @() }
+    return @(@($payload.batches) | Where-Object { (Get-BatchField $_ 'status') -ceq $BATCH_FAIL } |
+             ForEach-Object { Get-BatchField $_ 'id' })
+}
+
+function Get-ReceiptSnapshot([string]$Path) {
+    <# X-7f F2. The bytes at a receipt path as '<length>:<sha256>', or '' when no
+       file is there. #>
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+    $item = Get-Item -LiteralPath $Path
+    return ('{0}:{1}' -f $item.Length, (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash)
+}
+
+function Remove-KilledBatchReceipt([string]$Receipt, [string]$Before) {
+    <#
+        X-7f F2. The watchdog killed the executor, possibly after it had published
+        its receipt and before it exited. Such a file is not evidence of a batch
+        that completed under the controller's bound, and the receipt path is the
+        only thing the orchestration loops and Complete-Integration look at - left
+        in place, the next `continue` would skip the batch as "already receipted".
+        So a file this invocation produced is set aside, beside the receipt, under
+        a name no loop reads; it is kept for diagnosis, never deleted. Returns
+        $false only when such a file exists and could not be set aside.
+    #>
+    $after = Get-ReceiptSnapshot $Receipt
+    if (-not $after -or $after -ceq $Before) { return $true }
+    $aside = $Receipt + '.watchdog-killed-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
+    try {
+        [System.IO.File]::Move($Receipt, $aside)
+    } catch {
+        Write-Host ("  [BLOCK] " + ("the killed executor's receipt could not be set aside: $($_.Exception.Message)")) -ForegroundColor Red
+        Write-Host "        $Receipt is NOT evidence of this batch. The batch stays FAIL, and continue," -ForegroundColor Red
+        Write-Host "        elevated, assembly and verify refuse it until the file is removed or the run is aborted." -ForegroundColor Red
+        return $false
+    }
+    Write-Host ("  [*] " + ("receipt published before the kill set aside as $aside; it is not this batch's evidence")) -ForegroundColor Yellow
+    return $true
+}
+
+function Get-BatchTimeoutDecision($state, $batch) {
+    <#
+        E1. The ONE timeout decision of this batch invocation, from the bound
+        export's gate_timing. It must be exactly one TIMEOUT_DECISION= line naming
+        this run's plan digest, this batch and T3, with a positive provider bound
+        below the child bound. Returns Text (handed to the T3 CLI unchanged, which
+        validates it again) and Child, or $null after printing why. A query that
+        cannot answer never falls back to a fixed bound: nothing runs.
+    #>
+    $payload = Get-StatePayload $state
+    $id = Get-BatchField $batch 'id'
+    $planPath = [string]$payload.plan.path
+    $query = Invoke-CanonicalPython @(
+        '-m', 'os_devinfra.quality.gate_timing', '--timeout-for',
+        '--plan', $planPath, '--batch', $id, '--gate', 'T3'
+    ) -Quiet
+    $why = ''
+    $value = $null
+    $text = ''
+    $answers = @(@($query.Lines) | Where-Object { ([string]$_).StartsWith('TIMEOUT_DECISION=') })
+    if ($query.Code -ne 0) {
+        $why = "query exit $($query.Code)"
+    } elseif ($answers.Count -ne 1) {
+        $why = "expected one TIMEOUT_DECISION line, got $($answers.Count)"
+    } else {
+        $text = ([string]$answers[0]).Substring('TIMEOUT_DECISION='.Length)
+        $planDigest = ''
+        try {
+            $value = $text | ConvertFrom-Json -ErrorAction Stop
+            $planDigest = [string]((Get-Content -LiteralPath $planPath -Raw | ConvertFrom-Json -ErrorAction Stop).plan_digest)
+        } catch {
+            $why = "unreadable decision or plan: $($_.Exception.Message)"
+            $value = $null
+        }
+        if ($null -ne $value) {
+            $provider = $value.provider_seconds
+            $child = $value.child_seconds
+            if ([string]$value.batch -cne $id -or [string]$value.gate -cne 'T3' -or
+                [string]$value.plan_digest -cne $planDigest) {
+                $why = 'decision names another plan, batch or gate'
+            } elseif (-not ($provider -is [long] -or $provider -is [int]) -or
+                      -not ($child -is [long] -or $child -is [int]) -or
+                      $provider -le 0 -or $child -le $provider) {
+                $why = 'decision bounds are not positive integers with child > provider'
+            }
+        }
+    }
+    if ($why) {
+        Write-Host ("  [BLOCK] " + ("TIMEOUT_DECISION_REFUSED for batch ${id}: $why; nothing was executed")) -ForegroundColor Red
+        foreach ($line in @(@($query.Lines) | Select-Object -Last 5)) { Write-Host "        $line" -ForegroundColor Gray }
+        return $null
+    }
+    Write-Host ("  [OK] " + ("timeout decision: provider bound $($value.provider_seconds) s ($($value.source)); child bound $($value.child_seconds) s")) -ForegroundColor Green
+    return [pscustomobject]@{ Text = $text; Child = [long]$value.child_seconds }
+}
+
 function Invoke-IntegrateBatch($state, $batch) {
     <# One authorized batch, through the unchanged T3 CLI. Every argument comes
        from the run; the only value this function contributes is the executable of
@@ -831,6 +955,24 @@ function Invoke-IntegrateBatch($state, $batch) {
         return $false
     }
     Write-Step ("execute {0} ({1}, {2})" -f $id, (Get-BatchField $batch 'provider'), (Get-BatchField $batch 'privilege'))
+    <# E1: decided before the launch and used on both sides - this child is
+       bounded by the decision's child bound, the provider inside it by the same
+       decision's provider bound. A refusal leaves the batch as it was: nothing
+       ran, so there is nothing to record as FAIL. #>
+    $decision = Get-BatchTimeoutDecision $state $batch
+    if ($null -eq $decision) { return $false }
+    <# X-7f F2: both loops execute only a batch with no file at its receipt path,
+       so whatever is there after the launch was produced by this invocation. A
+       file that is already there is not overwritten on trust: nothing runs. #>
+    $before = Get-ReceiptSnapshot $receipt
+    if ($before) {
+        Write-Host ("  [BLOCK] " + ("a file already sits at batch ${id}'s receipt path; nothing was executed")) -ForegroundColor Red
+        Write-Host "        $receipt" -ForegroundColor Cyan
+        if ((Get-BatchField $batch 'status') -ceq $BATCH_FAIL) {
+            Write-Host "        batch $id is FAIL: that file is not its evidence. Remove it to re-run the batch, or abort." -ForegroundColor Cyan
+        }
+        return $false
+    }
     $run = Invoke-CanonicalPython @(
         '-c', $INTEGRATION_ENTRY, '--run-id', [string]$state.run_id, 'execute',
         '--repo-root', $script:Root,
@@ -840,12 +982,33 @@ function Invoke-IntegrateBatch($state, $batch) {
         '--plan', ([string]$payload.plan.path),
         '--batch', $id,
         '--powershell', $shell,
-        '--output', $receipt
-    ) -Site 'python-t3-batch'
+        '--output', $receipt,
+        '--timeout-decision', $decision.Text
+    ) -Site 'python-t3-batch' -TimeoutSeconds $decision.Child
+    if ($run.TimedOut) {
+        <# The outer watchdog killed the executor: no receipt is claimed, and one
+           it published before the kill is set aside, so the batch is FAIL with
+           no receipt and runs again on the next continuation; the run stays
+           INTEGRATING. #>
+        Set-BatchField $batch 'status' $BATCH_FAIL
+        Set-BatchField $batch 'receipt' ''
+        Write-Host ("  [BLOCK] " + ("T3 batch $id exceeded its child bound $($decision.Child) s; executor killed, no receipt")) -ForegroundColor Red
+        if (-not (Remove-KilledBatchReceipt $receipt $before)) {
+            Write-Host ("  [BLOCK] " + ("batch $id is FAIL; the file at its receipt path is refused, not reused")) -ForegroundColor Red
+        }
+        return $false
+    }
     if ($run.Code -ne 0) {
         Set-BatchField $batch 'status' $BATCH_FAIL
         Set-BatchField $batch 'receipt' ''
         Write-Host ("  [BLOCK] " + ("T3 batch $id did not PASS (exit $($run.Code))")) -ForegroundColor Red
+        return $false
+    }
+    if (-not (Get-ReceiptSnapshot $receipt)) {
+        # X-7f F2: an exit 0 is credited only with the receipt it published.
+        Set-BatchField $batch 'status' $BATCH_FAIL
+        Set-BatchField $batch 'receipt' ''
+        Write-Host ("  [BLOCK] " + ("T3 batch $id exited 0 without publishing its receipt")) -ForegroundColor Red
         return $false
     }
     Set-BatchField $batch 'status' $BATCH_PASS
@@ -869,11 +1032,17 @@ function Complete-Integration($state) {
         sitting in the right place.
     #>
     $payload = Get-StatePayload $state
+    $failed = @(Get-FailedBatchIds $state)
+    if ($failed.Count -gt 0) {
+        Write-Host ("  [BLOCK] " + ("$($failed.Count) batch(es) of this run are FAIL; their receipt paths are not assembled")) -ForegroundColor Red
+        foreach ($id in $failed) { Write-Host "        $id" -ForegroundColor Cyan }
+        return $EXIT_BLOCKED
+    }
     $receipts = @()
     $missing = @()
     foreach ($batch in @($payload.batches)) {
         $receipt = Get-BatchReceiptPath $state $batch
-        if (-not $receipt -or -not (Test-Path -LiteralPath $receipt -PathType Leaf)) {
+        if (-not (Test-ReceiptUsable $state $batch)) {
             $missing += (Get-BatchField $batch 'id')
             continue
         }
@@ -940,8 +1109,7 @@ function Invoke-IntegrateOrchestration($state) {
     Write-Step "run the batches this shell is authorized for ($($batches.Count) in the plan)"
     foreach ($batch in $batches) {
         if ((Get-BatchField $batch 'privilege') -cne $PRIVILEGE_STANDARD) { continue }
-        $receipt = Get-BatchReceiptPath $state $batch
-        if ($receipt -and (Test-Path -LiteralPath $receipt -PathType Leaf)) {
+        if (Test-ReceiptUsable $state $batch) {
             Write-Host ("  [OK] " + ("batch $(Get-BatchField $batch 'id') already receipted by this run")) -ForegroundColor Green
             continue
         }
@@ -960,14 +1128,18 @@ function Invoke-IntegrateOrchestration($state) {
     foreach ($batch in $batches) {
         if ((Get-BatchField $batch 'privilege') -ceq $PRIVILEGE_STANDARD) { continue }
         $receipt = Get-BatchReceiptPath $state $batch
-        if ($receipt -and (Test-Path -LiteralPath $receipt -PathType Leaf)) {
+        if (Test-ReceiptUsable $state $batch) {
             if ((Get-BatchField $batch 'status') -cne $BATCH_PASS) {
                 Set-BatchField $batch 'status' $BATCH_RECEIVED
                 Set-BatchField $batch 'receipt' $receipt
             }
             continue
         }
-        Set-BatchField $batch 'status' $BATCH_AWAITING
+        # X-7f F2: a FAIL elevated batch is handed off again and KEEPS its FAIL
+        # status - reset to AWAITING, a file left at its path would be received.
+        if ((Get-BatchField $batch 'status') -cne $BATCH_FAIL) {
+            Set-BatchField $batch 'status' $BATCH_AWAITING
+        }
         $pending += $batch
     }
 
@@ -1060,8 +1232,7 @@ function Cmd-IntegrateElevated {
     $pending = @()
     foreach ($batch in @($payload.batches)) {
         if ((Get-BatchField $batch 'privilege') -cne $PRIVILEGE_ELEVATED) { continue }
-        $receipt = Get-BatchReceiptPath $state $batch
-        if ($receipt -and (Test-Path -LiteralPath $receipt -PathType Leaf)) { continue }
+        if (Test-ReceiptUsable $state $batch) { continue }
         $pending += $batch
     }
     if ($pending.Count -eq 0) {

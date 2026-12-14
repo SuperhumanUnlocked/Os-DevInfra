@@ -1373,14 +1373,17 @@ def block_on_state_drift(
 # --- BL-147 AP-5 (PL R5): bounded provider runs -----------------------------
 #
 # Every provider run, git call and wrapper child has a timeout. The values live
-# in ONE table; `tools/lane-exec.ps1` restates the wrapper rows and
-# `test_quality_execution.py` asserts the two agree. A provider bound is
+# in ONE table; `tools/lane-exec.ps1` restates the `wrapper:*` rows by hand,
+# because it runs before any interpreter is proven. A provider bound is
 # max(floor, multiplier x the slowest comparable PASS wall in the store), so a
 # batch that got slower is not killed for it, and a batch with no history gets
-# the floor. Expiry kills the WHOLE process tree -- on Windows a Job Object,
-# because `subprocess.run(timeout=)` kills only the direct child and then blocks
-# again on pipes still held by xdist workers -- keeps the partial output, and
-# ends the batch BLOCKED (exit 2) with the reason in the receipt.
+# the floor. A parent that bounds a batch child (lane-exec, the dev-lanes
+# controller) takes ONE `BatchTimeoutDecision` per invocation and hands the
+# same decision to the executor, so the two bounds cannot drift apart. Expiry
+# kills the WHOLE process tree -- on Windows a Job Object, because
+# `subprocess.run(timeout=)` kills only the direct child and then blocks again
+# on pipes still held by xdist workers -- keeps the partial output, and ends the
+# batch BLOCKED (exit 2) with the reason in the receipt.
 
 
 @dataclass(frozen=True, slots=True)
@@ -1402,9 +1405,11 @@ TIMEOUT_TABLE: tuple[TimeoutRule, ...] = (
     TimeoutRule("world_interpreter", 120.0, 0.0, "world interpreter version probe"),
     TimeoutRule("wrapper:provenance", 300.0, 0.0, "lane-exec provenance child"),
     TimeoutRule("wrapper:shell_probe", 60.0, 0.0, "lane-exec pwsh version probe"),
-    TimeoutRule("wrapper:timeout_query", 120.0, 0.0, "lane-exec asks for the child bound"),
-    TimeoutRule("wrapper:execution_child", 900.0, 1.0,
-                "provider bound + this floor as margin (probes, bracket, receipt)"),
+    TimeoutRule("wrapper:timeout_query", 120.0, 0.0, "a parent asks for the batch timeout decision"),
+    TimeoutRule("batch:child_overhead", 900.0, 0.0,
+                "whole-child allowance beyond the provider run: interpreter start, "
+                "catalog construction (candidate inventory), plan validation, source "
+                "probes, state-bracket snapshots, collection, receipt publication"),
     TimeoutRule("wrapper:close", 120.0, 0.0, "lane-exec gate close (store + closure)"),
     TimeoutRule("wrapper:command", 3600.0, 0.0, "lane-exec T0 / NoTest caller command"),
 )
@@ -1462,17 +1467,134 @@ def provider_timeout(
     )
 
 
-def wrapper_child_timeout(
-    plan_path: Path, batch_id: str, gate: str, *, path: Path | None = None,
-) -> float:
-    """The wrapper's bound for its execution child: the provider bound plus the
-    declared margin, so the executor's own timeout always fires first."""
-    plan = EvidencePlan.from_dict(_strict_json_file(Path(plan_path)))
+TIMEOUT_DECISION_KIND = "batch-timeout-decision/1"
+_TIMEOUT_DECISION_FIELDS = (
+    "kind", "plan_digest", "batch", "gate", "provider_seconds", "child_seconds", "source",
+)
+_TIMEOUT_DECISION_SOURCE_MAX = 200
+
+
+def child_overhead_seconds() -> int:
+    return int(timeout_rule("batch:child_overhead").floor_seconds)
+
+
+@dataclass(frozen=True, slots=True)
+class BatchTimeoutDecision:
+    """The one timeout decision of one batch invocation (E1).
+
+    The parent bounds the whole executor child by `child_seconds`; the executor
+    bounds the provider run by `provider_seconds` from the SAME decision instead
+    of re-reading the store, so history recorded between the two reads cannot
+    move one bound without the other. `child_seconds - provider_seconds` is the
+    declared `batch:child_overhead` allowance. A decision is a bound only: it
+    authorizes nothing, and the executor's plan, candidate, export, batch and
+    context checks are unchanged.
+    """
+
+    plan_digest: str
+    batch_id: str
+    gate: str
+    provider_seconds: int
+    child_seconds: int
+    source: str
+
+    def to_text(self) -> str:
+        return canonical_json({
+            "kind": TIMEOUT_DECISION_KIND,
+            "plan_digest": self.plan_digest,
+            "batch": self.batch_id,
+            "gate": self.gate,
+            "provider_seconds": self.provider_seconds,
+            "child_seconds": self.child_seconds,
+            "source": self.source,
+        }).decode("ascii")
+
+    @property
+    def provider(self) -> TimeoutDecision:
+        return TimeoutDecision(
+            float(self.provider_seconds), f"{self.source}; decided once for this invocation"
+        )
+
+
+def _decision_gate(gate: GateLevel | str) -> str:
+    return gate.value if isinstance(gate, GateLevel) else str(gate)
+
+
+def decide_batch_timeout(
+    plan: EvidencePlan, batch_id: str, gate: GateLevel | str, *, path: Path | None = None,
+) -> BatchTimeoutDecision:
+    """Decide the provider and whole-child bound of one batch invocation.
+
+    No comparable history is a valid decision (the floor). A batch the plan does
+    not authorize, or a gate the plan was not made for, is refused: there is no
+    fallback bound for an invocation that cannot run.
+    """
+    gate_value = _decision_gate(gate)
+    if gate_value != plan.requested_gate.value:
+        raise ContractError(
+            f"TIMEOUT_DECISION_REFUSED: gate {gate_value} does not match the plan gate "
+            f"{plan.requested_gate.value}"
+        )
     batch = next((item for item in plan.batches if item.id == batch_id), None)
-    margin = timeout_rule("wrapper:execution_child").floor_seconds
     if batch is None:
-        return timeout_rule("provider:full_pytest").floor_seconds + margin
-    return provider_timeout(plan, batch, gate, path=path).seconds + margin
+        raise ContractError(f"TIMEOUT_DECISION_REFUSED: batch {batch_id!r} is not in the plan")
+    decision = provider_timeout(plan, batch, gate_value, path=path)
+    provider_seconds = int(-(-decision.seconds // 1))
+    return BatchTimeoutDecision(
+        plan_digest=plan.plan_digest,
+        batch_id=batch.id,
+        gate=gate_value,
+        provider_seconds=provider_seconds,
+        child_seconds=provider_seconds + child_overhead_seconds(),
+        source=decision.source[:_TIMEOUT_DECISION_SOURCE_MAX],
+    )
+
+
+def accept_batch_timeout(
+    text: str, plan: EvidencePlan, batch: ProviderBatch, gate: GateLevel | str,
+) -> TimeoutDecision:
+    """The provider bound of a parent's decision, or a refusal before anything runs.
+
+    The decision must name this plan, batch and gate, keep the provider floor of
+    the batch's provider, and carry exactly the declared child allowance -- so a
+    stale, foreign or hand-made decision cannot lower a bound or desynchronize
+    the parent's watchdog from the provider bound it was derived with.
+    """
+    def refuse(reason: str) -> ContractError:
+        return ContractError("TIMEOUT_DECISION_INVALID: " + reason)
+
+    try:
+        value = parse_contract_json(text)
+    except (ContractError, ValueError) as error:
+        raise refuse(f"not a JSON decision ({error})") from error
+    if not isinstance(value, Mapping) or set(value) != set(_TIMEOUT_DECISION_FIELDS):
+        raise refuse("fields differ from " + ", ".join(_TIMEOUT_DECISION_FIELDS))
+    if value["kind"] != TIMEOUT_DECISION_KIND:
+        raise refuse(f"kind {value['kind']!r}")
+    for key in ("provider_seconds", "child_seconds"):
+        if type(value[key]) is not int or value[key] <= 0:
+            raise refuse(f"{key} is not a positive integer")
+    if (not isinstance(value["source"], str) or not value["source"]
+            or len(value["source"]) > _TIMEOUT_DECISION_SOURCE_MAX):
+        raise refuse("source is not a bounded non-empty text")
+    expected = {
+        "plan_digest": plan.plan_digest, "batch": batch.id, "gate": _decision_gate(gate),
+    }
+    for key, wanted in expected.items():
+        if value[key] != wanted:
+            raise refuse(f"{key} {value[key]!r} is not this invocation's {wanted!r}")
+    floor = timeout_rule(provider_site(batch.provider)).floor_seconds
+    if value["provider_seconds"] < floor:
+        raise refuse(f"provider_seconds {value['provider_seconds']} is below the floor {floor:g} s")
+    if value["child_seconds"] != value["provider_seconds"] + child_overhead_seconds():
+        raise refuse(
+            f"child_seconds {value['child_seconds']} is not provider_seconds + the declared "
+            f"{child_overhead_seconds()} s allowance"
+        )
+    return BatchTimeoutDecision(
+        value["plan_digest"], value["batch"], value["gate"],
+        value["provider_seconds"], value["child_seconds"], value["source"],
+    ).provider
 
 
 @dataclass(frozen=True, slots=True)
@@ -2619,6 +2741,10 @@ def _cli(argv: Sequence[str] | None = None) -> int:
     # after the provider then re-checks the range instead of the dirty snapshot.
     parser.add_argument("--committed-base")
     parser.add_argument("--committed-tip")
+    # E1: the wrapper's one timeout decision for this invocation. Validated
+    # against the plan before anything runs; absent, the executor decides itself
+    # (a standalone run has no outer watchdog to stay consistent with).
+    parser.add_argument("--timeout-decision")
     try:
         arguments = parser.parse_args(argv)
     except SystemExit as usage_error:
@@ -2665,6 +2791,14 @@ def _cli(argv: Sequence[str] | None = None) -> int:
         # BL-182 R1: the catalog is this candidate's, from one inventory collection.
         catalog = candidate_catalog(catalog_context, lane_root, canonical_python)
         plan = EvidencePlan.from_dict(_strict_json_file(arguments.plan))
+        decided = None
+        if arguments.timeout_decision is not None:
+            decided_batch = next((item for item in plan.batches if item.id == arguments.batch), None)
+            if decided_batch is None:
+                raise ContractError(f"batch {arguments.batch!r} is not authorized by the EvidencePlan")
+            decided = accept_batch_timeout(
+                arguments.timeout_decision, plan, decided_batch, arguments.gate,
+            )
         # BL-182 WO-8-B (PL R3/R5): what the plan states, printed beside the result
         # below. The plan was refused at planning time on a stale or unverifiable
         # map (E1); here the statement is diagnostic, so a failure to compute it is
@@ -2712,6 +2846,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             timing_output=output,
             started_utc=started_utc,
             source_note=source_note,
+            provider_timeout_override=decided,
         )
         _publish_receipt(output, receipt, plan, lane_root, catalog=catalog)
         # BL-182 R3: what this T1/T2 plan's catalog does not require, and why.
