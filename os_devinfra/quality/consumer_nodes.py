@@ -219,8 +219,11 @@ def collect_consumers(product_root, canonical_python, files, *, verified_source=
     `verified_source` is a `_source_state` the caller computed at this same
     checkpoint; the after-world and end checks are always recomputed.
     """
+    from .gate_environment import admit_gate_environment
     from .identity import ContractError
     from .worlds import ROOT_WORLD, resolve_product_world, world_of_selector
+    # BL-206: before Git or any collection child sees the caller's environment.
+    admit_gate_environment("consumer collection")
     root = Path(product_root).resolve()
     files = tuple(sorted(set(files)))
     try:
@@ -437,8 +440,11 @@ def collect_inventory(product_root, canonical_python, slots, *, admit_undefined=
     Source and world identity are rechecked after each world and at the end.
     Untagged nodes are inventoried too. Uncached: every call collects.
     """
+    from .gate_environment import admit_gate_environment
     from .identity import ContractError
     from .worlds import ROOT_WORLD, WORLD_ROOTS, resolve_product_world
+    # BL-206: every catalog build and plan starts here, so this is plan time.
+    admit_gate_environment("candidate inventory")
     root = Path(product_root).resolve()
     slots = _slot_ids(slots)
     if admit_undefined:

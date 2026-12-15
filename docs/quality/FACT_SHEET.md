@@ -565,6 +565,19 @@ A runtime skip inside a member that also ran is admitted. The rule is deliberate
 - loads the fully qualified trace plugin explicitly, and provider start and finish verify both namespaces and the world;
 - takes runtime locks from the explicit product candidate.
 
+**Gate environment admission** (`gate_environment.admit_gate_environment`, BL-206). The child environments above copy the caller's and drop a deny-list; no launcher builds a clean one. So a gate refuses up front, before Git, collection or a provider sees the environment, when it carries:
+- any of `OS_ORGANISM_INSTANCE_DIR`, `OS_ORGANISM_ROOT`, `GEPETTO_INSTANCE_DIR`, `GEPETTO_ROOT` (set at all, even empty), which would bind Product code to an installation's state;
+- a `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>` set that Git itself refuses: Git's own rule (`config.c`), so a set Git accepts passes unchanged. An absent count declares nothing (orphan indices are ignored). The count is `strtoul` base 10: empty means 0, leading whitespace and a sign are accepted, a trailing character is bogus, and a value above `INT_MAX` or negative is too many entries. Every index below the count needs both variables, and an empty VALUE is legitimate. A key needs a section and a variable name around its last dot: the outer parts take ASCII alphanumerics or `-`, the name starts with a letter, and the subsection takes anything but a newline.
+
+| Entry | Where it refuses |
+|---|---|
+| plan time / every catalog build | `consumer_nodes.collect_inventory`, `collect_consumers` (`candidate_catalog` collects first) |
+| T1/T2 | `execution._cli`, first statement |
+| T3 | `integration._cli` for `plan`/`execute`/`assemble`/`validate`; `fingerprint` is a value query and is not admitted |
+| T0 | `tools/lane-exec.ps1` (`Get-GateEnvironmentRefusals`, section 3), a restatement, because a T0 command runs no admitting interpreter; `NoTest` is not admitted |
+
+A refusal is `GATE_ENVIRONMENT_REFUSED (<entry>): …` (BLOCKED, exit 2, no receipt). It names variables and indices, never values, and nothing is scrubbed or repaired. Proof: `tests/quality/test_gate_environment.py`, `tests/devtools/test_lane_exec.py::TestGateEnvironment`.
+
 **Temp roots**, one producer and one class each:
 
 | root | class | cleanup | retention |
@@ -595,6 +608,7 @@ Cleanup is producer-owned and exact: only entries shaped like the producer's are
 | `provider … has no owned basetemp` | run outside the wrapper | run through `tools\lane-exec.ps1`, or pass `pytest_basetemp` explicitly |
 | `Basetemp removal failed` | something holds the leaf open; names are privilege- and lane-separated, so not a foreign owner | close the holder; the command was not executed |
 | `PYTEST_ADDOPTS is not parseable` | inherited garbage in the variable | clear it and re-run through the wrapper |
+| `GATE_ENVIRONMENT_REFUSED (<entry>): …` | the caller's environment carries an instance/root variable or a GIT_CONFIG_* set Git would refuse (§6 *Gate environment admission*) | unset the named variables, or complete or correct the named GIT_CONFIG_* indices, and re-run; nothing was run |
 | `TEMP_ROOT_REFUSED: …` | the argument or `OS_DEVINFRA_TEMP_ROOT` fails admission (§6) | point it at an existing absolute directory outside the tool root, `.git` and every checkout, or unset it |
 | BLOCKED with `state_drift` | a declared state root changed during the batch (§5) | stop the writer (a service writing the candidate's `os_organism/**/data`, or another lane's gate on `<TempRoot>`) and re-run; never widen the bracket |
 

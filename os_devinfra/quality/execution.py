@@ -52,6 +52,7 @@ from .contracts import (
     ProviderResult,
     member_is_bound,
 )
+from .gate_environment import admit_gate_environment
 from .gate_timing import (
     BatchTiming,
     allocate_durations,
@@ -2759,6 +2760,9 @@ def _cli(argv: Sequence[str] | None = None) -> int:
     owned_by_wrapper = bool(arguments.run_id)
     started_utc = _utc_now()
     try:
+        # BL-206: first, before the catalog's collection or any provider sees
+        # the caller's environment. A refusal here has no receipt.
+        admit_gate_environment(f"{arguments.gate} batch")
         committed = (arguments.committed_base, arguments.committed_tip)
         if any(item is not None for item in committed) and not all(committed):
             raise ContractError(

@@ -77,6 +77,7 @@ from .execution import (
     run_bracketed_batch,
     world_batch_context,
 )
+from .gate_environment import admit_gate_environment
 from .gate_timing import close_run, comparable_walls, plan_seconds
 from .identity import (
     ContractError,
@@ -1185,6 +1186,11 @@ def _cli(argv: Sequence[str] | None = None) -> int:
     started_utc = _utc_now()
     receipt_path = ""
     try:
+        if arguments.command != "fingerprint":
+            # BL-206: every T3 gate operation, before fingerprint, catalog or
+            # provider sees the caller's environment. `fingerprint` is a value
+            # query whose stdout contract stays exactly one line.
+            admit_gate_environment(f"T3 {arguments.command}")
         root = arguments.repo_root.resolve()
         os.environ["OS_DEVINFRA_PRODUCT_ROOT"] = str(root)
         if arguments.command == "fingerprint":

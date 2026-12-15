@@ -81,6 +81,17 @@
     belongs to one run: it is cleared again once the child exits, so
     running the wrapper twice from the same shell does not trip its own guard.
 
+    GATE ENVIRONMENT (BL-206). A T0 run is refused before anything else runs
+    when the environment carries OS_ORGANISM_INSTANCE_DIR, OS_ORGANISM_ROOT,
+    GEPETTO_INSTANCE_DIR or GEPETTO_ROOT, or a GIT_CONFIG_COUNT/_KEY_<n>/
+    _VALUE_<n> set that Git itself would refuse: the T0 child copies this
+    environment into Product code. The rule is
+    os_devinfra.quality.gate_environment, restated here because a T0 command
+    runs no admitting interpreter; T1/T2 batches refuse in the execution
+    module. The diagnostic names variables and indices, never values;
+    nothing is scrubbed or repaired. NoTest is not a gate run and is not
+    admitted.
+
     -Gate NoTest is a CALLER DECLARATION, not a proof. -Command is a free
     PowerShell string; deciding whether such a string will end up invoking pytest
     is NOT decidable here and is NOT guaranteed. The NoTest check rejects obvious
@@ -752,6 +763,80 @@ function Resolve-DevInfraTempRoot {
     return [pscustomobject]@{ Root = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()); Origin = 'system temp'; Error = '' }
 }
 
+function Get-GateEnvironmentRefusals {
+    <#
+        BL-206 AP-A1. The twin of os_devinfra.quality.gate_environment
+        (gate_environment_refusals), restated because a T0 command runs no
+        admitting interpreter: every T0 child copies this environment, so an
+        instance/root variable would bind Product code to a real installation,
+        and a malformed GIT_CONFIG_COUNT / _KEY_<n> / _VALUE_<n> set would make
+        every Git call in the run die. Git's own rule (config.c): an absent
+        count declares nothing; the count is strtoul base 10 with nothing after
+        the digits (empty = 0, above INT_MAX or negative = too many); every
+        index below it needs both variables, where an empty VALUE is
+        legitimate; a key needs section, dot and variable name, the outer two
+        ASCII alphanumerics or '-', the name starting with a letter, and the
+        subsection anything but a newline. Returns the problems, naming
+        variables and indices, never values; empty when admitted. Reads only.
+    #>
+    $problems = @()
+    foreach ($name in @('OS_ORGANISM_INSTANCE_DIR', 'OS_ORGANISM_ROOT', 'GEPETTO_INSTANCE_DIR', 'GEPETTO_ROOT')) {
+        if ($null -ne [Environment]::GetEnvironmentVariable($name)) {
+            $problems += "${name}: instance/root variable is set"
+        }
+    }
+    $countText = [Environment]::GetEnvironmentVariable('GIT_CONFIG_COUNT')
+    if ($null -eq $countText) { return $problems }
+    $count = 0
+    if ($countText -ne '') {
+        $match = [regex]::Match($countText, '\A[ \t\n\v\f\r]*([+-]?)([0-9]+)\z')
+        if (-not $match.Success) { return ($problems + 'GIT_CONFIG_COUNT: bogus count') }
+        $digits = $match.Groups[2].Value.TrimStart('0')
+        if ($match.Groups[1].Value -eq '-' -and $digits) {
+            return ($problems + 'GIT_CONFIG_COUNT: too many entries (negative count)')
+        }
+        if ($digits.Length -gt 10 -or ($digits -and [long]$digits -gt 2147483647)) {
+            return ($problems + 'GIT_CONFIG_COUNT: too many entries (above INT_MAX)')
+        }
+        if ($digits) { $count = [long]$digits }
+    }
+    for ($index = 0; $index -lt $count; $index++) {
+        $keyName = "GIT_CONFIG_KEY_$index"
+        $valueName = "GIT_CONFIG_VALUE_$index"
+        $key = [Environment]::GetEnvironmentVariable($keyName)
+        $missing = @()
+        if ($null -eq $key) { $missing += $keyName }
+        if ($null -eq [Environment]::GetEnvironmentVariable($valueName)) { $missing += $valueName }
+        if ($missing.Count) {
+            # Git stops at the first missing index, and so does this.
+            foreach ($name in $missing) { $problems += "${name}: missing (index $index of $count)" }
+            break
+        }
+        $why = ''
+        $last = $key.LastIndexOf('.')
+        if ($key -eq '') { $why = 'empty key' }
+        elseif ($last -le 0) { $why = 'key has no section' }
+        elseif ($last -eq $key.Length - 1) { $why = 'key has no variable name' }
+        else {
+            $dot = $false
+            for ($i = 0; $i -lt $key.Length; $i++) {
+                $char = [string]$key[$i]
+                if ($char -eq '.') { $dot = $true }
+                if ((-not $dot) -or ($i -gt $last)) {
+                    if (($char -cnotmatch '\A[A-Za-z0-9-]\z') -or
+                        (($i -eq $last + 1) -and ($char -cnotmatch '\A[A-Za-z]\z'))) {
+                        $why = 'invalid key character'; break
+                    }
+                } elseif ($char -eq "`n") {
+                    $why = 'newline in key subsection'; break
+                }
+            }
+        }
+        if ($why) { $problems += "${keyName}: $why" }
+    }
+    return $problems
+}
+
 function Block {
     param([Parameter(Mandatory = $true)][string[]]$Reason)
     Write-Host "[BLOCKED] $($Reason[0])" -ForegroundColor Red
@@ -840,7 +925,18 @@ if ($PlanBoundExecution) {
 $ParallelPytest = (($GateName -eq 'T1') -or ($GateName -eq 'T2')) -and
     (-not $Serialized)
 
-# === 3. basetemp collisions ===
+# === 3. gate environment and basetemp collisions ===
+# BL-206 AP-A1. T0 only: T1/T2 and T3 children admit the same rule themselves
+# (os_devinfra.quality.gate_environment), and NoTest is not a gate run.
+if ($GateName -eq 'T0') {
+    $environmentProblems = @(Get-GateEnvironmentRefusals)
+    if ($environmentProblems.Count) {
+        Block (@("GATE_ENVIRONMENT_REFUSED (T0): this environment would mislead the Product code the command runs.") +
+               $environmentProblems +
+               @("Nothing is scrubbed or repaired: clear these variables, or correct the GIT_CONFIG_* set, and re-run."))
+    }
+}
+
 $InheritedAddopts = ''
 if (Test-Path -LiteralPath 'env:PYTEST_ADDOPTS') {
     $InheritedAddopts = ([string]$env:PYTEST_ADDOPTS).Trim()

@@ -1329,6 +1329,78 @@ class TestNoTestDeclaration:
 
 
 
+# === BL-206 AP-A1: the gate environment, restated for T0 ===
+
+_GATE_INSTANCE_VARIABLES = (
+    "OS_ORGANISM_INSTANCE_DIR", "OS_ORGANISM_ROOT", "GEPETTO_INSTANCE_DIR", "GEPETTO_ROOT",
+)
+#: Set as a value in every case; no wrapper line may repeat it.
+_GATE_VALUE = "gate-environment-value-never-printed"
+_GATE_OBSERVED = ("GEPETTO_ROOT", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0",
+                  "GIT_CONFIG_KEY_1", "GIT_CONFIG_VALUE_1")
+
+
+def _gate_environment(**extra):
+    """The suite's environment with the case's variables, and only those."""
+    env = {key: value for key, value in os.environ.items()
+           if key.upper() not in _GATE_INSTANCE_VARIABLES and not key.upper().startswith("GIT_CONFIG_")}
+    env.update(extra)
+    return env
+
+
+def _observe_environment(path):
+    """A -Command recording what the child really received, null for absent."""
+    names = ", ".join(f"'{name}'" for name in _GATE_OBSERVED)
+    return ("$seen = [ordered]@{}; "
+            f"foreach ($name in @({names})) {{ $seen[$name] = [Environment]::GetEnvironmentVariable($name) }}; "
+            f"[IO.File]::WriteAllText('{path}', ($seen | ConvertTo-Json -Compress))")
+
+
+class TestGateEnvironment:
+    """T0 runs a caller command, so no admitting interpreter stands between the
+    caller's environment and Product code: the wrapper's restatement of
+    `gate_environment` is the only fence. Python's own entry points and the full
+    validation table are proven in tests/quality/test_gate_environment.py."""
+
+    @pytest.mark.parametrize("extra, named", [
+        ({"GEPETTO_ROOT": _GATE_VALUE}, "GEPETTO_ROOT: instance/root variable is set"),
+        ({"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "core.autocrlf",
+          "GIT_CONFIG_VALUE_0": _GATE_VALUE}, "GIT_CONFIG_KEY_1: missing (index 1 of 2)"),
+    ], ids=["instance_variable", "malformed_git_config"])
+    def test_t0_refuses_before_anything_runs_and_names_no_value(self, lane, tmp_path, extra, named):
+        sentinel = tmp_path / "ran.txt"
+        r = run_tool(_PWSH, lane, sentinel_command(sentinel), gate="T0", lane_no=1,
+                     env=_gate_environment(**extra))
+        assert r.returncode == EXIT_FATAL, r.stdout + r.stderr
+        assert "GATE_ENVIRONMENT_REFUSED (T0)" in r.stdout and named in r.stdout
+        assert _GATE_VALUE not in r.stdout + r.stderr
+        assert not sentinel.exists()
+        assert basetemp_reported(r) is None and not provenance_ran(r)
+        assert result_block(r)["RECEIPT_PATH"] == ""
+
+    @pytest.mark.parametrize("gate, extra", [
+        # Git accepts all of it: a signed, space-led count, an empty VALUE and a
+        # subsection holding characters no section or name may.
+        ("T0", {"GIT_CONFIG_COUNT": " +2", "GIT_CONFIG_KEY_0": "Gate-Env.Sub Section_1.name-2",
+                "GIT_CONFIG_VALUE_0": "", "GIT_CONFIG_KEY_1": "core.autocrlf",
+                "GIT_CONFIG_VALUE_1": _GATE_VALUE}),
+        # NoTest is not a gate run: neither class refuses it.
+        ("NoTest", {"GEPETTO_ROOT": _GATE_VALUE, "GIT_CONFIG_COUNT": "x"}),
+    ], ids=["t0_valid_git_config", "notest_unaffected"])
+    def test_an_admitted_environment_reaches_the_command_unchanged(self, lane, tmp_path, owned_basetemps,
+                                                                   gate, extra):
+        if gate == "T0":
+            owned_basetemps(expected_basetemp("T0", 1))
+        observed = tmp_path / "observed.json"
+        r = run_tool(_PWSH, lane, _observe_environment(observed), gate=gate,
+                     lane_no=1 if gate == "T0" else None, env=_gate_environment(**extra))
+        assert r.returncode == EXIT_OK, r.stdout + r.stderr
+        assert "GATE_ENVIRONMENT_REFUSED" not in r.stdout
+        seen = json.loads(observed.read_text(encoding="utf-8-sig"))
+        assert seen == {name: extra.get(name) for name in _GATE_OBSERVED}
+
+
+
 class TestBoundedTestOutput:
     def test_success_output_is_private_and_command_still_runs(self, lane, owned_basetemps):
         as_linked_worktree(lane)
