@@ -529,6 +529,9 @@ class TestReportedIdentity:
             # no evidence either.
             "test_xfail": "skipped",
         }
+        # BL-206 AP-A2: each skip with its own reason, in the provider output.
+        assert "SKIPPED suite.py::test_skip :: coverage identity" in output
+        assert "SKIPPED suite.py::test_xfail :: xfail: coverage identity" in output
 
     def test_a_failing_teardown_outranks_a_passing_body(self, tmp_path):
         # Worst-wins across setup/call/teardown. A node whose teardown failed
@@ -548,6 +551,8 @@ class TestReportedIdentity:
         }
         assert outcomes == {"test_live": "passed", "test_guarded": "skipped"}
         assert not list(trace.parent.glob(trace.name + ".shard.*"))
+        # BL-206 AP-A2: the controller names the skip a worker relayed.
+        assert "SKIPPED suite.py::test_guarded :: mapped basetemp is this session's own" in output
         # AP-6. Merging is no longer only about outcomes, so the same case
         # states what happened to the numbers: both shards contributed one, and
         # a duration never survives as a negative or a NaN.

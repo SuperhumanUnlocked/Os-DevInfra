@@ -119,7 +119,9 @@ Every production catalog build collects the candidate's inventory once (`catalog
 - **Slot syntax.** Exactly one positional `str` matching `SLOT_ID` (dotted lowercase, at most `SLOT_ID_MAX` characters), no keywords, naming a slot of the (grammar-checked) policy. The literal `os_organism_proof("<slot>")` must appear in the node's own module file. This is a byte search, so a slot inherited from a base class in another module refuses.
 - **Node.** `*.test.js` under `NODE_TEST_ROOTS` are read as bytes, never evaluated. Tags are `// @os-organism-proof <slot-id>` lines, one slot each, in the leading comment/blank header of at most `NODE_HEADER_LINES` lines. An untagged `.test.js` outside those roots is not inventoried.
 - **Spelling.** Only `os_organism_proof` / `// @os-organism-proof` are read (`consumer_nodes.PROOF_MARKERS`).
-- **Budget and identity.** One `INVENTORY_TIMEOUT` (110 s) covers all world collections; the owned process tree is killed when it runs out. Source identity is taken first and rechecked after each world and at the end; each world's identity is rechecked after its collection. Measured cost on the Product: about 25–53 s per inventory, paid once per plan and once more per batch command. Requested-module `collect_consumers` keeps its own `COLLECTION_TIMEOUT` (30 s) and cache.
+- **Budget and identity.** One `INVENTORY_TIMEOUT` (110 s) covers all world collections; the owned process tree is killed when it runs out. Source identity is taken first and rechecked after each world and at the end; each world's identity is rechecked after its collection. Measured cost on the Product: about 25–53 s per inventory, paid once per plan and once more per batch command.
+  - **Timeout text (BL-206 AP-A2).** The deadline is checked where it always was: before each world collection, and as that collection's bound. A timeout names the phase the budget ran out in and the seconds of every phase so far: `source hash`, `<world> world identity`, `<world> world collection`, `<world> world validation`, `source re-hash after <world> world`, `<world> world identity re-hash` (`consumer_nodes._PhaseClock`, measurement only). The text arrives behind `CONSUMER_COLLECTION_UNAVAILABLE: `, because the outer handler rewraps every `ContractError` (pre-existing).
+- Requested-module `collect_consumers` keeps its own `COLLECTION_TIMEOUT` (30 s) and cache.
 
 | Refusal | Cause |
 |---|---|
@@ -458,6 +460,8 @@ An execution in the wrong context cannot become evidence. `validate_plan_satisfa
 
 **Member coverage (E4).** Every pytest-family batch runs the `os_devinfra.quality.os_node_trace` plugin (`--os-node-trace`, schema `gepetto-node-trace-v4`). The trace carries outcome and duration per node, plus `unrun` (collected, never reported) and `deselected` (with the marker names each node carried). `load_node_trace` accepts exactly v4.
 
+**Skip list (BL-206 AP-A2).** The trace records an outcome, not a skip reason, and it is retired after a PASS. So the plugin prints the reasons into the provider output instead: at session end the controller (or a serial run) writes `gepetto skipped nodes (<n>)`, then one `SKIPPED <node> :: <reason>` line per node whose outcome is skipped (skip marks, `skipif`, parameterized marks, fixture and runtime skips; an xfail as `xfail: <reason>`) and one `SKIPPED (collection) <module> :: <reason>` line per module-level skip. Reasons are one line, at most 500 characters. Unlike `-rs`, equal reasons are not folded. The list sits in `<receipt>.output.txt` at T1/T2 and T3 alike and stays as long as the receipt does.
+
 `member_coverage_refusals` refuses PASS for a bound member that:
 - reported nothing;
 - reported only skips;
@@ -491,6 +495,14 @@ A runtime skip inside a member that also ran is admitted. The rule is deliberate
 - **BLOCKED.** A timeout, provider error or source change is `EXECUTION_ERROR` with a `reason:` line, and both CLIs report **BLOCKED (exit 2)** with the receipt path (`execution.receipt_blocks`).
 - **Full output.** Written beside the receipt as `<receipt>.output.txt` (`output_text_path`). The receipt text carries `full_output=<path> sha256=<hex> bytes=<n>` and, for a non-PASS, the head facts plus the last 19 lines / 4000 characters (`_tail_diagnostic`). Retention follows the receipt.
 - **Phases.** `ExecutionReceipt.phases` = (phase, start µs, µs) in order: `validate`, `probe_before`, `bracket_open`, `collect` (pytest family only), `run`, `bracket_close`, `probe_after`, `receipt`. In the digest only when present. Plan building is not a receipt phase.
+- **Worker policy (BL-206 AP-A2).** With the live report (both CLIs; a quiet `timing=False` call prints nothing), each batch states `[*] <gate> batch <id> <provider>: WORKERS=<auto|n|none> (from …)`, read from its effective invocation (`execution.invocation_workers`): the inherited `PYTEST_ADDOPTS` (T1/T2 only), then the provider argv, the last statement winning; `-n 0`, `-p no:xdist` and every non-pytest provider are `none`. The T3 plan prints the same value as `WORKERS=` on each `BATCH=` line (`execution.planned_workers` with `integration.T3_PARALLEL_PYTEST`). `ExecutionContext.serialized` is an identity field whose meaning depends on the gate, so workers are never read from it:
+
+  | gate | `serialized` | workers |
+  |---|---|---|
+  | T1/T2 | `true` only with `lane-exec -Serialized`, which also withholds the wrapper's `-n auto` | `none` with `-Serialized`, else `auto` through `PYTEST_ADDOPTS` |
+  | T3 | always `true`: the controller runs one run's batches one at a time | `auto` for the pytest family (provider argv), `none` otherwise |
+
+  A T3 `SERIALIZED=true` therefore never means a batch without workers.
 - **Live line** (`_BatchProgress`, stderr): `gate | domain | provider | completed/total | elapsed | phase [| plan N s]`.
   - A node counts as completed at its call report (at teardown when there was none), never at setup.
   - A node is in flight from `pytest_runtest_logstart`, replayed on the xdist controller. A controller-side ticker refreshes the file, so a long setup is visible.
@@ -550,7 +562,7 @@ A runtime skip inside a member that also ran is admitted. The rule is deliberate
 | `T2` | `pytest-exec-t2-lane-<Lane>` |
 | `NoTest` | none; `PYTEST_ADDOPTS` untouched |
 
-**xdist.** T1/T2 get `-n auto` from the wrapper unless `-Serialized`. T0 is caller-selected; the heuristic `Get-T0ParallelDecision` decides, and the wrapper prints which way it went. `-Command` is never rewritten; the wrapper only appends to the variable it owns.
+**xdist.** T1/T2 get `-n auto` from the wrapper unless `-Serialized`. T0 is caller-selected; the heuristic `Get-T0ParallelDecision` decides, and the wrapper prints which way it went. A passing T0 also prints `[*] T0 pytest summary: <pytest's final count line>` (`Get-PytestSummaryLine`; `none in the command output` when the command printed none) before its capture is discarded. `-Command` is never rewritten; the wrapper only appends to the variable it owns.
 
 | `-Command` targets | `-n auto`? |
 |---|---|

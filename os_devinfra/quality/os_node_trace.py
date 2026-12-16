@@ -84,8 +84,34 @@ _PROGRESS_INTERVAL_SECONDS = 2.0
 _PROGRESS_INTERVAL_REPORTS = 25
 
 
+#: BL-206 AP-A2. A skip reason is printed on one line and bounded, so one
+#: runaway message cannot push the rest of the list out of a reader's view.
+_SKIP_REASON_MAX = 500
+SKIP_LIST_TITLE = "gepetto skipped nodes"
+
+
 def _worst(left: str, right: str) -> str:
     return left if _RANK.get(left, 0) >= _RANK.get(right, 0) else right
+
+
+def skip_reason(report: object) -> str:
+    """The reason one skip report gives, on one bounded line.
+
+    A skip's `longrepr` is `(path, lineno, "Skipped: <reason>")`; xdist relays
+    it as a list. An xfail arrives as `skipped` too and carries `wasxfail`.
+    """
+    wasxfail = getattr(report, "wasxfail", None)
+    if wasxfail is not None:
+        text = "xfail" + (f": {wasxfail}" if str(wasxfail) else "")
+    else:
+        longrepr = getattr(report, "longrepr", None)
+        if isinstance(longrepr, (tuple, list)) and len(longrepr) == 3:
+            text = str(longrepr[2])
+        else:
+            text = "" if longrepr is None else str(longrepr)
+        text = text.removeprefix("Skipped: ")
+    text = " ".join(text.split()) or "(no reason given)"
+    return text if len(text) <= _SKIP_REASON_MAX else text[:_SKIP_REASON_MAX - 3] + "..."
 
 
 def _seconds(value: object) -> float:
@@ -255,6 +281,10 @@ class _NodeTracePlugin:
         # E4: the ids behind `collected`, and what a filter removed before them.
         self.collected_ids: set[str] = set()
         self.deselected: dict[str, list[str]] = {}
+        # BL-206 AP-A2: the reason beside each skip. Printed, never written to
+        # the trace: the trace is retired on PASS, the provider output is not.
+        self.skip_reasons: dict[str, str] = {}
+        self.collection_skips: dict[str, str] = {}
         self.started = time.monotonic()
         self._reports = 0
         self._progress_at = 0.0
@@ -331,6 +361,36 @@ class _NodeTracePlugin:
             names = sorted({marker.name for marker in item.iter_markers()})
             self.deselected[self._address(item)] = names
 
+    def pytest_collectreport(self, report: object) -> None:
+        """A module-level skip removes its nodes before they exist, so it is
+        seen only here. xdist relays each worker's non-passing collect report
+        to the controller once per distinct `longrepr`."""
+        if getattr(report, "skipped", False):
+            nodeid = str(getattr(report, "nodeid", "") or "")
+            if nodeid:
+                with self._lock:
+                    self.collection_skips.setdefault(nodeid, skip_reason(report))
+
+    def pytest_terminal_summary(self, terminalreporter: object) -> None:
+        """BL-206 AP-A2: every skipped node with its own reason, one per line.
+
+        `-rs` folds equal reasons into one counted line; this list does not.
+        Printed by the controller (or a serial run), so it lands in the provider
+        output the executor keeps beside the receipt (`<receipt>.output.txt`).
+        """
+        if self.worker_id is not None:
+            return
+        with self._lock:
+            skipped = sorted(nodeid for nodeid, outcome in self.nodes.items() if outcome == SKIPPED)
+            lines = [f"SKIPPED {nodeid} :: {self.skip_reasons.get(nodeid, '(no reason reported)')}"
+                     for nodeid in skipped]
+            lines += [f"SKIPPED (collection) {nodeid} :: {reason}"
+                      for nodeid, reason in sorted(self.collection_skips.items())]
+        writer = terminalreporter
+        writer.write_sep("-", f"{SKIP_LIST_TITLE} ({len(lines)})")  # type: ignore[attr-defined]
+        for line in lines:
+            writer.write_line(line)  # type: ignore[attr-defined]
+
     # --- reporting -------------------------------------------------------
 
     def pytest_runtest_logstart(self, nodeid: str, location: object) -> None:
@@ -358,6 +418,8 @@ class _NodeTracePlugin:
             # worst thing it could be rather than silently as `passed`.
             outcome = FAILED
         nodeid = self.node_addresses.get(str(nodeid),str(nodeid))
+        if outcome == SKIPPED:
+            self.skip_reasons.setdefault(nodeid, skip_reason(report))
         self.nodes[nodeid] = _worst(self.nodes.get(nodeid, PASSED), outcome)
         self.seconds[nodeid] = self.seconds.get(nodeid, 0.0) + _seconds(
             getattr(report, "duration", 0.0)

@@ -782,8 +782,8 @@ def build_provider_invocation(
         (f"--basetemp={pytest_basetemp.resolve()}",)
         if pytest_basetemp is not None else ()
     )
-    pytest_policy = basetemp_policy + ("--rootdir", str(lane_root.resolve())) + (
-        ("-q", "-n", "auto") if parallel_pytest else ("-q",)
+    pytest_policy = basetemp_policy + ("--rootdir", str(lane_root.resolve()), "-q") + (
+        pytest_worker_argv(parallel_pytest)
     )
     if catalog is None or catalog.digest != plan.catalog_digest:
         raise ContractError('REPOSITORY_CATALOG_REQUIRED: invocation must use the plan catalog')
@@ -894,6 +894,59 @@ def build_provider_invocation(
         plan=plan, batch=batch, actual_context=actual_context, argv=tuple(argv),
         runtime_identity=runtime_identity,
     )
+
+
+def pytest_worker_argv(parallel_pytest: bool) -> tuple[str, ...]:
+    """The xdist tokens a pytest-family provider argv carries; the one source."""
+    return ("-n", "auto") if parallel_pytest else ()
+
+
+def invocation_workers(argv: Sequence[str], addopts: str | None = None) -> str:
+    """BL-206 AP-A2: the worker policy an invocation really runs with.
+
+    `auto`, a worker count, or `none`, read from what pytest itself reads: the
+    `PYTEST_ADDOPTS` the child inherits (`addopts`, None when it inherits none),
+    then the argv, the last statement winning. A command that is not
+    `python -m pytest` runs no workers. Never derived from
+    `ExecutionContext.serialized`, which at T3 means something else (FACT_SHEET
+    §5 *Worker policy*).
+    """
+    argv = tuple(argv)
+    if not any(argv[index:index + 2] == ("-m", "pytest") for index in range(len(argv))):
+        return "none"
+    try:
+        tokens = [*shlex.split(addopts or "", posix=True), *argv]
+    except ValueError:
+        tokens = list(argv)
+    workers = "none"
+    for index, token in enumerate(tokens):
+        following = tokens[index + 1] if index + 1 < len(tokens) else ""
+        if token in ("-n", "--numprocesses"):
+            workers = following or workers
+        elif token.startswith("--numprocesses="):
+            workers = token.partition("=")[2]
+        elif token.startswith("-n") and len(token) > 2 and not token.startswith("--"):
+            workers = token[2:]
+        elif token == "-p" and following == "no:xdist" or token == "-pno:xdist":
+            return "none"
+    return "none" if workers in ("0", "") else workers
+
+
+def planned_workers(provider: str, *, parallel_pytest: bool) -> str:
+    """The policy `build_provider_invocation` gives a provider, before it is built:
+    only the pytest family carries worker tokens; nothing is inherited."""
+    if provider not in PYTEST_FAMILY_PROVIDERS:
+        return "none"
+    return invocation_workers(("-m", "pytest", *pytest_worker_argv(parallel_pytest)))
+
+
+def worker_policy_line(gate: str, batch: ProviderBatch, invocation: ProviderInvocation,
+                       *, inherit_addopts: bool) -> str:
+    """The gate's worker statement for one batch, from its effective invocation."""
+    addopts = os.environ.get("PYTEST_ADDOPTS") if inherit_addopts else None
+    source = "provider argv + inherited PYTEST_ADDOPTS" if inherit_addopts else "provider argv"
+    return (f"[*] {gate} batch {batch.id} {batch.provider}: "
+            f"WORKERS={invocation_workers(invocation.argv, addopts)} (from {source})")
 
 
 Runner = Callable[[tuple[str, ...], Path], Any]
@@ -2540,6 +2593,9 @@ def execute_plan_batch(
     ) if timing else ()
     bound = provider_timeout_override or provider_timeout(plan, batch, gate, path=timing_db)
     stream = sys.stderr if timing_stream is None else timing_stream
+    if timing:  # the live report; a quiet run writes nothing to stderr
+        # BL-206 AP-A2: the wrapper's -n auto arrives through PYTEST_ADDOPTS.
+        print(worker_policy_line(gate.value, batch, invocation, inherit_addopts=True), file=stream)
     progress = _BatchProgress(
         node_trace_path(plan, batch) if batch.provider in PYTEST_FAMILY_PROVIDERS else None,
         f"{batch.id} {batch.provider}",

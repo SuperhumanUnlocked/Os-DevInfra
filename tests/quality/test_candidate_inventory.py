@@ -4,6 +4,7 @@ Real collection in disposable, test-owned product universes (`collect_inventory`
 payload faults the real collector cannot emit are driven through `_validate_inventory`.
 One distinct failure mechanism per table row.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -135,8 +136,13 @@ def test_a_collection_over_the_inventory_budget_is_killed_and_refuses(universe, 
     root, python = universe
     (root / "conftest.py").write_text("import time\ntime.sleep(5)\n", encoding="utf-8")
     monkeypatch.setattr(consumer_nodes, "INVENTORY_TIMEOUT", 1.5)
-    with pytest.raises(ContractError, match="CONSUMER_COLLECTION_TIMEOUT"):
+    with pytest.raises(ContractError, match="CONSUMER_COLLECTION_TIMEOUT") as refused:
         consumer_nodes.collect_inventory(root, python, SLOTS)
+    # BL-206 AP-A2: the phase that ran out and what each phase took.
+    text = str(refused.value)
+    assert "ran out in root world collection (stopped at root world collection (killed)" in text
+    assert re.search(r"Phases: source hash \d+\.\d s, root world identity \d+\.\d s, "
+                     r"root world collection \d+\.\d s$", text), text
 
 
 @pytest.mark.parametrize("slot", ["UI.Alpha", "single", "ui." + "a" * 96, 7])

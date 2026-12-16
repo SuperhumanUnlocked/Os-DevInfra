@@ -438,6 +438,25 @@ function Get-BatchTimeoutDecision {
     }
 }
 
+function Get-PytestSummaryLine {
+    <#
+        BL-206 AP-A2. The last pytest summary line in captured output, or ''.
+
+        pytest ends a session with one line of counts and the wall time
+        ("3 passed, 2 skipped in 1.20s", framed by '=' unless -q). A passing T0
+        prints it, so its pass/skip counts survive the capture the wrapper
+        discards. Colour codes and the '=' frame are stripped; a command that
+        printed no such line yields ''.
+    #>
+    param([string[]]$Lines)
+    $pattern = '^(?:no tests ran|\d+ [a-z]+)(?:, \d+ [a-z]+)* in \d+(?:\.\d+)?s(?: \([^)]*\))?$'
+    for ($i = @($Lines).Count - 1; $i -ge 0; $i--) {
+        $text = [regex]::Replace([string]$Lines[$i], '\x1b\[[0-9;]*m', '').Trim().Trim('=').Trim()
+        if ($text -cmatch $pattern) { return $text }
+    }
+    return ''
+}
+
 function Get-T0ParallelDecision {
     <#
         D12. Whether a T0 -Command deserves the wrapper's `-n auto`.
@@ -1384,6 +1403,10 @@ if ($PlanBoundExecution) {
         }
         if ($ChildExit -eq 0) {
             Write-Host '[OK] T0 command completed; no completeness claim' -ForegroundColor Green
+            # BL-206 AP-A2: the counts, before the capture is discarded.
+            $summary = Get-PytestSummaryLine -Lines $testOutput
+            if (-not $summary) { $summary = 'none in the command output' }
+            Write-Host "[*] T0 pytest summary: $summary"
         } else {
             Write-Host '[FAIL] T0 command failed; failing node unavailable' -ForegroundColor Red
             # BL-147 AP-5 (PL R4). The complete output goes to disk in the leaf,

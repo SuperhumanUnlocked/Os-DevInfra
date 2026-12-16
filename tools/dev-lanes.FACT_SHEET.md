@@ -295,7 +295,7 @@ Any failure of an abort proof leaves the control state in place and returns `BLO
   - The Product launcher forwards only the parameters it declares.
   - **`-BasetempRoot` exists only on the export wrapper; the Product launcher does not forward it.** To move the gate's temp data from a Product lane, set `OS_DEVINFRA_TEMP_ROOT`.
   - **Gate environment (BL-206).** No caller environment is scrubbed on the way to a gate. A T0 run refuses in the wrapper, before provenance, and a T1/T2 batch or a T3 `plan`/`execute`/`assemble`/`validate` child refuses before its catalog or provider. The refusal is `GATE_ENVIRONMENT_REFUSED`, BLOCKED with exit 2 and no receipt, when the environment carries `OS_ORGANISM_INSTANCE_DIR`, `OS_ORGANISM_ROOT`, `GEPETTO_INSTANCE_DIR` or `GEPETTO_ROOT`, or a `GIT_CONFIG_*` set Git would refuse. The controller passes its environment through unchanged, so a refused T3 child fails that step under its own contract. `NoTest` is not admitted. Rule: `docs/quality/FACT_SHEET.md` §6 *Gate environment admission*.
-  - Basetemp map, temp-root admission (`TEMP_ROOT_REFUSED`), T0 xdist heuristic, gate total and the unguarded `PYTEST_XDIST_AUTO_NUM_WORKERS`: `docs/quality/FACT_SHEET.md` §6 (*The one temp root*) and §9.
+  - Basetemp map, temp-root admission (`TEMP_ROOT_REFUSED`), T0 xdist heuristic and pytest summary line, gate total and the unguarded `PYTEST_XDIST_AUTO_NUM_WORKERS`: `docs/quality/FACT_SHEET.md` §6 (*The one temp root*) and §9. The per-batch `WORKERS=` statement, including what `SERIALIZED=true` means at T3, and the skip list in `<receipt>.output.txt`: §5 (*Worker policy*, *Skip list*).
 - **Every external call of the controller is bounded** (`$DRIVER_TIMEOUTS`, `dev-lanes.core.ps1`):
 
   | Site | Bound |

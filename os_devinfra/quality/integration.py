@@ -74,7 +74,9 @@ from .execution import (
     require_world_coverage,
     run_bounded,
     node_addressed_batch,
+    planned_workers,
     run_bracketed_batch,
+    worker_policy_line,
     world_batch_context,
 )
 from .gate_environment import admit_gate_environment
@@ -112,6 +114,10 @@ from .worlds import WORLD_PROVIDERS, DependencyDeltas, production_dependency_del
 
 #: The per-batch basetemp root, one of `execution.STATE_TEMP_ROOTS`.
 T3_TEMP_ROOT = "gepetto-t3"
+#: A T3 pytest-family batch runs `-n auto`, although its context states
+#: `serialized=True` (which at T3 means the run control, not the workers). The
+#: plan line and the execution line both read the policy from this one value.
+T3_PARALLEL_PYTEST = True
 #: BL-147 AP-4 WO-4-D (PL R3). A T3 basetemp is TRANSIENT on PASS (removed once
 #: the receipt is published) and RETAINED_ON_FAIL otherwise: the newest this many
 #: per lane key survive, and the next T3 batch of that lane key prunes the rest.
@@ -816,7 +822,7 @@ def execute_integration_batch(
         lane_root=lane_root,
         canonical_python=canonical_python,
         powershell_path=powershell_path,
-        parallel_pytest=True,
+        parallel_pytest=T3_PARALLEL_PYTEST,
         pytest_basetemp=pytest_basetemp,
         catalog=catalog,
     )
@@ -829,6 +835,8 @@ def execute_integration_batch(
         plan, batch, GateLevel.T3, path=timing_db,
     )
     stream = sys.stderr if timing_stream is None else timing_stream
+    if timing:  # the live report; a quiet run writes nothing to stderr (BL-206 AP-A2)
+        print(worker_policy_line(GateLevel.T3.value, batch, invocation, inherit_addopts=False), file=stream)
     progress = _BatchProgress(
         node_trace_path(plan, batch) if batch.provider in PYTEST_FAMILY_PROVIDERS else None,
         f"{batch.id} {batch.provider}", len(batch.members), stream,
@@ -1248,6 +1256,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
                     f"BATCH={batch.id} PROVIDER={batch.provider} "
                     f"PRIVILEGE={context.privilege.value} "
                     f"SERIALIZED={str(context.serialized).lower()} "
+                    f"WORKERS={planned_workers(batch.provider, parallel_pytest=T3_PARALLEL_PYTEST)} "
                     f"TARGET={context.target_identity or '-'}"
                 )
             # BL-182 WO-8-B (PL R3/R5): what this plan states without changing it.

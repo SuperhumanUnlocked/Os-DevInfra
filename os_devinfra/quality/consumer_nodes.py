@@ -18,6 +18,7 @@ import tempfile
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
@@ -450,23 +451,33 @@ def collect_inventory(product_root, canonical_python, slots, *, admit_undefined=
     if admit_undefined:
         slots = _EverySlot()
     deadline = time.monotonic() + INVENTORY_TIMEOUT
+    clock = _PhaseClock(deadline)
     try:
-        before, names = _source_state(root)
+        with clock.phase('source hash'):
+            before, names = _source_state(root)
         env = _environment(root)
         python_nodes, worlds = [], []
         for world in (ROOT_WORLD, *sorted(WORLD_ROOTS)):
-            binding = resolve_product_world(root, Path(canonical_python), world)
-            world_key = _world_identity(binding)
+            with clock.phase(f'{world} world identity'):
+                binding = resolve_product_world(root, Path(canonical_python), world)
+                world_key = _world_identity(binding)
             scope = _world_scope(world)
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise ContractError('CONSUMER_COLLECTION_TIMEOUT')
+                raise ContractError(clock.timeout(f'{world} world collection (not started)'))
             nonce = uuid.uuid4().hex
             with tempfile.TemporaryDirectory(prefix='e2-inventory-') as temporary:
                 output = Path(temporary) / 'inventory.json'
                 argv = [str(binding.interpreter), '-B', str(Path(__file__).resolve()), '--inventory',
                         str(output), str(root), world, before, nonce, *scope]
-                _run(argv, root, env, timeout=remaining)
+                with clock.phase(f'{world} world collection'):
+                    try:
+                        _run(argv, root, env, timeout=remaining)
+                    except ContractError as error:
+                        if str(error) != 'CONSUMER_COLLECTION_TIMEOUT':
+                            raise
+                        clock.stop()
+                        raise ContractError(clock.timeout(f'{world} world collection (killed)')) from error
                 def unique(pairs):
                     obj = {}
                     for k, v in pairs:
@@ -475,13 +486,16 @@ def collect_inventory(product_root, canonical_python, slots, *, admit_undefined=
                         obj[k] = v
                     return obj
                 payload = json.loads(output.read_text(encoding='utf-8'), object_pairs_hook=unique)
-            python_nodes += _validate_inventory(
-                payload, root=root, python=binding.interpreter, world=world,
-                source=before, nonce=nonce, scope=scope, slots=slots)
-            if _source_state(root)[0] != before:
-                raise ContractError('CONSUMER_COLLECTION_SOURCE_CHANGED')
-            if _world_identity(binding) != world_key:
-                raise ContractError('CONSUMER_COLLECTION_WORLD_CHANGED')
+            with clock.phase(f'{world} world validation'):
+                python_nodes += _validate_inventory(
+                    payload, root=root, python=binding.interpreter, world=world,
+                    source=before, nonce=nonce, scope=scope, slots=slots)
+            with clock.phase(f'source re-hash after {world} world'):
+                if _source_state(root)[0] != before:
+                    raise ContractError('CONSUMER_COLLECTION_SOURCE_CHANGED')
+            with clock.phase(f'{world} world identity re-hash'):
+                if _world_identity(binding) != world_key:
+                    raise ContractError('CONSUMER_COLLECTION_WORLD_CHANGED')
             worlds.append((world, world_key))
         _require_literal_slots(root, python_nodes)
         node_files = _node_inventory(root, names, slots)
@@ -490,6 +504,44 @@ def collect_inventory(product_root, canonical_python, slots, *, admit_undefined=
         return CandidateInventory(before, tuple(worlds), tuple(python_nodes), node_files)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         raise ContractError('CONSUMER_COLLECTION_UNAVAILABLE: ' + str(error)) from error
+
+
+class _PhaseClock:
+    """BL-206 AP-A2: where an inventory budget went, for its timeout message.
+
+    Measures only; the deadline and the two places that refuse on it are
+    `collect_inventory`'s own and unchanged.
+    """
+
+    def __init__(self, deadline):
+        self.deadline = deadline
+        self.started = time.monotonic()
+        self.phases = []  # (name, start, end)
+        self._open = None
+
+    @contextmanager
+    def phase(self, name):
+        self._open = (name, time.monotonic())
+        try:
+            yield
+        finally:
+            self.stop()
+
+    def stop(self):
+        if self._open is not None:
+            name, start = self._open
+            self.phases.append((name, start, time.monotonic()))
+            self._open = None
+
+    def timeout(self, where):
+        """`CONSUMER_COLLECTION_TIMEOUT: ...` naming the exhausted phase: the one
+        running when the deadline passed, else `where`, which found none left."""
+        exhausted = next((name for name, start, end in self.phases
+                          if start < self.deadline <= end), where)
+        spent = ', '.join(f'{name} {end - start:.1f} s' for name, start, end in self.phases)
+        return (f'CONSUMER_COLLECTION_TIMEOUT: the {INVENTORY_TIMEOUT} s inventory budget ran out '
+                f'in {exhausted} (stopped at {where}; {time.monotonic() - self.started:.1f} s in all). '
+                f'Phases: {spent or "none completed"}')
 
 
 def _proof_args(mark):
