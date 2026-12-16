@@ -32,7 +32,8 @@ one Git refuses is refused here first:
 - The count is `strtoul` base 10 with nothing after the digits: optional leading
   C whitespace, optional sign, digits. An empty string is 0. A trailing
   character is a bogus count; a value above `INT_MAX` (including any negative
-  number but `-0`, which wraps) is too many entries.
+  number but zero, which wraps) is too many entries. Leading zeros are
+  nothing, however many: the digits are bounded before they are converted.
 - Every index below the count needs both variables. A missing one is an error;
   an empty VALUE is legitimate (an empty value), an empty KEY is not.
 - A key needs a section and a variable name around its last dot. The section
@@ -65,6 +66,13 @@ _INT_MAX = 2**31 - 1
 # strtoul: leading isspace(), optional sign, digits; the whole string consumed.
 _COUNT = re.compile(r"[ \t\n\v\f\r]*([+-]?)([0-9]+)\Z")
 _KEYCHAR = re.compile(r"[A-Za-z0-9-]\Z")
+#: What every refusal may claim at every entry point: the wrapper may already
+#: have removed its basetemp leaf at T1/T2, so not "nothing changed". The
+#: wrapper's T0 restatement prints the same sentence.
+REFUSAL_REMEDY = (
+    "No collection, provider or command was started; nothing is scrubbed or repaired."
+    " Clear these variables, or correct the GIT_CONFIG_* set, and re-run."
+)
 
 
 def _normalized(environ: Mapping[str, str]) -> dict[str, str]:
@@ -81,12 +89,14 @@ def _count(raw: str) -> tuple[int | None, str]:
     if match is None:
         return None, f"{GIT_CONFIG_COUNT}: bogus count"
     sign, digits = match.groups()
-    value = int(digits)
-    if sign == "-" and value:
+    # Bound before converting: int() refuses strings past CPython's digit
+    # limit, and strtoul reads any run of leading zeros as nothing.
+    significant = digits.lstrip("0")
+    if sign == "-" and significant:
         return None, f"{GIT_CONFIG_COUNT}: too many entries (negative count)"
-    if value > _INT_MAX:
+    if len(significant) > len(str(_INT_MAX)) or (significant and int(significant) > _INT_MAX):
         return None, f"{GIT_CONFIG_COUNT}: too many entries (above INT_MAX)"
-    return value, ""
+    return int(significant or "0"), ""
 
 
 def _key_problem(key: str) -> str:
@@ -146,13 +156,11 @@ def admit_gate_environment(entry: str, environ: Mapping[str, str] | None = None)
     """Refuse a gate whose environment would mislead the Product code it runs.
 
     `entry` names the refusing entry point in the message. Raises
-    `ContractError` (a BLOCKED refusal, exit 2, no receipt, at every CLI) and
-    changes nothing.
+    `ContractError` (a BLOCKED refusal, exit 2, no receipt, at every CLI)
+    before its caller starts a collection, provider or command.
     """
     problems = gate_environment_refusals(os.environ if environ is None else environ)
     if problems:
         raise ContractError(
-            f"GATE_ENVIRONMENT_REFUSED ({entry}): " + "; ".join(problems)
-            + ". Nothing was run or changed: clear these variables, or correct the"
-            " GIT_CONFIG_* set, and re-run."
+            f"GATE_ENVIRONMENT_REFUSED ({entry}): " + "; ".join(problems) + ". " + REFUSAL_REMEDY
         )

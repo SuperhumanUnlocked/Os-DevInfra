@@ -1373,6 +1373,10 @@ class TestGateEnvironment:
                      env=_gate_environment(**extra))
         assert r.returncode == EXIT_FATAL, r.stdout + r.stderr
         assert "GATE_ENVIRONMENT_REFUSED (T0)" in r.stdout and named in r.stdout
+        from os_devinfra.quality.gate_environment import REFUSAL_REMEDY
+
+        # The same claim as every Python entry point, split over the Block lines.
+        assert all(sentence in r.stdout for sentence in REFUSAL_REMEDY.replace(" Clear", "\nClear").splitlines())
         assert _GATE_VALUE not in r.stdout + r.stderr
         assert not sentinel.exists()
         assert basetemp_reported(r) is None and not provenance_ran(r)

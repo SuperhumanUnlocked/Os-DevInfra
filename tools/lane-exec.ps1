@@ -88,7 +88,8 @@
     environment into Product code. The rule is
     os_devinfra.quality.gate_environment, restated here because a T0 command
     runs no admitting interpreter; T1/T2 batches refuse in the execution
-    module. The diagnostic names variables and indices, never values;
+    module. The diagnostic names variables and indices, never values, and
+    claims only that no collection, provider or command was started;
     nothing is scrubbed or repaired. NoTest is not a gate run and is not
     admitted.
 
@@ -776,16 +777,26 @@ function Get-GateEnvironmentRefusals {
         index below it needs both variables, where an empty VALUE is
         legitimate; a key needs section, dot and variable name, the outer two
         ASCII alphanumerics or '-', the name starting with a letter, and the
-        subsection anything but a newline. Returns the problems, naming
-        variables and indices, never values; empty when admitted. Reads only.
+        subsection anything but a newline. Leading zeros of the count are
+        trimmed and its length bounded before conversion. Returns the problems,
+        naming variables and indices, never values; empty when admitted. Reads
+        only. -Environment (names to values) replaces the process environment,
+        so the shared case table of tests/quality/test_gate_environment.py can
+        drive this function without setting anything; names match
+        case-insensitively either way, as Windows and Git read them.
     #>
+    param([System.Collections.IDictionary]$Environment = $null)
+    if ($null -eq $Environment) { $Environment = [Environment]::GetEnvironmentVariables() }
+    $source = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in $Environment.GetEnumerator()) { $source[[string]$entry.Key] = [string]$entry.Value }
+    $read = { param([string]$Name) if ($source.ContainsKey($Name)) { $source[$Name] } else { $null } }
     $problems = @()
     foreach ($name in @('OS_ORGANISM_INSTANCE_DIR', 'OS_ORGANISM_ROOT', 'GEPETTO_INSTANCE_DIR', 'GEPETTO_ROOT')) {
-        if ($null -ne [Environment]::GetEnvironmentVariable($name)) {
+        if ($source.ContainsKey($name)) {
             $problems += "${name}: instance/root variable is set"
         }
     }
-    $countText = [Environment]::GetEnvironmentVariable('GIT_CONFIG_COUNT')
+    $countText = & $read 'GIT_CONFIG_COUNT'
     if ($null -eq $countText) { return $problems }
     $count = 0
     if ($countText -ne '') {
@@ -803,10 +814,10 @@ function Get-GateEnvironmentRefusals {
     for ($index = 0; $index -lt $count; $index++) {
         $keyName = "GIT_CONFIG_KEY_$index"
         $valueName = "GIT_CONFIG_VALUE_$index"
-        $key = [Environment]::GetEnvironmentVariable($keyName)
+        $key = & $read $keyName
         $missing = @()
-        if ($null -eq $key) { $missing += $keyName }
-        if ($null -eq [Environment]::GetEnvironmentVariable($valueName)) { $missing += $valueName }
+        if (-not $source.ContainsKey($keyName)) { $missing += $keyName }
+        if (-not $source.ContainsKey($valueName)) { $missing += $valueName }
         if ($missing.Count) {
             # Git stops at the first missing index, and so does this.
             foreach ($name in $missing) { $problems += "${name}: missing (index $index of $count)" }
@@ -933,7 +944,8 @@ if ($GateName -eq 'T0') {
     if ($environmentProblems.Count) {
         Block (@("GATE_ENVIRONMENT_REFUSED (T0): this environment would mislead the Product code the command runs.") +
                $environmentProblems +
-               @("Nothing is scrubbed or repaired: clear these variables, or correct the GIT_CONFIG_* set, and re-run."))
+               @("No collection, provider or command was started; nothing is scrubbed or repaired.",
+                 "Clear these variables, or correct the GIT_CONFIG_* set, and re-run."))
     }
 }
 

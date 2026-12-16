@@ -4,15 +4,20 @@ The failure this protects against: every gate child copies the caller's
 environment. An instance/root variable binds Product code to a real
 installation's state. A malformed GIT_CONFIG_* set kills every Git call in the
 run, and that surfaces as unrelated failures or as a refusal blamed on the
-wrong cause. The validation table runs once against the function. Each entry
-point then proves it is wired by refusing in a child process: the variables are
-set only in that child's environment, never in this process. The wrapper's T0
-restatement is proven in tests/devtools/test_lane_exec.py::TestGateEnvironment.
+wrong cause. One case table drives both implementations: the Python function,
+and the wrapper's T0 twin (`Get-GateEnvironmentRefusals` in tools/lane-exec.ps1),
+evaluated for the whole table in one pwsh process through its -Environment
+parameter. Each entry point then proves it is wired by refusing in a child
+process: the variables are set only in that child's environment, never in this
+process. The wrapper's own wiring is proven in
+tests/devtools/test_lane_exec.py::TestGateEnvironment.
 """
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +27,7 @@ import pytest
 from os_devinfra.quality import ContractError
 from os_devinfra.quality.gate_environment import (
     INSTANCE_VARIABLES,
+    REFUSAL_REMEDY,
     admit_gate_environment,
     gate_environment_refusals,
 )
@@ -45,7 +51,8 @@ def _git(count, *pairs):
 
 
 # Expected outcomes are Git 2.56's, measured once against `git config --list`
-# during BL-206 AP-A1 (the mirror is Git's rule, not a stricter one).
+# during BL-206 AP-A1, the long counts in WO-206-A1b (the mirror is Git's rule,
+# not a stricter one). Both implementations must reach exactly these problems.
 CASES = [
     ("nothing declared", {}, []),
     ("orphan index without count", {"GIT_CONFIG_KEY_0": "bad", "GIT_CONFIG_VALUE_0": VALUE}, []),
@@ -63,6 +70,12 @@ CASES = [
     ("negative", _git("-1"), ["GIT_CONFIG_COUNT: too many entries (negative count)"]),
     ("above INT_MAX", _git("2147483648"), ["GIT_CONFIG_COUNT: too many entries (above INT_MAX)"]),
     ("overflow", _git("9" * 25), ["GIT_CONFIG_COUNT: too many entries (above INT_MAX)"]),
+    # Past CPython's int() digit limit (4300): never an exception, Git's answer.
+    ("5000 zeros are zero", _git("0" * 5000), []),
+    ("5000 zeros then one", _git("0" * 5000 + "1", (KEY, None)), ["GIT_CONFIG_VALUE_0: missing (index 0 of 1)"]),
+    ("minus 5000 zeros is zero", _git("-" + "0" * 5000), []),
+    ("one then 5000 zeros", _git("1" + "0" * 5000), ["GIT_CONFIG_COUNT: too many entries (above INT_MAX)"]),
+    ("minus one then 5000 zeros", _git("-1" + "0" * 5000), ["GIT_CONFIG_COUNT: too many entries (negative count)"]),
     ("missing key", _git("1", (None, VALUE)), ["GIT_CONFIG_KEY_0: missing (index 0 of 1)"]),
     ("missing value", _git("1", (KEY, None)), ["GIT_CONFIG_VALUE_0: missing (index 0 of 1)"]),
     ("first missing index stops", _git("2147483647", (KEY, VALUE)),
@@ -91,9 +104,43 @@ if os.name == "nt":
                    "GIT_CONFIG_VALUE_0: missing (index 0 of 1)"]))
 
 
-@pytest.mark.parametrize("environ, expected", [case[1:] for case in CASES], ids=[case[0] for case in CASES])
-def test_the_admission_is_gits_rule_and_never_repairs(environ, expected):
+_TWIN = r'''
+$ErrorActionPreference = 'Stop'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($args[0], [ref]$null, [ref]$null)
+$twin = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+                    $node.Name -eq 'Get-GateEnvironmentRefusals' }, $true)
+. ([scriptblock]::Create($twin.Extent.Text))
+$results = [System.Collections.Generic.List[object]]::new()
+foreach ($case in (Get-Content -LiteralPath $args[1] -Raw | ConvertFrom-Json -AsHashtable)) {
+    $results.Add([string[]]@(Get-GateEnvironmentRefusals -Environment $case))
+}
+[IO.File]::WriteAllText($args[2], (ConvertTo-Json -InputObject $results -Depth 3 -Compress))
+'''
+
+
+@pytest.fixture(scope="module")
+def twin_decisions(tmp_path_factory):
+    """The wrapper's twin over the whole table, in one pwsh process."""
+    pwsh = shutil.which("pwsh")
+    assert pwsh, "PowerShell 7 (pwsh) is required to evaluate the wrapper twin"
+    work = tmp_path_factory.mktemp("gate-environment-twin")
+    cases, decided = work / "cases.json", work / "decided.json"
+    cases.write_text(json.dumps([case[1] for case in CASES]), encoding="utf-8")
+    script = work / "evaluate-twin.ps1"
+    script.write_text(_TWIN, encoding="utf-8")
+    run = subprocess.run([pwsh, "-NoProfile", "-NonInteractive", "-File", str(script),
+                          str(REPO / "tools" / "lane-exec.ps1"), str(cases), str(decided)],
+                         capture_output=True, text=True, timeout=300)
+    assert run.returncode == 0, run.stdout + run.stderr
+    results = json.loads(decided.read_text(encoding="utf-8-sig"))
+    assert len(results) == len(CASES)
+    return {case[0]: list(result) for case, result in zip(CASES, results)}
+
+
+@pytest.mark.parametrize("name, environ, expected", CASES, ids=[case[0] for case in CASES])
+def test_both_implementations_decide_by_gits_rule_and_never_repair(twin_decisions, name, environ, expected):
     before = dict(environ)
+    assert twin_decisions[name] == expected
     assert list(gate_environment_refusals(environ)) == expected
     if not expected:
         assert admit_gate_environment("table", environ) is None
@@ -103,6 +150,7 @@ def test_the_admission_is_gits_rule_and_never_repairs(environ, expected):
         message = str(refused.value)
         assert message.startswith("GATE_ENVIRONMENT_REFUSED (table): ")
         assert all(problem in message for problem in expected)
+        assert message.endswith(". " + REFUSAL_REMEDY)
         assert VALUE not in message and KEY not in message
     assert environ == before
 
@@ -169,6 +217,7 @@ def test_every_entry_point_refuses_before_it_collects_or_launches(tmp_path, entr
     text = result.stdout + result.stderr
     assert result.returncode == 2, text
     assert f"GATE_ENVIRONMENT_REFUSED ({label}): " in text and named in text
+    assert REFUSAL_REMEDY in text
     assert VALUE not in text and KEY not in text
     if entry in ("t1_t2", "t3"):
         assert "RESULT=BLOCKED" in result.stdout and "RECEIPT_PATH=\n" in result.stdout
