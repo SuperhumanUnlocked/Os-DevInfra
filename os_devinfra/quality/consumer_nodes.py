@@ -455,7 +455,8 @@ def collect_inventory(product_root, canonical_python, slots, *, admit_undefined=
     try:
         with clock.phase('source hash'):
             before, names = _source_state(root)
-        env = _environment(root)
+        with clock.phase('child environment'):
+            env = _environment(root)
         python_nodes, worlds = [], []
         for world in (ROOT_WORLD, *sorted(WORLD_ROOTS)):
             with clock.phase(f'{world} world identity'):
@@ -464,7 +465,7 @@ def collect_inventory(product_root, canonical_python, slots, *, admit_undefined=
             scope = _world_scope(world)
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise ContractError(clock.timeout(f'{world} world collection (not started)'))
+                raise ContractError(clock.timeout(f'before the {world} world collection started'))
             nonce = uuid.uuid4().hex
             with tempfile.TemporaryDirectory(prefix='e2-inventory-') as temporary:
                 output = Path(temporary) / 'inventory.json'
@@ -477,7 +478,7 @@ def collect_inventory(product_root, canonical_python, slots, *, admit_undefined=
                         if str(error) != 'CONSUMER_COLLECTION_TIMEOUT':
                             raise
                         clock.stop()
-                        raise ContractError(clock.timeout(f'{world} world collection (killed)')) from error
+                        raise ContractError(clock.timeout(f'when the {world} world collection was killed')) from error
                 def unique(pairs):
                     obj = {}
                     for k, v in pairs:
@@ -485,7 +486,8 @@ def collect_inventory(product_root, canonical_python, slots, *, admit_undefined=
                             raise ContractError('CONSUMER_INVENTORY_DUPLICATE')
                         obj[k] = v
                     return obj
-                payload = json.loads(output.read_text(encoding='utf-8'), object_pairs_hook=unique)
+                with clock.phase(f'{world} world inventory read'):
+                    payload = json.loads(output.read_text(encoding='utf-8'), object_pairs_hook=unique)
             with clock.phase(f'{world} world validation'):
                 python_nodes += _validate_inventory(
                     payload, root=root, python=binding.interpreter, world=world,
@@ -533,14 +535,23 @@ class _PhaseClock:
             self.phases.append((name, start, time.monotonic()))
             self._open = None
 
-    def timeout(self, where):
-        """`CONSUMER_COLLECTION_TIMEOUT: ...` naming the exhausted phase: the one
-        running when the deadline passed, else `where`, which found none left."""
+    def timeout(self, stopped):
+        """`CONSUMER_COLLECTION_TIMEOUT: ...` for a budget that ran out.
+
+        Names the measured phase running when the deadline passed. When none
+        was (the deadline fell between phases), says so instead of naming the
+        step that found no budget left; `stopped` only says where the run
+        stopped. Time outside every phase is stated as unattributed.
+        """
+        total = time.monotonic() - self.started
+        measured = sum(end - start for _name, start, end in self.phases)
         exhausted = next((name for name, start, end in self.phases
-                          if start < self.deadline <= end), where)
+                          if start < self.deadline <= end), None)
+        where = f'in {exhausted}' if exhausted else 'outside the measured phases'
         spent = ', '.join(f'{name} {end - start:.1f} s' for name, start, end in self.phases)
         return (f'CONSUMER_COLLECTION_TIMEOUT: the {INVENTORY_TIMEOUT} s inventory budget ran out '
-                f'in {exhausted} (stopped at {where}; {time.monotonic() - self.started:.1f} s in all). '
+                f'{where}; stopped {stopped}; {total:.1f} s in all, '
+                f'{max(0.0, total - measured):.1f} s unattributed. '
                 f'Phases: {spent or "none completed"}')
 
 

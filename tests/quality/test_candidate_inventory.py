@@ -6,6 +6,7 @@ One distinct failure mechanism per table row.
 """
 import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -140,9 +141,24 @@ def test_a_collection_over_the_inventory_budget_is_killed_and_refuses(universe, 
         consumer_nodes.collect_inventory(root, python, SLOTS)
     # BL-206 AP-A2: the phase that ran out and what each phase took.
     text = str(refused.value)
-    assert "ran out in root world collection (stopped at root world collection (killed)" in text
-    assert re.search(r"Phases: source hash \d+\.\d s, root world identity \d+\.\d s, "
-                     r"root world collection \d+\.\d s$", text), text
+    assert ("ran out in root world collection; stopped when the root world collection "
+            "was killed; ") in text, text
+    assert re.search(r"\d+\.\d s unattributed\. Phases: source hash \d+\.\d s, child environment "
+                     r"\d+\.\d s, root world identity \d+\.\d s, root world collection \d+\.\d s$",
+                     text), text
+    # WO-206-A2b: a deadline that passes between measured phases is said to,
+    # with its unattributed time, and the collection it stopped never ran.
+    (root / "conftest.py").write_text("", encoding="utf-8")
+    scope = consumer_nodes._world_scope
+    monkeypatch.setattr(consumer_nodes, "_world_scope", lambda world: (time.sleep(2), scope(world))[1])
+    with pytest.raises(ContractError, match="CONSUMER_COLLECTION_TIMEOUT") as refused:
+        consumer_nodes.collect_inventory(root, python, SLOTS)
+    text = str(refused.value)
+    assert ("ran out outside the measured phases; stopped before the root world collection "
+            "started; ") in text, text
+    unattributed = float(re.search(r"(\d+\.\d) s unattributed", text).group(1))
+    assert unattributed >= 1.5, text
+    assert "root world collection" not in text.partition("Phases:")[2], text
 
 
 @pytest.mark.parametrize("slot", ["UI.Alpha", "single", "ui." + "a" * 96, 7])
