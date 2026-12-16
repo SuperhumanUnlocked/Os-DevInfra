@@ -942,7 +942,7 @@ class TestT3UsesTheSharedHelpers:
         assert "partial" in output.with_suffix(".output.txt").read_text(encoding="utf-8")
 
     @staticmethod
-    def _seed_t3_history(plan, batch, wall_seconds):
+    def _seed_t3_history(plan, batch, wall_seconds, database):
         from os_devinfra.quality import execution as execution_module
         from os_devinfra.quality.gate_timing import BatchTiming, record_batch_unguarded
 
@@ -952,7 +952,7 @@ class TestT3UsesTheSharedHelpers:
             basis=execution_module._batch_basis(plan, batch), plan_digest=plan.plan_digest,
             catalog_digest=plan.catalog_digest, invocation_identity="history",
             receipt_digest="history", outcome="PASS", wall_seconds=wall_seconds,
-        ))
+        ), path=database)
 
     def test_a_t3_batch_is_bounded_by_the_callers_decision_not_by_later_history(
         self, tmp_path, monkeypatch, capsys,
@@ -964,16 +964,18 @@ class TestT3UsesTheSharedHelpers:
 
         root, _catalog, plan, plan_path = TestProductionBundleCLI.prepare(tmp_path, monkeypatch)
         batch = plan.batches[0]
-        decision = execution_module.decide_batch_timeout(plan, batch.id, "T3")
+        database = tmp_path / "gate-timing.sqlite3"
+        decision = execution_module.decide_batch_timeout(plan, batch.id, "T3", path=database)
         assert (decision.provider_seconds, decision.child_seconds) == (3600, 4500)
-        self._seed_t3_history(plan, batch, 2000.0)
-        later = execution_module.decide_batch_timeout(plan, batch.id, "T3")
+        self._seed_t3_history(plan, batch, 2000.0, database)
+        later = execution_module.decide_batch_timeout(plan, batch.id, "T3", path=database)
         assert (later.provider_seconds, later.child_seconds) == (6000, 6900)
         # The parent's query boundary answers the same >5400 s decision, unclamped.
         from os_devinfra.quality import gate_timing as gate_timing_module
 
         assert gate_timing_module._cli([
             "--timeout-for", "--plan", str(plan_path), "--batch", batch.id, "--gate", "T3",
+            "--db", str(database),
         ]) == 0
         assert capsys.readouterr().out == "TIMEOUT_DECISION=" + later.to_text() + "\n"
         seen = []

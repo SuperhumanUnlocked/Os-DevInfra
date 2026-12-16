@@ -9,15 +9,15 @@ from the environment they inherit, so both halves land on the same root.
 
 An explicit argument governs the CALL it is given to: an executor entry point
 decorated with `binds_temp_root` resolves once, at entry, and pins the result
-for its duration, so the bracket, the node trace, the T3 basetemp, the timing
-store and the basetemp refusal all see that one root. Its children receive the
+for its duration, so the bracket, the node trace, the T3 basetemp and the
+basetemp refusal all see that one root. Its children receive the
 trace and basetemp paths on their command line. Retirement after publication
 (`retire_node_trace`, `retire_t3_basetemp`) runs in the CLI after the call and
 re-resolves; the CLI never passes `state_temp_base`, so that is the same root.
 `state_temp_base` itself is a library seam with no production caller.
 
 Everything below the root is the tool's own: `gepetto-node-trace`,
-`gepetto-t3`, `gepetto-gate-timing` and the wrapper's `pytest-*-lane-*` leaves,
+`gepetto-t3` and the wrapper's `pytest-*-lane-*` leaves,
 each separated by lane, gate, run and privilege as before. The root itself is
 never a basetemp and is never removed recursively. Process-private scratch that
 is deleted on exit -- the provider output spool (`execution.py`, kept off the

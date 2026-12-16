@@ -829,10 +829,10 @@ def execute_integration_batch(
     prepare_node_trace(plan, batch)
     walls = comparable_walls(
         gate=GateLevel.T3.value, provider=batch.provider, catalog_digest=plan.catalog_digest,
-        basis=_batch_basis(plan, batch), path=timing_db,
+        basis=_batch_basis(plan, batch), path=timing_db, product_root=lane_root,
     ) if timing else ()
     bound = provider_timeout_override or provider_timeout(
-        plan, batch, GateLevel.T3, path=timing_db,
+        plan, batch, GateLevel.T3, path=timing_db, product_root=lane_root,
     )
     stream = sys.stderr if timing_stream is None else timing_stream
     if timing:  # the live report; a quiet run writes nothing to stderr (BL-206 AP-A2)
@@ -1303,7 +1303,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             # BL-147 AP-5 (PL R1): T3 records its gate total too. There is no
             # wrapper stopwatch on this path, so it is this invocation's own
             # wall, accumulated per run id over the run's `execute` calls.
-            close_run(run_id, time.monotonic() - started, accumulate=True)
+            close_run(run_id, time.monotonic() - started, accumulate=True, product_root=root)
             # RECEIPT_DIGEST/OUTCOME stay exactly as they were -- T3 consumers
             # already parse them; the D8 block is added alongside, not instead.
             print(f"RECEIPT_DIGEST={receipt.receipt_digest}")

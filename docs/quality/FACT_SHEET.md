@@ -35,7 +35,7 @@ It is a **library**. A gate is three moves: build a ChangeSet, plan it against t
 | **Catalog** | `catalog.candidate_catalog` (production), `catalog.representative_catalog` | Families, triggers, members, provider contexts, owner boundaries, irrelevant surfaces. Built in process from the Family factories (`catalog_s1`, `catalog_m2`, `catalog_devinfra`, `catalog_scoped`, `catalog_shared`, `catalog_bootstrap`, `catalog_capabilities`, the assessment and UI Families in `catalog.py`, residual owner Families in `catalog_owners`), then cohort members (§3). There is no catalog file. |
 | **Consumer map** | `os_organism/E3/quality/catalog_consumers.json` (Product) | Import edges (§4). Product-owned, generated, never hand-edited. Generator: `python -m os_devinfra.quality.consumer_map --product-root <product> --product-python <canonical-python> --check` (read-only, the default); only `--write` publishes, `--output` alone is no write authority. |
 | **Ownership inventory** | `os_organism/E3/devtools/ownership_inventory.json` (Product) | Declared debt of nodes no Family claims. Hand-edited by design, shrink-only. |
-| **Timing store** | `<TempRoot>\gepetto-gate-timing\gate-timing.sqlite3` (`gate_timing.store_path`) | Rolling gate cost. **Diagnostic**; its one gate-relevant use is the provider timeout bound (§5). |
+| **Timing store** | `<Product Git common dir>\gepetto-devinfra\timing\gate-timing.sqlite3` (`gate_timing.store_path(product_root)`) | Rolling gate cost. **Diagnostic**; its one gate-relevant use is the provider timeout bound (§5). |
 
 **Content addressing.** `catalog.digest` (over `EvidenceCatalog.to_dict`) feeds the ChangeSet, the plan and every receipt, so a catalog that moved invalidates plans built before it. Its inputs are of two kinds:
 - **Export modules**: the Family factories, slot policy, `worlds.py` and `devtools/dep_surface.py`. They change only with an export activation.
@@ -447,10 +447,10 @@ An execution in the wrong context cannot become evidence. `validate_plan_satisfa
 **Session state bracket** (`execution.StateBracket`, `run_bracketed_batch`, verdict `block_on_state_drift` applied last). It brackets every batch of either executor at T1, T2 and T3, whatever the provider. The snapshot is taken just before the provider starts and just after it ends.
 - **What it observes.**
   - Every `os_organism/**/data` directory of the lane, with `.venv`, `.git`, `__pycache__` and `node_modules` pruned. `*.db` is compared by logical `iterdump()` content, `-shm` never, `-wal` only when its database is absent, everything else by bytes.
-  - The `<TempRoot>` roots `execution.STATE_TEMP_ROOTS` (`gepetto-node-trace`, `gepetto-t3`, `gepetto-gate-timing`), by entry name, created and removed.
+  - The `<TempRoot>` roots `execution.STATE_TEMP_ROOTS` (`gepetto-node-trace`, `gepetto-t3`), by entry name, created and removed.
 - **Per lane.** A batch observes its own `lane-<id>[-elevated]` subtree entry by entry, plus every top-level entry that is not a `lane-*` subtree. Another lane's subtree is excluded by rule.
 - **Exclusions.**
-  - The shared timing store (the store, its `-wal`/`-shm`/`-journal` sidecars, its `.corrupt-*` copies) is DECLARED_PERSISTENT and not observed.
+  - The shared timing store (the store, its `-wal`/`-shm`/`-journal` sidecars, its `.corrupt-*` copies) is DECLARED_PERSISTENT and lies under the Product Git common directory, which no root of the bracket covers.
   - This batch's own node trace and its `.progress`/`.collected.*`/`.shard.*` companions.
   - On T3, this batch's own basetemp `gepetto-t3/<lane>/<plan16>-<batch>`. A sibling batch's basetemp is drift.
 - **Verdict.** Any difference, or a snapshot that could not be taken, makes the outcome `EXECUTION_ERROR`. It is recorded in `ExecutionReceipt.state_drift` (in the digest; never beside `PASS`), and both CLIs report the batch **BLOCKED** (exit 2) with the receipt path. A drifted T3 receipt never enters a bundle.
@@ -512,6 +512,9 @@ A runtime skip inside a member that also ran is admitted. The rule is deliberate
   - `family_seconds.domain`, `batch_phase`, `run.started_utc` / `finished_utc`.
   - T3 accumulates `gate_seconds` per run id.
   - The window is exactly 3 runs per basis (`gate_timing.WINDOW`).
+  - **Location (BL-206 AP-A3).** `<Product Git common dir>\gepetto-devinfra\timing\gate-timing.sqlite3`, beside the exports and caches. One resolver, `gate_timing.store_root(product_root)`, serves every reader and writer: the timeout decision, batch recording, T3 accumulation, closure and the report CLI. The root is the explicit Product root (`lane_root` in both executors, `repo_root` for T3 accumulation, `--product-root` on the `gate_timing` CLI, which lane-exec and `dev-lanes` pass). It must be the top level of its worktree; the common directory comes from `git rev-parse --path-format=absolute --git-common-dir`, so all lanes of one repository share one store. Never cwd, `OS_DEVINFRA_TEMP_ROOT` or the system temp. `--db <file>` names a store file directly (self-tests).
+  - **Unresolvable location** = `store blocked`: the batch report says `store blocked: store location unresolved: …; not recorded`, the timeout decision is the floor `(store blocked: location unresolved)`, `--close` records nothing, `--report` prints one error line (exit 1). No verdict changes.
+  - Emptying `<TempRoot>` leaves the history intact.
 - **Closure.** `gate_timing --close --sidecar …` writes `<receipt>.closure.json` and prints it; `gate_timing --closure --sidecar …` builds one over a plan's batches.
   - Schema `gepetto-gate-closure-v1`, built from each batch's `<receipt>.timing.json` (`gepetto-gate-timing-sidecar-v2`).
   - Per batch: `plan_us`/`actual_us`/`gate_us`, the measured phases and `unmeasured_us`. Family and domain rows carry `allocated_us` and `share_bp`, basis points of attributed node work summing to exactly 10 000 (largest remainder).
@@ -533,7 +536,7 @@ A runtime skip inside a member that also ran is admitted. The rule is deliberate
 - **Test shell.** `tests/devtools/dev_lanes_harness._posix_sh()` requires the pinned bundle under DevInfra `tools/bin/`, never PATH or a git-adjacent shell. Members are verified before use, and missing or mismatched bytes fail closed. `_posix_sh_env()` prepends the bundle's `usr/bin` to PATH.
 - **Commands.** Setup `uv run python -B tools/fetch_dev_binaries.py`; offline verification `.venv\Scripts\python.exe tools\fetch_dev_binaries.py --check` (exit 0 all present and verified, 1 one missing, 2 a defect).
 
-**The one temp root.** The gate and support data DevInfra keeps (wrapper basetemps, node traces, the T3 archive, the timing store) live under one `<TempRoot>`.
+**The one temp root.** The gate and support data DevInfra keeps (wrapper basetemps, node traces, the T3 archive) live under one `<TempRoot>`. The timing store does not (§5 *Store*).
 - **Resolver.** Python: `temp_root.resolve_temp_root`. The wrapper, which runs before any interpreter is proven, restates it as `Resolve-DevInfraTempRoot`, with admission twin `Test-DevInfraTempRootValue` and link walk `Resolve-PhysicalPath`.
 - **Order.**
   1. An explicit call argument (`lane-exec -BasetempRoot` on the export wrapper; an executor's `state_temp_base`).
@@ -544,8 +547,8 @@ A runtime skip inside a member that also ran is admitted. The rule is deliberate
   - No `~` expansion.
   - The variable is checked even when an argument wins, because children inherit the environment.
 - **System temp fallback.** Python uses `tempfile.gettempdir()` (first writable of `TMPDIR`, `TEMP`, `TMP`); the wrapper uses the first existing of the three, then `GetTempPath()`. The wrapper's leaf reaches Python through `PYTEST_ADDOPTS`. Process-private scratch (provider output spool, consumer collection directories) and the stdlib-only `test_justification` reports stay on the system temp.
-- **Scope of the argument.** An explicit argument governs its own call only. `-BasetempRoot` moves the wrapper's own leaves and is not exported. The wrapper's Python children (node traces, T3 archive, timing store) follow the variable or system temp, so **set the variable to move everything**. Exporting the argument would put every wrapper self-test's real children on the one shared `-BasetempRoot` they pass.
-- **Pinning.** `execute_plan_batch` and `execute_integration_batch` resolve `state_temp_base` once at entry and pin it (`temp_root.binds_temp_root`), so that call's bracket, node trace, T3 basetemp, timing store and basetemp refusal share one root. Windows `TEMP`/`TMP` are never changed.
+- **Scope of the argument.** An explicit argument governs its own call only. `-BasetempRoot` moves the wrapper's own leaves and is not exported. The wrapper's Python children (node traces, T3 archive) follow the variable or system temp, so **set the variable to move everything**. Exporting the argument would put every wrapper self-test's real children on the one shared `-BasetempRoot` they pass.
+- **Pinning.** `execute_plan_batch` and `execute_integration_batch` resolve `state_temp_base` once at entry and pin it (`temp_root.binds_temp_root`), so that call's bracket, node trace, T3 basetemp and basetemp refusal share one root. Windows `TEMP`/`TMP` are never changed.
 - **Self-tests.** They never touch the configured root: root `tests/conftest.py::no_configured_temp_root` removes the variable for every test and its children, and `isolated_temp_root` (autouse in `tests/quality`, `tests/devtools`, `tests/drills`) also redirects `tempfile.tempdir` and `TMPDIR`/`TEMP`/`TMP`. Only a test requesting `real_temp_root` sees the real root, and it writes nothing there.
 
 **`PYTEST_ADDOPTS` is wrapper-owned.** The wrapper writes `--basetemp="<path>"` quoted, because pytest reads the variable through POSIX `shlex.split`, where an unquoted `X:\dir\…` arrives as `X:dir…`.
@@ -596,9 +599,9 @@ A refusal is `GATE_ENVIRONMENT_REFUSED (<entry>): …` (BLOCKED, exit 2, no rece
 |---|---|---|---|
 | `gepetto-node-trace\lane-<id>[-elevated]\<plan16>-<batch>.nodeids` (+ companions), `member_coverage.node_trace_path` | TRANSIENT on PASS / RETAINED_ON_FAIL | retired after durable PASS publication; the lane key's next run prunes older FAIL traces (`prune_retained_traces`) | newest `RETAINED_FAIL_TRACES = 3` per lane key |
 | `gepetto-t3\lane-<id>[-elevated]\<plan16>-<batch>`, `integration.t3_basetemp` | TRANSIENT on PASS / RETAINED_ON_FAIL | removed after PASS publication (`retire_t3_basetemp`); the lane key's next T3 batch prunes (`prune_retained_basetemps`) | newest `RETAINED_FAIL_BASETEMPS = 3` per lane key |
-| `gepetto-gate-timing\gate-timing.sqlite3` (+ sidecars) | DECLARED_PERSISTENT | window of 3 rows per basis | the store |
-| `…\gate-timing.sqlite3.corrupt-<ts>`, `gate_timing.quarantine` | DECLARED_PERSISTENT | none by design: the only evidence of what corrupted the store | all |
 | `pytest-{scoped,exec-t1,exec-t2}-lane-<n>[-elevated]`, `lane-exec.ps1` | TRANSIENT on PASS / RETAINED_ON_FAIL | removed at gate close after PASS; otherwise kept until the next same-leaf run removes it | the one leaf |
+
+The timing store and its `.corrupt-<ts>` copies (`gate_timing.quarantine`) are DECLARED_PERSISTENT under the Product Git common directory, not a temp root (§5 *Store*): window of 3 rows per basis, copies kept as the only evidence of what corrupted the store.
 
 Cleanup is producer-owned and exact: only entries shaped like the producer's are pruned (`<hex16>-<hex20>` batch dirs, `<x>.nodeids` groups). An entry this privilege cannot remove is left and reported, never an error. Proof: `tests/quality/test_transient_roots.py`, `tests/devtools/test_lane_exec.py::TestBasetempOwnership`.
 
@@ -627,6 +630,7 @@ Cleanup is producer-owned and exact: only entries shaped like the producer's are
 **Locked or corrupt timing store.**
 - A lock is not corruption: `database is locked` is retried for at most `BUSY_BUDGET_SECONDS` (30 s), then answered `store blocked` with its reason, and nothing is renamed.
 - `quarantine` renames the store aside only when `verified_unusable` proves it bad (not a regular file, not SQLite, `quick_check` damage, or a foreign schema id), and its `-wal`/`-shm` move with it.
+- An unresolvable location is `store blocked` too (§5 *Store*); there is no fallback location.
 - History reads (`connect_readonly`) cannot write. `record_batch` and `read_report` are total; nothing raises into a verdict.
 
 ---
@@ -660,9 +664,9 @@ Cleanup is producer-owned and exact: only entries shaped like the producer's are
 - **T0 makes no completeness claim** and cannot satisfy T1/T2.
 - **Budget a sweep for the catalog.** The consumer map and any other `CATALOG` path plan GLOBAL with the D26 sweep, unless the map diff is measured tests-only (§4).
 - **`live` runs in no gate.** It is deselected from every development and integration Full-pytest batch (`execution.full_pytest_deselected`). A runtime-only `live` node is asserted nowhere; E4 refuses a `live` node silently deselected inside a bound member.
-- **The bracket watches the shared `<TempRoot>` roots.** `gepetto-node-trace`, `gepetto-t3` and `gepetto-gate-timing` are machine-global. The machinery writes only into `lane-<id>[-elevated]` subtrees, and other lanes' subtrees are excluded by rule. Accepted residual: a *test* that writes into another lane's subtree goes unseen; a top-level entry is still drift.
+- **The bracket watches the shared `<TempRoot>` roots.** `gepetto-node-trace` and `gepetto-t3` are machine-global. The machinery writes only into `lane-<id>[-elevated]` subtrees, and other lanes' subtrees are excluded by rule. Accepted residual: a *test* that writes into another lane's subtree goes unseen; a top-level entry is still drift.
 - **T3 brackets the primary worktree.** A service writing the candidate's `os_organism/**/data` during a T3 batch BLOCKS it. Re-run or stop the writer rather than widen the bracket.
-- **Self-test temp isolation needs the environment, not just `tempfile.tempdir`.** Patching `tempfile.tempdir` redirects only the interpreter. A test driving real gate batches would have its children write traces and rows into the operator's timing store and evict real rows from its window of 3. `isolated_temp_root` therefore sets `TMPDIR`/`TEMP`/`TMP` and removes `OS_DEVINFRA_TEMP_ROOT`.
+- **Self-test temp isolation needs the environment, not just `tempfile.tempdir`.** Patching `tempfile.tempdir` redirects only the interpreter. A test driving real gate batches would have its children write traces into the operator's temp root. `isolated_temp_root` therefore sets `TMPDIR`/`TEMP`/`TMP` and removes `OS_DEVINFRA_TEMP_ROOT`.
 - **A Family claim on another owner's test file must be a real consumer.** A trigger on a foreign test module that imports nothing of the Family's owner cannot fail for that owner's reason. It still makes the foreign test plan T2 over the Family's whole closure where its siblings plan T1 (example: `test_m2_catalog.py::TestPortsIsNoLongerAnM2Surface`).
 - **A whole-directory member for packages without `live` nodes.** `epoptis.dependency_reporting` claims its `tests/` directory by one member, so a test written later is covered the day it lands. A `live` node added there is refused by E4 as a silent deselection, and caught at T3 by the ownership census.
 - **`PYTEST_XDIST_AUTO_NUM_WORKERS` is not guarded** by the wrapper, and it overrides `-n auto`. Provider children are protected only incidentally, by the `PYTEST_XDIST_` sweep in `provider_environment`; a T0 `-Command` child is not protected.

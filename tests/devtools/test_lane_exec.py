@@ -1179,7 +1179,11 @@ class TestT0ParallelPolicy:
             total = re.findall(r"^\[\*\] Gate total: (\d+(?:\.\d+)?) s$", result.stdout, re.MULTILINE)
             assert len(total) == 1, result.stdout
             seconds = float(total[0])
-            with contextlib.closing(sqlite3.connect(store_path().as_uri() + "?mode=ro", uri=True)) as connection:
+            # BL-206 AP-A3: the decision, the batch row and the close all used the
+            # one store resolved from the lane (its Git common dir), not the temp root.
+            assert "(no comparable history)" in result.stdout
+            assert not (Path(tempfile.gettempdir()) / "gepetto-gate-timing").exists()
+            with contextlib.closing(sqlite3.connect(store_path(lane).as_uri() + "?mode=ro", uri=True)) as connection:
                 row = connection.execute(
                     "SELECT r.gate_seconds, b.receipt_digest FROM run r JOIN batch_run b"
                     " ON b.run_id=r.run_id WHERE r.run_id=? AND b.batch_id=?",

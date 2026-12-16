@@ -1,12 +1,14 @@
 """Record gate cost; PASS-wall history also supplies provider timeout bounds.
 
-The store lives OUTSIDE any worktree. `collect_development_changeset` hashes
-untracked non-ignored files and `execute_plan_batch` probes the source identity
-before and after the provider runs, so a database written inside a lane root
-would change that identity mid-run and turn every gate into an
-EXECUTION_ERROR. The root is the sibling of the T3 archive root that
-`integration.py` already derives, under the one DevInfra temp root
-(`temp_root.resolve_temp_root`, BL-203): one temp convention, one setting.
+The store lives in the Product's Git common directory, beside the exports and
+caches DevInfra already keeps there: `<common>/gepetto-devinfra/timing/`
+(BL-206 AP-A3). Every lane of one repository shares that directory, so the
+trend spans them as it did, and emptying the DevInfra temp root no longer
+erases the history the timeout decision reads. It is resolved from the
+explicit Product root only (`store_root`), never from cwd, the temp-root
+variable or the system temp. Being under Git's own directory it is outside
+every tracked and untracked file, so `collect_development_changeset` and the
+source probes around a provider never see it.
 
 Attribution and reports are diagnostic. PASS walls are operational timeout
 inputs. `record_batch` and `read_report` are TOTAL -- they answer, or
@@ -20,6 +22,7 @@ import argparse
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import time
 from collections.abc import Iterable, Mapping, Sequence
@@ -30,7 +33,6 @@ from typing import Any
 
 from .identity import ContractError, digest_payload
 from .member_coverage import member_selector, selector_matches_nodeid
-from .temp_root import resolve_temp_root
 
 SCHEMA_ID = "gepetto-gate-timing-v1"
 WINDOW = 3
@@ -67,16 +69,69 @@ def _is_busy(error: BaseException) -> bool:
     return "locked" in text or "busy" in text
 
 
-def store_root() -> Path:
-    """Sibling of `integration.py`'s `gepetto-t3` archive root, by construction.
+#: Below the Product Git common directory (BL-206 AP-A3).
+STORE_RELATIVE = Path("gepetto-devinfra") / "timing"
+STORE_NAME = "gate-timing.sqlite3"
+#: `execution.TIMEOUT_TABLE`'s `git` row, restated: this module cannot import
+#: `execution`, which imports it.
+_GIT_SECONDS = 120
 
-    Under the one DevInfra temp root (`temp_root.resolve_temp_root`, BL-203).
+
+class StoreLocationUnresolved(Exception):
+    """No store location for this call: answered as STORE_BLOCKED, never raised
+    into a verdict and never replaced by another location."""
+
+
+def store_root(product_root: Path | str | None) -> Path:
+    """`<Product Git common dir>/gepetto-devinfra/timing`: the ONE resolver.
+
+    From the explicit Product root only, which must be the top level of its
+    worktree (lane 2 resolves to lane 1's common directory, as Git says). No
+    fallback of any kind: anything else raises `StoreLocationUnresolved`.
     """
-    return resolve_temp_root() / "gepetto-gate-timing"
+    if product_root is None:
+        raise StoreLocationUnresolved("no Product root given")
+    root = Path(product_root)
+    if not root.is_absolute():
+        raise StoreLocationUnresolved(f"Product root is not absolute: {root}")
+    root = root.resolve()
+    if not root.is_dir():
+        raise StoreLocationUnresolved(f"Product root is not a directory: {root}")
+    from ..revisions import _git_environment
+
+    def git(*args: str) -> str:
+        try:
+            completed = subprocess.run(
+                ["git", "--no-replace-objects", "-C", str(root), *args],
+                env=_git_environment(), capture_output=True, text=True,
+                timeout=_GIT_SECONDS, check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise StoreLocationUnresolved(f"git {args[-1]}: {error}") from error
+        value = completed.stdout.strip()
+        if completed.returncode or not value:
+            raise StoreLocationUnresolved(
+                f"git {args[-1]} failed in {root}: {completed.stderr.strip()[-300:]}"
+            )
+        return value
+
+    if Path(git("rev-parse", "--show-toplevel")).resolve() != root:
+        raise StoreLocationUnresolved(f"not a worktree top level: {root}")
+    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+    return common.resolve() / STORE_RELATIVE
 
 
-def store_path() -> Path:
-    return store_root() / "gate-timing.sqlite3"
+def store_path(product_root: Path | str | None) -> Path:
+    return store_root(product_root) / STORE_NAME
+
+
+def _target(path: Path | None, product_root: Path | str | None) -> Path:
+    """An explicit store file (self-tests, `--db`) wins; else the resolved one."""
+    return Path(path) if path is not None else store_path(product_root)
+
+
+def _blocked(error: StoreLocationUnresolved) -> str:
+    return f"store location unresolved: {error}"
 
 
 # --- the observation ------------------------------------------------------
@@ -431,14 +486,14 @@ def _migrate(connection: sqlite3.Connection) -> None:
             connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
 
-def connect(path: Path | None = None, *, create: bool = True) -> sqlite3.Connection:
+def connect(path: Path, *, create: bool = True) -> sqlite3.Connection:
     """A WAL connection with the schema applied. Raises; callers guard.
 
     Writes only what is missing (BL-147 AP-5): an up-to-date store is opened
     without taking the write lock, so a READ can no longer be the thing that
     finds the store locked.
     """
-    target = store_path() if path is None else Path(path)
+    target = Path(path)
     if create:
         target.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(target, timeout=_BUSY_TIMEOUT_SECONDS, isolation_level=None)
@@ -476,7 +531,7 @@ def connect(path: Path | None = None, *, create: bool = True) -> sqlite3.Connect
     return connection
 
 
-def _open_or_rebuild(path: Path | None) -> sqlite3.Connection:
+def _open_or_rebuild(path: Path) -> sqlite3.Connection:
     """Open; wait out a lock (bounded); rename aside only a verified-bad store.
 
     PL R1: `database is locked` is contention. It is retried until
@@ -484,7 +539,7 @@ def _open_or_rebuild(path: Path | None) -> sqlite3.Connection:
     quarantined. Any other open failure is quarantined only when
     `verified_unusable` proves the file bad; otherwise it is raised as it is.
     """
-    target = store_path() if path is None else Path(path)
+    target = Path(path)
     deadline = time.monotonic() + BUSY_BUDGET_SECONDS
     last: BaseException | None = None
     while True:
@@ -509,13 +564,13 @@ def _open_or_rebuild(path: Path | None) -> sqlite3.Connection:
         raise error from last
 
 
-def connect_readonly(path: Path | None = None) -> sqlite3.Connection | None:
+def connect_readonly(path: Path) -> sqlite3.Connection | None:
     """History reads that can neither write, migrate nor quarantine.
 
     None when there is no store yet. Used for the live plan value and the
     timeout history, which must never be the reason a store changes.
     """
-    target = store_path() if path is None else Path(path)
+    target = Path(path)
     if not target.is_file():
         return None
     connection = sqlite3.connect(f"file:{target.as_posix()}?mode=ro", uri=True, timeout=5.0)
@@ -580,10 +635,10 @@ def _begin_immediate(connection: sqlite3.Connection) -> None:
 
 
 def record_batch_unguarded(
-    timing: BatchTiming, *, path: Path | None = None,
+    timing: BatchTiming, *, path: Path | None = None, product_root: Path | None = None,
 ) -> BatchReport:
     """Persist one completed batch and return its report. May raise."""
-    connection = _open_or_rebuild(path)
+    connection = _open_or_rebuild(_target(path, product_root))
     try:
         # The report is read BEFORE the insert: the comparison is against the
         # window as it stood, not against a window this run has already joined.
@@ -675,7 +730,9 @@ def record_batch_unguarded(
         connection.close()
 
 
-def record_batch(timing: BatchTiming, *, path: Path | None = None) -> BatchReport:
+def record_batch(
+    timing: BatchTiming, *, path: Path | None = None, product_root: Path | None = None,
+) -> BatchReport:
     """Total wrapper. A store defect can slow a gate down, never decide it.
 
     The broad catch is the point, not carelessness: an exception escaping here
@@ -684,8 +741,15 @@ def record_batch(timing: BatchTiming, *, path: Path | None = None) -> BatchRepor
     that this whole store exists downstream of.
     """
     try:
-        return record_batch_unguarded(timing, path=path)
+        return record_batch_unguarded(timing, path=path, product_root=product_root)
     except Exception as error:  # noqa: BLE001 - see docstring
+        if isinstance(error, StoreLocationUnresolved):
+            # BL-206 AP-A3: no location is an answer about the store.
+            return BatchReport(
+                status=STORE_BLOCKED, wall_seconds=_round(timing.wall_seconds),
+                previous_seconds=None, delta=None, trend=(), comparable=False,
+                reason=_blocked(error), families=(),
+            )
         if _is_busy(error):
             # PL R1: contention is reported as what it is, with its reason, and
             # the store is left exactly where it was.
@@ -715,6 +779,7 @@ def record_batch(timing: BatchTiming, *, path: Path | None = None) -> BatchRepor
 
 def close_run(
     run_id: str, seconds: float, *, path: Path | None = None, accumulate: bool = False,
+    product_root: Path | None = None,
 ) -> bool:
     """Record the gate total (L4). Separate from every batch's wall time.
 
@@ -723,7 +788,7 @@ def close_run(
     BL-147 AP-5 (PL R1): the close time is recorded beside it as `finished_utc`.
     """
     try:
-        connection = _open_or_rebuild(path)
+        connection = _open_or_rebuild(_target(path, product_root))
     except Exception:
         return False
     try:
@@ -819,11 +884,18 @@ def _read_report(connection: sqlite3.Connection, timing: BatchTiming) -> BatchRe
     )
 
 
-def read_report(timing: BatchTiming, *, path: Path | None = None) -> BatchReport:
+def read_report(
+    timing: BatchTiming, *, path: Path | None = None, product_root: Path | None = None,
+) -> BatchReport:
     """The report this batch would get, without writing anything. Total."""
     try:
-        connection = _open_or_rebuild(path)
+        connection = _open_or_rebuild(_target(path, product_root))
     except Exception as error:  # noqa: BLE001 - never blocks a gate
+        if isinstance(error, StoreLocationUnresolved):
+            return BatchReport(
+                STORE_BLOCKED, _round(timing.wall_seconds), None, None, (), False,
+                _blocked(error), (),
+            )
         busy = _is_busy(error)
         return BatchReport(
             STORE_BLOCKED if busy else NO_BASELINE,
@@ -905,6 +977,7 @@ def comparable_walls(
     catalog_digest: str,
     basis: str,
     path: Path | None = None,
+    product_root: Path | None = None,
 ) -> tuple[float, ...]:
     """PASS walls of the retained window that are comparable to this batch.
 
@@ -916,8 +989,8 @@ def comparable_walls(
     no store, a locked store or a damaged one all answer "no history".
     """
     try:
-        connection = connect_readonly(path)
-    except sqlite3.Error:
+        connection = connect_readonly(_target(path, product_root))
+    except (sqlite3.Error, StoreLocationUnresolved):
         return ()
     if connection is None:
         return ()
@@ -1141,6 +1214,9 @@ def _cli(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--seconds", type=float)
     parser.add_argument("--report", action="store_true")
     parser.add_argument("--db", type=Path)
+    # BL-206 AP-A3: the store is resolved from this root (`store_root`); `--db`
+    # names a store file directly and wins. Neither: the store is blocked.
+    parser.add_argument("--product-root", type=Path)
     # BL-147 AP-5 (PL R3): the batch's timing sidecar, given at gate close.
     parser.add_argument("--sidecar", type=Path, action="append", default=[])
     parser.add_argument("--closure", action="store_true")
@@ -1157,7 +1233,8 @@ def _cli(argv: Sequence[str] | None = None) -> int:
         if not arguments.run_id or arguments.seconds is None:
             print("--close needs --run-id and --seconds", file=sys.stderr)
             return 2
-        closed = close_run(arguments.run_id, arguments.seconds, path=arguments.db)
+        closed = close_run(arguments.run_id, arguments.seconds, path=arguments.db,
+                           product_root=arguments.product_root)
         for sidecar in arguments.sidecar:
             # Diagnostic, like the store: a sidecar that cannot be closed is
             # reported by exit code and one line, never by an exception.
@@ -1192,7 +1269,8 @@ def _cli(argv: Sequence[str] | None = None) -> int:
 
         try:
             plan = EvidencePlan.from_dict(_strict_json_file(arguments.plan))
-            decision = decide_batch_timeout(plan, arguments.batch, arguments.gate, path=arguments.db)
+            decision = decide_batch_timeout(plan, arguments.batch, arguments.gate, path=arguments.db,
+                                            product_root=arguments.product_root)
         except (ContractError, OSError, ValueError) as error:
             print(f"TIMEOUT_DECISION_REFUSED: {error}", file=sys.stderr)
             return 2
@@ -1201,10 +1279,11 @@ def _cli(argv: Sequence[str] | None = None) -> int:
     if arguments.report:
         payload: dict[str, Any] = {"schema": SCHEMA_ID, "path": str(arguments.db or "")}
         try:
-            # Inside the guard: an invalid configured temp root (BL-203) is
-            # this command's one-line error, like any other unopenable store.
-            payload["path"] = str(arguments.db or store_path())
-            connection = _open_or_rebuild(arguments.db)
+            # Inside the guard: an unresolvable location (BL-206 AP-A3) is this
+            # command's one-line error, like any other unopenable store.
+            target = _target(arguments.db, arguments.product_root)
+            payload["path"] = str(target)
+            connection = _open_or_rebuild(target)
         except Exception as error:  # noqa: BLE001
             payload["error"] = f"{type(error).__name__}: {error}"
             print(json.dumps(payload, sort_keys=True))

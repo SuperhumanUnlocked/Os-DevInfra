@@ -151,14 +151,14 @@ class TestTheBracket:
 
     def test_temp_roots_are_observed_in_both_directions(self, tmp_path, real_state_roots):
         lane, temp = self._roots(tmp_path)
-        (temp / "gepetto-gate-timing" / "old").touch()
+        (temp / "gepetto-node-trace" / "old").touch()
         bracket = StateBracket(lane, temp, ("abc-def.nodeids",))
         bracket.open()
         (temp / "gepetto-t3" / "new").mkdir()
-        (temp / "gepetto-gate-timing" / "old").unlink()
+        (temp / "gepetto-node-trace" / "old").unlink()
         assert bracket.close() == (
             "created:   %TEMP%/gepetto-t3/new",
-            "removed:   %TEMP%/gepetto-gate-timing/old",
+            "removed:   %TEMP%/gepetto-node-trace/old",
         )
 
     def test_only_this_batchs_own_trace_is_excluded(self, tmp_path, real_state_roots):

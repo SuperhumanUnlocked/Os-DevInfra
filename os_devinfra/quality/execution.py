@@ -55,6 +55,7 @@ from .contracts import (
 from .gate_environment import admit_gate_environment
 from .gate_timing import (
     BatchTiming,
+    StoreLocationUnresolved,
     allocate_durations,
     basis_fingerprint,
     comparable_walls,
@@ -62,6 +63,7 @@ from .gate_timing import (
     plan_seconds,
     record_batch,
     render,
+    store_path,
 )
 from .identity import (
     ContractError,
@@ -1090,8 +1092,9 @@ STATE_DATA_DIR_NAME = "data"
 _STATE_PRUNE = frozenset({".venv", ".git", "__pycache__", "node_modules"})
 #: Part two: the machine-global roots the quality machinery derives from the
 #: one DevInfra temp root, `temp_root.resolve_temp_root()` (BL-138 AP-X-3-FIX,
-#: F138-06; BL-203). Observed by entry name.
-STATE_TEMP_ROOTS: tuple[str, ...] = ("gepetto-node-trace", "gepetto-t3", "gepetto-gate-timing")
+#: F138-06; BL-203). Observed by entry name. The timing store left the temp root
+#: for the Product Git common directory (BL-206 AP-A3), which is not observed.
+STATE_TEMP_ROOTS: tuple[str, ...] = ("gepetto-node-trace", "gepetto-t3")
 _SQLITE_SUFFIX = ".db"
 _WAL_SUFFIXES = ("-wal", ".wal")
 _SHM_SUFFIXES = ("-shm", ".shm")
@@ -1167,27 +1170,12 @@ def state_snapshot(lane_root: Path, directories: tuple[Path, ...] | None = None)
 #: RULE, never by a list of names. Top-level entries that are not a lane subtree
 #: -- legacy residue, anything a test leaks -- stay observed.
 LANE_SUBTREE_PREFIX = "lane-"
-#: The declared persistent store in `gepetto-gate-timing` (DECLARED_PERSISTENT,
-#: shared across lanes on purpose -- its trend spans them): the store, its SQLite
-#: sidecars and its quarantined copies. Written after `bracket.close()` by this
-#: batch, and at any time by another lane's, so they are not drift.
-_TIMING_STORE_ROOT = "gepetto-gate-timing"
-_TIMING_STORE_NAME = "gate-timing.sqlite3"
-
-
-def _declared_persistent(root: str, name: str) -> bool:
-    return root == _TIMING_STORE_ROOT and (
-        name == _TIMING_STORE_NAME or name.startswith(_TIMING_STORE_NAME + "-")
-        or name.startswith(_TIMING_STORE_NAME + ".corrupt-")
-    )
-
-
 def state_temp_entries(temp_base: Path, lane: str | None = None) -> frozenset[str]:
     """Every observed entry under the declared temp roots.
 
     `<root>/<entry>` for each top-level entry that is not a lane subtree, and
     `<root>/<lane>/<entry>` for each entry of THIS lane's subtree. Other lanes'
-    subtrees and the declared persistent timing store are not observed.
+    subtrees are not observed.
     """
     out: set[str] = set()
     for name in STATE_TEMP_ROOTS:
@@ -1199,8 +1187,7 @@ def state_temp_entries(temp_base: Path, lane: str | None = None) -> frozenset[st
                 if path.name == lane:
                     out.update(f"{name}/{lane}/{child.name}" for child in path.iterdir())
                 continue
-            if not _declared_persistent(name, path.name):
-                out.add(f"{name}/{path.name}")
+            out.add(f"{name}/{path.name}")
     return frozenset(out)
 
 
@@ -1499,10 +1486,23 @@ class TimeoutDecision:
 
 def provider_timeout(
     plan: EvidencePlan, batch: ProviderBatch, gate: GateLevel | str, *,
-    path: Path | None = None,
+    path: Path | None = None, product_root: Path | None = None,
 ) -> TimeoutDecision:
-    """max(floor, multiplier x slowest comparable PASS wall) for one batch."""
+    """max(floor, multiplier x slowest comparable PASS wall) for one batch.
+
+    The store is `path`, else the one resolved from `product_root`
+    (`gate_timing.store_root`). No location is the floor, said to be blocked
+    (BL-206 AP-A3); it never refuses.
+    """
     rule = timeout_rule(provider_site(batch.provider))
+    if path is None:
+        try:
+            path = store_path(product_root)
+        except StoreLocationUnresolved:
+            return TimeoutDecision(
+                rule.floor_seconds,
+                f"floor {rule.floor_seconds:g} s (store blocked: location unresolved)",
+            )
     walls = comparable_walls(
         gate=gate.value if isinstance(gate, GateLevel) else str(gate),
         provider=batch.provider,
@@ -1576,6 +1576,7 @@ def _decision_gate(gate: GateLevel | str) -> str:
 
 def decide_batch_timeout(
     plan: EvidencePlan, batch_id: str, gate: GateLevel | str, *, path: Path | None = None,
+    product_root: Path | None = None,
 ) -> BatchTimeoutDecision:
     """Decide the provider and whole-child bound of one batch invocation.
 
@@ -1592,7 +1593,7 @@ def decide_batch_timeout(
     batch = next((item for item in plan.batches if item.id == batch_id), None)
     if batch is None:
         raise ContractError(f"TIMEOUT_DECISION_REFUSED: batch {batch_id!r} is not in the plan")
-    decision = provider_timeout(plan, batch, gate_value, path=path)
+    decision = provider_timeout(plan, batch, gate_value, path=path, product_root=product_root)
     provider_seconds = int(-(-decision.seconds // 1))
     return BatchTimeoutDecision(
         plan_digest=plan.plan_digest,
@@ -2468,7 +2469,7 @@ def record_timing(
             phases=phases.timing_phases(),
             diagnostic_stream=stream,
         )
-        report = record_batch(observation, path=timing_db)
+        report = record_batch(observation, path=timing_db, product_root=lane_root)
         print(render(report, label=f"{batch.id} {batch.provider}"), file=stream)
         if timing_output is not None:
             _write_atomic(
@@ -2589,9 +2590,11 @@ def execute_plan_batch(
     prepare_node_trace(plan, batch)
     walls = comparable_walls(
         gate=gate.value, provider=batch.provider, catalog_digest=plan.catalog_digest,
-        basis=_batch_basis(plan, batch), path=timing_db,
+        basis=_batch_basis(plan, batch), path=timing_db, product_root=lane_root,
     ) if timing else ()
-    bound = provider_timeout_override or provider_timeout(plan, batch, gate, path=timing_db)
+    bound = provider_timeout_override or provider_timeout(
+        plan, batch, gate, path=timing_db, product_root=lane_root,
+    )
     stream = sys.stderr if timing_stream is None else timing_stream
     if timing:  # the live report; a quiet run writes nothing to stderr
         # BL-206 AP-A2: the wrapper's -n auto arrives through PYTEST_ADDOPTS.

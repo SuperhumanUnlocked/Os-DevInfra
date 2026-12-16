@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from tests.product_reference import reference
-
 import json
 import sqlite3
 import threading
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -40,6 +39,7 @@ from os_devinfra.quality.gate_timing import (
     store_path,
     verified_unusable,
 )
+from tests.test_revisions import git, init
 
 DIGEST = "d" * 64
 
@@ -113,29 +113,60 @@ def counts(path) -> dict[str, int]:
 
 
 class TestLocation:
-    """Asserted against the REAL temp root.
+    """BL-206 AP-A3: one location per repository, from the explicit Product root.
 
-    `conftest.isolated_temp_root` redirects `tempfile.gettempdir()` per test so
-    the machine-global node trace cannot be shared between xdist workers. The
-    containment case has the absolute location as its subject, so it takes
-    `real_temp_root` to opt out of that redirect. Otherwise it would assert
-    that a `tmp_path` is outside the worktree, which proves only
-    that the fixture ran.
+    A disposable repository with a linked worktree stands in for lanes 1 and 2.
     """
 
-    def test_the_store_is_outside_any_worktree(self, real_temp_root):
-        """MUST: the file may not live in a lane root.
+    def test_both_lanes_resolve_one_store_outside_every_worktree_file(self, tmp_path, capsys):
+        """MUST: the store may not be a file of any lane.
 
         `collect_development_changeset` hashes untracked non-ignored files and
         `execute_plan_batch` probes the source identity before AND after the
-        provider runs, so a database inside a lane root such as `D:\\Os\\Dev_Lane1`
-        would change that
-        identity mid-run and turn every gate into an EXECUTION_ERROR. Asserted
-        against this repo's own root, which is the worktree that would break.
+        provider runs, so a store among a lane's files would change that
+        identity mid-run and turn every gate into an EXECUTION_ERROR. And the
+        lanes of one repository share the store, as they share its common dir.
         """
-        repo_root = reference().root
-        assert (repo_root / "pyproject.toml").is_file() and (repo_root / "os_organism").is_dir(), repo_root
-        assert repo_root not in store_path().parents, store_path()
+        primary, linked = tmp_path / "lane-1", tmp_path / "lane-2"
+        init(primary)
+        (primary / "a.txt").write_text("a", encoding="utf-8")
+        git(primary, "add", "a.txt")
+        git(primary, "commit", "-m", "base")
+        git(primary, "worktree", "add", "-b", "two", str(linked))
+        common = Path(git(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+        expected = common.resolve() / "gepetto-devinfra" / "timing" / "gate-timing.sqlite3"
+        assert store_path(primary) == store_path(linked) == expected
+        record_batch_unguarded(timing(1.0), product_root=linked)
+        assert expected.is_file()
+        assert read_report(timing(2.0), product_root=primary).previous_seconds == 1.0
+        assert _cli(["--report", "--product-root", str(primary)]) == 0
+        report = json.loads(capsys.readouterr().out)
+        assert (report["path"], len(report["batches"])) == (str(expected), 1)
+        for lane in (primary, linked):
+            assert git(lane, "status", "--porcelain", "--untracked-files=all") == "", lane
+
+    @pytest.mark.parametrize("case", ["none", "relative", "missing", "subdirectory", "not-git"])
+    def test_a_root_that_names_no_worktree_top_level_is_store_blocked(self, tmp_path, case):
+        """No fallback: no cwd, no temp root, no system temp -- STORE_BLOCKED,
+        the floor, and nothing written anywhere."""
+        repository = tmp_path / "repo"
+        init(repository)
+        (repository / "sub").mkdir()
+        (tmp_path / "plain").mkdir()
+        root = {
+            "none": None, "relative": Path("repo"), "missing": tmp_path / "absent",
+            "subdirectory": repository / "sub", "not-git": tmp_path / "plain",
+        }[case]
+        with pytest.raises(gate_timing_module.StoreLocationUnresolved):
+            store_path(root)
+        report = record_batch(timing(1.0), product_root=root)
+        assert (report.status, report.reason.startswith("store location unresolved")) == (STORE_BLOCKED, True)
+        assert read_report(timing(1.0), product_root=root).status == STORE_BLOCKED
+        assert comparable_walls(gate="T1", provider="pytest", catalog_digest=DIGEST,
+                                basis="basis-a", product_root=root) == ()
+        assert close_run("run-1", 1.0, product_root=root) is False
+        assert not (repository / ".git" / "gepetto-devinfra").exists()
+
 
 class TestWindow:
     def test_the_window_is_exactly_three_and_the_oldest_is_evicted(self, db):

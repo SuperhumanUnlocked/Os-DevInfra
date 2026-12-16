@@ -890,7 +890,8 @@ function Get-BatchTimeoutDecision($state, $batch) {
     $planPath = [string]$payload.plan.path
     $query = Invoke-CanonicalPython @(
         '-m', 'os_devinfra.quality.gate_timing', '--timeout-for',
-        '--plan', $planPath, '--batch', $id, '--gate', 'T3'
+        '--plan', $planPath, '--batch', $id, '--gate', 'T3',
+        '--product-root', $script:Root
     ) -Quiet
     $why = ''
     $value = $null

@@ -186,6 +186,7 @@ Legacy flat-lock conversion is retired by explicit PL ruling: `LEGACY_UNBOUND_RU
 | Run binding | Acquisition stores devinfra `source_root`/`revision`/`export_identity` in common state schema 1. Every active continuation uses that reverified export. |
 | Merge hook | Product Python only, no tool key needed; VERIFIED schema-v1 integrate state in the common dir, `MERGE_HEAD` in the per-worktree git dir. |
 | Push hook | Protected-master checks and fingerprint algorithm/verdicts; named binding/export/origin failures. Lane pushes bypass tool resolution. |
+| Timing | The gate-timing store is `gepetto-devinfra/timing/gate-timing.sqlite3` in the common dir, shared by every lane of the repository; resolved from the explicit Product root only. Diagnostic, never evidence or run state. |
 | State | One common `gepetto-run-state.json` and `gepetto-run-archive`; atomic rewrite/archive ordering and already-bound recover/abort restrictions. Legacy unbound conversion refuses `LEGACY_UNBOUND_RUN`. |
 | Drills | Real product hook bytes copied verbatim into synthetic candidates; discovery configured only in those repositories. |
 

@@ -390,7 +390,8 @@ function Get-BatchTimeoutDecision {
     param([Parameter(Mandatory = $true)][string]$PlanPath)
     $query = Invoke-BoundedChild -FilePath $CanonicalPython -Arguments @(
         '-m', 'os_devinfra.quality.gate_timing', '--timeout-for',
-        '--plan', $PlanPath, '--batch', $BatchId, '--gate', $GateName
+        '--plan', $PlanPath, '--batch', $BatchId, '--gate', $GateName,
+        '--product-root', $LaneRoot
     ) -TimeoutSeconds $WrapperTimeouts['wrapper:timeout_query'] -Capture
     $why = ''
     $value = $null
@@ -648,7 +649,8 @@ function Complete-Run {
             # BL-147 AP-5 (PL R3): the batch's closure is written beside its
             # receipt and printed here, at gate close, above the block.
             $closeArgs = @('-m', 'os_devinfra.quality.gate_timing', '--close',
-                           '--run-id', $RunId, '--seconds', [string]$GateSeconds)
+                           '--run-id', $RunId, '--seconds', [string]$GateSeconds,
+                           '--product-root', $LaneRoot)
             if ($AttestationOutput) {
                 $sidecar = [System.IO.Path]::ChangeExtension($AttestationOutput, '.timing.json')
                 if (Test-Path -LiteralPath $sidecar -PathType Leaf) { $closeArgs += @('--sidecar', $sidecar) }

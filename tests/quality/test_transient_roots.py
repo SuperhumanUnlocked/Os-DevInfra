@@ -8,8 +8,8 @@ so the real `%TEMP%` is never touched:
   receipt publication), RETAINED_ON_FAIL, newest `RETAINED_FAIL_TRACES` per lane;
 * `gepetto-t3/lane-<id>[-elevated]/` -- the T3 basetemp, TRANSIENT on PASS,
   RETAINED_ON_FAIL, newest `RETAINED_FAIL_BASETEMPS` per lane;
-* `gepetto-gate-timing/` -- DECLARED_PERSISTENT, the store and its quarantined
-  copies alike (owner `gate_timing`; excluded from the bracket by name).
+* the timing store is DECLARED_PERSISTENT and lives under the Product Git common
+  directory (BL-206 AP-A3), outside every root the bracket observes.
 
 "Byte-identical" is taken literally: the inventory below records every file's
 bytes, not only its name.
@@ -246,8 +246,7 @@ class TestRetentionIsBoundedByTheProducer:
     def test_quarantined_timing_stores_are_declared_persistent(self, tmp_path):
         """`gate_timing.quarantine` renames a corrupt store aside ON PURPOSE -- it
         is the only evidence of what corrupted it -- so the copies are
-        DECLARED_PERSISTENT (owner: `gate_timing`), listed in the bracket's
-        exclusions, and never pruned by a gate."""
+        DECLARED_PERSISTENT (owner: `gate_timing`) and never pruned by a gate."""
         root = tmp_path / "timing"
         root.mkdir()
         store = root / "gate-timing.sqlite3"
@@ -290,17 +289,6 @@ class TestTheBracketRootsArePerLane:
             "created:   %TEMP%/gepetto-t3/lane-1/leaked",
             "created:   %TEMP%/gepetto-t3/leaked-top",
         )
-
-    def test_the_shared_timing_store_is_declared_persistent(self, tmp_path):
-        lane, temp = self._temp(tmp_path)
-        bracket = StateBracket(lane, temp, (), lane="lane-1")
-        bracket.open()
-        root = temp / "gepetto-gate-timing"
-        for name in ("gate-timing.sqlite3", "gate-timing.sqlite3-wal",
-                     "gate-timing.sqlite3-shm", "gate-timing.sqlite3.corrupt-20260101T000000"):
-            (root / name).write_text("another lane's write")
-        (root / "stray.txt").write_text("not the store")
-        assert bracket.close() == ("created:   %TEMP%/gepetto-gate-timing/stray.txt",)
 
     def test_lane_keys_separate_lanes_and_privilege(self):
         from os_devinfra.quality import ContractError, ExecutionContext, PrivilegeLevel
