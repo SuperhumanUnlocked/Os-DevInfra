@@ -102,6 +102,7 @@ Provider categories: `pytest`, `pytest_elevated`, `full_pytest`, `powershell_smo
 | `collect_committed_changeset(root, digest, *, base, tip)`; `committed_source_identity(...)` | `source` |
 | `plan_worktree(root, catalog)`; `plan_committed_range(root, catalog, *, base, tip)`; `plan_development(changeset, catalog, ...)` | `planner` |
 | `plan_notes(catalog, consumers, changeset, product_root)`; `committed_consumer_map(root)` | `planner` |
+| `t3_evidence_notes(catalog, plan, inventory)`; `candidate_inventory(catalog)` | `planner`; `catalog` |
 | `validate_development_plan`; `execute_plan_batch`; `validate_plan_satisfaction` | `execution` |
 | one T1/T2 batch | `execution._cli` (called by `tools/lane-exec.ps1`) |
 | T3 | `integration.plan_integration`, `execute_integration_batch` (controller: `dev-lanes`) |
@@ -240,10 +241,10 @@ Committed work is planned straight from git. For a clean tree whose HEAD is the 
 
          import sys
          from pathlib import Path
-         from os_devinfra.quality.catalog import candidate_catalog
+         from os_devinfra.quality.catalog import candidate_catalog, candidate_inventory
          from os_devinfra.quality.contracts import ExecutionContext, PrivilegeLevel, serialize
          from os_devinfra.quality.planner import (
-             committed_consumer_map, plan_committed_range, plan_notes)
+             committed_consumer_map, plan_committed_range, plan_notes, t3_evidence_notes)
          from os_devinfra.quality.source import collect_committed_changeset
 
          lane, base, tip, out, lane_id, owner = Path(sys.argv[1]).resolve(), *sys.argv[2:7]
@@ -258,6 +259,8 @@ Committed work is planned straight from git. For a clean tree whose HEAD is the 
          changeset = collect_committed_changeset(lane, catalog.digest, base=base, tip=tip)
          for note in plan_notes(catalog, committed_consumer_map(lane), changeset, lane):
              print(note)
+         for note in t3_evidence_notes(catalog, plan, candidate_inventory(catalog)):
+             print(note)
 
      Run `<lane>\.venv\Scripts\python.exe plan_committed.py <lane> <B> <T> <plan.json> <lane-id> <owner>` in the caller environment.
   2. Each batch, through the Product launcher:
@@ -270,6 +273,31 @@ Committed work is planned straight from git. For a clean tree whose HEAD is the 
          validate_plan_satisfaction(plan=EvidencePlan.from_dict(...), catalog=catalog, receipts=[ExecutionReceipt.from_dict(...)], fresh_source_identity=committed_source_identity(lane, catalog.digest, base=B, tip=T))
 
   Proof: `tests/quality/test_committed_range.py`.
+
+### T3-only evidence notes (BL-206 AP-B2)
+
+A T1/T2 plan states the evidence of its selected Families that only T3 runs, so the PL can run it as T0 before the terminal gate. `planner.t3_evidence_notes(catalog, plan, inventory)` is printed after `plan_notes` by the batch command (`[NOTE]`) and by the plan procedure above. Print-only: no plan or receipt field, no digest, identity, selection, gate or exit code reads it; because the notes are print-only, no failure of them stops a batch: any failure of it or of the inventory read, of any exception type, prints one bounded line `T3-only evidence unavailable: <type>: <first message line>` and the batch proceeds unchanged. A T3 or integration plan states nothing, and the T3 plan command does not call it.
+
+- **Source.** The per-node `tier_b` of the inventory the plan's catalog was built from: `candidate_catalog` keeps its last `(catalog, inventory)` pair in-process and `catalog.candidate_inventory(catalog)` returns it for that very catalog object, else None (then one `unavailable` line). Nothing is collected; on the Product the notes cost about 0.01 s.
+- **Line format**, one line per item, members first, then by Family, provider, world:
+
+      T3-only member family=<F> provider=<P> world=<W> nodes=<n> | <pytest arguments>
+      T3-only tier_b family=<F> provider=<P> world=<W> nodes=<n> | <pytest arguments> -m tier_b
+
+  - `member`: a required member the plan's gate defers to T3 (`member_is_bound` holds at T3, not at the plan's gate), its selectors exactly as the provider takes them; `nodes` counts its inventory nodes (`?` for a world outside the Python inventory: `node`, `devinfra`).
+  - `tier_b`: per Family, provider and world, the `tier_b` nodes inside the members the gate does run (T1/T2 pass `-m "not tier_b"`); the selectors of the members holding them plus `-m tier_b` run exactly those nodes.
+  - `world` is `root` (`pytest`, `pytest_elevated`), `assessment` (`pytest_assessment`), `node` or `devinfra`. Arguments outside `[\w./:\-\[\]+=]` are single-quoted for PowerShell; a parametrised id's `[`/`]` stays bare and reaches pytest unchanged through lane-exec's `-Command` (replayed through `ProcessStartInfo.ArgumentList`, as lane-exec starts it).
+  - Nothing to state: `T3-only evidence: none in the selected Families`.
+- **GLOBAL** (a plan with a `full_pytest` batch): counts only, one line per provider and world, ending `the terminal T3 runs all of it`: `deferred_members` (Family-members deferred to T3), `member_nodes` (distinct inventory node ids those members select; a world outside the Python inventory contributes none), `tier_b_nodes_in_run_members` (distinct `tier_b` node ids inside the members the gate runs).
+- **T0 form.** Paste the text after `| ` as the pytest arguments, with the world's interpreter (`python` for `root`, `os_organism\E3\assessment\.venv\Scripts\python.exe` for `assessment`):
+
+      & <lane>\tools\lane-exec.ps1 -RepoRoot <lane> -CanonicalPython <lane>\.venv\Scripts\python.exe -Gate T0 -Lane <n> -Command @'
+      <python> -m pytest <arguments after "| ">
+      '@
+
+  The here-string keeps the arguments literal. T0 makes no completeness claim; the terminal T3 still binds this evidence.
+
+Proof: `tests/quality/test_quality_planner.py::test_a_t1_plan_names_its_t3_only_members_and_tier_b_nodes`, `::test_a_global_plan_states_t3_only_counts_and_lists_nothing`; `tests/quality/test_quality_execution.py::test_t3_only_notes_leave_plan_receipt_inputs_and_exit_unchanged`.
 
 ### T3 lifecycle
 

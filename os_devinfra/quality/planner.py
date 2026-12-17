@@ -7,6 +7,7 @@ from typing import Any
 
 import functools
 import json
+import re
 import subprocess
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -1017,6 +1018,131 @@ def plan_notes(
 def committed_range_note(changeset: CommittedChangeSet) -> str:
     """The one spelling of a committed range in notes, batch results and lane-exec."""
     return f"committed range: base={changeset.base_commit} tip={changeset.tip_commit} (OD5)"
+
+
+#: Lead of every T3-only evidence note (BL-206 AP-B2, AC12).
+T3_EVIDENCE_NOTE = "T3-only evidence"
+#: A pytest argument PowerShell passes through unquoted; anything else is quoted.
+_PWSH_BARE = re.compile(r"[\w./:\-\[\]+=]+")
+
+
+def _pwsh_argument(text: str) -> str:
+    return text if _PWSH_BARE.fullmatch(text) else "'" + text.replace("'", "''") + "'"
+
+
+def _evidence_world(provider: str, repository_world: str) -> str:
+    """The world a member's nodes are collected in: `root`, `assessment`, `node`, or `devinfra`."""
+    from .node_test import NODE_TEST_PROVIDER
+    if repository_world != PRODUCT:
+        return repository_world
+    if provider == NODE_TEST_PROVIDER:
+        return "node"
+    return WORLD_PROVIDERS.get(provider, ROOT_WORLD)
+
+
+def t3_evidence_notes(catalog: EvidenceCatalog, plan: EvidencePlan, inventory: Any) -> tuple[str, ...]:
+    """The evidence of a T1/T2 plan's selected Families that only T3 runs (BL-206 AP-B2).
+
+    Two kinds, one line each, in one format:
+
+        T3-only member family=<F> provider=<P> world=<W> nodes=<n> | <pytest arguments>
+        T3-only tier_b family=<F> provider=<P> world=<W> nodes=<n> | <pytest arguments> -m tier_b
+
+    `member`: a required member the plan's gate defers to T3 (`member_is_bound`
+    holds at T3, not at the plan's gate), with its selectors exactly as the provider
+    takes them. `tier_b`: per Family, provider and world, the `tier_b` nodes inside
+    the members the gate does run, which T1/T2 deselect by `-m "not tier_b"`; the
+    selectors of the members holding them plus `-m tier_b` run exactly those
+    nodes. After `| ` stands a PowerShell-ready pytest argument tail (the T0 form is
+    in the Quality FACT_SHEET). A GLOBAL plan (Full pytest substituted) states
+    counts per provider and world only; T3 runs all of it.
+
+    `inventory` is the candidate inventory the plan's catalog was built from
+    (`catalog.candidate_inventory`); nothing is collected here. Print-only: no
+    plan, receipt, digest, selection or exit code reads it. A T3 or integration
+    plan states nothing.
+    """
+    from .member_coverage import selector_matches_nodeid
+    if plan.lifecycle is not PlanLifecycle.DEVELOPMENT or plan.requested_gate not in (GateLevel.T1, GateLevel.T2):
+        return ()
+    if inventory is None:
+        return (f"{T3_EVIDENCE_NOTE} unavailable: the plan's candidate inventory is not in this process",)
+    gate = plan.requested_gate
+    triggered = set(plan.triggered_family_ids)
+    pytest_providers = {PYTEST_PROVIDER, ELEVATED_PYTEST_PROVIDER, *WORLD_PROVIDERS}
+    nodes_of: dict[str, list[tuple[str, bool]]] = {}
+    for node in inventory.python:
+        nodes_of.setdefault(node.world, []).append((node.nodeid, node.tier_b))
+    for rows in nodes_of.values():
+        rows.sort()
+    keys_of = {world: [nodeid for nodeid, _b in rows] for world, rows in nodes_of.items()}
+
+    def selected(world: str, selectors) -> dict[str, bool]:
+        """nodeid -> tier_b of every inventory node of `world` the selectors pick."""
+        import bisect
+        rows, keys, found = nodes_of.get(world, []), keys_of.get(world, []), {}
+        for selector in selectors:
+            index = bisect.bisect_left(keys, selector)
+            while index < len(keys) and keys[index].startswith(selector):
+                if selector_matches_nodeid(selector, keys[index]):
+                    found[keys[index]] = rows[index][1]
+                index += 1
+        return found
+
+    deferred: list[tuple[str, str, str, frozenset[str] | None, tuple[str, ...]]] = []
+    inside: dict[tuple[str, str, str], tuple[set[str], set[str]]] = {}
+    for family_id in sorted(plan.family_ids):
+        family_triggered = family_id in triggered
+        for member in sorted(catalog.family(family_id).members, key=lambda item: item.id):
+            declaration = catalog.declaration(family_id, "member", member.id)
+            world = _evidence_world(member.provider, declaration.world)
+            selectors = tuple(sorted(declaration.product_selectors))
+            at_gate = member_is_bound(member, family_triggered=family_triggered, gate=gate)
+            if not at_gate and member_is_bound(member, family_triggered=family_triggered, gate=GateLevel.T3):
+                # Node test files and DevInfra-world nodes are not Python inventory nodes of the candidate.
+                picked = frozenset(selected(world, selectors)) if world in nodes_of else None
+                deferred.append((family_id, member.provider, world, picked, selectors))
+            elif at_gate and member.provider in pytest_providers and declaration.world == PRODUCT:
+                tier_b = {nodeid for nodeid, is_b in selected(world, selectors).items() if is_b}
+                if tier_b:
+                    group = inside.setdefault((family_id, member.provider, world), (set(), set()))
+                    group[0].update(selectors)
+                    group[1].update(tier_b)
+
+    if any(batch.provider == FULL_PYTEST_PROVIDER for batch in plan.batches):
+        # Members are counted per Family-member; nodes are distinct per provider
+        # and world, since one node may be selected by members of several Families.
+        counts: dict[tuple[str, str], list[int]] = {}
+        deferred_nodes: dict[tuple[str, str], set[str]] = {}
+        for _family, provider, world, picked, _selectors in deferred:
+            counts.setdefault((provider, world), [0, 0, 0])[0] += 1
+            deferred_nodes.setdefault((provider, world), set()).update(picked or ())
+        for key, nodes in deferred_nodes.items():
+            counts[key][1] = len(nodes)
+        b_nodes: dict[tuple[str, str], set[str]] = {}
+        for (_family, provider, world), (_selectors, nodes) in inside.items():
+            b_nodes.setdefault((provider, world), set()).update(nodes)
+        for key, nodes in b_nodes.items():
+            counts.setdefault(key, [0, 0, 0])[2] = len(nodes)
+        if not counts:
+            return (f"{T3_EVIDENCE_NOTE} (GLOBAL plan): none in the selected Families",)
+        return tuple(
+            f"{T3_EVIDENCE_NOTE} (GLOBAL plan, counts only) provider={provider} world={world} "
+            f"deferred_members={members} member_nodes={member_nodes} tier_b_nodes_in_run_members={b_count}; "
+            "the terminal T3 runs all of it"
+            for (provider, world), (members, member_nodes, b_count) in sorted(counts.items()))
+
+    def line(kind: str, family_id: str, provider: str, world: str, count, arguments) -> str:
+        return (f"T3-only {kind} family={family_id} provider={provider} world={world} "
+                f"nodes={'?' if count is None else count} | " + " ".join(arguments))
+
+    lines = [line("member", family_id, provider, world, None if picked is None else len(picked),
+                  [_pwsh_argument(s) for s in selectors])
+             for family_id, provider, world, picked, selectors in deferred]
+    lines += [line("tier_b", family_id, provider, world, len(nodes),
+                   [*(_pwsh_argument(s) for s in sorted(selectors)), "-m", "tier_b"])
+              for (family_id, provider, world), (selectors, nodes) in sorted(inside.items())]
+    return tuple(lines) or (f"{T3_EVIDENCE_NOTE}: none in the selected Families",)
 
 
 def _test_module_under(consumers: ConsumerMap, directory: str) -> list[str]:

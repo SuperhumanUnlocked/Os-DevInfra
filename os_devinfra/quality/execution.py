@@ -31,6 +31,7 @@ from .catalog import (
     PYTEST_PROVIDER,
     EvidenceCatalog,
     candidate_catalog,
+    candidate_inventory,
 )
 from .catalog_cohorts import catalog_notices
 from .catalog_devinfra import ELEVATED_PYTEST_PROVIDER
@@ -2878,7 +2879,12 @@ def _cli(argv: Sequence[str] | None = None) -> int:
         # below. The plan was refused at planning time on a stale or unverifiable
         # map (E1); here the statement is diagnostic, so a failure to compute it is
         # printed, visibly, and never turns a batch result into BLOCKED.
-        from .planner import committed_consumer_map, committed_range_note, plan_notes
+        from .planner import (
+            committed_consumer_map,
+            committed_range_note,
+            plan_notes,
+            t3_evidence_notes,
+        )
         source_note = ""
         if arguments.committed_base is not None:
             base, tip = arguments.committed_base, arguments.committed_tip
@@ -2901,6 +2907,17 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             notes = ("PL R3/R5 plan statements unavailable: " + _bounded_diagnostic(str(error)),)
             if source_note:
                 notes = (source_note, *notes)
+        # BL-206 AP-B2 (AC12): the selected Families' evidence only T3 runs, from
+        # the inventory this catalog was built from. The notes are print-only, so
+        # no failure of them, of any kind, stops or alters the batch; it becomes
+        # one bounded line and the batch proceeds unchanged.
+        try:
+            notes = (*notes, *t3_evidence_notes(catalog, plan, candidate_inventory(catalog)))
+        except Exception as error:  # noqa: BLE001 - a note never decides a batch
+            first = (str(error).splitlines() or [""])[0]
+            text = " ".join(f"{type(error).__name__}: {first}".split())
+            notes = (*notes, "T3-only evidence unavailable: "
+                     + "".join(c if c.isprintable() else "?" for c in text)[:300])
         # BL-147 AP-1b. The executor always runs in the root world (checked
         # above); a world batch's provider runs its world's measured interpreter.
         actual_context = world_batch_context(

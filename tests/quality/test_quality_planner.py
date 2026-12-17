@@ -1435,3 +1435,109 @@ def test_a_wholly_tier_b_changed_module_is_stated():
                        reference().root)
     assert [n for n in notes if path in n and "tier_b" in n], notes
     assert not [n for n in notes if runnable in n], notes
+
+
+def _t3_note_fields(note):
+    """`T3-only <kind> family=.. provider=.. world=.. nodes=.. | <tail>` -> (kind, fields, tail)."""
+    head, _bar, tail = note.partition(" | ")
+    kind, *pairs = head.removeprefix("T3-only ").split(" ")
+    return kind, dict(pair.split("=", 1) for pair in pairs), tail.split(" ")
+
+
+def _tier_b_by_selectors(world, selectors):
+    """Brute force: (all, tier_b) inventory node ids of `world` the selectors pick."""
+    from os_devinfra.quality.member_coverage import selector_matches_nodeid
+    from tests.catalog_support import fixture_inventory
+    picked = [n for n in fixture_inventory().python if n.world == world
+              and any(selector_matches_nodeid(s, n.nodeid) for s in selectors)]
+    return {n.nodeid for n in picked}, {n.nodeid for n in picked if n.tier_b}
+
+
+def test_a_t1_plan_names_its_t3_only_members_and_tier_b_nodes(catalog):
+    """BL-206 AP-B2 (AC12): what T1 defers to T3 is printed, ready for a T0 run.
+
+    Failure mechanism: T1/T2 run `-m "not tier_b"` and skip wholly tier_b
+    members, so without these lines the first run of that evidence is the
+    terminal T3. Oracle: the declarations and the inventory, not member_is_bound.
+    """
+    from os_devinfra.quality.planner import t3_evidence_notes
+    from tests.catalog_support import fixture_inventory
+    plan = plan_development(changeset(catalog, snapshot_entry("os_organism/EC/file_service/path_resolver.py")),
+                            catalog, product_root=reference().root)
+    assert plan.requested_gate is GateLevel.T1
+    notes = t3_evidence_notes(catalog, plan, fixture_inventory())
+    assert notes == t3_evidence_notes(catalog, plan, fixture_inventory())
+    parsed = [_t3_note_fields(note) for note in notes]
+    world_of = {"pytest_assessment": "assessment"}
+    expected = sorted(
+        (family_id, member.provider, world_of.get(member.provider, "root"),
+         tuple(sorted(catalog.declaration(family_id, "member", member.id).product_selectors)))
+        for family_id in plan.family_ids for member in catalog.family(family_id).members
+        if member.required and member.deselected_markers == ("tier_b",))
+    assert expected, "the reference candidate selects no wholly tier_b member here"
+    members = [(f["family"], f["provider"], f["world"], tuple(tail)) for kind, f, tail in parsed if kind == "member"]
+    assert sorted(members) == expected
+    for kind, fields, tail in parsed:
+        if kind == "member":
+            assert int(fields["nodes"]) == len(_tier_b_by_selectors(fields["world"], tail)[0])
+    inside = [(f, tail) for kind, f, tail in parsed if kind == "tier_b"]
+    assert inside and [kind for kind, _f, _t in parsed] == ["member"] * len(members) + ["tier_b"] * len(inside)
+    for fields, tail in inside:
+        assert tail[-2:] == ["-m", "tier_b"]
+        _all, tier_b = _tier_b_by_selectors(fields["world"], tail[:-2])
+        assert int(fields["nodes"]) == len(tier_b) > 0
+        family = catalog.family(fields["family"])
+        run = {s for m in family.members if m.required and "tier_b" not in m.deselected_markers
+               and m.provider == fields["provider"]
+               for s in catalog.declaration(family.id, "member", m.id).product_selectors}
+        assert set(tail[:-2]) <= run
+
+
+def test_a_global_plan_states_t3_only_counts_and_lists_nothing(catalog):
+    from os_devinfra.quality.planner import t3_evidence_notes
+    from tests.catalog_support import fixture_inventory
+    plan = plan_development(changeset(catalog, snapshot_entry("pytest.ini")), catalog, product_root=reference().root)
+    assert plan.requested_gate is GateLevel.T2 and batches_for(plan, "full_pytest")
+    notes = t3_evidence_notes(catalog, plan, fixture_inventory())
+    assert notes and all(n.startswith("T3-only evidence (GLOBAL plan, counts only) provider=")
+                         and n.endswith("the terminal T3 runs all of it") and " | " not in n for n in notes), notes
+    keys = [n.split(" provider=", 1)[1].split(" deferred_members=", 1)[0] for n in notes]
+    assert keys == sorted(set(keys))
+    assert "pytest world=root" in keys
+    # PM2 B2a-01: the counts themselves, against a brute-force read of the
+    # declarations, the member markers and the inventory. A node that deferred
+    # members of several Families select is one node (tests/catalog_support.py
+    # ec_ui.router_launch.wiring is selected for ec_ui.behavior and ec_ui.runtime).
+    from os_devinfra.quality.member_coverage import selector_matches_nodeid
+    nodes = fixture_inventory().python
+
+    def picked(world, selectors):
+        return {n.nodeid: n.tier_b for n in nodes if n.world == world
+                and any(n.nodeid.startswith(s) and selector_matches_nodeid(s, n.nodeid) for s in selectors)}
+
+    triggered = set(plan.triggered_family_ids)
+    expected: dict = {}
+    for family_id in plan.family_ids:
+        for member in catalog.family(family_id).members:
+            markers = set(member.deselected_markers)
+            claimed = member.required and (family_id in triggered or not markers & {"live", "process"})
+            declaration = catalog.declaration(family_id, "member", member.id)
+            product = declaration.world == "product-candidate"
+            world = ("node" if member.provider == "node_test" else
+                     "assessment" if member.provider == "pytest_assessment" else "root") if product else declaration.world
+            row = expected.setdefault((member.provider, world), [0, set(), set()])
+            if claimed and "tier_b" in markers:
+                row[0] += 1
+                if world in ("root", "assessment"):
+                    row[1].update(picked(world, declaration.product_selectors))
+            elif claimed and product and member.provider in ("pytest", "pytest_elevated", "pytest_assessment"):
+                row[2].update(n for n, is_b in picked(world, declaration.product_selectors).items() if is_b)
+    expected = {f"{provider} world={world}": (members, len(member_nodes), len(b_nodes))
+                for (provider, world), (members, member_nodes, b_nodes) in expected.items()
+                if members or b_nodes}
+    observed = {}
+    for key, note in zip(keys, notes):
+        fields = dict(pair.split("=", 1) for pair in note.split(";")[0].split(" ") if "=" in pair)
+        observed[key] = (int(fields["deferred_members"]), int(fields["member_nodes"]),
+                         int(fields["tier_b_nodes_in_run_members"]))
+    assert observed == expected

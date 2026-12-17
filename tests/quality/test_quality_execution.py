@@ -715,6 +715,60 @@ class TestResultBlock:
         assert first.startswith("run:") and len(first) > len("run:")
 
 
+def test_t3_only_notes_leave_plan_receipt_inputs_and_exit_unchanged(catalog, tmp_path, monkeypatch, capsys):
+    """BL-206 AP-B2 MUST 6/7: the T3-only notes are print-only, so nothing else moves and no failure of them stops a batch.
+
+    Failure mechanisms: a note routed into the batch (as the committed range's
+    `source_note` is) would enter the receipt digest; a note that raises would
+    stop the batch. The receipt is built from what `execute_plan_batch`
+    receives, so with real notes, with a note or inventory read that raises
+    (not a ContractError), and without notes it must receive the same plan bytes
+    and inputs, and the exit code must not differ.
+    """
+    from tests.catalog_support import fixture_inventory
+    plan = plan_for(catalog, "os_organism/EC/file_service/path_resolver.py")
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps(plan.to_dict()), encoding="utf-8")
+    plan_bytes = plan_path.read_bytes()
+    monkeypatch.setattr(execution_module, "candidate_catalog", lambda context, *_candidate: catalog)
+    seen = []
+
+    def execute(**kwargs):
+        seen.append((kwargs["plan"].to_dict(), kwargs["catalog"].digest, kwargs["batch_id"],
+                     kwargs["invocation_gate"], kwargs["source_note"], kwargs["provider_timeout_override"]))
+        return SimpleNamespace(provider_result=SimpleNamespace(passed=True, detail="PASS"), state_drift=(),
+                               to_dict=lambda: {"stub": "receipt"})
+
+    def raising(error):
+        def fail(*_args):
+            raise error
+        return fail
+
+    import os_devinfra.quality.planner as planner_module
+    real_notes = planner_module.t3_evidence_notes
+    variants = {
+        "real": (lambda built: fixture_inventory(), real_notes),
+        "notes raise": (lambda built: fixture_inventory(), raising(RuntimeError("note defect\nsecond line"))),
+        "inventory raises": (raising(KeyError("inventory defect")), real_notes),
+        "absent": (lambda built: None, lambda *args: ()),
+    }
+    monkeypatch.setattr(execution_module, "execute_plan_batch", execute)
+    runs = {}
+    for name, (inventory, notes) in variants.items():
+        monkeypatch.setattr(execution_module, "candidate_inventory", inventory)
+        monkeypatch.setattr(planner_module, "t3_evidence_notes", notes)
+        code = execution_module._cli(TestResultBlock().cli_arguments(tmp_path, plan_path, tmp_path / "r.json"))
+        runs[name] = (code, [line for line in capsys.readouterr().err.splitlines() if "T3-only" in line])
+    assert runs["real"][1] and all(line.startswith("[NOTE] T3-only ") for line in runs["real"][1])
+    assert runs["notes raise"][1] == ["[NOTE] T3-only evidence unavailable: RuntimeError: note defect"]
+    assert runs["inventory raises"][1] == ["[NOTE] T3-only evidence unavailable: KeyError: 'inventory defect'"]
+    assert runs["absent"][1] == []
+    assert {code for code, _lines in runs.values()} == {0}
+    assert len(seen) == len(variants) and all(item == seen[0] for item in seen)
+    assert seen[0][0]["plan_digest"] == plan.plan_digest
+    assert plan_path.read_bytes() == plan_bytes
+
+
 class TestDevelopmentBasetempIsolation:
     """A planned run carries its own basetemp, or it does not run.
 

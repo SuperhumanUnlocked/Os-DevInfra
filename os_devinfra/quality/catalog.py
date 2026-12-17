@@ -588,7 +588,24 @@ def candidate_catalog(
     """
     from .consumer_nodes import collect_inventory
     inventory = collect_inventory(Path(product_root), Path(canonical_python), frozenset(slot.id for slot in SLOTS))
-    return representative_catalog(required_context, inventory=inventory)
+    catalog = representative_catalog(required_context, inventory=inventory)
+    _LAST_CANDIDATE[:] = [(catalog, inventory)]
+    return catalog
+
+
+#: The last `(catalog, inventory)` pair `candidate_catalog` built in this process.
+#: BL-206 AP-B2: the T3-only evidence notes read the per-node `tier_b` of the very
+#: collection the plan's catalog came from, so stating them costs no second one.
+_LAST_CANDIDATE: list[tuple[EvidenceCatalog, CandidateInventory]] = []
+
+
+def candidate_inventory(catalog: EvidenceCatalog) -> CandidateInventory | None:
+    """The inventory `candidate_catalog` built this very `catalog` object from, else None.
+
+    Read-only: nothing collects here. A catalog built any other way (a test-owned
+    `representative_catalog`, a substituted entry point) has none.
+    """
+    return next((inventory for built, inventory in _LAST_CANDIDATE if built is catalog), None)
 
 
 def dynamic_family_ids(catalog) -> frozenset[str]:
