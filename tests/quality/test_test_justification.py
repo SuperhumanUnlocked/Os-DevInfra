@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -169,9 +170,22 @@ def test_missing_interpreter_and_nonpython_cases_cannot_become_zero(tmp_path):
         observe.collect(observe.snapshot(root), Path(sys.executable), float('nan'))
 
 
-def test_collection_timeout_terminates_actual_descendant(tmp_path):
+def test_collection_timeout_terminates_actual_descendant(tmp_path, monkeypatch):
     import psutil
     pidfile = tmp_path/'child.pid'
+
+    class DescendantFirst(subprocess.Popen):
+        """The collector's 2 s budget starts once the descendant exists: under
+        parallel load, interpreter and pytest start-up alone take 3-8 s, and the
+        behaviour asserted is the tree kill at timeout, not start-up speed."""
+        def communicate(self, input=None, timeout=None):
+            if timeout is not None and '--collect-only' in self.args:
+                deadline = time.monotonic() + 120
+                while not pidfile.exists() and self.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.01)
+            return super().communicate(input, timeout)
+
+    monkeypatch.setattr(observe.subprocess, 'Popen', DescendantFirst)
     root = repository(tmp_path, {'tests/test_a.py':'def test_a(): pass\n',
         'tests/conftest.py': 'import subprocess,sys,time\nfrom pathlib import Path\n'
         'def pytest_sessionstart(session):\n'
@@ -488,3 +502,61 @@ def test_baseline_rule_does_not_silently_become_the_reporter_rule():
     assert lines.metrics(raw, 'tests/test_a.py')[0]['code'] == 1
     assert baseline.matches('tests/test_a.py::test_a', 'tests/test_a.py::test_a[p]')
     assert not baseline.matches('tests/test_a.py', 'tests/test_ab.py::test_a')
+
+
+@pytest.mark.parametrize('proven', [True, False], ids=['tree_gone', 'tree_not_proven_gone'])
+def test_a_nonzero_taskkill_is_a_completed_kill_only_when_the_tree_is_proven_gone(
+        tmp_path, monkeypatch, proven):
+    """BL-206 AP-A3 (WO-206-A3b4 MUST 9): taskkill reports non-zero (as it does
+    when part of a tree ended on its own). The timeout counts as a completed
+    kill only when every process of the tree is proven gone; otherwise the
+    result is UNKNOWN as before, and nothing claims the tree was ended."""
+    import functools
+    root = repository(tmp_path, {'tests/test_a.py': 'def test_a(): pass\n',
+        'tests/conftest.py': 'import time\ndef pytest_sessionstart(session):\n time.sleep(60)\n'})
+    real_run = observe.subprocess.run
+    killed = []
+
+    def taskkill_reporting_failure(argv, *args, **kwargs):
+        if argv and argv[0] == 'taskkill':
+            killed.append(argv)
+            if proven:
+                real_run(argv, *args, **kwargs)
+            return subprocess.CompletedProcess(argv, 128, b'', b'')
+        return real_run(argv, *args, **kwargs)
+
+    monkeypatch.setattr(observe.subprocess, 'run', taskkill_reporting_failure)
+    monkeypatch.setattr(observe, '_tree_gone', functools.partial(observe._tree_gone, wait=3.0))
+    try:
+        result = observe.collect(observe.snapshot(root), Path(sys.executable), 2)
+    finally:
+        for argv in killed:  # the fixture's own collector tree, whatever the verdict
+            real_run(argv, capture_output=True, timeout=30, check=False)
+    assert killed and result['nodes'] is None and result['complete'] is False
+    if proven:
+        assert result['unknown'] == 'collection process tree exceeded timeout'
+    else:
+        assert result['unknown'].startswith('collection unavailable: ')
+        assert 'non-zero exit status 128' in result['unknown']
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows process tree helpers')
+def test_an_unknown_process_state_never_proves_a_collection_tree_gone(monkeypatch):
+    """BL-206 AP-A3 (WO-206-A3b5 MUST 5). A live child whose creation time
+    cannot be read keeps the tree not proven gone, and a process is judged by
+    the handle already open on it -- a second lookup that fails is never taken
+    for "ended"."""
+    child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+    try:
+        real = observe._windows_created
+        monkeypatch.setattr(observe, '_windows_created',
+                            lambda pid: None if pid == child.pid else real(pid))
+        tree = observe._windows_tree(os.getpid())
+        assert (child.pid, None) in tree
+        assert observe._tree_gone([item for item in tree if item[0] == child.pid], wait=0.5) is False
+        created = real(child.pid)
+        assert observe._windows_alive(child.pid, created) is True
+    finally:
+        child.kill()
+        child.wait(timeout=30)
+    assert observe._windows_alive(child.pid, created) is False

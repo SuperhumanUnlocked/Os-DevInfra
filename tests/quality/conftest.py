@@ -14,9 +14,10 @@ Measured at `befbe186` with the AP-6 edits removed: `os_organism/E3/quality -n a
 failed 3 of 4 runs, each on a *different* test, while serial was clean. 1,921
 stale traces had accumulated in that root; nothing ever cleans it.
 
-It is a TEST-ISOLATION defect and not a production one -- a real gate runs one
-batch per plan per lane, so the production path never collides -- which is why
-the fix is here and `node_trace_path` is untouched.
+It is a TEST-ISOLATION defect and not a production one -- a real T1/T2 gate runs
+one batch per plan per lane, and a T3 path names its run (BL-206 AP-A3: two runs
+of one plan would otherwise collide in the machine-global `lane-integration`
+subtree) -- which is why the fix is here.
 
 WHY THE TEMP ROOT AND NOT THE TRACE FUNCTION. Patching
 `member_coverage.node_trace_path` would fix the trace and leave its siblings:
@@ -143,3 +144,22 @@ def synthetic_tool_identity(monkeypatch, request):
     identity = lambda product_root=None: ('1' * 40, 'sha256:' + '2' * 64)
     monkeypatch.setattr(contracts, 'executed_tool_identity', identity)
     monkeypatch.setattr(execution, 'executed_tool_identity', identity)
+
+
+@pytest.fixture(autouse=True)
+def attempt_job_only_in_children(monkeypatch, request):
+    """BL-206 AP-A3 (WO-206-A3b5 MUST 6). The T3 `execute` puts its own process
+    into a kill-on-close attempt job. In-process CLI tests call it in the pytest
+    worker, which would then end every process the worker starts later, its
+    own xdist peers' fixtures included. Here it is recorded instead (the list
+    is the fixture's value); the real job is set up only in the isolated child
+    processes of the tests that prove it, and no test leaves a worker in it."""
+    if request.config.getoption("--os-product-oracle", default=False):
+        yield None
+        return
+    from os_devinfra.quality import integration, t3_cleanup
+
+    calls: list[str] = []
+    monkeypatch.setattr(integration, "contain_attempt", lambda: calls.append("contain_attempt"))
+    yield calls
+    assert not t3_cleanup._CONTAINED, "a pytest worker was put into the T3 attempt job"

@@ -4,10 +4,12 @@ The roots under test are the ones the quality machinery itself produces under
 `tempfile.gettempdir()` -- redirected per test by `conftest.isolated_temp_root`,
 so the real `%TEMP%` is never touched:
 
-* `gepetto-node-trace/lane-<id>[-elevated]/` -- TRANSIENT on PASS (retired at
-  receipt publication), RETAINED_ON_FAIL, newest `RETAINED_FAIL_TRACES` per lane;
-* `gepetto-t3/lane-<id>[-elevated]/` -- the T3 basetemp, TRANSIENT on PASS,
-  RETAINED_ON_FAIL, newest `RETAINED_FAIL_BASETEMPS` per lane;
+* `gepetto-node-trace/lane-<id>[-elevated]/` -- T1/T2 node traces, TRANSIENT on
+  PASS (retired at receipt publication), RETAINED_ON_FAIL, newest
+  `RETAINED_FAIL_TRACES` per lane;
+* `gepetto-t3/lane-<id>[-elevated]/` -- a T3 batch's basetemp and node trace,
+  both named by the bound run (BL-206 AP-A3): TRANSIENT on PASS, otherwise the
+  run's until its terminal cleanup (`t3_cleanup`); no T3 batch prunes;
 * the timing store is DECLARED_PERSISTENT and lives under the Product Git common
   directory (BL-206 AP-A3), outside every root the bracket observes.
 
@@ -36,7 +38,6 @@ from os_devinfra.quality.execution import (
     state_temp_entries,
 )
 from os_devinfra.quality.integration import (
-    RETAINED_FAIL_BASETEMPS,
     IntegrationPolicy,
     execute_integration_batch,
     retire_t3_basetemp,
@@ -48,6 +49,7 @@ from os_devinfra.quality.member_coverage import (
     node_trace_path,
     write_covering_trace_from_argv,
 )
+from os_devinfra.quality.temp_root import pinned_t3_run
 from tests.quality.test_quality_execution import execute, plan_for
 from tests.quality.test_quality_integration import (
     CANDIDATE,
@@ -56,6 +58,14 @@ from tests.quality.test_quality_integration import (
 )
 
 PYTEST = "pytest"
+RUN = "run:" + "a" * 32
+
+
+@pytest.fixture(autouse=True)
+def bound_run():
+    """Every T3 path here is the run's, as the CLI binds it (BL-206 AP-A3)."""
+    with pinned_t3_run(RUN):
+        yield RUN
 
 
 def inventory() -> dict[str, str]:
@@ -97,7 +107,7 @@ def run_t3(plan, catalog, batch, tmp_path: Path, *, code: int):
         actual_context=batch.required_context, lane_root=Path(r"D:\integration"),
         canonical_python=Path(r"D:\python.exe"), powershell_path=Path("pwsh.exe"),
         candidate_probe=lambda: CANDIDATE, runner=runner, timing=False,
-        state_lane_root=lane,
+        state_lane_root=lane, run_id=RUN,
     )
     _publish_receipt(tmp_path / "out" / f"receipt-{code}.json", receipt, plan, lane)
     retire_t3_basetemp(plan, receipt)
@@ -174,7 +184,7 @@ class TestAC11:
         assert retained <= added
         assert all(
             entry in retained or entry.startswith(
-                f"gepetto-node-trace/{lane_key(batch.required_context)}/{trace.name}"
+                f"gepetto-t3/{lane_key(batch.required_context)}/{trace.name}"
             ) or entry.rsplit("/", 1)[-1].startswith("lane-")
             for entry in added
         ), sorted(added)
@@ -201,30 +211,29 @@ def _age(path: Path, seconds_ago: float) -> None:
 
 
 class TestRetentionIsBoundedByTheProducer:
-    def test_t3_basetemps_keep_the_newest_n_per_lane(self, catalog, tmp_path):
+    def test_a_t3_batch_touches_no_other_runs_basetemp_or_trace(self, catalog, tmp_path):
+        """BL-206 AP-A3: T3 paths are the run's own, so a T3 batch prunes nothing;
+        what other runs (and the earlier name format) left is theirs."""
         plan = t3(catalog)
         batch = pytest_batch(plan)
         lane_dir = t3_basetemp(plan, batch).parent
-        old = []
-        for index in range(RETAINED_FAIL_BASETEMPS + 2):
+        assert node_trace_path(plan, batch).parent == lane_dir
+        others = []
+        for index in range(5):
             path = lane_dir / (f"{index:016x}-" + "0" * 20)
             path.mkdir(parents=True)
+            (lane_dir / (path.name + ".nodeids")).write_text("{}")
             _age(path, 1000 - index)
-            old.append(path)
-        foreign = lane_dir / "not-a-batch"
-        foreign.mkdir()
-        other_lane = lane_dir.parent / "lane-2" / (("f" * 16) + "-" + "0" * 20)
-        other_lane.mkdir(parents=True)
+            others.append(path)
         run_t3(plan, catalog, batch, tmp_path, code=1)
-        survivors = sorted(p for p in old if p.exists())
-        assert survivors == old[-RETAINED_FAIL_BASETEMPS:]
-        assert foreign.is_dir(), "a producer-less entry is never removed"
-        assert other_lane.is_dir(), "another lane's subtree is never touched"
+        assert all(p.is_dir() and (lane_dir / (p.name + ".nodeids")).is_file() for p in others)
+        assert t3_basetemp(plan, batch).name.startswith("a" * 16 + "-")
 
-    def test_node_traces_keep_the_newest_n_per_lane(self, catalog, tmp_path):
-        plan = t3(catalog)
-        batch = pytest_batch(plan)
+    def test_development_node_traces_keep_the_newest_n_per_lane(self, catalog, tmp_path):
+        plan = plan_for(catalog)
+        batch = plan.batches[0]
         lane_dir = node_trace_path(plan, batch).parent
+        assert lane_dir.parent.name == "gepetto-node-trace"
         lane_dir.mkdir(parents=True)
         old = []
         for index in range(RETAINED_FAIL_TRACES + 2):
@@ -236,7 +245,7 @@ class TestRetentionIsBoundedByTheProducer:
             old.append(trace)
         stranger = lane_dir / "notes.txt"
         stranger.write_text("not a trace")
-        run_t3(plan, catalog, batch, tmp_path, code=0)
+        execute(plan, catalog, batch, basetemp=tmp_path / "bt", timing=False)
         assert sorted(p for p in old if p.exists()) == old[-RETAINED_FAIL_TRACES:]
         assert all(
             (lane_dir / (p.name + ".progress")).exists() == p.exists() for p in old

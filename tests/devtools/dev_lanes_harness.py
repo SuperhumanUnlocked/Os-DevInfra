@@ -551,6 +551,7 @@ class Lanes:
                 powershell_path=Path(self.shell.path),
                 candidate_probe=lambda: self.payload()["candidate"],
                 runner=lambda argv, cwd, _batch=batch: mocked_provider(argv, cwd, batch=_batch),
+                run_id=str(self.state()["run_id"]),  # BL-206 AP-A3: T3 paths are the run's
             )
             for batch in plan.batches
             if batch.provider != omit_provider

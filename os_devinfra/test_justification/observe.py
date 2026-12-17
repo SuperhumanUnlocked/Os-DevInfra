@@ -129,6 +129,121 @@ def pytest_sessionfinish(session,exitstatus):
 '''
 
 
+def _windows_tree(root_pid: int) -> list[tuple[int, int | None]] | None:
+    """(pid, creation time) of `root_pid` and every live descendant, from one
+    process snapshot; None when it cannot be taken. A child whose creation time
+    cannot be read stays in the tree as (pid, None): it may be a descendant, so
+    it keeps the tree from being proven gone. Standard library only."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):
+        _fields_ = [('dwSize', wintypes.DWORD), ('cntUsage', wintypes.DWORD),
+                    ('th32ProcessID', wintypes.DWORD), ('th32DefaultHeapID', ctypes.c_size_t),
+                    ('th32ModuleID', wintypes.DWORD), ('cntThreads', wintypes.DWORD),
+                    ('th32ParentProcessID', wintypes.DWORD), ('pcPriClassBase', wintypes.LONG),
+                    ('dwFlags', wintypes.DWORD), ('szExeFile', wintypes.WCHAR * 260)]
+
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+    kernel32.Process32FirstW.argtypes = (wintypes.HANDLE, ctypes.POINTER(Entry))
+    kernel32.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(Entry))
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    snapshot = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    if not snapshot or snapshot == ctypes.c_void_p(-1).value:
+        return None
+    parents: dict[int, int] = {}
+    try:
+        entry = Entry()
+        entry.dwSize = ctypes.sizeof(Entry)
+        more = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while more:
+            parents[entry.th32ProcessID] = entry.th32ParentProcessID
+            more = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        kernel32.CloseHandle(snapshot)
+    created = {pid: _windows_created(pid) for pid in parents}
+    if created.get(root_pid) is None:
+        return None
+    tree: list[tuple[int, int | None]] = [(root_pid, created[root_pid])]
+    for pid, start in tree:
+        for child, parent in parents.items():
+            if parent != pid or child == pid or any(child == known for known, _ in tree):
+                continue
+            if created[child] is None or start is None:
+                tree.append((child, None))  # cannot be inspected: not proven unrelated
+            elif created[child] >= start:
+                # A child is never older than its parent: an older one only reuses
+                # a dead parent's pid.
+                tree.append((child, created[child]))
+    return tree
+
+
+def _windows_created(pid: int) -> int | None:
+    """Creation time of `pid`, or None when it cannot be read."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.GetProcessTimes.argtypes = (wintypes.HANDLE, *(ctypes.POINTER(wintypes.FILETIME),) * 4)
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    try:
+        times = [wintypes.FILETIME() for _ in range(4)]
+        if not kernel32.GetProcessTimes(handle, *(ctypes.byref(item) for item in times)):
+            return None
+        return (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _windows_alive(pid: int, created: int | None) -> bool:
+    """False only when that very process has provably ended; an unknown state
+    (no creation time recorded, or one that cannot be read) counts as alive."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.GetProcessTimes.argtypes = (wintypes.HANDLE, *(ctypes.POINTER(wintypes.FILETIME),) * 4)
+    kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel32.OpenProcess(0x1000 | 0x100000, False, pid)  # query | SYNCHRONIZE
+    if not handle:
+        return ctypes.get_last_error() != 87  # ERROR_INVALID_PARAMETER: no such process
+    try:
+        if created is None:
+            return True  # whether this pid is the recorded process is unknown
+        # Through the handle already open: the process it names cannot change.
+        times = [wintypes.FILETIME() for _ in range(4)]
+        if not kernel32.GetProcessTimes(handle, *(ctypes.byref(item) for item in times)):
+            return True
+        if (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime != created:
+            return False  # the pid names a later process
+        return kernel32.WaitForSingleObject(handle, 0) != 0  # WAIT_OBJECT_0: ended
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _tree_gone(tree: list[tuple[int, int | None]] | None, wait: float = 15.0) -> bool:
+    """True when every process of the snapshot has provably ended within `wait`."""
+    if not tree:
+        return False
+    deadline = time.monotonic() + wait
+    while True:
+        if not any(_windows_alive(pid, created) for pid, created in tree):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.1)
+
+
 def collect(source: Snapshot, python: Path, timeout: float) -> dict:
     """An UNKNOWN result never exposes a partial node count as complete evidence."""
     if not math.isfinite(timeout) or timeout <= 0:
@@ -183,8 +298,13 @@ def collect(source: Snapshot, python: Path, timeout: float) -> dict:
                 stdout, stderr = process.communicate(timeout=timeout)
             except subprocess.TimeoutExpired:
                 if os.name == 'nt':
-                    subprocess.run(('taskkill', '/PID', str(process.pid), '/T', '/F'),
-                                   capture_output=True, timeout=15, check=True)
+                    # A non-zero taskkill is a completed kill only when the tree it
+                    # was asked to end is proven gone; otherwise UNKNOWN as before.
+                    tree = _windows_tree(process.pid)
+                    kill = subprocess.run(('taskkill', '/PID', str(process.pid), '/T', '/F'),
+                                          capture_output=True, timeout=15, check=False)
+                    if kill.returncode != 0 and not _tree_gone(tree):
+                        raise subprocess.CalledProcessError(kill.returncode, kill.args)
                 else:
                     import signal
                     os.killpg(process.pid, signal.SIGKILL)

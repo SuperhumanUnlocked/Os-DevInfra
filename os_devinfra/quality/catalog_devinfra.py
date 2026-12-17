@@ -200,7 +200,8 @@ QUALITY_INTEGRATION = "os_organism/E3/quality/integration.py"
 QUALITY_CORE_MODULES: tuple[str, ...] = tuple(
     f"{QUALITY_PACKAGE}/{name}" for name in (
         "__init__.py", "contracts.py", "execution.py", "gate_environment.py", "identity.py",
-        "integration.py", "planner.py", "source.py", "temp_root.py", "worlds.py",
+        "integration.py", "planner.py", "source.py", "t3_cleanup.py", "temp_root.py",
+        "worlds.py",
     )
 )
 QUALITY_CATALOG_MODULES: tuple[str, ...] = tuple(

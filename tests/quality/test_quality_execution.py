@@ -363,10 +363,13 @@ class TestAuthorizationAndProviders:
             reasons=development.reasons,
             batches=development.batches,
         )
-        argv = list(build_provider_invocation(catalog=catalog,
-            plan=integration, batch=batch, actual_context=batch.required_context,
-            lane_root=Path("."), canonical_python=Path("python"), powershell_path=Path("pwsh"),
-        ).argv)
+        from os_devinfra.quality.temp_root import pinned_t3_run
+
+        with pinned_t3_run("run:" + "c" * 32):  # BL-206 AP-A3: a T3 trace is a run's
+            argv = list(build_provider_invocation(catalog=catalog,
+                plan=integration, batch=batch, actual_context=batch.required_context,
+                lane_root=Path("."), canonical_python=Path("python"), powershell_path=Path("pwsh"),
+            ).argv)
         assert argv[argv.index("os_organism") + 1:argv.index("os_organism") + 3] == ["-m", "not live"]
 
 

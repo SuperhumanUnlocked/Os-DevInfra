@@ -175,7 +175,7 @@ def test_real_pytest_filters_and_attests_by_gate(tmp_path, kind, record_property
                   runner=runner, timing=False)
     if integration:
         result = execute_integration_batch(**kwargs, candidate_fingerprint=CANDIDATE, policy=policy,
-                                          candidate_probe=lambda: CANDIDATE)
+                                          candidate_probe=lambda: CANDIDATE, run_id=_T3_RUN)
     else:
         result = execute_plan_batch(**kwargs, invocation_gate=plan.requested_gate,
                                    source_probe=lambda: plan.source_identity,
@@ -266,3 +266,17 @@ def test_e2_still_refuses_missing_consumers():
     require_plan_completeness(plan, catalog, consumers, ("bounded.py",))
     with pytest.raises(ContractError, match="CONSUMER_NOT_RUN"):
         require_plan_completeness(with_batches(plan, ()), catalog, consumers, ("bounded.py",))
+
+
+# BL-206 AP-A3: a T3 path is derived only under a bound run; these cases bind
+# the one the integration tests use, as the integration CLI binds the
+# invocation's own run.
+from tests.quality.test_quality_integration import T3_RUN as _T3_RUN  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _bound_t3_run():
+    from os_devinfra.quality.temp_root import pinned_t3_run
+
+    with pinned_t3_run(_T3_RUN):
+        yield _T3_RUN

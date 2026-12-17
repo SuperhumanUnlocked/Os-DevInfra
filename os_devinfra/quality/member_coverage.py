@@ -30,7 +30,7 @@ from .os_node_trace import (
     progress_path,
 )
 from .identity import ContractError
-from .temp_root import resolve_temp_root
+from .temp_root import resolve_temp_root, t3_run_token
 from .worlds import WORLD_MEMBER_PREFIXES, WORLD_PROVIDERS
 
 TOOL_ROOT = Path(__file__).resolve().parents[2]
@@ -55,6 +55,10 @@ _PYTEST_FAMILY_PREFIXES: tuple[str, ...] = (
 #: window: enough to compare a failure with the two runs before it.
 RETAINED_FAIL_TRACES = 3
 NODE_TRACE_ROOT = "gepetto-node-trace"
+#: BL-206 AP-A3 (WO-206-A3b3). The T3 root: a T3 batch's basetemp and its node
+#: trace group, both named by the bound run. T1/T2 traces never lie here, and T3
+#: traces never in `NODE_TRACE_ROOT`: the plan's lifecycle decides, not a lane id.
+T3_TEMP_ROOT = "gepetto-t3"
 _LANE_ID = re.compile(r"[A-Za-z0-9_.-]+")
 
 
@@ -71,12 +75,34 @@ def lane_key(context: ExecutionContext) -> str:
     return f"lane-{context.lane_id}" + ("-elevated" if elevated else "")
 
 
-def node_trace_path(plan: EvidencePlan, batch: ProviderBatch) -> Path:
-    """External trace path derived from plan digest, batch identity and lane.
+def is_t3_plan(plan: EvidencePlan) -> bool:
+    """A T3 (INTEGRATION) plan: its paths are run-specific, under `T3_TEMP_ROOT`."""
+    return plan.lifecycle is PlanLifecycle.INTEGRATION
 
-    The same identities already travel with an elevated T3 run (plan file +
-    batch id in control state). Nothing extra is transcribed across shells.
+
+def t3_artifact_name(batch: ProviderBatch) -> str:
+    """`<run16>-<batch token>`: the bound T3 run's name for one batch (BL-206 AP-A3).
+
+    Refused without a bound run (`temp_root.pinned_t3_run`): no plan-only name.
     """
+    token = batch.id.partition(":")[2]
+    if not token:
+        raise ContractError(f"provider batch {batch.id!r} has no deterministic identity token")
+    return f"{t3_run_token()}-{token}"
+
+
+def node_trace_path(plan: EvidencePlan, batch: ProviderBatch) -> Path:
+    """External trace path.
+
+    T1/T2: `gepetto-node-trace/<lane key>/<plan16>-<token>.nodeids`, from plan
+    digest, batch identity and lane. T3: `gepetto-t3/<lane key>/<run16>-<token>
+    .nodeids`, beside the batch's basetemp and named by the bound run, so no two
+    T3 runs share a trace (BL-206 AP-A3). The elevated shell receives the run id
+    on its command line; nothing else is transcribed across shells.
+    """
+    if is_t3_plan(plan):
+        return (resolve_temp_root() / T3_TEMP_ROOT / lane_key(batch.required_context)
+                / f"{t3_artifact_name(batch)}.nodeids")
     token = batch.id.partition(":")[2]
     if not token:
         raise ContractError(f"provider batch {batch.id!r} has no deterministic identity token")
@@ -149,8 +175,11 @@ def prepare_node_trace(plan: EvidencePlan, batch: ProviderBatch) -> Path | None:
     path = node_trace_path(plan, batch)
     path.parent.mkdir(parents=True, exist_ok=True)
     # RETAINED_ON_FAIL (WO-4-D): this run is the next same-lane run, so it bounds
-    # what earlier FAIL/ERROR runs left before adding its own.
-    prune_retained_traces(path.parent, current=path.name)
+    # what earlier FAIL/ERROR runs left before adding its own. Not at T3: a T3
+    # trace is its run's alone, and the run's terminal cleanup removes it
+    # (BL-206 AP-A3, t3_cleanup).
+    if not is_t3_plan(plan):
+        prune_retained_traces(path.parent, current=path.name)
     if path.is_file():
         path.unlink()
     for shard in path.parent.glob(path.name + ".shard.*"):

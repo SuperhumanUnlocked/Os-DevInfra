@@ -491,6 +491,18 @@ if (-not $script:ToolPath) {
     $script:ToolPath = Join-Path $script:ControllerHome 'dev-lanes.ps1'
 }
 
+<# BL-206 AP-A3. The two commands that open a T3 run admit the caller's
+   environment before the controller's own first Git call: a GIT_CONFIG_* set Git
+   refuses would otherwise surface here as "not a git repository", the wrong
+   cause, and an instance variable would reach the T3 children. Nothing has been
+   read, fetched, acquired or removed yet. #>
+if ($Command -ceq 'prepare' -or ($Command -ceq 'integrate' -and $Action -ceq 'start')) {
+    $script:StatePath = ''
+    if (-not (Test-T3GateEnvironment $script:CommandLabel)) {
+        Exit-Controller -Code $EXIT_BLOCKED -Result 'BLOCKED'
+    }
+}
+
 try {
     $script:StatePath = Get-ControlStatePath
 } catch {

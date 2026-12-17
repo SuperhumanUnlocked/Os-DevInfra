@@ -397,7 +397,9 @@ function Cmd-Recover {
         if ([string]$state.operation_kind -ceq $KIND_PARK) {
             return (Invoke-ParkAbort $state)
         }
-        if (-not (Invoke-AbortContract $state)) { return $EXIT_BLOCKED }
+        if ([string]$state.operation_kind -ceq $KIND_INTEGRATE) {
+            if (-not (Invoke-IntegrateAbort $state)) { return $EXIT_BLOCKED }
+        } elseif (-not (Invoke-AbortContract $state)) { return $EXIT_BLOCKED }
         Write-Host "phase: $PHASE_ABORTED (run closed and archived)" -ForegroundColor Yellow
         return $EXIT_OK
     }

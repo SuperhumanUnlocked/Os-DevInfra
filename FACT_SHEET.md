@@ -188,6 +188,7 @@ Legacy flat-lock conversion is retired by explicit PL ruling: `LEGACY_UNBOUND_RU
 | Push hook | Protected-master checks and fingerprint algorithm/verdicts; named binding/export/origin failures. Lane pushes bypass tool resolution. |
 | Timing | The gate-timing store is `gepetto-devinfra/timing/gate-timing.sqlite3` in the common dir, shared by every lane of the repository; resolved from the explicit Product root only. Diagnostic, never evidence or run state. |
 | State | One common `gepetto-run-state.json` and `gepetto-run-archive`; atomic rewrite/archive ordering and already-bound recover/abort restrictions. Legacy unbound conversion refuses `LEGACY_UNBOUND_RUN`. |
+| T3 cleanup | `gepetto-devinfra/t3-cleanup/<run-id>/` in the common dir: one note per T3 artifact the run's producers made, each written before the artifact. It is the run's cleanup obligation and goes when its cleanup completes. A `<artifact>.t3claim` file beside each artifact names the run and the process that produced there, created whole and never rewritten; `<claim>.attempt-<pid>-<created>` files beside it record a retry's process, and `<claim>.owned` records that an attempt confirmed the path as the run's, naming the claim it confirms. T3 paths are run-specific and never pass to another run. Not run state; it never reopens a run (`tools/dev-lanes.FACT_SHEET.md` §4). |
 | Drills | Real product hook bytes copied verbatim into synthetic candidates; discovery configured only in those repositories. |
 
 ## Development oracle binding source

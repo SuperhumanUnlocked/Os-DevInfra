@@ -1143,6 +1143,28 @@ function Resolve-PlanPath {
     return ''
 }
 
+function Get-T3PayloadOccupants([string]$planPath) {
+    <# BL-206 AP-A3: no two runs share a plan, receipt or bundle path. What an
+       earlier run left at this run's plan path or in its payload directory - the
+       plan, a claim, a receipt, the bundle - is named here; the caller refuses
+       the run before it produces anything. Only these T3 names are looked at;
+       anything else in an explicit plan directory is not the tool's. #>
+    $found = @()
+    foreach ($path in @($planPath, ($planPath + '.t3claim'))) {
+        if (Test-Path -LiteralPath $path) { $found += $path }
+    }
+    $directory = Split-Path -Parent $planPath
+    if (Test-Path -LiteralPath $directory -PathType Container) {
+        foreach ($item in @(Get-ChildItem -LiteralPath $directory -Force -ErrorAction SilentlyContinue)) {
+            $name = $item.Name
+            if ($name -like 'receipt-*' -or $name -like 'evidence-bundle.json*' -or $name -like '*.t3claim') {
+                if ($found -notcontains $item.FullName) { $found += $item.FullName }
+            }
+        }
+    }
+    return ,$found
+}
+
 function Test-BranchGrammar {
     <#
         master.md 2.10.1: Lane<n>_<Type>_BL<number>_<BL_name>, underscores only.

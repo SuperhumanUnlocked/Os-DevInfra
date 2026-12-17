@@ -7,7 +7,10 @@ shell and must refuse ELEVATED execution; no elevated-token proof is claimed.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -523,3 +526,495 @@ def test_a_parked_primary_integrates_releases_and_retires_without_hand_run_git(
     preflight = repo.run_dev_lanes("preflight", "-Branch", RETURN_BRANCH)
     assert f"[OK] {DEFAULT_BRANCH} unoccupied" in _output(preflight)
     assert "return position: parked at" in _output(preflight)
+
+
+# --- terminal-run cleanup and controller admission (BL-206 AP-A3) ----------
+
+REGISTRY = Path("gepetto-devinfra") / "t3-cleanup"
+OLD = 1_000_000_000  # an mtime long before any claim of these runs
+
+
+def _safe(run_id: str) -> str:
+    return "".join(c if c.isalnum() or c in "._-" else "-" for c in run_id)
+
+
+def _registry(repo: DrillRepo, run_id: str) -> Path:
+    return repo.common_dir / REGISTRY / _safe(run_id)
+
+
+def _archive(repo: DrillRepo, run_id: str) -> Path:
+    return repo.common_dir / "gepetto-run-archive" / f"{_safe(run_id)}.json"
+
+
+def _phase(repo: DrillRepo, run_id: str) -> str:
+    return str(json.loads(_archive(repo, run_id).read_text(encoding="utf-8"))["phase"])
+
+
+def _derived(repo: DrillRepo, batch_id: str, run_id: str | None = None) -> tuple[Path, Path]:
+    """The batch's T3 basetemp and node trace, derived as the executor derives them:
+    under the binding of `run_id` (default: the active run) and the active plan."""
+    from os_devinfra.quality.contracts import EvidencePlan
+    from os_devinfra.quality.integration import t3_basetemp
+    from os_devinfra.quality.member_coverage import node_trace_path
+    from os_devinfra.quality.temp_root import pinned_t3_run
+
+    state = _state(repo)
+    plan_path = Path(str(state["integrate"]["plan"]["path"]))
+    plan = EvidencePlan.from_dict(json.loads(plan_path.read_text(encoding="utf-8")))
+    batch = next(item for item in plan.batches if item.id == batch_id)
+    with pinned_t3_run(run_id or str(state["run_id"])):
+        return t3_basetemp(plan, batch), node_trace_path(plan, batch)
+
+
+def _plant(basetemp: Path, trace: Path) -> tuple[Path, ...]:
+    """What a FAIL leaves behind: a basetemp tree and a trace group."""
+    (basetemp / "test_x0").mkdir(parents=True, exist_ok=True)
+    (basetemp / "test_x0" / "data.txt").write_text("retained on fail\n", encoding="utf-8")
+    trace.parent.mkdir(parents=True, exist_ok=True)
+    group = (trace, trace.with_name(trace.name + ".progress"),
+             trace.with_name(trace.name + ".shard.gw0"), trace.with_name(trace.name + ".31.tmp"))
+    for path in group:
+        path.write_text("tests/test_x.py::test_x\n", encoding="utf-8")
+    return (basetemp, *group)
+
+
+def _write(path: Path, *, old: bool = False) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("not the run's\n", encoding="utf-8")
+    if old:
+        os.utime(path, (OLD, OLD))
+    return path
+
+
+def _holder(anchor: Path) -> str | None:
+    from os_devinfra.quality.t3_cleanup import claim_path
+
+    claim = claim_path(anchor)
+    return json.loads(claim.read_text(encoding="utf-8"))["run_id"] if claim.exists() else None
+
+
+def _cleanup_lines(result) -> list[str]:
+    return [line for line in result.stdout.splitlines() if line.startswith("T3_CLEANUP")]
+
+
+def _of(lines: list[str], run_id: str) -> tuple[str, dict[str, str], dict[str, str]]:
+    """(summary, residue path -> reason, kept path -> reason) of one run's cleanup."""
+    (index,) = [i for i, line in enumerate(lines) if f" run={run_id} " in line + " "]
+    tail = []
+    for line in lines[index + 1:]:
+        if not line.startswith(("T3_CLEANUP_RESIDUE=", "T3_CLEANUP_KEPT=")):
+            break
+        tail.append(line)
+
+    def split(prefix: str) -> dict[str, str]:
+        return dict(line[len(prefix):-1].split(" (", 1) for line in tail if line.startswith(prefix))
+
+    return lines[index], split("T3_CLEANUP_RESIDUE="), split("T3_CLEANUP_KEPT=")
+
+
+def _cleanup(repo: DrillRepo, *scope: str) -> subprocess.CompletedProcess[str]:
+    """The cleanup child exactly as the controller starts it."""
+    return subprocess.run(
+        [str(repo.root / ".venv/Scripts/python.exe"), "-m", "os_devinfra.quality.t3_cleanup",
+         "run", "--repo-root", str(repo.root), *scope],
+        capture_output=True, text=True, env=repo.env, cwd=str(repo.base), check=False,
+    )
+
+
+def _present(paths) -> list[Path]:
+    return [path for path in paths if os.path.lexists(path)]
+
+
+def _start_at(repo: DrillRepo, plan_path: Path):
+    """`integrate start` with an explicit -EvidencePlanPath instead of -OutputRoot."""
+    return repo.run_dev_lanes(
+        "integrate", "start", "-Branch", TARGET, "-EvidencePlanPath", str(plan_path),
+        "-ExecutionOwner", OWNER,
+        "-CanonicalPython", str(repo.root / ".venv/Scripts/python.exe"),
+    )
+
+
+@pytest.mark.parametrize("occupant", ["plan", "claim", "receipt"])
+def test_an_occupied_explicit_plan_path_is_refused_before_anything_is_produced(
+    standard_lane: DrillRepo, occupant: str,
+) -> None:
+    """MUST 4: no two runs share a plan, receipt or bundle path. What lies at an
+    explicit -EvidencePlanPath, or as a T3 file in its directory, and no sweep
+    proves an earlier terminal run's, refuses the run before it produces
+    anything; the occupant is left exactly as found."""
+    repo = standard_lane
+    plan_path = repo.base / "explicit" / "evidence-plan.json"
+    planted = {
+        "plan": plan_path,
+        "claim": plan_path.with_name(plan_path.name + ".t3claim"),
+        "receipt": plan_path.with_name("receipt-batch-foreign.json"),
+    }[occupant]
+    _write(planted)
+    before = sorted((path.name, path.read_bytes()) for path in planted.parent.iterdir())
+    branch = repo.out(repo.root, "branch", "--show-current")
+
+    result = _start_at(repo, plan_path)
+
+    assert result.returncode == EXIT_BLOCKED, _output(result)
+    assert "the T3 plan path is occupied by an earlier run; nothing was produced" in _output(result)
+    assert f"occupied: {planted}" in _output(result), _output(result)
+    assert _state(repo) is None
+    (archived,) = os.listdir(repo.common_dir / "gepetto-run-archive")
+    run_id = json.loads((repo.common_dir / "gepetto-run-archive" / archived).read_text("utf-8"))["run_id"]
+    assert _phase(repo, run_id) == "ABORTED"
+    assert _cleanup_lines(result) == [
+        f"T3_CLEANUP=COMPLETE run={run_id} removed=0 residue=0 "
+        "(no T3 artifact is registered for the run)"], _output(result)
+    assert sorted((path.name, path.read_bytes()) for path in planted.parent.iterdir()) == before
+    assert not _registry(repo, run_id).exists()
+    assert repo.out(repo.root, "branch", "--show-current") == branch, "the run switched nothing"
+
+
+def test_an_aborted_predecessor_at_the_same_plan_path_is_swept_before_the_check(
+    standard_lane: DrillRepo,
+) -> None:
+    """MUST 4/8: the sweep of earlier terminal runs runs first, so an ABORTED run
+    that used the same explicit plan path does not block the next one; the
+    path is the next run's only after all of the earlier run's files are gone."""
+    repo = standard_lane
+    plan_path = repo.base / "explicit" / "evidence-plan.json"
+    first = _start_at(repo, plan_path)
+    assert first.returncode == EXIT_OK and _state(repo)["phase"] == "VERIFIED", _output(first)
+    a_id = str(_state(repo)["run_id"])
+    a_files = [plan_path, repo.bundle_path(),
+               *(repo.receipt_path(str(item["id"])) for item in repo.plan_batches())]
+    aborted = repo.run_dev_lanes("abort")
+    assert aborted.returncode == EXIT_OK and _phase(repo, a_id) == "ABORTED", _output(aborted)
+    assert _cleanup_lines(aborted) == [
+        f"T3_CLEANUP=DIAGNOSTICS_KEPT run={a_id} removed=0 residue=0 "
+        "(an aborted run's artifacts stay until the next T3)"], _output(aborted)
+    assert all(path.is_file() for path in a_files) and _holder(plan_path) == a_id
+
+    second = _start_at(repo, plan_path)
+    assert second.returncode == EXIT_OK and _state(repo)["phase"] == "VERIFIED", _output(second)
+    b_id = str(_state(repo)["run_id"])
+    summary, residue, kept = _of(_cleanup_lines(second), a_id)
+    assert summary.startswith(f"T3_CLEANUP=COMPLETE run={a_id} ") and not residue and not kept
+    assert "the T3 plan path is occupied" not in _output(second)
+    assert b_id != a_id and _holder(plan_path) == b_id and plan_path.is_file()
+    assert not _registry(repo, a_id).exists() and _registry(repo, b_id).is_dir()
+
+
+def test_release_removes_what_the_run_owns_and_a_killed_cleanup_retries(
+    standard_lane: DrillRepo,
+) -> None:
+    """MUST 1-5: RELEASED removes exactly the run's registered groups; files that
+    share a directory or name pattern with them stay; an undeletable file keeps
+    the run INCOMPLETE and RELEASED; a held claim is in use; a cleanup killed
+    mid-deletion leaves its obligation, and the retry completes it."""
+    from os_devinfra.quality import t3_cleanup
+
+    repo = standard_lane
+    started = _start(repo)
+    assert started.returncode == EXIT_OK and _state(repo)["phase"] == "VERIFIED", _output(started)
+    run_id = str(_state(repo)["run_id"])
+    payload = repo.payload_root()
+    assert payload.name == _safe(run_id)
+    batches = [str(item["id"]) for item in repo.plan_batches()]
+    receipts = [repo.receipt_path(batch) for batch in batches]
+    receipt = receipts[0]
+    owned = [Path(str(_state(repo)["integrate"]["plan"]["path"])), repo.bundle_path(),
+             *receipts, *(r.with_suffix(".timing.json") for r in receipts),
+             *(r.with_suffix(".output.txt") for r in receipts)]
+    assert all(path.is_file() for path in owned)
+    owned += [_write(receipt.with_name(f"{receipt.name}.watchdog-killed-20260101T000000000Z-{_safe(run_id)}")),
+              _write(receipt.with_name(receipt.name + ".4242.tmp"))]
+    temps = {batch: _derived(repo, batch) for batch in batches}
+    owned += [path for batch in batches for path in _plant(*temps[batch])]
+    basetemp, trace = temps[batches[0]]
+    foreign = [
+        *_plant(basetemp.with_name("0" * 16 + "-" + "0" * 20),
+                trace.with_name("f" * 16 + "-" + "f" * 20 + ".nodeids")),
+        _write(trace.with_name(trace.name + ".foreign")),
+        _write(trace.with_name(trace.name + ".77.tmp"), old=True),
+        _write(receipt.with_name(receipt.name + ".foreign")),
+        _write(receipt.with_name(receipt.name + ".watchdog-killed-20260101T000000000Z-run-other")),
+        _write(receipt.with_name(receipt.name + ".99.tmp"), old=True),
+        _write(payload / "operator-notes.txt"),
+    ]
+    held = basetemp / "test_x0" / "data.txt"
+    _operator_tail(repo)
+
+    with open(held, "rb"):  # an open handle: Windows refuses to delete the file
+        released = repo.run_dev_lanes("release")
+    assert released.returncode == EXIT_OK, _output(released)
+    assert _state(repo) is None and _phase(repo, run_id) == "RELEASED"
+    summary, residue, kept = _of(_cleanup_lines(released), run_id)
+    assert summary.startswith(f"T3_CLEANUP=INCOMPLETE run={run_id} "), _output(released)
+    assert list(residue) == [str(basetemp)] and not kept, _output(released)
+    assert _present(owned) == [basetemp], _present(owned)
+    assert all(path.exists() for path in foreign)
+    assert _holder(basetemp) == run_id and _registry(repo, run_id).is_dir()
+
+    # Exclusion: a producer holding the claim makes the path in use; nothing goes.
+    claim, _ = t3_cleanup._acquire(t3_cleanup.claim_path(basetemp), holder=None, wait=0)
+    assert claim is not None
+    try:
+        busy = _cleanup(repo, "--run-id", run_id)
+    finally:
+        claim.release()
+    summary, residue, _ = _of(_cleanup_lines(busy), run_id)
+    assert busy.returncode == 1 and residue == {str(basetemp): "in use by a running producer"}, busy.stdout
+    assert held.exists()
+
+    # Killed mid-deletion: the claim and the note that oblige the retry survive.
+    bulk = basetemp / "bulk"
+    bulk.mkdir()
+    for index in range(30000):
+        (bulk / f"f{index:05d}").write_bytes(b"")
+    child = subprocess.Popen(
+        [str(repo.root / ".venv/Scripts/python.exe"), "-m", "os_devinfra.quality.t3_cleanup",
+         "run", "--repo-root", str(repo.root), "--run-id", run_id],
+        env=repo.env, cwd=str(repo.base), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    deadline = time.monotonic() + 120
+    try:
+        while (remaining := len(os.listdir(bulk))) > 29000:
+            assert child.poll() is None and time.monotonic() < deadline, "cleanup ended before the kill"
+            time.sleep(0.005)
+    finally:
+        child.kill()
+        child.wait()
+    assert 0 < len(os.listdir(bulk)) <= remaining
+    assert _holder(basetemp) == run_id and _registry(repo, run_id).is_dir()
+
+    retried = _cleanup(repo, "--run-id", run_id)
+    summary, residue, kept = _of(_cleanup_lines(retried), run_id)
+    assert retried.returncode == 0 and summary.startswith(f"T3_CLEANUP=COMPLETE run={run_id} "), retried.stdout
+    assert not residue and list(kept) == [str(payload)], retried.stdout
+    assert not _present(owned) and not _present(t3_cleanup.claim_path(path) for path in owned)
+    assert all(path.exists() for path in foreign)
+    assert not _registry(repo, run_id).exists() and _phase(repo, run_id) == "RELEASED"
+
+
+_PRODUCER_CHILD = """
+import json, sys
+from pathlib import Path
+from os_devinfra.quality.t3_cleanup import produce
+root, kind, anchor, run_id, batch_id = sys.argv[1:6]
+with produce(Path(root), kind, Path(anchor), lambda: run_id, batch_id=batch_id):
+    for path, text in json.load(sys.stdin):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(text, encoding="utf-8")
+"""
+
+
+def _produce_elevated(repo: DrillRepo, batch_id: str) -> tuple[Path, ...]:
+    """The elevated stand-in's artifacts, produced the way its executor produces
+    them: under the run's claims, after authorizing against the control state,
+    by a process of its own that has ended (WO-206-A3b4: a claim whose producer
+    still exists refuses cleanup). Its timing reaches a sidecar the store never
+    received."""
+    from os_devinfra.quality.t3_cleanup import KIND_RECEIPT, KIND_TEMP
+
+    run_id = str(_state(repo)["run_id"])
+    basetemp, trace = _derived(repo, batch_id)
+    group = (trace, trace.with_name(trace.name + ".progress"),
+             trace.with_name(trace.name + ".shard.gw0"), trace.with_name(trace.name + ".31.tmp"))
+    sidecar = repo.receipt_path(batch_id).with_suffix(".timing.json")
+    for kind, anchor, writes in (
+        (KIND_TEMP, basetemp, [(basetemp / "test_x0" / "data.txt", "retained on fail\n"),
+                               *((path, "tests/test_x.py::test_x\n") for path in group)]),
+        (KIND_RECEIPT, repo.receipt_path(batch_id), [(sidecar, json.dumps({
+            "schema": "gepetto-gate-timing-sidecar-v2", "run_id": run_id, "batch_id": batch_id,
+            "receipt_digest": "0" * 64}) + "\n")]),
+    ):
+        assert _state(repo)["run_id"] == run_id
+        subprocess.run(
+            [sys.executable, "-B", "-c", _PRODUCER_CHILD, str(repo.root), kind, str(anchor),
+             run_id, batch_id],
+            input=json.dumps([[str(path), text] for path, text in writes]), text=True,
+            check=True, capture_output=True, timeout=120, cwd=str(repo.base),
+            env={**repo.env, "PYTHONPATH": str(Path(__file__).resolve().parents[2]), "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+    return (basetemp, *group, sidecar)
+
+
+@pytest.mark.parametrize("route", ["abort", "recover abort"])
+def test_an_aborted_run_keeps_its_diagnostics_until_the_next_t3_removes_them(
+    lane: DrillRepo, route: str,
+) -> None:
+    """MUST 8: recover lock and resume delete nothing; the terminal pass of abort
+    and recover abort removes nothing either -- every artifact stays for
+    diagnosis, its timing irrelevant; a repeated cleanup is idempotent and never
+    reopens the run; the next T3, holding the slot, removes all of it."""
+    repo = lane
+    paused = _start(repo)
+    assert paused.returncode == EXIT_OK and _state(repo)["phase"] == "INTEGRATING", _output(paused)
+    run_id = str(_state(repo)["run_id"])
+    payload = repo.payload_root()
+    standards = [str(item["id"]) for item in _batches(repo, "standard")]
+    (elevated,) = (str(item["id"]) for item in _batches(repo, "elevated"))
+    s_temp = tuple(path for batch in standards for path in _plant(*_derived(repo, batch)))
+    *e_temp, e_sidecar = _produce_elevated(repo, elevated)
+    s_receipts = [repo.receipt_path(batch) for batch in standards]
+    diagnostics = [Path(str(_state(repo)["integrate"]["plan"]["path"])), *s_receipts,
+                   *(r.with_suffix(".timing.json") for r in s_receipts),
+                   *(r.with_suffix(".output.txt") for r in s_receipts), e_sidecar]
+    everything = (*s_temp, *e_temp, *diagnostics)
+    assert all(path.exists() for path in everything)
+
+    for action in ("lock", "resume"):
+        recovered = repo.run_dev_lanes("recover", action, "-Apply")
+        assert recovered.returncode == EXIT_OK, _output(recovered)
+        assert not _cleanup_lines(recovered)
+    assert all(path.exists() for path in everything)
+
+    aborted = repo.run_dev_lanes(*route.split(), *(["-Apply"] if route != "abort" else []))
+    assert aborted.returncode == EXIT_OK, _output(aborted)
+    assert _phase(repo, run_id) == "ABORTED" and _state(repo) is None
+    lines = _cleanup_lines(aborted)
+    assert lines == [f"T3_CLEANUP=DIAGNOSTICS_KEPT run={run_id} removed=0 residue=0 "
+                     "(an aborted run's artifacts stay until the next T3)"], _output(aborted)
+    assert all(path.exists() for path in everything)
+
+    archive = _archive(repo, run_id).read_bytes()
+    again = _cleanup(repo, "--run-id", run_id)
+    assert again.returncode == 0 and _cleanup_lines(again) == lines, again.stdout + again.stderr
+    assert _archive(repo, run_id).read_bytes() == archive and _state(repo) is None
+    assert all(path.exists() for path in everything)
+
+    resumed = _start(repo, output_root="payload")
+    assert resumed.returncode == EXIT_OK and _state(repo)["run_id"] != run_id, _output(resumed)
+    summary, residue, kept = _of(_cleanup_lines(resumed), run_id)
+    assert summary.startswith(f"T3_CLEANUP=COMPLETE run={run_id} ") and not residue and not kept
+    assert not _present((*everything, payload))
+    assert not _registry(repo, run_id).exists()
+    assert _archive(repo, run_id).read_bytes() == archive
+
+
+def claim_path(anchor: Path) -> Path:
+    from os_devinfra.quality.t3_cleanup import claim_path as derive
+
+    return derive(anchor)
+
+
+def _execute_child(repo: DrillRepo, run_id: str, plan: Path, batch_id: str, output: Path):
+    """The controller's `execute` child, with the run id the caller names, in the
+    environment `Invoke-CanonicalPython` gives it."""
+    from tests.process_support import verified_product_pythonpath
+
+    payload = _state(repo)["integrate"]
+    env = {**repo.env, "PYTHONDONTWRITEBYTECODE": "1", "OS_DEVINFRA_PRODUCT_ROOT": str(repo.root),
+           "PYTHONPATH": verified_product_pythonpath(repo.root)}
+    return subprocess.run(
+        [str(repo.root / ".venv/Scripts/python.exe"), "-B", "-c",
+         "from os_devinfra.quality.integration import _cli; raise SystemExit(_cli())",
+         "--run-id", run_id, "execute", "--repo-root", str(repo.root),
+         "--candidate", str(payload["candidate"]), "--execution-owner", OWNER,
+         "--policy", str(payload["policy"]), "--plan", str(plan), "--batch", batch_id,
+         "--powershell", str(PWSH), "--output", str(output)],
+        capture_output=True, text=True, env=env, cwd=str(repo.root), check=False,
+    )
+
+
+def test_two_runs_of_one_candidate_never_share_a_path(lane: DrillRepo) -> None:
+    """MUST 1/5/6/7/9: a second run of the same candidate and plan derives paths
+    disjoint from the first's. It neither waits for nor touches the first's
+    files -- not while one of them cannot be deleted, not while the timing store
+    is unavailable (each batch says so, by run and batch, and still passes); the
+    first run's files go only through its own sweep. An `execute` carrying the
+    first run's id under the second run, same plan, is refused and produces
+    nothing."""
+    repo = lane
+    first = _start(repo)
+    assert first.returncode == EXIT_OK and _state(repo)["phase"] == "INTEGRATING", _output(first)
+    a_id = str(_state(repo)["run_id"])
+    a_plan = Path(str(_state(repo)["integrate"]["plan"]["path"]))
+    standards = [str(item["id"]) for item in _batches(repo, "standard")]
+    (elevated,) = (str(item["id"]) for item in _batches(repo, "elevated"))
+    a_paths = {batch: _derived(repo, batch) for batch in (*standards, elevated)}
+    a_plan_bytes = a_plan.read_bytes()
+    *a_temp, a_sidecar = _produce_elevated(repo, elevated)
+    held = a_temp[0] / "test_x0" / "data.txt"
+    aborted = repo.run_dev_lanes("abort")
+    assert aborted.returncode == EXIT_OK and _phase(repo, a_id) == "ABORTED", _output(aborted)
+    assert all(path.exists() for path in (*a_temp, a_sidecar))
+
+    # The timing store becomes unavailable: its directory is a file now.
+    timing = repo.common_dir / "gepetto-devinfra" / "timing"
+    if timing.exists():
+        timing.rename(timing.with_name("timing.aside"))
+    timing.write_text("not a directory\n", encoding="utf-8")
+
+    with open(held, "rb"):  # an open handle: Windows refuses to delete the file
+        second = _start(repo)
+    assert second.returncode == EXIT_OK and _state(repo)["phase"] == "INTEGRATING", _output(second)
+    b_id = str(_state(repo)["run_id"])
+    b_plan = Path(str(_state(repo)["integrate"]["plan"]["path"]))
+    assert b_id != a_id and b_plan != a_plan
+    assert b_plan.read_bytes() == a_plan_bytes, "the same candidate locks the same plan"
+    b_paths = {batch: _derived(repo, batch) for batch in (*standards, elevated)}
+    assert not {p for pair in a_paths.values() for p in pair} & {p for pair in b_paths.values() for p in pair}
+    out = _output(second)
+    for batch in standards:
+        assert f"T3_TIMING_STORE_UNAVAILABLE run={b_id} batch={batch}: store unavailable" in out, out
+        assert _holder(b_paths[batch][0]) == b_id
+    assert "in use by another process" not in out and "claimed by run" not in out
+    # The first run's files went through its sweep only; the undeletable one stays.
+    summary, residue, _ = _of(_cleanup_lines(second), a_id)
+    assert summary.startswith(f"T3_CLEANUP=INCOMPLETE run={a_id} "), out
+    assert list(residue) == [str(a_temp[0])], out
+    assert held.exists() and _holder(a_temp[0]) == a_id
+
+    # A late `execute` of the first run, same plan, under the second run.
+    stale = repo.payload_root() / "stale-receipt.json"
+    late = _execute_child(repo, a_id, b_plan, standards[0], stale)
+    assert late.returncode == EXIT_BLOCKED, late.stdout + late.stderr
+    assert f"RUN_BINDING_MISMATCH: this T3 command belongs to run {a_id}" in late.stderr, late.stderr
+    a_basetemp, a_trace = a_paths[standards[0]]
+    assert not _present((stale, claim_path(stale), a_basetemp, claim_path(a_basetemp), a_trace))
+    assert _state(repo)["run_id"] == b_id and _state(repo)["phase"] == "INTEGRATING"
+
+    swept = _cleanup(repo, "--pending")
+    summary, residue, kept = _of(_cleanup_lines(swept), a_id)
+    assert swept.returncode == 0 and summary.startswith(f"T3_CLEANUP=COMPLETE run={a_id} "), swept.stdout
+    assert not residue and not kept and not _present(a_temp)
+    assert f"run={b_id}" not in swept.stdout, "the active run is never swept"
+    assert all(_holder(b_paths[batch][0]) == b_id for batch in standards)
+    assert _registry(repo, b_id).is_dir() and not _registry(repo, a_id).exists()
+
+
+@pytest.mark.parametrize("command", ["prepare", "integrate start"])
+@pytest.mark.parametrize(("variable", "named"), [
+    ({"GEPETTO_ROOT": r"C:\not-a-gate"}, "GEPETTO_ROOT"),
+    ({"GIT_CONFIG_COUNT": "1"}, "GIT_CONFIG_KEY_0"),
+], ids=["instance-variable", "git-config-set"])
+def test_a_bad_gate_environment_refuses_before_anything_changes(
+    standard_lane: DrillRepo, command: str, variable: dict[str, str], named: str,
+) -> None:
+    repo = standard_lane
+    repo.advance_origin(DEFAULT_BRANCH, fetch=False)  # a fetch would now move a ref
+    record_dir = repo.common_dir / REGISTRY / "run-earlier"
+    record_dir.mkdir(parents=True)
+    earlier = record_dir / "run.json"
+    earlier.write_text('{"schema": "gepetto-t3-registration-v1", "run_id": "run:earlier"}\n',
+                       encoding="utf-8")
+
+    def listing(directory: Path) -> list[tuple[str, bytes]]:
+        return sorted((name, (directory / name).read_bytes()) for name in os.listdir(directory)
+                      ) if directory.is_dir() else []
+
+    def observed() -> tuple[object, ...]:
+        lifecycle = (repo.read_control_state(), _park_record(repo),
+                     listing(repo.common_dir / "gepetto-run-archive"), listing(record_dir))
+        return (repo.snapshot_refs(), repo.fetch_record(), lifecycle,
+                repo.out(repo.root, "status", "--porcelain", "--untracked-files=all"),
+                earlier.read_bytes())
+
+    before = observed()
+    result = repo.run_dev_lanes(
+        *command.split(), "-Branch", TARGET, "-OutputRoot", str(repo.base / "payload"),
+        "-ExecutionOwner", OWNER, env_extra=variable,
+    )
+    assert _result_block(result)["RESULT"] == "BLOCKED", _output(result)
+    assert result.returncode == EXIT_BLOCKED
+    assert f"GATE_ENVIRONMENT_REFUSED (T3 {command}): {named}" in _output(result)
+    assert r"C:\not-a-gate" not in _output(result), "diagnostics name keys, never values"
+    assert observed() == before
+    assert not (repo.base / "payload").exists()

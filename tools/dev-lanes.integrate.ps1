@@ -143,6 +143,81 @@ function Test-ReturnPositionHeld([string]$returnBranch, [string]$parkedSha) {
     return ([bool]$returnBranch -and (Get-CheckedOutBranch) -ceq $returnBranch)
 }
 
+function Test-T3GateEnvironment([string]$Label) {
+    <# BL-206 AP-A3. `prepare` and `integrate start` admit the caller's
+       environment before they change anything - before the controller's first
+       Git call, the fetch, the sweep of earlier runs' diagnostics and the
+       acquisition; the facade asks, before Get-ControlStatePath. The rule is the
+       engine's own (os_devinfra.quality.gate_environment), asked once in a child
+       that inherits this environment unchanged; the T3 `plan` child admits again
+       later, as before. abort, release and recover never ask: an exit must not
+       be blocked by the environment that made the run worth leaving. #>
+    $run = Invoke-CanonicalPython @(
+        '-m', 'os_devinfra.quality.gate_environment', '--entry', "T3 $Label"
+    ) -Quiet
+    if ($run.Code -eq 0) { return $true }
+    foreach ($line in @($run.Lines)) {
+        if (([string]$line).Trim()) { Write-Host ("  [BLOCK] " + ([string]$line).Trim()) -ForegroundColor Red }
+    }
+    if ($run.Code -ne 2) {
+        Write-Host ("  [BLOCK] " + ("gate environment admission did not answer (exit $($run.Code))")) -ForegroundColor Red
+    }
+    Write-Host '        Nothing was fetched, acquired or removed.' -ForegroundColor Cyan
+    return $false
+}
+
+function Write-T3CleanupLines($lines) {
+    foreach ($line in @($lines)) {
+        $text = ([string]$line).Trim()
+        if (-not $text) { continue }
+        if ($text.StartsWith('T3_CLEANUP_RESIDUE=') -or $text.StartsWith('T3_CLEANUP=INCOMPLETE') -or
+            $text.StartsWith('T3_CLEANUP_ERROR=')) {
+            Write-Host $text -ForegroundColor Yellow
+        } else {
+            Write-Host $text
+        }
+    }
+}
+
+function Invoke-T3Cleanup($state) {
+    <# BL-206 AP-A3. AFTER the run's lifecycle records are written (archive, and
+       the park record of a re-parking release). What the run can own was
+       registered by its producers before they produced anything
+       (os_devinfra.quality.t3_cleanup), so nothing has to be recorded here. The
+       child proves the run terminal from its archive before it deletes anything;
+       RELEASED removes all the run owns; ABORTED removes nothing here, and the
+       next T3's sweep (Invoke-T3PendingCleanup) removes all of it. It
+       never changes the run: a failure is T3_CLEANUP=INCOMPLETE with its residue. #>
+    if ([string]$state.operation_kind -cne $KIND_INTEGRATE) { return }
+    $run = Invoke-CanonicalPython @('-m', 'os_devinfra.quality.t3_cleanup', 'run',
+        '--repo-root', $script:Root, '--run-id', [string]$state.run_id) -Quiet
+    Write-T3CleanupLines $run.Lines
+    if ($run.Code -ne 0) {
+        Write-Warn "T3 cleanup of run $($state.run_id) is not complete (exit $($run.Code)); the run stays $($state.phase)"
+    }
+}
+
+function Invoke-T3PendingCleanup {
+    <# BL-206 AP-A3. The next T3, after it holds the control state: every
+       registered earlier run that its archive proves terminal is swept, its
+       diagnostics included. Never blocks the new run. #>
+    $run = Invoke-CanonicalPython @('-m', 'os_devinfra.quality.t3_cleanup', 'run',
+        '--repo-root', $script:Root, '--pending') -Quiet
+    Write-T3CleanupLines $run.Lines
+    if ($run.Code -ne 0) {
+        Write-Warn "earlier T3 runs left residue (exit $($run.Code)); this run continues"
+    }
+}
+
+function Invoke-IntegrateAbort($state) {
+    <# The D16 abort contract for an integrate run, then its cleanup once the run
+       is archived. Other kinds call Invoke-AbortContract directly; it carries no
+       cleanup of its own. #>
+    if (-not (Invoke-AbortContract $state)) { return $false }
+    Invoke-T3Cleanup $state
+    return $true
+}
+
 function Cmd-Prepare {
     <# -Orchestrated is `integrate start` standing here: the ladder is identical
        (D4 gives the integration commands no dry-run layer and no second dialect),
@@ -150,12 +225,12 @@ function Cmd-Prepare {
        prints the next step. A separate copy of this ladder would be the second
        set of guards D2 rejected. #>
     param([string]$branch, [switch]$Orchestrated)
+    $label = 'prepare'
+    if ($Orchestrated) { $label = 'integrate start' }
     Assert-NoLegacyLock
     $state = Read-ControlState
     Assert-Phase $state @($PHASE_IDLE) | Out-Null
 
-    $label = 'prepare'
-    if ($Orchestrated) { $label = 'integrate start' }
     if (-not $ExecutionOwner) {
         Write-Host ("  [BLOCK] " + ("$label requires -EvidencePlanPath and -ExecutionOwner")) -ForegroundColor Red
         return $EXIT_ILLEGAL
@@ -261,13 +336,24 @@ function Cmd-Prepare {
     } else {
         Write-Host ("  [OK] " + ("run $($state.run_id) acquired (return branch $returnBranch at $($state.state_hashes.return_tip))")) -ForegroundColor Green
     }
+    Invoke-T3PendingCleanup
+    <# BL-206 AP-A3: after the sweep, so a terminal predecessor's files are gone
+       first. Whatever is still at this run's plan path is another run's. #>
+    $occupants = Get-T3PayloadOccupants $script:PlanPath
+    if ($occupants.Count -gt 0) {
+        Write-Host ("  [BLOCK] " + ("the T3 plan path is occupied by an earlier run; nothing was produced: $($script:PlanPath)")) -ForegroundColor Red
+        foreach ($path in ($occupants | Select-Object -First 5)) { Write-Host "        occupied: $path" -ForegroundColor Yellow }
+        Write-Host '        Use a fresh -EvidencePlanPath or -OutputRoot.' -ForegroundColor Gray
+        if (-not (Invoke-IntegrateAbort $state)) { return $EXIT_BLOCKED }
+        return $EXIT_BLOCKED
+    }
 
     Write-Step "switch to $MasterRef"
     $switched = Invoke-Git @('switch', $MasterRef) -AllowFail
     if ($script:LastGitExit -ne 0) {
         Write-Host ("  [BLOCK] " + ("could not switch to $MasterRef")) -ForegroundColor Red
         Write-GitDetail $switched
-        if (-not (Invoke-AbortContract $state)) { return $EXIT_BLOCKED }
+        if (-not (Invoke-IntegrateAbort $state)) { return $EXIT_BLOCKED }
         return $EXIT_BLOCKED
     }
 
@@ -276,7 +362,7 @@ function Cmd-Prepare {
     if ($script:LastGitExit -ne 0) {
         Write-Host ("  [BLOCK] " + ("$MasterRef could not be fast-forwarded - diverged from $Remote")) -ForegroundColor Red
         Write-GitDetail $ff
-        if (-not (Invoke-AbortContract $state)) { return $EXIT_BLOCKED }
+        if (-not (Invoke-IntegrateAbort $state)) { return $EXIT_BLOCKED }
         return $EXIT_BLOCKED
     }
     $masterSha = Invoke-Git @('rev-parse', $MasterRef)
@@ -291,14 +377,14 @@ function Cmd-Prepare {
            the same D16 contract, which is why it tolerates "no merge to abort". #>
         Write-Host ("  [BLOCK] " + ("merge $branch failed - restoring $where")) -ForegroundColor Red
         Write-GitDetail $merged
-        if (-not (Invoke-AbortContract $state)) { return $EXIT_BLOCKED }
+        if (-not (Invoke-IntegrateAbort $state)) { return $EXIT_BLOCKED }
         Write-Host "phase: $PHASE_ABORTED (run closed)" -ForegroundColor Cyan
         return $EXIT_BLOCKED
     }
 
     $candidate = Get-CandidateFingerprint
     if (-not $candidate) {
-        if (-not (Invoke-AbortContract $state)) { return $EXIT_BLOCKED }
+        if (-not (Invoke-IntegrateAbort $state)) { return $EXIT_BLOCKED }
         Write-Host "phase: $PHASE_ABORTED (run closed)" -ForegroundColor Cyan
         return $EXIT_BLOCKED
     }
@@ -311,7 +397,7 @@ function Cmd-Prepare {
 
     Write-Step 'create fresh candidate-bound T3 EvidencePlan'
     if (-not (Invoke-T3Plan $state)) {
-        if (-not (Invoke-AbortContract $state)) { return $EXIT_BLOCKED }
+        if (-not (Invoke-IntegrateAbort $state)) { return $EXIT_BLOCKED }
         Write-Host "phase: $PHASE_ABORTED (run closed)" -ForegroundColor Cyan
         return $EXIT_BLOCKED
     }
@@ -547,7 +633,9 @@ function Cmd-Abort {
        contract that restores an integration worktree restores a conflicted sync:
        merge --abort, prove the tip is the pre-run SHA, prove the tree is clean. #>
     Write-Step 'abort run'
-    if (-not (Invoke-AbortContract $state)) { return $EXIT_BLOCKED }
+    if ([string]$state.operation_kind -ceq $KIND_INTEGRATE) {
+        if (-not (Invoke-IntegrateAbort $state)) { return $EXIT_BLOCKED }
+    } elseif (-not (Invoke-AbortContract $state)) { return $EXIT_BLOCKED }
     Write-Host "phase: $PHASE_ABORTED (run closed and archived)" -ForegroundColor Cyan
     return $EXIT_OK
 }
@@ -645,6 +733,7 @@ function Cmd-Release {
         }
         if ($returnTo -ceq $targetBranch) { $returnTo = '' }
         Write-ParkRecord $head $returnTo ([string]$state.run_id)
+        Invoke-T3Cleanup $state
         Write-Field 'RETURN_POSITION' "parked at $head (the new $MasterRef)"
         Write-Host ""
         Write-Host "Next (both run from this parked worktree):" -ForegroundColor Gray
@@ -652,6 +741,7 @@ function Cmd-Release {
         Write-Host "  & '$script:ToolPath' -CanonicalPython '$(Resolve-CanonicalPython)' assign -NewBranch <next lane branch> -RepoRoot '$script:Root' -Apply" -ForegroundColor White
         return $EXIT_OK
     }
+    Invoke-T3Cleanup $state
     Write-Field 'RETURN_POSITION' "on '$($target.Branch)'"
     if (Test-Ancestor $head ('refs/heads/' + $target.Branch)) {
         Write-Field 'RETURN_SYNC' 'NOT_REQUIRED'
@@ -858,16 +948,31 @@ function Remove-KilledBatchReceipt([string]$Receipt, [string]$Before) {
         only thing the orchestration loops and Complete-Integration look at - left
         in place, the next `continue` would skip the batch as "already receipted".
         So a file this invocation produced is set aside, beside the receipt, under
-        a name no loop reads; it is kept for diagnosis, never deleted. Returns
-        $false only when such a file exists and could not be set aside.
+        a name no loop reads; it is kept for diagnosis until the run's T3 cleanup
+        (BL-206 AP-A3). Its name ends in the run's id, which is what makes it this
+        run's when that cleanup removes it. Returns $false only when such a file
+        exists and could not be set aside.
+
+        BL-206 AP-A3 (WO-206-A3b4): the move runs under the receipt's claim
+        (os_devinfra.quality.t3_cleanup set-aside, given the lane root so it reads
+        the run's note: a claim whose kind or batch differs from it is refused,
+        WO-206-A3b6). It is refused while the claim
+        is held or while a recorded process of the killed attempt still exists,
+        and then nothing is moved.
     #>
     $after = Get-ReceiptSnapshot $Receipt
     if (-not $after -or $after -ceq $Before) { return $true }
-    $aside = $Receipt + '.watchdog-killed-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
-    try {
-        [System.IO.File]::Move($Receipt, $aside)
-    } catch {
-        Write-Host ("  [BLOCK] " + ("the killed executor's receipt could not be set aside: $($_.Exception.Message)")) -ForegroundColor Red
+    $move = Invoke-CanonicalPython @('-m', 'os_devinfra.quality.t3_cleanup', 'set-aside',
+        '--repo-root', $script:Root, '--run-id', $script:BoundRunId, '--receipt', $Receipt) -Quiet
+    $aside = ''
+    $refusal = 'the set-aside gave no answer'
+    foreach ($line in @($move.Lines)) {
+        $text = [string]$line
+        if ($text.StartsWith('T3_SET_ASIDE=')) { $aside = $text.Substring('T3_SET_ASIDE='.Length) }
+        elseif ($text.StartsWith('T3_SET_ASIDE_REFUSED=')) { $refusal = $text.Substring('T3_SET_ASIDE_REFUSED='.Length) }
+    }
+    if ($move.Code -ne 0 -or -not $aside) {
+        Write-Host ("  [BLOCK] " + ("the killed executor's receipt could not be set aside: $refusal")) -ForegroundColor Red
         Write-Host "        $Receipt is NOT evidence of this batch. The batch stays FAIL, and continue," -ForegroundColor Red
         Write-Host "        elevated, assembly and verify refuse it until the file is removed or the run is aborted." -ForegroundColor Red
         return $false

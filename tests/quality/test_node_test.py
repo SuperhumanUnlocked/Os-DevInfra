@@ -173,6 +173,7 @@ def test_simulated_integration_dispatch_real_node(tmp_path, failed):
         batch_id=batch.id, actual_context=batch.required_context, lane_root=tmp_path,
         canonical_python=Path(sys.executable), powershell_path=Path('pwsh'),
         candidate_probe=lambda: candidate, timing=False,
+        run_id='run:' + 'c' * 32,  # BL-206 AP-A3: a T3 batch runs for one controller run
     )
     assert receipt.provider_result.outcome is (ProviderOutcome.FAIL if failed else ProviderOutcome.PASS)
     if not failed:

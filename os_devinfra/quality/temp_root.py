@@ -16,9 +16,16 @@ trace and basetemp paths on their command line. Retirement after publication
 re-resolves; the CLI never passes `state_temp_base`, so that is the same root.
 `state_temp_base` itself is a library seam with no production caller.
 
-Everything below the root is the tool's own: `gepetto-node-trace`,
-`gepetto-t3` and the wrapper's `pytest-*-lane-*` leaves,
-each separated by lane, gate, run and privilege as before. The root itself is
+A T3 path is derived from this root AND the T3 run bound beside it
+(`pinned_t3_run`, BL-206 AP-A3): the `integration` CLI binds the invocation's own
+run id and pins the root once, around every T3 producer and consumer of the
+invocation -- the claim, the executor, the bracket, progress, coverage, the
+timing fold and both retirements. Without a bound run a T3 path is refused.
+
+Everything below the root is the tool's own: `gepetto-node-trace` (T1/T2 node
+traces), `gepetto-t3` (T3 basetemps and T3 node traces, by run) and the
+wrapper's `pytest-*-lane-*` leaves, each separated by lane, gate, run and
+privilege. The root itself is
 never a basetemp and is never removed recursively. Process-private scratch that
 is deleted on exit -- the provider output spool (`execution.py`, kept off the
 watched roots on purpose), the consumer collection directories -- and the
@@ -41,6 +48,7 @@ from __future__ import annotations
 
 import functools
 import os
+import re
 import tempfile
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -58,6 +66,16 @@ _GIT_ENTRY = ".git"
 #: A list, not a context variable: worker threads started inside the call must
 #: see the same root as the thread that resolved it.
 _PINNED: list[Path] = []
+#: BL-206 AP-A3 (WO-206-A3b3). The T3 run bound by the innermost `pinned_t3_run`,
+#: beside the pinned root: every T3 path is derived from the pair, never from
+#: the plan alone. A list for the reason `_PINNED` is one.
+_T3_RUNS: list[str] = []
+#: A controller run id (`dev-lanes.ps1` InvocationRunId, `execution.mint_run_id`).
+T3_RUN_ID = re.compile(r"run:([0-9a-f]{32})")
+#: Hex digits of the run id that name a T3 path: as many as the plan digest's
+#: share of the earlier name, so no path grows. 64 random bits per run; a
+#: collision is refused by the path's claim (`t3_cleanup.produce`), never shared.
+T3_RUN_TOKEN_LENGTH = 16
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
 
@@ -132,6 +150,36 @@ def pinned_temp_root(root: Path) -> Generator[Path]:
         _ = _PINNED.pop()
 
 
+@contextmanager
+def pinned_t3_run(run_id: str) -> Generator[str]:
+    """`t3_run_token()` answers this run until the block ends.
+
+    Refused, before anything is derived, for anything but a controller run id,
+    and for a different run inside a block that already binds one.
+    """
+    if not T3_RUN_ID.fullmatch(run_id or ""):
+        raise ContractError(f"T3_RUN_BINDING_REFUSED: {run_id!r} is not a controller run id")
+    if _T3_RUNS and _T3_RUNS[-1] != run_id:
+        raise ContractError(
+            f"T3_RUN_BINDING_REFUSED: run {run_id} inside the binding of run {_T3_RUNS[-1]}")
+    _T3_RUNS.append(run_id)
+    try:
+        yield run_id
+    finally:
+        _ = _T3_RUNS.pop()
+
+
+def t3_run_token() -> str:
+    """The bound run's path token; a T3 path without a bound run is refused."""
+    if not _T3_RUNS:
+        raise ContractError(
+            "T3_RUN_BINDING_REQUIRED: a T3 path is derived only under a bound run "
+            "(pinned_t3_run); there is no plan-only name")
+    match = T3_RUN_ID.fullmatch(_T3_RUNS[-1])
+    assert match is not None
+    return match.group(1)[:T3_RUN_TOKEN_LENGTH]
+
+
 def binds_temp_root(function: Callable[_P, _R]) -> Callable[_P, _R]:
     """Resolve the root from the call's `state_temp_base` once, at entry -- an
     invalid one is refused before the body writes anything -- and pin it."""
@@ -140,6 +188,18 @@ def binds_temp_root(function: Callable[_P, _R]) -> Callable[_P, _R]:
     def bound(*args: _P.args, **kwargs: _P.kwargs) -> _R:
         explicit = cast("str | os.PathLike[str] | None", kwargs.get("state_temp_base"))
         with pinned_temp_root(resolve_temp_root(explicit)):
+            return function(*args, **kwargs)
+
+    return bound
+
+
+def binds_t3_run(function: Callable[_P, _R]) -> Callable[_P, _R]:
+    """Bind the call's `run_id` for its duration (`pinned_t3_run`); refused, before
+    the body runs, without a controller run id."""
+
+    @functools.wraps(function)
+    def bound(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+        with pinned_t3_run(cast("str", kwargs.get("run_id") or "")):
             return function(*args, **kwargs)
 
     return bound

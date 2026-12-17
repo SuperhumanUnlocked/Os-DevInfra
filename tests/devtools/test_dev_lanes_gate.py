@@ -94,6 +94,8 @@ class TestCandidateValidationAndProductionWorkflow:
         env = dict(os.environ)
         env["PYTHONPATH"] = verified_product_pythonpath(production_lanes.repo, require_run=True)
         entry = "os_devinfra.quality.integration"
+        # BL-206 AP-A3: a T3 producer runs for exactly the controller's run.
+        run = ["--run-id", str(production_lanes.state()["run_id"])]
         common = [
             "--repo-root", str(production_lanes.repo),
             "--candidate", production_lanes.payload()["candidate"],
@@ -111,7 +113,7 @@ class TestCandidateValidationAndProductionWorkflow:
             receipt = production_lanes.repo.parent / "refused-receipt.json"
             refused = subprocess.run(
                 [
-                    str(production_lanes.canonical_python), "-m", entry, "execute", *common,
+                    str(production_lanes.canonical_python), "-m", entry, *run, "execute", *common,
                     "--plan", str(plan_path), "--batch", batch.id,
                     "--powershell", production_lanes.shell.path,
                     "--output", str(receipt),
@@ -127,7 +129,7 @@ class TestCandidateValidationAndProductionWorkflow:
             bundle_path = production_lanes.repo.parent / "t3-bundle.json"
             assembled = subprocess.run(
                 [
-                    str(production_lanes.canonical_python), "-m", entry, "assemble", *common,
+                    str(production_lanes.canonical_python), "-m", entry, *run, "assemble", *common,
                     "--plan", str(plan_path), "--output", str(bundle_path),
                 ],
                 capture_output=True, text=True, cwd=production_lanes.repo,
@@ -153,7 +155,7 @@ class TestCandidateValidationAndProductionWorkflow:
             receipt = production_lanes.repo.parent / f"receipt-{index}.json"
             executed = subprocess.run(
                 [
-                    str(production_lanes.canonical_python), "-m", entry, "execute", *common,
+                    str(production_lanes.canonical_python), "-m", entry, *run, "execute", *common,
                     "--plan", str(plan_path), "--batch", batch.id,
                     "--powershell", production_lanes.shell.path,
                     "--output", str(receipt),
@@ -167,7 +169,7 @@ class TestCandidateValidationAndProductionWorkflow:
 
         bundle_path = production_lanes.repo.parent / "t3-bundle.json"
         assemble = [
-            str(production_lanes.canonical_python), "-m", entry, "assemble", *common,
+            str(production_lanes.canonical_python), "-m", entry, *run, "assemble", *common,
             "--plan", str(plan_path),
         ]
         for receipt in receipts:

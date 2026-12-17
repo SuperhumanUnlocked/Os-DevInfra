@@ -1026,6 +1026,35 @@ class DrillRepo:
         canonical_python: Path,
         returncode: int = 0,
     ) -> Path:
+        """Stand in for the elevated shell in a process of its own that ends,
+        as the real elevated `execute` is (BL-206 AP-A3, WO-206-A3b4): its
+        claims name that process, and a claim whose producer still exists --
+        this drill process -- refuses retry and cleanup."""
+        import multiprocessing
+        from concurrent.futures import ProcessPoolExecutor
+
+        import tests.process_support as support
+
+        # What this pytest process set up for the fixture, handed over: the
+        # Product the in-process identity reads and whether the candidate's
+        # catalog is the orchestration drill catalog.
+        fixture = (support._FIXTURE_CURRENT_PRODUCT,
+                   self.root.resolve() in support._ORCHESTRATION_PRODUCTS)
+        with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
+            return pool.submit(
+                _elevated_receipt_in_child, self, fixture, batch_id=batch_id,
+                execution_owner=execution_owner, canonical_python=Path(canonical_python),
+                returncode=returncode,
+            ).result(timeout=600)
+
+    def _elevated_receipt_here(
+        self,
+        *,
+        batch_id: str,
+        execution_owner: str,
+        canonical_python: Path,
+        returncode: int = 0,
+    ) -> Path:
         """Stand in for the elevated shell a drill process cannot open.
 
         A drill runs at standard privilege by construction -- the GLOBAL gate that
@@ -1103,10 +1132,17 @@ class DrillRepo:
             canonical_python=Path(canonical_python).resolve(),
             powershell_path=_pwsh(),
             runner=runner,
+            run_id=str(state["run_id"]),  # BL-206 AP-A3: the run's own T3 paths
         )
         target = self.receipt_path(batch_id)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(canonical_json(receipt.to_dict()) + b"\n")
+        # BL-206 AP-A3 (WO-206-A3b4): written under the receipt's claim and
+        # registered to the run, as the real elevated `execute` does -- assemble
+        # reads no other receipt.
+        from os_devinfra.quality.t3_cleanup import KIND_RECEIPT, produce
+
+        with produce(root, KIND_RECEIPT, target, lambda: str(state["run_id"]), batch_id=batch_id,
+                     common=self.common_dir):
+            target.write_bytes(canonical_json(receipt.to_dict()) + b"\n")
         return target
 
     def archived_states(self) -> dict[str, dict[str, object]]:
@@ -1346,3 +1382,17 @@ def controller_executable_lines() -> list[tuple[str, str]]:
             continue
         lines.append((current, raw))
     return lines
+
+
+def _elevated_receipt_in_child(repo: DrillRepo, fixture: tuple[Path | None, bool],
+                               **arguments: object) -> Path:
+    """`DrillRepo.elevated_receipt`'s body, in the spawned stand-in process,
+    with the fixture state the drill's pytest process set up."""
+    import tests.process_support as support
+    from os_devinfra import revisions
+
+    support._FIXTURE_CURRENT_PRODUCT, orchestration = fixture
+    if orchestration:
+        support._ORCHESTRATION_PRODUCTS.add(repo.root.resolve())
+    revisions.executing_identity = support.inprocess_fixture_identity  # as tests/drills/conftest.py
+    return repo._elevated_receipt_here(**arguments)  # type: ignore[arg-type]

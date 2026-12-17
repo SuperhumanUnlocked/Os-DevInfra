@@ -164,3 +164,28 @@ def admit_gate_environment(entry: str, environ: Mapping[str, str] | None = None)
         raise ContractError(
             f"GATE_ENVIRONMENT_REFUSED ({entry}): " + "; ".join(problems) + ". " + REFUSAL_REMEDY
         )
+
+
+def _cli(argv: list[str] | None = None) -> int:
+    """`python -m os_devinfra.quality.gate_environment --entry <name>`.
+
+    For a caller that runs no admitting interpreter of its own before it changes
+    anything: the controller's `prepare` / `integrate start` (BL-206 AP-A3), so a
+    refused environment stops them before the fetch. Silent and 0 when admitted;
+    the one refusal line and 2 otherwise.
+    """
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Gate environment admission.")
+    parser.add_argument("--entry", required=True)
+    arguments = parser.parse_args(argv)
+    try:
+        admit_gate_environment(arguments.entry)
+    except ContractError as error:
+        print(str(error))
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli())

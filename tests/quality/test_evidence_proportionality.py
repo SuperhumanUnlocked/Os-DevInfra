@@ -99,13 +99,17 @@ def full_batch(plan):
 
 
 def argv_of(catalog, plan):
+    from os_devinfra.quality.temp_root import pinned_t3_run
+
     batch = full_batch(plan)
-    return build_provider_invocation(catalog=catalog, 
-        plan=plan, batch=batch,
-        actual_context=catalog.provider_context("full_pytest"),
-        lane_root=reference().root, canonical_python=Path("python"),
-        powershell_path=Path("pwsh"), parallel_pytest=True,
-    ).argv
+    # BL-206 AP-A3: a T3 invocation's paths exist only under its run's binding.
+    with pinned_t3_run("run:" + "c" * 32):
+        return build_provider_invocation(catalog=catalog,
+            plan=plan, batch=batch,
+            actual_context=catalog.provider_context("full_pytest"),
+            lane_root=reference().root, canonical_python=Path("python"),
+            powershell_path=Path("pwsh"), parallel_pytest=True,
+        ).argv
 
 
 def omitted_of(plan):

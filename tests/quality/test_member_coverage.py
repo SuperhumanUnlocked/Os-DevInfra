@@ -372,6 +372,7 @@ class TestZeroReportedMember:
                 powershell_path=Path("pwsh"),
                 candidate_probe=lambda: CANDIDATE,
                 runner=_repo_pythonpath_runner,
+                run_id=_T3_RUN,
             )
         assert development.requested_gate is not None
 
@@ -948,3 +949,17 @@ class TestLongSetupIsInFlight:
         live = load_live_progress(trace)
         assert [nodeid for nodeid, _started in live.in_flight] == ["a.py::test_a"]
         assert live.first_report_epoch is None, "the collect/run split is unchanged"
+
+
+# BL-206 AP-A3: a T3 path is derived only under a bound run; these cases bind
+# the one the integration tests use, as the integration CLI binds the
+# invocation's own run.
+from tests.quality.test_quality_integration import T3_RUN as _T3_RUN  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _bound_t3_run():
+    from os_devinfra.quality.temp_root import pinned_t3_run
+
+    with pinned_t3_run(_T3_RUN):
+        yield _T3_RUN

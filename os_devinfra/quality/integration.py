@@ -8,7 +8,6 @@ import argparse
 import os
 import hashlib
 import json
-import re
 import shutil
 import stat
 import subprocess  # noqa: F401 - the tests' git seam (`integration.subprocess.run`)
@@ -80,7 +79,7 @@ from .execution import (
     world_batch_context,
 )
 from .gate_environment import admit_gate_environment
-from .gate_timing import close_run, comparable_walls, plan_seconds
+from .gate_timing import STORE_BLOCKED, BatchReport, close_run, comparable_walls, plan_seconds
 from .identity import (
     ContractError,
     canonical_json,
@@ -92,10 +91,12 @@ from .identity import (
 )
 from .member_coverage import (
     PYTEST_FAMILY_PROVIDERS,
+    T3_TEMP_ROOT,
     lane_key,
     node_trace_path,
     prepare_node_trace,
     provider_environment,
+    t3_artifact_name,
 )
 from .planner import (
     changed_executable_tests,
@@ -109,56 +110,55 @@ from .planner import (
     supplemental_only_family_ids,
 )
 from .source import collect_development_changeset
-from .temp_root import binds_temp_root, resolve_temp_root
+from .t3_cleanup import (
+    KIND_BUNDLE,
+    KIND_PLAN,
+    KIND_RECEIPT,
+    KIND_TEMP,
+    CleanupError,
+    common_directory,
+    contain_attempt,
+    packaged_powershell,
+    packaged_powershell_warning,
+    produce,
+    require_registered_receipt,
+)
+from .temp_root import (
+    binds_t3_run,
+    binds_temp_root,
+    pinned_t3_run,
+    pinned_temp_root,
+    resolve_temp_root,
+)
 from .worlds import WORLD_PROVIDERS, DependencyDeltas, production_dependency_deltas
 
-#: The per-batch basetemp root, one of `execution.STATE_TEMP_ROOTS`.
-T3_TEMP_ROOT = "gepetto-t3"
+#: The per-batch basetemp root `T3_TEMP_ROOT` (`member_coverage`), one of
+#: `execution.STATE_TEMP_ROOTS`, also holds the batch's node trace group.
 #: A T3 pytest-family batch runs `-n auto`, although its context states
 #: `serialized=True` (which at T3 means the run control, not the workers). The
 #: plan line and the execution line both read the policy from this one value.
 T3_PARALLEL_PYTEST = True
-#: BL-147 AP-4 WO-4-D (PL R3). A T3 basetemp is TRANSIENT on PASS (removed once
-#: the receipt is published) and RETAINED_ON_FAIL otherwise: the newest this many
-#: per lane key survive, and the next T3 batch of that lane key prunes the rest.
-#: Three: a failed run, its repair and the rerun stay inspectable.
-RETAINED_FAIL_BASETEMPS = 3
+#: BL-147 AP-4 WO-4-D (PL R3), BL-206 AP-A3. A T3 basetemp is TRANSIENT on PASS
+#: (removed once the receipt is published). Otherwise it is its run's until the
+#: run's terminal cleanup (`t3_cleanup`): RELEASED removes it, an ABORTED run's
+#: stays until the next T3. No T3 batch prunes another run's basetemp.
 
 
 def t3_basetemp(plan: EvidencePlan, batch: ProviderBatch) -> Path:
-    """`<temp root>/gepetto-t3/lane-<id>[-elevated]/<plan16>-<batch token>` (PL R4).
+    """`<temp root>/gepetto-t3/lane-<id>[-elevated]/<run16>-<batch token>`.
 
-    `<temp root>` is `temp_root.resolve_temp_root()` (BL-203).
+    `<temp root>` is `temp_root.resolve_temp_root()` (BL-203); `<run16>` is the
+    bound T3 run's (`temp_root.pinned_t3_run`, BL-206 AP-A3), so no two runs share
+    a basetemp. Refused without a bound run. `plan` names the batch's plan; the
+    run locks exactly one.
     """
+    del plan
     return (
         resolve_temp_root()
         / T3_TEMP_ROOT
         / lane_key(batch.required_context)
-        / f"{plan.plan_digest[-16:]}-{batch.id.partition(':')[2]}"
+        / t3_artifact_name(batch)
     )
-
-
-def prune_retained_basetemps(directory: Path, keep: int = RETAINED_FAIL_BASETEMPS,
-                             current: str | None = None) -> tuple[Path, ...]:
-    """Keep the newest `keep` T3 basetemps of one lane key; remove the rest.
-
-    Only `<hex16>-<hex20>` batch directories are the producer's; anything else in
-    the subtree is left alone. A directory this privilege cannot remove is left,
-    never an error.
-    """
-    if not directory.is_dir():
-        return ()
-    owned = [
-        path for path in directory.iterdir()
-        if path.is_dir() and path.name != current
-        and re.fullmatch(r"[0-9a-f]{16}-[0-9a-f]{20}", path.name)
-    ]
-    removed = []
-    for path in sorted(owned, key=lambda item: item.stat().st_mtime, reverse=True)[max(keep, 0):]:
-        _remove_basetemp(path)
-        if not path.exists():
-            removed.append(path)
-    return tuple(removed)
 
 
 def _clear_readonly_and_retry(func: Any, path: str, exc: BaseException) -> None:
@@ -742,6 +742,7 @@ class IntegrationBundle:
 
 
 @binds_temp_root
+@binds_t3_run
 def execute_integration_batch(
     *,
     plan: EvidencePlan,
@@ -778,6 +779,10 @@ def execute_integration_batch(
     which also refuses an invalid configured root before anything is written). Drift
     or a failed snapshot is EXECUTION_ERROR, recorded in `receipt.state_drift`,
     and the CLI reports the batch BLOCKED. Not switchable.
+
+    `run_id` is the controller run the batch belongs to, bound for the call
+    (`temp_root.binds_t3_run`): the basetemp and node trace are that run's own,
+    and a call without one is refused before anything is written (BL-206 AP-A3).
     """
     phases = PhaseClock()
     with phases.phase("validate"):
@@ -812,9 +817,6 @@ def execute_integration_batch(
     temp_base = resolve_temp_root()
     pytest_basetemp = t3_basetemp(plan, batch)
     pytest_basetemp.parent.mkdir(parents=True, exist_ok=True)
-    # RETAINED_ON_FAIL (WO-4-D): the next T3 batch of this lane key bounds what
-    # earlier failed batches left, before this one adds its own.
-    prune_retained_basetemps(pytest_basetemp.parent, current=pytest_basetemp.name)
     invocation = build_provider_invocation(
         plan=plan,
         batch=batch,
@@ -869,6 +871,7 @@ def execute_integration_batch(
             state_temp_base=temp_base,
             own=(node_trace_path(plan, batch).name,),
             own_entries=(f"{T3_TEMP_ROOT}/{pytest_basetemp.parent.name}/{pytest_basetemp.name}",),
+            own_root=T3_TEMP_ROOT,
             lane=lane_key(batch.required_context),
             phases=phases,
             outcome_batch=node_addressed_batch(batch, catalog),
@@ -899,7 +902,7 @@ def execute_integration_batch(
             output=receipt_output, lane_root=lane_root, progress=progress,
         )
     if timing:
-        record_timing(
+        report = record_timing(
             plan=plan, batch=batch, catalog=catalog, actual_context=actual_context,
             invocation=invocation, receipt=receipt, gate=GateLevel.T3, run_id=run_id,
             wall_seconds=wall_seconds, phases=phases,
@@ -907,7 +910,29 @@ def execute_integration_batch(
             stream=stream, timing_db=timing_db, timing_output=receipt_output,
             lane_root=lane_root, started_utc=started_utc,
         )
+        warning = t3_timing_warning(report, run_id, batch.id)
+        if warning:
+            print(warning, file=sys.stderr)
     return receipt
+
+
+#: The store reasons under which `record_batch` inserted nothing (gate_timing).
+_TIMING_NOT_STORED_REASONS = frozenset({"store unavailable"})
+
+
+def t3_timing_warning(report: BatchReport | None, run_id: str, batch_id: str) -> str:
+    """The one line a T3 batch prints when its timing was not stored; '' otherwise.
+
+    BL-206 AP-A3: never a condition for the batch, its cleanup or a later run,
+    and never a synthetic value -- the line says what is missing and why.
+    """
+    if report is None:
+        return (f"[WARN] T3_TIMING_NOT_CAPTURED run={run_id} batch={batch_id}: "
+                "no timing observation was produced (see the line above); nothing was stored")
+    if report.status == STORE_BLOCKED or report.reason in _TIMING_NOT_STORED_REASONS:
+        return (f"[WARN] T3_TIMING_STORE_UNAVAILABLE run={run_id} batch={batch_id}: "
+                f"{report.reason}; this batch's timing was not stored")
+    return ""
 
 
 def validate_integration_bundle(
@@ -1030,19 +1055,21 @@ def _fresh_candidate(root: Path, expected: str) -> str:
     return current
 
 
+def _control_directory(root: Path) -> Path:
+    """The Git common dir that holds the controller's slot, and with it every
+    T3 producer's registration. BL-206 AP-A3: the one resolver producers,
+    cleaner and controller state share (`revisions.common_directory`)."""
+    try:
+        return common_directory(root)
+    except CleanupError as error:
+        raise ContractError(f"cannot resolve run control state directory: {error}") from error
+
+
 def _require_integration_state(
     root: Path, candidate: str, policy: IntegrationPolicy,
 ) -> Mapping[str, Any]:
     """Read the controller's active slot; never accept a caller projection."""
-    completed = bounded_git(root, "rev-parse", "--git-common-dir")
-    if completed.returncode != 0:
-        raise ContractError(
-            f"cannot resolve run control state directory: {completed.stderr.strip()}"
-        )
-    common = Path(completed.stdout.strip())
-    if not common.is_absolute():
-        common = root / common
-    state = _json_object(common.resolve() / CONTROL_STATE_FILENAME)
+    state = _json_object(_control_directory(root) / CONTROL_STATE_FILENAME)
     payload = state.get("integrate")
     if not isinstance(payload, dict):
         payload = {}
@@ -1128,9 +1155,16 @@ def _require_prepared_candidate(
 
 def _require_locked_plan(
     root: Path, plan: EvidencePlan, candidate: str, policy: IntegrationPolicy,
-) -> None:
-    """Prove execution is inside the dev-lanes serialized run control state."""
+    run_id: str,
+) -> Mapping[str, Any]:
+    """Prove execution is inside the dev-lanes serialized run control state, and
+    that the state is the invocation's own run (BL-206 AP-A3): a late command of
+    an earlier run is refused under a later run that locked the same plan."""
     state = _require_integration_state(root, candidate, policy)
+    if not run_id or state.get("run_id") != run_id:
+        raise ContractError(
+            f"RUN_BINDING_MISMATCH: this T3 command belongs to run {run_id or '(none)'}, "
+            f"the control state is run {state.get('run_id')}; nothing was produced")
     if (state['devinfra']['revision'], state['devinfra']['export_identity']) != (plan.tool_revision, plan.export_content_identity):
         raise ContractError('RUN_BINDING_MISMATCH: T3 state/plan identity')
     record = state["integrate"].get("plan")
@@ -1144,6 +1178,7 @@ def _require_locked_plan(
         raise ContractError(
             f"dev-lanes run control state does not authorize T3 operation: {mismatches}"
         )
+    return state
 
 
 def _cli(argv: Sequence[str] | None = None) -> int:
@@ -1199,6 +1234,15 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             # provider sees the caller's environment. `fingerprint` is a value
             # query whose stdout contract stays exactly one line.
             admit_gate_environment(f"T3 {arguments.command}")
+        if arguments.command in ("plan", "execute", "assemble") and not arguments.run_id:
+            # BL-206 AP-A3: a T3 producer acts for exactly one controller run,
+            # and derives every path from it; no minted id stands in.
+            raise ContractError(f"T3 {arguments.command} requires --run-id (the controller run); "
+                                "nothing was produced")
+        if arguments.command == "execute":
+            # BL-206 AP-A3 (PL ruling, Option A): before any claim or spawn, so
+            # every process of this attempt ends with this executor.
+            contain_attempt()
         root = arguments.repo_root.resolve()
         os.environ["OS_DEVINFRA_PRODUCT_ROOT"] = str(root)
         if arguments.command == "fingerprint":
@@ -1238,15 +1282,23 @@ def _cli(argv: Sequence[str] | None = None) -> int:
                 changeset, catalog, live_candidate, policy=policy,
                 lock_deltas=production_dependency_deltas(root), product_root=root,
             )
-            current_authority = _require_prepared_candidate(
-                root, live_candidate, policy, run_id=arguments.run_id,
-                execution_owner=arguments.execution_owner, master_ref=arguments.master_ref,
-            )
-            if current_authority != authority:
-                raise ContractError("integration authority changed during T3 planning")
-            _write_atomic(
-                arguments.output, canonical_json(plan.to_dict()) + b"\n", root
-            )
+
+            def plan_authority() -> str:
+                current_authority = _require_prepared_candidate(
+                    root, live_candidate, policy, run_id=arguments.run_id,
+                    execution_owner=arguments.execution_owner, master_ref=arguments.master_ref,
+                )
+                if current_authority != authority:
+                    raise ContractError("integration authority changed during T3 planning")
+                return run_id
+
+            # BL-206 AP-A3: written under the plan path's claim, after the run's
+            # authority is re-proven while it is held (t3_cleanup.produce).
+            with produce(root, KIND_PLAN, arguments.output, plan_authority,
+                         common=_control_directory(root)):
+                _write_atomic(
+                    arguments.output, canonical_json(plan.to_dict()) + b"\n", root
+                )
             print(f"PLAN_DIGEST={plan.plan_digest}")
             print(f"CATALOG_DIGEST={plan.catalog_digest}")
             print(f"CANDIDATE_IDENTITY={plan.source_identity}")
@@ -1266,7 +1318,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             plan = EvidencePlan.from_dict(_json_object(arguments.plan))
             if actual_tool != (plan.tool_revision, plan.export_content_identity):
                 raise ContractError("EXECUTED_EXPORT_MISMATCH: T3 operation/plan identity")
-            _require_locked_plan(root, plan, live_candidate, policy)
+            _require_locked_plan(root, plan, live_candidate, policy, run_id)
             decided = None
             if arguments.timeout_decision is not None:
                 decided_batch = next(
@@ -1277,28 +1329,51 @@ def _cli(argv: Sequence[str] | None = None) -> int:
                 decided = accept_batch_timeout(
                     arguments.timeout_decision, plan, decided_batch, GateLevel.T3,
                 )
-            receipt = execute_integration_batch(
-                plan=plan,
-                catalog=catalog,
-                candidate_fingerprint=live_candidate,
-                policy=policy,
-                batch_id=arguments.batch,
-                # BL-147 AP-1b: a world batch runs its world's measured interpreter.
-                actual_context=world_batch_context(
-                    plan, arguments.batch,
-                    _actual_context(root, arguments.execution_owner),
-                    Path(sys.executable).resolve(),
-                ),
-                lane_root=root,
-                canonical_python=Path(sys.executable).resolve(),
-                powershell_path=arguments.powershell.resolve(),
-                run_id=run_id,
-                receipt_output=arguments.output,
-                started_utc=started_utc,
-                provider_timeout_override=decided,
-            )
-            _publish_receipt(arguments.output, receipt, plan, root, catalog=catalog)
-            retire_t3_basetemp(plan, receipt)
+            executed = next((item for item in plan.batches if item.id == arguments.batch), None)
+            if executed is None:
+                raise ContractError(f"batch {arguments.batch!r} is not authorized by the T3 plan")
+
+            # BL-206 AP-A3 (PL ruling on WO-206-A3b4, residual (iii)): named, not refused.
+            packaged = packaged_powershell(arguments.powershell, os.environ.get("PATH"))
+            if packaged:
+                print(packaged_powershell_warning(run_id, executed.id, packaged), file=sys.stderr)
+
+            def locked_run() -> str:
+                _require_locked_plan(root, plan, live_candidate, policy, run_id)
+                return run_id
+
+            # BL-206 AP-A3: the batch's temp paths and its receipt are produced
+            # under their claims, each re-authorized while held (t3_cleanup.produce).
+            # One binding for all of it: this invocation's run and one resolved
+            # temp root, from the claim through both retirements.
+            common = _control_directory(root)
+            with pinned_temp_root(resolve_temp_root()), pinned_t3_run(run_id), \
+                    produce(root, KIND_TEMP, t3_basetemp(plan, executed), locked_run,
+                         batch_id=executed.id, common=common), \
+                    produce(root, KIND_RECEIPT, arguments.output, locked_run,
+                            batch_id=executed.id, common=common):
+                receipt = execute_integration_batch(
+                    plan=plan,
+                    catalog=catalog,
+                    candidate_fingerprint=live_candidate,
+                    policy=policy,
+                    batch_id=arguments.batch,
+                    # BL-147 AP-1b: a world batch runs its world's measured interpreter.
+                    actual_context=world_batch_context(
+                        plan, arguments.batch,
+                        _actual_context(root, arguments.execution_owner),
+                        Path(sys.executable).resolve(),
+                    ),
+                    lane_root=root,
+                    canonical_python=Path(sys.executable).resolve(),
+                    powershell_path=arguments.powershell.resolve(),
+                    run_id=run_id,
+                    receipt_output=arguments.output,
+                    started_utc=started_utc,
+                    provider_timeout_override=decided,
+                )
+                _publish_receipt(arguments.output, receipt, plan, root, catalog=catalog)
+                retire_t3_basetemp(plan, receipt)
             receipt_path = str(arguments.output)
             # BL-147 AP-5 (PL R1): T3 records its gate total too. There is no
             # wrapper stopwatch on this path, so it is this invocation's own
@@ -1332,13 +1407,21 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             plan = EvidencePlan.from_dict(_json_object(arguments.plan))
             if actual_tool != (plan.tool_revision, plan.export_content_identity):
                 raise ContractError("EXECUTED_EXPORT_MISMATCH: T3 operation/plan identity")
-            _require_locked_plan(root, plan, live_candidate, policy)
-            receipts = tuple(
-                ExecutionReceipt.from_dict(_json_object(path))
-                for path in arguments.receipt
-            )
+            _require_locked_plan(root, plan, live_candidate, policy, run_id)
+            # BL-206 AP-A3: only receipts this run's own producer registered for
+            # a batch of the locked plan, and still claims, are read at all.
+            common = _control_directory(root)
+            planned = tuple(item.id for item in plan.batches)
+            receipts = []
+            for path in arguments.receipt:
+                registered = require_registered_receipt(common, run_id, path, planned)
+                value = ExecutionReceipt.from_dict(_json_object(path))
+                if value.batch_id != registered:
+                    raise ContractError(f"receipt {path} names batch {value.batch_id!r}, registered "
+                                        f"for {registered!r}; no bundle was produced")
+                receipts.append(value)
             bundle = IntegrationBundle.create(
-                plan=plan, policy=policy, receipts=receipts
+                plan=plan, policy=policy, receipts=tuple(receipts)
             )
             attestations = validate_integration_bundle(
                 plan=plan,
@@ -1348,9 +1431,16 @@ def _cli(argv: Sequence[str] | None = None) -> int:
                 bundle=bundle,
             )
             _fresh_candidate(root, live_candidate)
-            _write_atomic(
-                arguments.output, canonical_json(bundle.to_dict()) + b"\n", root
-            )
+
+            def bundle_run() -> str:
+                _require_locked_plan(root, plan, live_candidate, policy, run_id)
+                return run_id
+
+            with produce(root, KIND_BUNDLE, arguments.output, bundle_run,
+                         common=_control_directory(root)):
+                _write_atomic(
+                    arguments.output, canonical_json(bundle.to_dict()) + b"\n", root
+                )
             print(f"BUNDLE_DIGEST={bundle.bundle_digest}")
             print(f"PASS: {len(attestations)} candidate-bound T3 attestations")
         else:

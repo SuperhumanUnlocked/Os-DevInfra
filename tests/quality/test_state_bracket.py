@@ -252,10 +252,13 @@ from os_devinfra.quality.integration import (  # noqa: E402
     validate_integration_bundle,
 )
 from os_devinfra.quality.member_coverage import write_covering_trace_from_argv  # noqa: E402
+from os_devinfra.quality.temp_root import pinned_t3_run  # noqa: E402
 
 # The class is aliased: a `Test*` name in this namespace is collected again here.
 from tests.quality.test_quality_integration import (  # noqa: E402
     CANDIDATE,
+    T3_RUN,
+    T3_RUN_ARGS,
     cli_base,
     synthetic_catalog,
     t3,
@@ -268,6 +271,13 @@ from tests.quality.test_quality_integration import (  # noqa: E402
 @pytest.fixture
 def catalog():
     return synthetic_catalog()
+
+
+@pytest.fixture(autouse=True)
+def bound_run():
+    """The T3 paths these cases derive are T3_RUN's, as the CLI binds them."""
+    with pinned_t3_run(T3_RUN):
+        yield T3_RUN
 
 
 def _t3_receipt(plan, catalog, batch, lane: Path, write, *, policy=IntegrationPolicy.OFF):
@@ -294,7 +304,7 @@ def _t3_receipt(plan, catalog, batch, lane: Path, write, *, policy=IntegrationPo
         batch_id=batch.id, actual_context=batch.required_context,
         lane_root=Path(r"D:\integration"), canonical_python=Path(r"D:\python.exe"),
         powershell_path=Path("pwsh.exe"), candidate_probe=lambda: CANDIDATE,
-        runner=runner, timing=False, state_lane_root=lane,
+        runner=runner, timing=False, state_lane_root=lane, run_id=T3_RUN,
     )
 
 
@@ -400,7 +410,7 @@ class TestTheT3PathIsBracketed:
         monkeypatch.setattr(integration, "_default_runner", drifting)
         output = tmp_path / "receipt.json"
         assert integration._cli([
-            "execute", *cli_base(root), "--plan", str(plan_path),
+            *T3_RUN_ARGS, "execute", *cli_base(root), "--plan", str(plan_path),
             "--batch", batch.id, "--powershell", sys.executable,
             "--output", str(output),
         ]) == 2

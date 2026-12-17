@@ -54,6 +54,7 @@ from .contracts import (
 )
 from .gate_environment import admit_gate_environment
 from .gate_timing import (
+    BatchReport,
     BatchTiming,
     StoreLocationUnresolved,
     allocate_durations,
@@ -1207,7 +1208,8 @@ class StateBracket:
 
     `own` names the entries this batch's executor itself writes into a temp root
     -- its node trace and the trace's `.progress`/`.collected.*`/`.shard.*`
-    companions, all derived from the plan digest and batch id. `own_entries`
+    companions, all derived from the plan digest and batch id (T3: the bound run
+    and batch id), under `own_root` (T3: `gepetto-t3`, BL-206 AP-A3). `own_entries`
     names exact `<root>/<name>` entries besides -- the T3 executor's per-batch
     basetemp under `gepetto-t3`, which is that batch's own sandbox. They are the
     only exclusions, and they are exact: another batch's trace or basetemp is
@@ -1217,8 +1219,10 @@ class StateBracket:
     def __init__(
         self, lane_root: Path, temp_base: Path, own: tuple[str, ...],
         own_entries: tuple[str, ...] = (), lane: str | None = None,
+        own_root: str = "gepetto-node-trace",
     ) -> None:
         self._lane_root = lane_root
+        self._own_root = own_root
         self._temp_base = temp_base
         self._lane = lane
         self._own = own
@@ -1235,7 +1239,7 @@ class StateBracket:
         root, _, name = entry.partition("/")
         if self._lane is not None and name.startswith(self._lane + "/"):
             name = name[len(self._lane) + 1:]
-        return root == "gepetto-node-trace" and any(
+        return root == self._own_root and any(
             name == own or name.startswith(own + ".") for own in self._own
         )
 
@@ -1347,6 +1351,7 @@ def run_bracketed_batch(
     lane: str | None = None,
     phases: PhaseClock | None = None,
     outcome_batch: ProviderBatch | None = None,
+    own_root: str = "gepetto-node-trace",
 ) -> BracketedRun:
     """The one bracketed provider launch both executors share (BL-147 AP-4 R1).
 
@@ -1363,7 +1368,7 @@ def run_bracketed_batch(
     """
     clock = phases if phases is not None else PhaseClock()
     with clock.phase("bracket_open", progress):
-        bracket = StateBracket(state_lane_root, state_temp_base, own, own_entries, lane)
+        bracket = StateBracket(state_lane_root, state_temp_base, own, own_entries, lane, own_root)
         bracket.open()
     outcome = ProviderOutcome.EXECUTION_ERROR
     detail = "provider did not execute"
@@ -2456,8 +2461,14 @@ def record_timing(
     timing_output: Path | None,
     lane_root: Path,
     started_utc: str = "",
-) -> None:
-    """The timing block both executors run after the receipt exists. Total."""
+) -> BatchReport | None:
+    """The timing block both executors run after the receipt exists. Total.
+
+    Returns the store's report, or None when no observation was captured (the
+    defect is printed). The development executor ignores it; T3 names the run
+    and batch of a timing that was not stored (BL-206 AP-A3).
+    """
+    report: BatchReport | None = None
     try:
         observation = _collect_batch_timing(
             plan=plan, catalog=catalog, batch=batch, actual_context=actual_context,
@@ -2479,6 +2490,7 @@ def record_timing(
             )
     except Exception as error:
         _note_timing_failure(stream, "gate timing", error)
+    return report
 
 
 @binds_temp_root
