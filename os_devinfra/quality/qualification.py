@@ -100,7 +100,15 @@ def _result(selection: _Selection, before: str, notes: tuple[str, ...] = ()) -> 
 def qualify_development(changeset: ChangeSet, catalog, *, product_root=None,
                         consumers=None, lock_deltas=None, consumer_delta=None) -> QualificationResult:
     """Inspect T1/T2 selection without creating a gate plan or claiming a PASS."""
-    from .planner import _select_architecture, plan_notes
+    from .planner import (
+        _select_architecture,
+        lifecycle_binding_gate,
+        plan_notes,
+        world_confinement,
+        world_dependency_notes_isolated,
+        world_dependency_plan_notes,
+    )
+    from .worlds import WORLD_ROOTS
     before = source_fingerprint()
     consumers = _inputs(product_root, consumers)
     selection = _select_architecture(
@@ -108,7 +116,15 @@ def qualify_development(changeset: ChangeSet, catalog, *, product_root=None,
         consumers=consumers, lock_deltas=lock_deltas,
         consumer_delta=consumer_delta,
     )
-    return _result(selection, before, plan_notes(catalog, consumers, changeset, product_root))
+    # BL-206 AP-B5 (AC16): read from the selection; the clauses come from the
+    # same inputs it was selected from, never recomputed from disk (B5-05).
+    world_notes = world_dependency_notes_isolated(lambda: world_dependency_plan_notes(selection, {
+        world: world_confinement(catalog, consumers, changeset, lock_deltas, world,
+                                 gate=lifecycle_binding_gate(selection.lifecycle))
+        for world in WORLD_ROOTS
+    }))
+    return _result(selection, before,
+                   (*plan_notes(catalog, consumers, changeset, product_root), *world_notes))
 
 
 def qualify_integration(changeset: ChangeSet, catalog, candidate_fingerprint: str, *,

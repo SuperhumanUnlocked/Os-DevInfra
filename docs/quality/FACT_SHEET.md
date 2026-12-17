@@ -100,7 +100,7 @@ Provider categories: `pytest`, `pytest_elevated`, `full_pytest`, `powershell_smo
 | `representative_catalog(context, inventory=...)`; `policy_catalog(context)` | `catalog` |
 | `collect_development_changeset(...)` | `source` |
 | `collect_committed_changeset(root, digest, *, base, tip)`; `committed_source_identity(...)` | `source` |
-| `plan_worktree(root, catalog)`; `plan_committed_range(root, catalog, *, base, tip)`; `plan_development(changeset, catalog, ...)` | `planner` |
+| `plan_worktree(root, catalog, *, notes=None)`; `plan_committed_range(root, catalog, *, base, tip, notes=None)`; `plan_development(changeset, catalog, ..., notes=None)` | `planner` |
 | `plan_notes(catalog, consumers, changeset, product_root)`; `committed_consumer_map(root)` | `planner` |
 | `t3_evidence_notes(catalog, plan, inventory)`; `candidate_inventory(catalog)` | `planner`; `catalog` |
 | `validate_development_plan`; `execute_plan_batch`; `validate_plan_satisfaction` | `execution` |
@@ -278,12 +278,15 @@ Committed work is planned straight from git. For a clean tree whose HEAD is the 
              interpreter_identity=f"{py}|{sys.version_info.major}.{sys.version_info.minor}",
              execution_owner=owner, serialized=False, target_identity=None)
          catalog = candidate_catalog(ctx, lane, py)
-         plan = plan_committed_range(lane, catalog, base=base, tip=tip)
+         world_notes = []
+         plan = plan_committed_range(lane, catalog, base=base, tip=tip, notes=world_notes)
          Path(out).write_bytes(serialize(plan))
          changeset = collect_committed_changeset(lane, catalog.digest, base=base, tip=tip)
          for note in plan_notes(catalog, committed_consumer_map(lane), changeset, lane):
              print(note)
          for note in t3_evidence_notes(catalog, plan, candidate_inventory(catalog)):
+             print(note)
+         for note in world_notes:  # AC16, with the failed clauses
              print(note)
 
      Run `<lane>\.venv\Scripts\python.exe plan_committed.py <lane> <B> <T> <plan.json> <lane-id> <owner>` in the caller environment.
@@ -426,12 +429,26 @@ The planning machinery is the export's own code, which changes only by activatin
 
 | Package | Plans |
 |---|---|
-| `pytest` or a `pytest11` plugin of that world | `GLOBAL_TEST_INFRA_CHANGE` |
+| `pytest` or a `pytest11` plugin of that world | `GLOBAL_TEST_INFRA_CHANGE`; a plugin of another world, confined (below): `INCOMPLETE_EDGE`, that world's Families plus its contract Families |
 | imported by the world's executed modules | `INCOMPLETE_EDGE`: the importers as if modified (root world), or every Family of that world (`world_family_ids`, another world) |
-| a declared CLI-only tool | `dev.dependency_surface_preflight` |
-| transitive-only, unimported or unresolvable | `UNMAPPED_CHANGED_PATH` → GLOBAL |
+| a declared CLI-only tool | `dev.dependency_surface_preflight` (no such Family in a Product catalog: the next row) |
+| transitive-only, unimported or unresolvable | `UNMAPPED_CHANGED_PATH` → GLOBAL; in another world, confined: as the plugin row |
 
 A transitive-only lock move resolves through a DIRECT dependent that moved in the same diff and is imported (`DependencyDeltas.parents`). Consumed deltas are recorded in the digest-bearing `EvidencePlan.lock_deltas` (present only when non-empty).
+
+**World-confined rule** (BL-206 AP-B5, AC16; `planner.world_confinement`). DEVELOPMENT plans only; T3 selection ignores it. A plugin or unresolved package of a world other than the root one plans `world_family_ids(world)` plus `worlds.WORLD_CONTRACT_FAMILIES[world]` (Assessment: `cross.world_lock_parity`, `epoptis.dependency_reporting`) when every clause holds for the change set, decided once per plan and world; otherwise the row's GLOBAL stands:
+- **a.** No root or Device dependency file (`dep_surface.ROOT_WORLD`, `DEVICE_AGENT_WORLD`) and not the world's `.python-version` in the change set.
+- **b.** No moved package of the world's files is in the root lock, and none enters or leaves the shared set. The root inventory is `DependencyDeltas.root_packages`, computed from the root lock's planned-side bytes even when it is unchanged (`worlds.dependency_deltas`, `root_package_inventory`), never recorded or compared; missing, unparsable, nameless or duplicate entries give None, which fails the clause.
+- **c.** No moved package is `pytest` or a plugin of both the world and the root world.
+- **d.** A gate-bound member of the world's provider declares the whole world root among its `product_selectors`, and the contract Families exist in the catalog. The member id is not read: a dynamic member's id is only the common physical prefix of its selectors (`proof_slots._physical`), so it can name the root while the selectors cover part of it.
+- **e.** The consumer map is available, verified fresh by E1 (`ConsumerMap.fresh`, set only by `committed_consumer_map`), carries both worlds' data, and no module outside the world root imports a module inside it.
+
+**Note** (`planner.world_dependency_plan_notes`, B5-05). Read from the plan alone, never recomputed: its lifecycle, its primary reasons on the world's package surfaces (`<file>#<package>`), and whether it holds a Full-pytest batch. DEVELOPMENT plans only, one line per non-root world with package surfaces:
+- a surface at `GLOBAL_TEST_INFRA_CHANGE` or `UNMAPPED_CHANGED_PATH`: not confined. The batch command adds "the plan does not record which clause failed". Where the plan is made, the failed clauses are added from the same inputs it was made from (PL E38): `plan_worktree`, `plan_committed_range` and `plan_development` fill a caller's `notes=[]` list, and `qualify_development` puts them in its notes. Asking for the list changes no selection input (B5-08): the map for it is read after the plan exists, inside the isolated computation, and the clauses are decided at the plan's binding gate (`planner.lifecycle_binding_gate`: T1 for every development plan, whatever gate it requests).
+- all surfaces bounded, and the plan GLOBAL through other surfaces: the rule decides nothing.
+- all surfaces bounded, and the plan not GLOBAL: bounded to the world. The plan does not record whether the confined rule or the imported-package rule bounded each surface, so the note never says the rule applied.
+
+The note is print-only and isolated (B5-06, `world_dependency_notes_isolated`): any failure of it becomes one bounded line, `AC16 world dependency note unavailable: <type>: <first line>`, and the R3/R5 notes, the T3-only notes, the execution and the verdict stay as they are. Not a plan field.
 
 **Reason precedence** (`planner.REASON_PRECEDENCE`, applied by `resolve_primary`). Of a surface's candidates the highest is its one **primary** reason (`EvidencePlan.reasons`, exactly one per surface); the rest are `secondary_reasons`, diagnostic, in the digest only when present. Only the primary's effect is applied.
 
@@ -745,6 +762,13 @@ Controller wiring and results: `tools/dev-lanes.FACT_SHEET.md` §4 *T3 run clean
 - **A whole-directory member for packages without `live` nodes.** `epoptis.dependency_reporting` claims its `tests/` directory by one member, so a test written later is covered the day it lands. A `live` node added there is refused by E4 as a silent deselection, and caught at T3 by the ownership census.
 - **`PYTEST_XDIST_AUTO_NUM_WORKERS` is not guarded** by the wrapper, and it overrides `-n auto`. Provider children are protected only incidentally, by the `PYTEST_XDIST_` sweep in `provider_environment`; a T0 `-Command` child is not protected.
 - **Timing is never evidence** (§5).
+- **A confined world plan (§4 *World-confined rule*) proves less than GLOBAL.** Not covered by the selected evidence:
+  - (a) The release path syncs the real Assessment lock (Product `tools/release/materialize.ps1`); `release_fixtures.py` reads that lock but derives a reduced fixture lock (closure of `pyyaml` only), which is no full sync proof. `pyyaml` is a root package, so moving it is never confined.
+  - (b) Data or format coupling: world outputs read later by root code.
+  - (c) Native or binary compatibility on the release host.
+  - (d) Root-tree modules the world executes (about 150) under the new packages, beyond what the world's tests exercise.
+  - (e) Imports the map records as unresolved, and dynamic imports. Unresolved names do not invalidate the map's local import graph, so clause e still holds with them; an import into the world that the map cannot see (dynamic, by string) is not noticed.
+- **No gate checks a world venv against its lock.** The world's interpreter is measured by version only (`execution.measure_world_identity`), and the lock must parse (`worlds.resolve_product_world`). The installed set reaches a gate only through E1: the map's distributions and plugins come from the venv's metadata (`consumer_map.world_metadata`). So an unsynced venv is noticed only when its import names or `pytest11` set differ from the map; a version difference alone is not noticed. Provisioning verifies the installed set (Product `tools/Invoke-EnvironmentProvision.ps1 -Action Verify`), outside every gate.
 
 ---
 

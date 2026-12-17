@@ -2918,6 +2918,11 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             text = " ".join(f"{type(error).__name__}: {first}".split())
             notes = (*notes, "T3-only evidence unavailable: "
                      + "".join(c if c.isprintable() else "?" for c in text)[:300])
+        # BL-206 AP-B5 (AC16, B5-05/B5-06): what the plan itself shows about a
+        # non-root world's packages; isolated like the T3-only notes.
+        from . import planner as _planner
+        notes = (*notes, *_planner.world_dependency_notes_isolated(
+            lambda: _planner.world_dependency_plan_notes(plan)))
         # BL-147 AP-1b. The executor always runs in the root world (checked
         # above); a world batch's provider runs its world's measured interpreter.
         actual_context = world_batch_context(

@@ -9,8 +9,8 @@ import functools
 import json
 import re
 import subprocess
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .catalog import FULL_PYTEST_PROVIDER, PYTEST_PROVIDER, EvidenceCatalog, residual_family_ids
@@ -41,6 +41,7 @@ from .contracts import (
     trigger_matches,
     selector_path,
 )
+from ..devtools.dep_surface import DEVICE_AGENT_WORLD, ROOT_WORLD as ROOT_WORLD_FILES
 from .consumer_map import freshness_refusals
 from .identity import ContractError, digest_payload
 from .qualification import _Selection
@@ -50,7 +51,10 @@ from .worlds import (
     PYPROJECT_TOOL_CHECK_SECTIONS,
     GIT_TIMEOUT_SECONDS,
     ROOT_WORLD,
+    WORLD_CONTRACT_FAMILIES,
+    WORLD_DEPENDENCY_FILES,
     WORLD_PROVIDERS,
+    WORLD_ROOTS,
     DependencyDeltas,
     world_of_dependency_file,
     world_of_selector,
@@ -502,6 +506,10 @@ class ConsumerMap:
     #: gate runs by declaration (the live smokes), never a hole.
     unowned: frozenset[str] = frozenset()
     available: bool = True
+    #: BL-206 AP-B5 (AC16 2e): set only by `committed_consumer_map`, after E1
+    #: proved the map equals what the tree generates. A map built any other way
+    #: may still be used, but it never proves a dependency change confined.
+    fresh: bool = False
 
     @classmethod
     def unavailable(cls) -> "ConsumerMap":
@@ -693,7 +701,7 @@ def committed_consumer_map(product_root: Path | None) -> ConsumerMap:
             "regenerate it with `python -m os_devinfra.quality.consumer_map --write`:\n  "
             + "\n  ".join(stale)
         )
-    return loaded
+    return replace(loaded, fresh=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -742,6 +750,169 @@ def _named_first(running: set[str]) -> set[str]:
     """
     named = {family_id for family_id in running if not family_id.endswith(RESIDUAL_FAMILY_SUFFIX)}
     return named or running
+
+
+# --- BL-206 AP-B5 (AC16): world-confined dependency changes -------------------
+#
+# In a world other than the root one, a moved pytest plugin of that world and a
+# package nothing resolves (package rules 1 and 5) plan that world's Families
+# plus its declared cross-world contracts instead of GLOBAL -- only in a
+# DEVELOPMENT plan, and only when every clause below holds for the whole change
+# set. A clause that fails, or cannot be decided, leaves today's GLOBAL. The root
+# world and the imported-package rule are untouched.
+
+#: Clause a: dependency files whose presence in a change set rules confinement out.
+_CONFINEMENT_EXCLUDED_FILES = frozenset((*ROOT_WORLD_FILES, *DEVICE_AGENT_WORLD))
+
+
+def world_confinement(
+    catalog: EvidenceCatalog,
+    consumers: ConsumerMap,
+    changeset: ChangeSet | CommittedChangeSet,
+    lock_deltas: DependencyDeltas | None,
+    world: str,
+    *,
+    gate: GateLevel = GateLevel.T1,
+) -> tuple[str, ...]:
+    """Why a dependency change of `world` is not proven confined; () when it is.
+
+    Each entry names its clause (AC16 2a-2e). Reads nothing: the change set, the
+    deltas with the root inventory `worlds.dependency_deltas` supplies, the
+    verified consumer map and the catalog are the whole evidence.
+    """
+    root = WORLD_ROOTS.get(world)
+    if world == ROOT_WORLD or root is None:
+        return (f"{world!r} is not a confinable dependency world",)
+    failures: list[str] = []
+    paths = {path for entry in changeset.entries
+             for path in (entry.path, getattr(entry, "old_path", None)) if path}
+    # 2a. No root or Device dependency file, and not the world's interpreter pin.
+    excluded = sorted(paths & (_CONFINEMENT_EXCLUDED_FILES | {f"{root}/.python-version"}))
+    if excluded:
+        failures.append("2a: the change set holds " + ", ".join(excluded))
+    # 2b. Nothing the world moved is a root package, and the shared set is unchanged.
+    files = set(WORLD_DEPENDENCY_FILES[world])
+    entries = () if lock_deltas is None else tuple(e for e in lock_deltas.packages if e[0] in files)
+    names = {entry[1] for entry in entries}
+    if lock_deltas is None:
+        failures.append("2b: no dependency deltas")
+    elif lock_deltas.root_packages is None:
+        failures.append("2b: the root package inventory is missing, incomplete or ambiguous")
+    else:
+        inventory = lock_deltas.root_packages
+        lock = WORLD_DEPENDENCY_FILES[world][1]
+        entering = {e[1] for e in entries if e[0] == lock and (e[2] is None) != (e[3] is None)}
+        if names & inventory:
+            failures.append("2b: moved packages are in the root lock: " + ", ".join(sorted(names & inventory)))
+        if entering & inventory:
+            failures.append("2b: the shared package set changes: " + ", ".join(sorted(entering & inventory)))
+    # 2c. A moved plugin of the world is neither pytest nor a root plugin.
+    world_plugins = consumers.plugins.get(world, frozenset()) if consumers.available else frozenset()
+    root_plugins = consumers.plugins.get(ROOT_WORLD, frozenset()) if consumers.available else frozenset()
+    runner = sorted(n for n in names if n == "pytest" or (n in world_plugins and n in root_plugins))
+    if runner:
+        failures.append("2c: moved runner or root plugin: " + ", ".join(runner))
+    # 2d. A gate-bound member of the world's provider declares the whole world
+    # root among its product selectors (B5-07: never its id); its contracts exist.
+    view = product_catalog(catalog)
+    if not any(
+        WORLD_PROVIDERS.get(member.provider) == world
+        and member_is_bound(member, family_triggered=True, gate=gate)
+        and root in _declared_selectors(catalog, family.id, member.id)
+        for family in view.families for member in family.members
+    ):
+        failures.append(f"2d: no gate-bound {world} member declares the whole world root {root}")
+    contracts = WORLD_CONTRACT_FAMILIES.get(world)
+    if not contracts or not contracts <= {family.id for family in view.families}:
+        failures.append(f"2d: the {world} contract Families are not all in the catalog")
+    # 2e. Consumer data available, verified fresh and complete for both worlds;
+    # no root-world module imports into the world.
+    if not consumers.available:
+        failures.append("2e: the consumer map is unavailable")
+    elif not consumers.fresh:
+        failures.append("2e: the consumer map is not verified fresh")
+    elif not (world in consumers.executed and world in consumers.plugins and world in consumers.distributions
+              and ROOT_WORLD in consumers.plugins and ROOT_WORLD in consumers.distributions):
+        failures.append(f"2e: the consumer map lacks the {world} or root world data")
+    else:
+        inbound = sorted(
+            f"{importer} -> {path}"
+            for path, row in consumers.modules.items() if path.startswith(root + "/")
+            for importers in row.values() for importer in importers
+            if not importer.startswith(root + "/")
+        )
+        if inbound:
+            failures.append(f"2e: root-world imports into {world}: " + ", ".join(inbound[:3])
+                            + (f" (+{len(inbound) - 3})" if len(inbound) > 3 else ""))
+    return tuple(failures)
+
+
+def _declared_selectors(catalog: Any, family_id: str, member_id: str) -> tuple[str, ...]:
+    """Clause 2d (B5-07): the member's declared product selectors. A dynamic member
+    id is only the common physical prefix of its selectors (`proof_slots._physical`),
+    so it never proves coverage; a declaration that cannot be read proves nothing."""
+    try:
+        return tuple(catalog.declaration(family_id, "member", member_id).product_selectors)
+    except (AttributeError, ContractError):
+        return ()
+
+
+#: The primary codes a non-root world's package surface carries when the confined
+#: rule did not hold for it: rule 1 and rule 5 as before AC16.
+_UNCONFINED_PACKAGE_CODES = frozenset({ReasonCode.GLOBAL_TEST_INFRA_CHANGE, ReasonCode.UNMAPPED_CHANGED_PATH})
+#: Lead of the AC16 diagnostic line when it cannot be computed (B5-06).
+WORLD_DEPENDENCY_NOTE_UNAVAILABLE = "AC16 world dependency note unavailable: "
+
+
+def world_dependency_plan_notes(
+    plan: Any, failures: Mapping[str, tuple[str, ...]] | None = None,
+) -> tuple[str, ...]:
+    """BL-206 AP-B5 (AC16, B5-05): what a DEVELOPMENT plan shows about the package
+    surfaces of each non-root world, read from the plan alone -- its lifecycle,
+    primary reasons and batches. Nothing is recomputed. A plan records no rule
+    per surface, so a bounded world surface is never called confined: the
+    imported-package rule bounds the same way. `failures` are the clauses decided
+    from the very inputs the plan was selected from (qualification only); without
+    them the note says the plan does not record the clause."""
+    if plan.lifecycle is not PlanLifecycle.DEVELOPMENT:
+        return ()
+    is_global = any(batch.provider == FULL_PYTEST_PROVIDER for batch in plan.batches)
+    notes = []
+    for world in sorted(WORLD_ROOTS):
+        files = set(WORLD_DEPENDENCY_FILES[world])
+        surfaces = {
+            reason.affected_surface: reason.code for reason in plan.reasons
+            if reason.affected_surface.partition("#")[0] in files
+            and not reason.affected_surface.partition("#")[2].startswith("[")
+            and "#" in reason.affected_surface
+        }
+        if not surfaces:
+            continue
+        unconfined = sorted(surface for surface, code in surfaces.items() if code in _UNCONFINED_PACKAGE_CODES)
+        if unconfined:
+            why = "; ".join((failures or {}).get(world, ())) or "the plan does not record which clause failed"
+            listed = ", ".join(unconfined[:3]) + (f" (+{len(unconfined) - 3})" if len(unconfined) > 3 else "")
+            notes.append(f"{world} dependency change not confined, so its plugin or unresolved packages plan "
+                         f"GLOBAL (AC16): {listed}; {why}")
+        elif is_global:
+            notes.append(f"{world} dependency change: every package surface of it is bounded, and the plan is "
+                         "GLOBAL through other surfaces, so the confined rule (AC16) decides nothing here")
+        else:
+            notes.append(f"{world} dependency change bounded to the {world} world: every package surface of it "
+                         "is INCOMPLETE_EDGE; the plan does not record whether the confined rule (AC16) or the "
+                         "imported-package rule bounded each one")
+    return tuple(notes)
+
+
+def world_dependency_notes_isolated(compute: Callable[[], tuple[str, ...]]) -> tuple[str, ...]:
+    """B5-06: the AC16 note is print-only. Any failure of it, of any type, becomes
+    one bounded line; the other notes, the execution and the verdict are untouched."""
+    try:
+        return tuple(compute())
+    except Exception as error:  # noqa: BLE001 - a note never decides a batch
+        first = (str(error).splitlines() or [""])[0]
+        text = " ".join(f"{type(error).__name__}: {first}".split())
+        return (WORLD_DEPENDENCY_NOTE_UNAVAILABLE + "".join(c if c.isprintable() else "?" for c in text)[:300],)
 
 
 def world_family_ids(catalog: EvidenceCatalog, world: str) -> frozenset[str]:
@@ -1703,6 +1874,7 @@ PERIODIC_CHECK_FAMILIES: tuple[str, ...] = ("dev.dependency_surface_preflight",)
 
 def plan_worktree(
     root: Path, catalog: EvidenceCatalog, *, base_ref: str = "master",
+    notes: list[str] | None = None,
 ) -> EvidencePlan:
     """The development planning entry point for a live worktree (PL R1, WO-4-D).
 
@@ -1716,12 +1888,13 @@ def plan_worktree(
     changeset = collect_development_changeset(root, catalog.digest, base_ref=base_ref)
     return plan_development(
         changeset, catalog, lock_deltas=production_dependency_deltas(root),
-        consumer_delta=production_consumer_map_delta(root), product_root=root,
+        consumer_delta=production_consumer_map_delta(root), product_root=root, notes=notes,
     )
 
 
 def plan_committed_range(
     root: Path, catalog: EvidenceCatalog, *, base: str, tip: str,
+    notes: list[str] | None = None,
 ) -> EvidencePlan:
     """BL-182 OD5: plan committed work B -> T straight from git (R1, R6).
 
@@ -1740,7 +1913,7 @@ def plan_committed_range(
         raise ContractError("COMMITTED_RANGE_MOVED: the range changed while it was planned")
     return plan_development(
         changeset, catalog, lock_deltas=lock_deltas,
-        consumer_delta=consumer_delta, product_root=root,
+        consumer_delta=consumer_delta, product_root=root, notes=notes,
     )
 
 
@@ -1764,12 +1937,43 @@ def plan_development(
     consumers: ConsumerMap | None = None,
     product_root: Path | None = None,
     consumer_delta: ConsumerMapDelta | None = None,
+    notes: list[str] | None = None,
 ) -> EvidencePlan:
-    """Plan T1/T2 using development marker policy."""
-    return _plan_architecture(
+    """Plan T1/T2 using development marker policy.
+
+    `notes` (BL-206 AP-B5, PL E38): a list the caller passes to receive the AC16
+    line, with the failed clauses decided from the very inputs this plan was made
+    from -- change set, deltas, consumer map -- so no batch recomputes them. Never
+    a plan field; isolated like B5-06, so it never changes or stops the plan.
+
+    B5-08: the selection receives exactly the caller's arguments either way. The
+    map for the note is read after the plan exists, inside the isolated
+    computation -- the same cached `committed_consumer_map` the selection read
+    when it was given none -- so a failure to load it is the bounded note line.
+    The clauses are decided at the plan's binding gate (`lifecycle_binding_gate`), the
+    gate the selection decided them at.
+    """
+    plan = _plan_architecture(
         changeset, catalog, lock_deltas=lock_deltas, consumers=consumers,
         product_root=product_root, consumer_delta=consumer_delta,
     )
+    if notes is not None:
+        def world_notes() -> tuple[str, ...]:
+            noted = committed_consumer_map(product_root) if consumers is None else consumers
+            gate = lifecycle_binding_gate(plan.lifecycle)
+            return world_dependency_plan_notes(plan, {
+                world: world_confinement(catalog, noted, changeset, lock_deltas, world, gate=gate)
+                for world in WORLD_ROOTS
+            })
+
+        notes.extend(world_dependency_notes_isolated(world_notes))
+    return plan
+
+
+def lifecycle_binding_gate(lifecycle: PlanLifecycle) -> GateLevel:
+    """The gate a plan of `lifecycle` binds member evidence at: T3 for an
+    integration plan, T1 for every development plan, whatever gate it requests."""
+    return GateLevel.T3 if lifecycle is PlanLifecycle.INTEGRATION else GateLevel.T1
 
 
 def _bind_selection(selection: _Selection) -> EvidencePlan:
@@ -1820,7 +2024,7 @@ def _select_architecture(
         raise ContractError("planner requires a ChangeSet or a CommittedChangeSet")
     if not isinstance(lifecycle, PlanLifecycle):
         raise ContractError("architecture planning requires a PlanLifecycle")
-    binding_gate = GateLevel.T3 if lifecycle is PlanLifecycle.INTEGRATION else GateLevel.T1
+    binding_gate = lifecycle_binding_gate(lifecycle)
     if not isinstance(catalog, EvidenceCatalog):
         raise ContractError("planner requires a validated EvidenceCatalog")
     if changeset.catalog_digest != catalog.digest:
@@ -2086,12 +2290,32 @@ def _select_architecture(
             else:
                 affected_owners.add(candidate.owner)
 
+    confinement: dict[str, bool] = {}
+
+    def confined(world: str) -> bool:
+        """AC16: decided once per plan and world; DEVELOPMENT plans only (MUST 3)."""
+        if world == ROOT_WORLD or lifecycle is not PlanLifecycle.DEVELOPMENT:
+            return False
+        if world not in confinement:
+            confinement[world] = not world_confinement(
+                catalog, consumers, changeset, lock_deltas, world, gate=binding_gate,
+            )
+        return confinement[world]
+
+    def confined_family_ids(world: str) -> frozenset[str]:
+        return world_family_ids(catalog, world) | WORLD_CONTRACT_FAMILIES[world]
+
     def resolve_package(dependency_file: str, world: str, package: str) -> None:
         """Design §5.3 as ruled (PL R4); first match wins, fail-closed."""
         label = package_surface(dependency_file, package)
         # Rule 1. The runner itself, or anything that plugs into it, changes what
         # every test means.
         if package == "pytest" or package in consumers.plugins.get(world, frozenset()):
+            if confined(world):
+                # AC16: a plugin of another world, proven confined to it.
+                account(label, [_Candidate(ReasonCode.INCOMPLETE_EDGE, bounded=True)], [],
+                        confined_family_ids(world))
+                return
             account(label, [_Candidate(ReasonCode.GLOBAL_TEST_INFRA_CHANGE)], [], frozenset())
             return
         imported = consumers.distributions.get(world, {}) if consumers.available else {}
@@ -2134,6 +2358,11 @@ def _select_architecture(
             )
             return
         # Rule 5, and PL R4: transitive-only, unimported or unresolvable.
+        if confined(world):
+            # AC16: in another world, proven confined to it, the world's evidence.
+            account(label, [_Candidate(ReasonCode.INCOMPLETE_EDGE, bounded=True)], [],
+                    confined_family_ids(world))
+            return
         account(label, [_Candidate(ReasonCode.UNMAPPED_CHANGED_PATH)], [], frozenset())
 
     for surface in surfaces:

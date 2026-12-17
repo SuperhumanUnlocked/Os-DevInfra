@@ -769,6 +769,62 @@ def test_t3_only_notes_leave_plan_receipt_inputs_and_exit_unchanged(catalog, tmp
     assert plan_path.read_bytes() == plan_bytes
 
 
+def test_the_ac16_note_leaves_other_notes_plan_receipt_inputs_and_exit_unchanged(
+    catalog, tmp_path, monkeypatch, capsys,
+):
+    """BL-206 AP-B5 B5-06: the AC16 world note is isolated like the T3-only notes.
+
+    With the note working, raising (not a ContractError) and absent, the batch
+    command must hand `execute_plan_batch` the same plan bytes and inputs, print
+    the same R3/R5 and T3-only notes, and exit the same; a raising note is one
+    bounded line.
+    """
+    import os_devinfra.quality.planner as planner_module
+    from tests.catalog_support import fixture_inventory
+
+    plan = plan_for(catalog, "os_organism/EC/file_service/path_resolver.py")
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps(plan.to_dict()), encoding="utf-8")
+    plan_bytes = plan_path.read_bytes()
+    monkeypatch.setattr(execution_module, "candidate_catalog", lambda context, *_candidate: catalog)
+    monkeypatch.setattr(execution_module, "candidate_inventory", lambda built: fixture_inventory())
+    seen = []
+
+    def execute(**kwargs):
+        seen.append((kwargs["plan"].to_dict(), kwargs["catalog"].digest, kwargs["batch_id"],
+                     kwargs["invocation_gate"], kwargs["source_note"], kwargs["provider_timeout_override"]))
+        return SimpleNamespace(provider_result=SimpleNamespace(passed=True, detail="PASS"), state_drift=(),
+                               to_dict=lambda: {"stub": "receipt"})
+
+    def raising(*_args):
+        raise RuntimeError("note defect\nsecond line")
+
+    real = planner_module.world_dependency_plan_notes
+    variants = {
+        "real": real,
+        "speaks": lambda *_args: ("assessment dependency change bounded to the assessment world: stub",),
+        "raises": raising,
+        "absent": lambda *_args: (),
+    }
+    monkeypatch.setattr(execution_module, "execute_plan_batch", execute)
+    runs = {}
+    for name, notes in variants.items():
+        monkeypatch.setattr(planner_module, "world_dependency_plan_notes", notes)
+        code = execution_module._cli(TestResultBlock().cli_arguments(tmp_path, plan_path, tmp_path / "r.json"))
+        lines = [line for line in capsys.readouterr().err.splitlines() if line.startswith("[NOTE] ")]
+        ac16 = [line for line in lines if "AC16" in line or line.startswith("[NOTE] assessment dependency")]
+        runs[name] = (code, [line for line in lines if line not in ac16], ac16)
+    assert real(plan) == ()
+    assert runs["real"][2] == runs["absent"][2] == []
+    assert runs["speaks"][2] == ["[NOTE] assessment dependency change bounded to the assessment world: stub"]
+    assert runs["raises"][2] == ["[NOTE] AC16 world dependency note unavailable: RuntimeError: note defect"]
+    assert runs["real"][1] and all(run[1] == runs["real"][1] for run in runs.values())
+    assert {code for code, _other, _ac16 in runs.values()} == {0}
+    assert len(seen) == len(variants) and all(item == seen[0] for item in seen)
+    assert seen[0][0]["plan_digest"] == plan.plan_digest
+    assert plan_path.read_bytes() == plan_bytes
+
+
 class TestDevelopmentBasetempIsolation:
     """A planned run carries its own basetemp, or it does not run.
 

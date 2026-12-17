@@ -228,6 +228,27 @@ def test_deltas_and_comment_only_are_computed_over_the_range_base(tmp_path, monk
     assert planner.comment_only_paths(changeset, root) == {"doc.py"}
 
 
+def test_the_world_notes_list_reaches_the_plan_made_over_the_range(tmp_path, monkeypatch):
+    """BL-206 AP-B5 (PL E38): the caller's notes list is the one the plan is made
+    with, so the AC16 clauses come from the range's own deltas."""
+    from os_devinfra.quality import planner
+
+    root, base = _repository(tmp_path / "repo")
+    (root / "keep.py").write_bytes(b"VALUE = 5\n")
+    tip = _commit(root, "code")
+    seen = {}
+
+    def capture(changeset, catalog, **kwargs):
+        seen.update(kwargs)
+        return "planned"
+
+    monkeypatch.setattr(planner, "plan_development", capture)
+    catalog = type("Catalog", (), {"digest": CATALOG})()
+    notes: list[str] = []
+    assert planner.plan_committed_range(root, catalog, base=base, tip=tip, notes=notes) == "planned"
+    assert seen["notes"] is notes
+
+
 def test_a_committed_test_module_change_plans_like_the_same_dirty_change(tmp_path):
     """BL-182 R1 (a changed test module plans the Families that execute it) holds
     for the module's committed change exactly as for its dirty one."""

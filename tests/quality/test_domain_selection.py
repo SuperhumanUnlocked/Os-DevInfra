@@ -538,3 +538,343 @@ class TestEveryProductionCallerPassesDeltas:
             cs(catalog, snapshot_entry(ROOT_LOCK)), catalog, "a" * 64,
         )
         assert any(b.provider == "full_pytest" for b in unresolved.batches)
+
+
+# --- BL-206 AP-B5 (AC16): a dependency change confined to a non-root world ----
+
+#: The F167-04 change set (Lane 2 518debb9..8bd43eb2): the Assessment world's
+#: dependency files plus the code and tests that moved with them.
+F167_04_PATHS = (
+    "os_organism/E3/assessment/FACT_SHEET.md",
+    "os_organism/E3/assessment/inspect_adapter.py",
+    "os_organism/E3/assessment/inventory.py",
+    "os_organism/E3/assessment/oracle_runtime.py",
+    WORLD_PYPROJECT,
+    "os_organism/E3/assessment/tests/test_method_v2_private.py",
+    "os_organism/E3/assessment/tests/test_oracle_runtime.py",
+    WORLD_LOCK,
+)
+#: What it plans when confined: the world's Families, its two contract Families,
+#: and the Families the moved code paths select on their own.
+F167_04_CONFINED = {
+    "assessment.contracts", "assessment.evaluation_pipeline",
+    "ec_registry.instance_lifecycle_authority", "cross.world_lock_parity",
+    "epoptis.dependency_reporting", "config.direct_env_registration",
+    "e3_devtools.repository_hygiene",
+}
+#: hypothesis: a plugin of the Assessment world only; ifbench: nothing imports
+#: it; inspect-ai: imported (the bounded rule, unchanged).
+F167_04_MOVES = ("hypothesis", "ifbench", "inspect-ai")
+
+
+def _root_inventory() -> frozenset[str]:
+    from os_devinfra.quality.worlds import root_package_inventory
+    inventory = root_package_inventory((reference().root / ROOT_LOCK).read_bytes())
+    assert inventory is not None and not inventory & set(F167_04_MOVES)
+    return inventory
+
+
+def _f167_deltas(*extra, root_packages=None) -> DependencyDeltas:
+    moves = [(file, package) for package in F167_04_MOVES for file in (WORLD_PYPROJECT, WORLD_LOCK)]
+    return DependencyDeltas(
+        tuple((file, package, "1.0", "1.1") for file, package in (*moves, *extra)),
+        ((WORLD_PYPROJECT, "project.dependencies"),),
+        root_packages=root_packages,
+    )
+
+
+def _without_member_root(catalog) -> EvidenceCatalog:
+    """The catalog whose world member selects only the world's tests, not its whole root."""
+    from os_devinfra.quality import EvidenceFamily
+    root = "pytest-assessment:os_organism/E3/assessment"
+    families = []
+    for family in catalog.families:
+        data = family.to_dict()
+        if family.id == "assessment.evaluation_pipeline":
+            data["members"] = [
+                member | {"id": root + "/tests"} if member["id"] == root else member
+                for member in data["members"]
+            ]
+        families.append(EvidenceFamily.from_dict(data))
+    return fixture_catalog(1, tuple(families), catalog.provider_contexts, catalog.owner_boundaries,
+                           catalog.irrelevant_surfaces)
+
+
+def _with_partial_root_selectors(catalog) -> EvidenceCatalog:
+    """B5-07: the world member keeps an id naming the whole world root, but its
+    declared selectors cover only part of it (a dynamic member's id is the common
+    physical prefix of partial selectors, `proof_slots._physical`)."""
+    from dataclasses import replace
+
+    root = "pytest-assessment:os_organism/E3/assessment"
+    partial = ("os_organism/E3/assessment/tests",)
+    declarations = tuple(
+        replace(item, product_selectors=partial)
+        if item.key == ("assessment.evaluation_pipeline", "member", root) else item
+        for item in catalog.repository_selectors
+    )
+    assert declarations != catalog.repository_selectors
+    return replace(catalog, repository_selectors=declarations)
+
+
+def _with_root_import(consumers):
+    from dataclasses import replace
+    modules = dict(consumers.modules)
+    target = "os_organism/E3/assessment/contracts.py"
+    row = modules.get(target, {"production": (), "providers": (), "tests": ()})
+    modules[target] = row | {"production": (*row["production"], "os_organism/EC/registry/generator/core.py")}
+    return replace(consumers, modules=modules)
+
+
+# Each variant breaks exactly one clause of the confinement predicate (MUST 2).
+# (paths added, extra moves, root inventory edit, catalog edit, consumer edit)
+CONFINEMENT_BREAKS = {
+    "2a-world-python-version": (("os_organism/E3/assessment/.python-version",), (), None, None, None),
+    "2a-device-lock": (("os_organism/EC/device_agents/uv.lock",), (), None, None, None),
+    "2b-inventory-missing": ((), (), "missing", None, None),
+    "2b-shared-package-moved": ((), ((WORLD_LOCK, "pydantic"),), None, None, None),
+    "2c-runner-moved": ((), ((WORLD_LOCK, "pytest"),), {"pytest"}, None, None),
+    "2c-root-plugin-moved": ((), ((WORLD_LOCK, "pytest-xdist"),), {"pytest-xdist"}, None, None),
+    "2d-world-root-not-gate-bound": ((), (), None, _without_member_root, None),
+    "2d-member-id-root-partial-selectors": ((), (), None, _with_partial_root_selectors, None),
+    "2e-map-not-verified-fresh": ((), (), None, None, "stale"),
+    "2e-root-world-imports-into-world": ((), (), None, None, _with_root_import),
+}
+
+
+#: What a DEVELOPMENT plan bounded to the Assessment world shows (B5-05).
+BOUNDED_NOTE = ("assessment dependency change bounded to the assessment world: every package surface of it "
+                "is INCOMPLETE_EDGE; the plan does not record whether the confined rule (AC16) or the "
+                "imported-package rule bounded each one")
+
+
+class TestWorldConfinedDependencies:
+    """AC16: plan the world, not GLOBAL, only when confinement is proven."""
+
+    def _plan(self, catalog, paths=F167_04_PATHS, deltas=None, consumers=None, notes=None):
+        return plan_development(
+            changeset(catalog, *(snapshot_entry(path) for path in paths)),
+            catalog, lock_deltas=deltas, consumers=consumers, product_root=reference().root, notes=notes,
+        )
+
+    def test_the_f167_04_shape_plans_the_world_through_plan_worktree(self, catalog, tmp_path, monkeypatch):
+        """Production entry point: the root inventory comes from the unchanged root lock.
+
+        The fixture tree borrows the reference map, which E1 rightly refuses for it,
+        so E1 is not asked (as `TestEveryProductionCallerPassesDeltas`)."""
+        from os_devinfra.quality import planner
+        from os_devinfra.quality.planner import (
+            committed_consumer_map,
+            consumer_map_path,
+            plan_worktree,
+            world_dependency_plan_notes,
+        )
+        from os_devinfra.quality.worlds import production_dependency_deltas
+
+        def git(*args):
+            subprocess.run(("git", "-C", str(tmp_path), *args), check=True, capture_output=True)
+
+        def lock(version):
+            return "version = 1\n" + "".join(
+                f'[[package]]\nname = "{name}"\nversion = "{version}"\n' for name in F167_04_MOVES
+            )
+
+        def project(version):
+            pins = ", ".join(f'"{name}>={version}"' for name in F167_04_MOVES)
+            return f'[project]\nname = "os-assessment"\nversion = "0.0.0"\ndependencies = [{pins}]\n'
+
+        monkeypatch.setattr(planner, "freshness_refusals", lambda root: [])
+        planner.committed_consumer_map.cache_clear()
+        git("init", "-q", "-b", "master")
+        (tmp_path / ROOT_LOCK).write_bytes((reference().root / ROOT_LOCK).read_bytes())
+        consumer_map_path(tmp_path).parent.mkdir(parents=True)
+        consumer_map_path(tmp_path).write_bytes(consumer_map_path(reference().root).read_bytes())
+        for path in F167_04_PATHS:
+            (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / path).write_text(
+                lock("1.0") if path == WORLD_LOCK else project("1.0") if path == WORLD_PYPROJECT else "base\n",
+                encoding="utf-8", newline="\n",
+            )
+        git("add", "-A")
+        git("-c", "user.email=ex@example.invalid", "-c", "user.name=ex", "commit", "-q", "-m", "base")
+        for path in F167_04_PATHS:
+            (tmp_path / path).write_text(
+                lock("1.1") if path == WORLD_LOCK else project("1.1") if path == WORLD_PYPROJECT else "tip\n",
+                encoding="utf-8", newline="\n",
+            )
+
+        planned_notes: list[str] = []
+        result = plan_worktree(tmp_path, catalog, notes=planned_notes)
+        assert planned_notes == [BOUNDED_NOTE]
+        assert result.requested_gate is GateLevel.T2
+        assert set(result.family_ids) == F167_04_CONFINED
+        assert {batch.provider for batch in result.batches} <= {"pytest", "pytest_assessment"}
+        assert {reason.code for reason in result.reasons} == {ReasonCode.INCOMPLETE_EDGE}
+        deltas = production_dependency_deltas(tmp_path)
+        assert deltas.root_packages and ROOT_LOCK not in {entry[0] for entry in deltas.packages}
+        assert committed_consumer_map(tmp_path).fresh
+        assert world_dependency_plan_notes(result) == (BOUNDED_NOTE,)
+
+    @pytest.mark.parametrize("variant", sorted(CONFINEMENT_BREAKS))
+    def test_a_clause_that_fails_keeps_global(self, catalog, variant):
+        from dataclasses import replace
+
+        from os_devinfra.quality.planner import (
+            committed_consumer_map,
+            world_dependency_plan_notes,
+        )
+        from os_devinfra.quality.qualification import qualify_development
+
+        paths, extra, inventory_edit, catalog_edit, consumer_edit = CONFINEMENT_BREAKS[variant]
+        inventory = _root_inventory()
+        root_packages = (None if inventory_edit == "missing"
+                         else inventory - inventory_edit if inventory_edit else inventory)
+        deltas = _f167_deltas(*extra, root_packages=root_packages)
+        consumers = committed_consumer_map(reference().root)
+        if consumer_edit == "stale":
+            consumers = replace(consumers, fresh=False)
+        elif consumer_edit is not None:
+            consumers = consumer_edit(consumers)
+        planned = catalog_edit(catalog) if catalog_edit else catalog
+        all_paths = (*F167_04_PATHS, *paths)
+
+        planned_notes: list[str] = []
+        result = self._plan(planned, all_paths, deltas, consumers, notes=planned_notes)
+        assert is_global(result)
+        # Where the plan is made (PL E38), the clause is named from its own inputs.
+        (made,) = planned_notes
+        assert made.startswith("assessment dependency change not confined") and f"; {variant[:2]}:" in made
+        assert primary(result)[f"{WORLD_LOCK}#hypothesis"] is ReasonCode.GLOBAL_TEST_INFRA_CHANGE
+        assert primary(result)[f"{WORLD_LOCK}#ifbench"] is ReasonCode.UNMAPPED_CHANGED_PATH
+        # The batch reads the plan alone: not confined, the clause not recorded.
+        (batch_note,) = world_dependency_plan_notes(result)
+        assert batch_note.startswith("assessment dependency change not confined")
+        assert batch_note.endswith("; the plan does not record which clause failed")
+        # Qualification states the clause, from the inputs it selected from.
+        qualified = qualify_development(
+            changeset(planned, *(snapshot_entry(p) for p in all_paths)), planned,
+            product_root=reference().root, consumers=consumers, lock_deltas=deltas,
+        )
+        (note,) = [n for n in qualified.notes if n.startswith("assessment dependency")]
+        assert note.startswith("assessment dependency change not confined")
+        assert f"; {variant[:2]}:" in note
+
+    def test_a_bounded_note_never_claims_the_rule(self, catalog):
+        """B5-05: only imported packages moved (rule 2), or the plan is GLOBAL
+        through another surface: the note never says the confined rule applied."""
+        from os_devinfra.quality.planner import world_dependency_plan_notes
+
+        inventory = _root_inventory()
+        imported = DependencyDeltas(
+            tuple((file, "inspect-ai", "1.0", "1.1") for file in (WORLD_PYPROJECT, WORLD_LOCK)),
+            ((WORLD_PYPROJECT, "project.dependencies"),), root_packages=inventory,
+        )
+        only_imported = self._plan(catalog, (WORLD_PYPROJECT, WORLD_LOCK), imported)
+        assert not is_global(only_imported)
+        assert world_dependency_plan_notes(only_imported) == (BOUNDED_NOTE,)
+        elsewhere = self._plan(catalog, (*F167_04_PATHS, "os_organism/nowhere/unmapped_probe.txt"),
+                               _f167_deltas(root_packages=inventory))
+        assert is_global(elsewhere)
+        assert primary(elsewhere)[f"{WORLD_LOCK}#hypothesis"] is ReasonCode.INCOMPLETE_EDGE
+        assert world_dependency_plan_notes(elsewhere) == (
+            "assessment dependency change: every package surface of it is bounded, and the plan is GLOBAL "
+            "through other surfaces, so the confined rule (AC16) decides nothing here",
+        )
+
+    def test_a_failing_note_leaves_the_plan_unchanged(self, catalog, monkeypatch):
+        """PL E38 with B5-06/B5-08: asking for the note never changes what the
+        selection receives -- `consumers` stays None when the caller gave none --
+        and the note's own map read, or the note, failing is one bounded line."""
+        from os_devinfra.quality import planner
+
+        received = []
+        real_plan, real_map = planner._plan_architecture, planner.committed_consumer_map
+        real_notes = planner.world_dependency_plan_notes
+        planned = {"done": False}
+
+        def spy(*args, **kwargs):
+            received.append((args, kwargs))
+            plan = real_plan(*args, **kwargs)
+            planned["done"] = True
+            return plan
+
+        def map_failing_after_the_plan(root):
+            if planned["done"]:
+                raise OSError("map unreadable\nsecond line")
+            return real_map(root)
+
+        monkeypatch.setattr(planner, "_plan_architecture", spy)
+        deltas = _f167_deltas(root_packages=_root_inventory())
+        bare = self._plan(catalog, deltas=deltas)
+        working: list[str] = []
+        assert self._plan(catalog, deltas=deltas, notes=working) == bare
+        assert working == [BOUNDED_NOTE]
+        # B5-08: the selection receives exactly the caller's arguments.
+        assert received[1] == received[0] and received[0][1]["consumers"] is None
+
+        def fail(*_args):
+            raise RuntimeError("note defect\nsecond line")
+
+        monkeypatch.setattr(planner, "world_dependency_plan_notes", fail)
+        failing: list[str] = []
+        assert self._plan(catalog, deltas=deltas, notes=failing) == bare
+        assert failing == ["AC16 world dependency note unavailable: RuntimeError: note defect"]
+
+        monkeypatch.setattr(planner, "world_dependency_plan_notes", real_notes)
+        monkeypatch.setattr(planner, "committed_consumer_map", map_failing_after_the_plan)
+        planned["done"] = False
+        unreadable: list[str] = []
+        assert self._plan(catalog, deltas=deltas, notes=unreadable) == bare
+        assert unreadable == ["AC16 world dependency note unavailable: OSError: map unreadable"]
+
+        assert len(received) == 4 and all(item == received[0] for item in received)
+
+    def test_a_failing_note_leaves_qualification_unchanged(self, catalog, monkeypatch):
+        """B5-06: any failure of the AC16 note is one bounded line; the selection
+        and every other note are what they are without it."""
+        from os_devinfra.quality import planner
+        from os_devinfra.quality.qualification import qualify_development
+
+        def qualify():
+            return qualify_development(
+                changeset(catalog, *(snapshot_entry(p) for p in F167_04_PATHS)), catalog,
+                product_root=reference().root,
+                lock_deltas=_f167_deltas(root_packages=_root_inventory()),
+            )
+
+        working = qualify()
+        assert working.notes[-1] == BOUNDED_NOTE
+
+        def fail(*_args):
+            raise RuntimeError("note defect\nsecond line")
+
+        monkeypatch.setattr(planner, "world_dependency_plan_notes", fail)
+        failing = qualify()
+        monkeypatch.setattr(planner, "world_dependency_plan_notes", lambda *_args: ())
+        absent = qualify()
+        assert failing.selection == working.selection == absent.selection
+        assert failing.notes == (*absent.notes, "AC16 world dependency note unavailable: RuntimeError: note defect")
+        assert working.notes == (*absent.notes, BOUNDED_NOTE)
+
+    def test_a_missing_or_uncertain_root_inventory_is_none(self):
+        from os_devinfra.quality.worlds import root_package_inventory
+
+        assert root_package_inventory(b'[[package]]\nname = "Py_Dantic"\n') == frozenset({"py-dantic"})
+        for data in (None, b"not [[[ toml", b"version = 1\n", b'[[package]]\nversion = "1"\n',
+                     b'[[package]]\nname = "a"\n[[package]]\nname = "A"\n'):
+            assert root_package_inventory(data) is None
+
+    def test_t3_selection_ignores_confinement(self, catalog):
+        from os_devinfra.quality import integration
+        from os_devinfra.quality.qualification import _Selection
+
+        def select(root_packages):
+            return _Selection._arguments(integration._select_integration(
+                changeset(catalog, *(snapshot_entry(path) for path in F167_04_PATHS)), catalog, "a" * 64,
+                policy=integration.IntegrationPolicy.REQUIRE_FULL_PYTEST,
+                lock_deltas=_f167_deltas(root_packages=root_packages), product_root=reference().root,
+            ))
+
+        confined, unconfined = select(_root_inventory()), select(None)
+        assert confined == unconfined
+        assert any(batch.provider == "full_pytest" for batch in confined["batches"])

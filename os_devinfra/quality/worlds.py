@@ -18,7 +18,7 @@ import json
 import re
 import subprocess
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .identity import ContractError
@@ -33,6 +33,12 @@ ASSESSMENT_PYTEST_PROVIDER = "pytest_assessment"
 WORLD_PROVIDERS: dict[str, str] = {ASSESSMENT_PYTEST_PROVIDER: "assessment"}
 #: provider -> member-id prefix (without the trailing colon).
 WORLD_MEMBER_PREFIXES: dict[str, str] = {ASSESSMENT_PYTEST_PROVIDER: "pytest-assessment"}
+#: BL-206 AP-B5 (AC16): world -> the root-world Families that carry its
+#: cross-world contracts. A dependency change proven confined to the world plans
+#: these beside the world's own Families (`planner.world_confinement`).
+WORLD_CONTRACT_FAMILIES: dict[str, frozenset[str]] = {
+    "assessment": frozenset({"cross.world_lock_parity", "epoptis.dependency_reporting"}),
+}
 
 _VENV_INTERPRETERS = (
     (".venv", "Scripts", "python.exe"),
@@ -177,6 +183,10 @@ class DependencyDeltas:
     packages: tuple[tuple[str, str, str | None, str | None], ...] = ()
     sections: tuple[tuple[str, str], ...] = ()
     parents: tuple[tuple[str, str, str], ...] = ()
+    #: BL-206 AP-B5 (AC16 2b): the root lock's package names on the planned side,
+    #: supplied whether or not the root lock moved. Computed, never recorded: not
+    #: in `describe`, not compared. None when missing, incomplete or ambiguous.
+    root_packages: frozenset[str] | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.packages, tuple) or not isinstance(self.sections, tuple):
@@ -208,6 +218,11 @@ class DependencyDeltas:
             for entry in self.parents
         ):
             raise ContractError("dependency parents must name two moved packages of one lock")
+        if self.root_packages is not None and (
+            not isinstance(self.root_packages, frozenset)
+            or not all(isinstance(name, str) and name == normalize_package(name) for name in self.root_packages)
+        ):
+            raise ContractError("dependency root_packages must be a frozenset of normalized names")
         object.__setattr__(self, "parents", tuple(sorted(set(self.parents))))
         object.__setattr__(self, "packages", tuple(sorted(self.packages, key=lambda e: (e[0], e[1]))))
         object.__setattr__(self, "sections", tuple(sorted(set(self.sections))))
@@ -281,10 +296,40 @@ def _pyproject_sections(parsed: dict) -> dict[str, object]:
     return sections
 
 
+def root_package_inventory(data: bytes | None) -> frozenset[str] | None:
+    """The root lock's package names, or None when they are not certain (AC16 2b).
+
+    Missing bytes, a lock that does not parse, an entry without a name and a name
+    listed twice (ambiguous) all give None: an uncertain inventory never proves
+    that a world move shares nothing with the root world.
+    """
+    if data is None:
+        return None
+    try:
+        items = tomllib.loads(data.decode("utf-8")).get("package")
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+    if not isinstance(items, list) or not items:
+        return None
+    names = []
+    for item in items:
+        name = item.get("name") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not name.strip():
+            return None
+        names.append(normalize_package(name))
+    return frozenset(names) if len(set(names)) == len(names) else None
+
+
 def dependency_deltas_between(
     files: dict[str, tuple[bytes | None, bytes | None]],
+    *,
+    root_lock: bytes | None = None,
 ) -> DependencyDeltas:
-    """Pure: {world file: (old bytes, new bytes)} -> the deltas. No I/O."""
+    """Pure: {world file: (old bytes, new bytes)} -> the deltas. No I/O.
+
+    `root_lock`: the root lock's bytes on the planned side, changed or not; its
+    package names become `root_packages` (None when absent or uncertain).
+    """
     packages: list[tuple[str, str, str | None, str | None]] = []
     sections: list[tuple[str, str]] = []
     parents: list[tuple[str, str, str]] = []
@@ -326,7 +371,9 @@ def dependency_deltas_between(
                     ";".join(sorted(left_req[name])) if name in left_req else None,
                     ";".join(sorted(right_req[name])) if name in right_req else None,
                 ))
-    return DependencyDeltas(tuple(packages), tuple(sections), tuple(set(parents)))
+    return DependencyDeltas(
+        tuple(packages), tuple(sections), tuple(set(parents)), root_package_inventory(root_lock),
+    )
 
 
 def production_dependency_deltas(root: Path, *, base: str = "HEAD") -> DependencyDeltas | None:
@@ -355,6 +402,7 @@ def dependency_deltas(root: Path, *, base: str = "HEAD") -> DependencyDeltas:
     change the change set does.
     """
     files: dict[str, tuple[bytes | None, bytes | None]] = {}
+    root_lock: bytes | None = None
     for pyproject, lock in WORLD_DEPENDENCY_FILES.values():
         for path in (pyproject, lock):
             try:
@@ -369,9 +417,13 @@ def dependency_deltas(root: Path, *, base: str = "HEAD") -> DependencyDeltas:
             old = shown.stdout if shown.returncode == 0 else None
             target = root / Path(path)
             new = target.read_bytes() if target.is_file() else None
+            if path == WORLD_DEPENDENCY_FILES[ROOT_WORLD][1]:
+                # AC16 2b: the root inventory is supplied even when the root lock
+                # is unchanged, and only the files that moved enter the deltas.
+                root_lock = new
             if old != new:
                 files[path] = (old, new)
-    return dependency_deltas_between(files)
+    return dependency_deltas_between(files, root_lock=root_lock)
 
 
 @dataclass(frozen=True)
