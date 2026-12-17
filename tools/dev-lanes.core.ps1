@@ -439,6 +439,100 @@ function Get-ControlStatePath {
     return (Join-Path (Get-CommonDir) $CONTROL_STATE_NAME)
 }
 
+<# BL-206 AP-A3 (WO-206-A3c): the invocation lock of the T3 batch loop. Two
+   controller invocations never run the batch loop of one run at once:
+   `integrate start`, `integrate continue` and `integrate elevated` each hold it
+   from before they select a batch until they return. It is an exclusive OS
+   handle on <git common dir>/gepetto-devinfra/t3-batch-loop.lock, opened
+   delete-on-close: the system closes the handle and deletes the file when the
+   holder ends, however it ends, so the lock is never stale and nothing removes
+   it by hand. It lies outside the run's T3 registration directory, which the
+   run's cleanup removes, and there is one per repository because a repository
+   holds one run at a time. The holder shares the file for reading only, so a
+   refused invocation can name the holder while nothing can write, rename or
+   delete the file. .NET opens the handle non-inheritable: no child holds it.
+
+   Not covered (FACT_SHEET section 4, operator rule): a T3 `execute` started by
+   hand beside a running loop. The executor does not take this lock - the loop's
+   own child could never obtain it - so only the path claims keep the two apart. #>
+$T3_LOOP_LOCK_RELATIVE = 'gepetto-devinfra/t3-batch-loop.lock'
+$script:T3LoopLock = $null
+
+function Get-T3LoopLockPath {
+    return (Join-Path (Get-CommonDir) $T3_LOOP_LOCK_RELATIVE)
+}
+
+function Read-T3LoopLockHolder([string]$Path) {
+    <# What the holder wrote about itself (pid, start time, command), or ''. #>
+    try {
+        $stream = [System.IO.FileStream]::new($Path, [System.IO.FileMode]::Open,
+            [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+        try {
+            $reader = [System.IO.StreamReader]::new($stream)
+            return ((@($reader.ReadToEnd() -split "`n") | Where-Object { $_ }) -join ', ')
+        } finally {
+            $stream.Dispose()
+        }
+    } catch {
+        return ''
+    }
+}
+
+function Enter-T3BatchLoop([string]$Label) {
+    <# $true with the lock held. $false after printing why: the caller returns
+       BLOCKED with nothing launched and nothing written to the control state.
+       A sharing violation, or the access-denied of a file whose previous holder
+       is still being deleted, is retried within the state-rewrite budget (a
+       scanner's handle on the newly created file); a holder that is a controller
+       outlasts it. #>
+    if ($null -ne $script:T3LoopLock) { return $true }
+    $path = Get-T3LoopLockPath
+    $code = 0
+    $why = ''
+    for ($attempt = 1; $attempt -le $STATE_REWRITE_ATTEMPTS; $attempt++) {
+        try {
+            $directory = Split-Path -Parent $path
+            if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+                New-Item -ItemType Directory -Path $directory -Force | Out-Null
+            }
+            $stream = [System.IO.FileStream]::new($path, [System.IO.FileMode]::OpenOrCreate,
+                [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::Read, 4096,
+                [System.IO.FileOptions]::DeleteOnClose)
+            $started = ''
+            try { $started = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o') } catch { }
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes("pid=$PID`nstarted_utc=$started`ncommand=$Label`n")
+            $stream.SetLength(0)
+            $stream.Write($bytes, 0, $bytes.Length)
+            $stream.Flush()
+            $script:T3LoopLock = $stream
+            return $true
+        } catch {
+            $code = Get-Win32FailureCode $_
+            $why = $_.Exception.Message
+            if (@(5, 32, 33) -notcontains $code) { break }
+            Start-Sleep -Milliseconds ($STATE_REWRITE_BACKOFF_MS * $attempt)
+        }
+    }
+    $holder = Read-T3LoopLockHolder $path
+    if (@(32, 33) -contains $code -or $holder) {
+        Write-Host ("  [BLOCK] " + ("another invocation is running the T3 batch loop of this repository's run; '$Label' launched nothing")) -ForegroundColor Red
+    } else {
+        Write-Host ("  [BLOCK] " + ("the T3 batch-loop lock could not be taken (win32 $code): $why; '$Label' launched nothing")) -ForegroundColor Red
+    }
+    Write-Host "        lock:   $path" -ForegroundColor Cyan
+    if ($holder) { Write-Host "        holder: $holder" -ForegroundColor Cyan }
+    Write-Host '        The control state was not written. Once that invocation has returned (or' -ForegroundColor Yellow
+    Write-Host '        its process has ended), run the continuation it printed.' -ForegroundColor Yellow
+    return $false
+}
+
+function Exit-T3BatchLoop {
+    if ($null -ne $script:T3LoopLock) {
+        $script:T3LoopLock.Dispose()
+        $script:T3LoopLock = $null
+    }
+}
+
 function Get-LegacyLockPath {
     return (Join-Path (Get-CommonDir) $LEGACY_LOCK_NAME)
 }

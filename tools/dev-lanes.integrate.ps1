@@ -1264,13 +1264,37 @@ function Invoke-IntegrateOrchestration($state) {
     return (Complete-Integration $state)
 }
 
+function Read-LockedRunState($before, [string]$Label) {
+    <# WO-206-A3c: what an invocation read before it held the T3 batch-loop lock
+       is not what it selects batches from. Read again under the lock; a run
+       that changed meanwhile is not this invocation's to continue. #>
+    $state = Read-ControlState
+    if ($null -eq $state -or [string]$state.run_id -cne [string]$before.run_id) {
+        Write-Host ("  [BLOCK] " + ("the control state no longer holds run $($before.run_id); '$Label' launched nothing")) -ForegroundColor Red
+        return $null
+    }
+    Assert-Phase $state @($PHASE_INTEGRATING) | Out-Null
+    if (-not (Test-OrchestratedRun $state $Label)) { return $null }
+    return $state
+}
+
 function Cmd-IntegrateStart {
     param([string]$branch)
     if (-not (Test-ShellPrivilege $PRIVILEGE_STANDARD 'integrate start')) { return $EXIT_ILLEGAL }
-    $code = Cmd-Prepare -branch $branch -Orchestrated
-    if ($code -ne $EXIT_OK) { return $code }
-    Write-Host "phase: $PHASE_INTEGRATING" -ForegroundColor Cyan
-    return (Invoke-IntegrateOrchestration $script:RunState)
+    <# WO-206-A3c: taken before the run is acquired, so no continuation can enter
+       the batch loop between the acquisition and this invocation's own loop. #>
+    if (-not (Enter-T3BatchLoop 'integrate start')) { return $EXIT_BLOCKED }
+    try {
+        $code = Cmd-Prepare -branch $branch -Orchestrated
+        if ($code -ne $EXIT_OK) { return $code }
+        $state = Read-LockedRunState $script:RunState 'integrate start'
+        if ($null -eq $state) { return $EXIT_BLOCKED }
+        $script:RunState = $state
+        Write-Host "phase: $PHASE_INTEGRATING" -ForegroundColor Cyan
+        return (Invoke-IntegrateOrchestration $state)
+    } finally {
+        Exit-T3BatchLoop
+    }
 }
 
 function Cmd-IntegrateContinue {
@@ -1286,16 +1310,24 @@ function Cmd-IntegrateContinue {
         return $EXIT_BLOCKED
     }
     if (-not (Test-ShellPrivilege $PRIVILEGE_STANDARD 'integrate continue')) { return $EXIT_ILLEGAL }
-    <# D5, before anything is assembled. The wait is a pause point: the fetch
-       makes the comparison against the real remote, and every ref the run bound
-       to is re-read, not just the one that usually moves. #>
-    Write-Step "fetch $Remote (state-hash re-read)"
-    Invoke-Git @('fetch', $Remote) -AllowFail | Out-Null
-    if (-not (Test-StateHashBinding $state 'integrate continue' `
-              @('head', 'target_tip', 'return_tip', 'origin_master', 'index_state'))) {
-        return $EXIT_BLOCKED
+    # WO-206-A3c: one batch loop per run at a time; refused before anything runs.
+    if (-not (Enter-T3BatchLoop 'integrate continue')) { return $EXIT_BLOCKED }
+    try {
+        $state = Read-LockedRunState $state 'integrate continue'
+        if ($null -eq $state) { return $EXIT_BLOCKED }
+        <# D5, before anything is assembled. The wait is a pause point: the fetch
+           makes the comparison against the real remote, and every ref the run bound
+           to is re-read, not just the one that usually moves. #>
+        Write-Step "fetch $Remote (state-hash re-read)"
+        Invoke-Git @('fetch', $Remote) -AllowFail | Out-Null
+        if (-not (Test-StateHashBinding $state 'integrate continue' `
+                  @('head', 'target_tip', 'return_tip', 'origin_master', 'index_state'))) {
+            return $EXIT_BLOCKED
+        }
+        return (Invoke-IntegrateOrchestration $state)
+    } finally {
+        Exit-T3BatchLoop
     }
-    return (Invoke-IntegrateOrchestration $state)
 }
 
 function Cmd-IntegrateElevated {
@@ -1329,6 +1361,20 @@ function Cmd-IntegrateElevated {
     }
     if (-not (Test-OrchestratedRun $state 'integrate elevated')) { return $EXIT_ILLEGAL }
     if (-not (Test-ShellPrivilege $PRIVILEGE_ELEVATED 'integrate elevated')) { return $EXIT_ILLEGAL }
+    # WO-206-A3c: held until this command returns; the standard shell's loop and
+    # this one never run at once.
+    if (-not (Enter-T3BatchLoop 'integrate elevated')) { return $EXIT_BLOCKED }
+    try {
+        $state = Read-LockedRunState $state 'integrate elevated'
+        if ($null -eq $state) { return $EXIT_BLOCKED }
+        return (Invoke-ElevatedBatches $state)
+    } finally {
+        Exit-T3BatchLoop
+    }
+}
+
+function Invoke-ElevatedBatches($state) {
+    <# The body of `integrate elevated` once it holds the T3 batch-loop lock. #>
     if (-not (Test-StateHashBinding $state 'integrate elevated' `
               @('head', 'target_tip', 'return_tip', 'origin_master', 'index_state'))) {
         return $EXIT_BLOCKED

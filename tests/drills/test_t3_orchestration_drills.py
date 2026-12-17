@@ -362,6 +362,117 @@ def test_a_killed_receipt_that_cannot_be_set_aside_is_refused_not_reused(
     assert "are FAIL; no bundle can verify it" in _output(refused)
 
 
+# --- WO-206-A3c: one batch loop per run --------------------------------------
+_LOOP_LOCK = "gepetto-devinfra/t3-batch-loop.lock"
+_LOOP_REFUSED = "another invocation is running the T3 batch loop of this repository's run"
+
+
+def _activate_held_export(repo: DrillRepo, tmp_path: Path) -> tuple[Path, Path]:
+    """Activate a disposable export whose executor stops before it launches
+    anything for as long as the drill's hold file exists. It appends its pid to
+    the returned marker, so the drill sees each executor that got that far."""
+    import shutil
+
+    from os_devinfra import revisions
+    from tests import process_support
+
+    hold, marker = tmp_path / "hold-executor", tmp_path / "executor-held"
+    hold.write_text("held", encoding="utf-8")
+    source = tmp_path / "held-export"
+    shutil.copytree(process_support._ORCHESTRATION_SOURCE, source)
+    with (source / "os_devinfra/quality/catalog.py").open("a", encoding="utf-8") as stream:
+        stream.write(
+            "\n_drill_candidate_catalog = candidate_catalog\n"
+            "def candidate_catalog(required_context, *candidate):\n"
+            "    import os, sys, time\n"
+            "    if 'execute' in sys.argv:\n"
+            f"        hold, marker = {str(hold)!r}, {str(marker)!r}\n"
+            "        with open(marker, 'a', encoding='utf-8') as stream:\n"
+            "            stream.write(f'{os.getpid()}\\n')\n"
+            "        deadline = time.monotonic() + 300\n"
+            "        while os.path.exists(hold) and time.monotonic() < deadline:\n"
+            "            time.sleep(0.05)\n"
+            "    return _drill_candidate_catalog(required_context, *candidate)\n"
+        )
+    env = process_support.fixture_git_env(tmp_path / "git-config")
+    for args in (("add", "-A"), ("-c", "core.hooksPath=NUL", "commit", "-qm", "held drill export")):
+        subprocess.run(["git", "-C", str(source), *args], check=True, capture_output=True, env=env)
+    sha = subprocess.run(["git", "-C", str(source), "rev-parse", "HEAD"], check=True,
+                         capture_output=True, text=True, env=env).stdout.strip()
+    revisions.activate(repo.root, sha, source_root=source, pl=True)
+    return hold, marker
+
+
+def _kill_tree(process: subprocess.Popen) -> None:
+    """End the drill's own controller and its descendants, by the pid this drill
+    started; the attempt job then ends the executor's members with it."""
+    assert process.poll() is None, "the holder ended before the drill killed it"
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)],
+                   capture_output=True, check=False)
+    process.wait(timeout=60)
+
+
+def test_a_second_batch_loop_of_one_run_is_refused_until_the_holder_ends(
+    standard_lane: DrillRepo, tmp_path: Path,
+) -> None:
+    """MUST 1 and MUST 5: while `integrate start` holds the batch loop of its run
+    (its executor parked before launching anything), `integrate continue` is
+    refused at once -- BLOCKED, no executor launched, the control state's bytes
+    unchanged. Once the holder is killed the system has freed the lock, and the
+    next `continue` enters the loop and finishes the run."""
+    repo = standard_lane
+    hold, marker = _activate_held_export(repo, tmp_path)
+    lock = repo.common_dir / _LOOP_LOCK
+    argv, env = repo._dev_lanes_invocation(
+        "integrate", "start", "-Branch", TARGET, "-OutputRoot", str(repo.base / "payload"),
+        "-ExecutionOwner", OWNER, "-CanonicalPython", str(repo.root / ".venv/Scripts/python.exe"),
+    )
+    holder = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                              cwd=str(repo.root), env=env)
+    try:
+        deadline = time.monotonic() + 240
+        while not marker.exists() and holder.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert marker.exists(), ("the first executor never reached its hold",
+                                 holder.poll(), holder.stdout.read() if holder.poll() is not None else "")
+        assert lock.is_file(), "the holder runs its batch loop without the lock"
+        state_bytes = repo.control_state_path().read_bytes()
+        executors = marker.read_text(encoding="utf-8").split()
+
+        refused = _continue(repo)
+        text = _output(refused)
+        assert _result_block(refused)["RESULT"] == "BLOCKED", text
+        assert refused.returncode == EXIT_BLOCKED, text
+        assert _LOOP_REFUSED in text and "'integrate continue' launched nothing" in text, text
+        assert f"pid={holder.pid}" in text and "command=integrate start" in text, text
+        assert "The control state was not written" in text, text
+        # Refused before the fetch and before any batch's timeout decision.
+        assert "state-hash re-read" not in text and "timeout decision" not in text, text
+        assert repo.control_state_path().read_bytes() == state_bytes
+        assert marker.read_text(encoding="utf-8").split() == executors, "a second executor launched"
+
+        _kill_tree(holder)
+    finally:
+        if holder.poll() is None:
+            _kill_tree(holder)
+        if holder.stdout is not None:
+            holder.stdout.close()
+    deadline = time.monotonic() + 10
+    while lock.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not lock.exists(), "the killed holder's lock outlived it"
+    assert repo.control_state_path().read_bytes() == state_bytes, "the kill changed the run"
+    hold.unlink()
+
+    proceeded = _continue(repo)
+    text = _output(proceeded)
+    assert _LOOP_REFUSED not in text, text
+    assert proceeded.returncode == EXIT_OK, text
+    assert _state(repo)["phase"] == "VERIFIED"
+    assert set(marker.read_text(encoding="utf-8").split()) - set(executors), "nothing was executed"
+    assert not lock.exists(), "the lock outlived the invocation that held it"
+
+
 def test_a_failed_elevated_batch_receipt_is_not_received_by_continue_or_verify(
     lane: DrillRepo,
 ) -> None:

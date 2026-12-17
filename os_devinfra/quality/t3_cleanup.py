@@ -15,7 +15,9 @@ A T3 run produces four kinds of artifact, each through one producer:
 (`temp_root.pinned_t3_run`), the plan, receipts and bundle by the run's payload
 directory, which the controller refuses to share with an earlier run. A path is
 therefore never another run's to take over, and no run waits for or touches what
-an earlier one left.
+an earlier one left. Entries in the earlier, plan-named format
+(`gepetto-t3/<lane>/<plan16>-<batch>`) are registered to no run and are left
+untouched (PL ruling E23).
 
 **Claims (exclusion).** Every producer holds a claim on the artifact's path for
 as long as it writes there: `<anchor>.t3claim` beside the artifact, locked with an
@@ -48,9 +50,13 @@ every process of an attempt ends with the executor however it ends. A retry, the
 cleaner and the watchdog's set-aside refuse while any recorded process of an
 earlier attempt -- the holder or a marker -- still exists, proven by pid and
 creation time, never by a held handle; a process this caller cannot open is
-judged by the system's process list. Interim residual: after a recorded
-executor is observed ended they wait SETTLE_SECONDS once, for the job members
-Windows is still ending; WO-206-A3c replaces it with a completion proof.
+judged by the system's process list. Permanent named residual (PL ruling E20):
+after a recorded executor is observed ended they wait SETTLE_SECONDS once, for
+the job members Windows is still ending (measured 6 to 11 ms, up to 26 ms with
+heavy members). No completion proof is built: the job-level zero signals clear
+5 to 10 ms before the members have ended, and the one signal that coincides
+with completion needs a job handle, which dies with its holder -- a holder that
+is itself killed leaves nothing that could prove completion.
 
 **Registration (obligation).** Before it produces, a producer records a note in
 the run's registration directory, `<git common dir>/gepetto-devinfra/t3-cleanup/
@@ -138,11 +144,11 @@ PENDING = "PENDING"
 #: The file a producer creates beside its claim once its occupancy check has
 #: passed: from then on the path is durably the claim's run's (MUST 1, WO-206-A3b5).
 CONFIRMED_SUFFIX = ".owned"
-#: Interim residual (PL ruling on WO-206-A3b5): Windows ends the members of the
-#: attempt job asynchronously after the executor itself has ended (measured up
-#: to 26 ms with heavy members). Retry, cleanup and set-aside wait this long once
-#: per invocation after a recorded executor was observed ended. WO-206-A3c
-#: replaces it with a completion proof the controller observes.
+#: Permanent named residual (PL rulings on WO-206-A3b5 and E20): Windows ends the
+#: members of the attempt job asynchronously after the executor itself has ended
+#: (measured 6 to 11 ms, up to 26 ms with heavy members). Retry, cleanup and
+#: set-aside wait this long once per invocation after a recorded executor was
+#: observed ended. No completion proof replaces it (module docstring).
 SETTLE_SECONDS = 2.0
 
 #: Names are matched as the file system matches them: case-insensitively on
@@ -365,7 +371,7 @@ def _system_processes() -> dict[int, int] | None:
 
 class _Settle:
     """One wait of SETTLE_SECONDS per invocation, after a recorded executor of an
-    earlier attempt was observed ended (interim residual, PL ruling on WO-206-A3b5)."""
+    earlier attempt was observed ended (permanent named residual, PL ruling E20)."""
 
     def __init__(self) -> None:
         self.done = False
@@ -776,7 +782,7 @@ def _live_attempt(claim_file: Path, holder: Mapping[str, Any],
     the claim's holder or a retry's marker. The asking process holds the claim
     now, so it is no earlier writer of the path. When every recorded earlier
     process has ended, `settle` waits once for the members of their attempt
-    jobs (interim residual)."""
+    jobs (permanent named residual)."""
     recorded = [(int(holder["pid"]), int(holder["created"]))]
     recorded += [(pid, created) for _, pid, created in _attempt_markers(claim_file)]
     earlier = [item for item in recorded if item != (me["pid"], me["created"])]
