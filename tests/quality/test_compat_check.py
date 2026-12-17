@@ -8,13 +8,15 @@ that fail are clones of the fixture source with one committed change.
 import hashlib
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from os_devinfra import revisions
-from os_devinfra.quality import ContractError, compat_check, proof_slots
+from os_devinfra.quality import ContractError, catalog, compat_check, proof_slots
 from os_devinfra.quality.consumer_nodes import source_identity
+from os_devinfra.quality.contracts import ExecutionContext, PrivilegeLevel
 from tests import process_support
 from tests.process_support import fixture_git_env, install_fixture_interpreters
 from tests.quality.test_cohort_mode import C1_UNIVERSE
@@ -138,6 +140,41 @@ def test_an_unknown_tag_is_incompatible_and_a_not_checked_candidate_does_not_hid
         "CONSUMER_INVENTORY_SLOT_UNKNOWN", ["zz.unknown.slot"])
     assert (missing["verdict"], missing["cause"]["code"], missing["identity"]) == ("NOT_CHECKED", "SLOT_DELTA_GIT", None)
     assert code == 2 and "  cause CONSUMER_INVENTORY_SLOT_UNKNOWN: unknown tags: zz.unknown.slot" in out
+    # A refusal code may end the text with no colon after it; it is still the innermost cause.
+    assert compat_check.classify(ContractError("CONSUMER_COLLECTION_UNAVAILABLE: CONSUMER_COLLECTION_SOURCE_CHANGED")) == (
+        "NOT_CHECKED", {"code": "CONSUMER_COLLECTION_SOURCE_CHANGED", "wrapped_by": ["CONSUMER_COLLECTION_UNAVAILABLE"],
+                        "detail": "CONSUMER_COLLECTION_UNAVAILABLE: CONSUMER_COLLECTION_SOURCE_CHANGED"})
+
+
+def test_a_refusal_after_the_working_source_moved_is_not_checked(lane, tmp_path, monkeypatch):
+    root, python, _untagged_commit = lane
+    real = catalog.candidate_catalog
+
+    def moving(context, tree, interpreter):
+        # The source moves while the collection runs, and the moved source refuses a tag.
+        _write(tree, {UNKNOWN: 'import pytest\n\n@pytest.mark.os_organism_proof("zz.unknown.slot")\ndef test_u():\n    pass\n'})
+        return real(context, tree, interpreter)
+    monkeypatch.setattr(catalog, "candidate_catalog", moving)
+    version = sys.version_info
+    context = ExecutionContext(lane_id=None, worktree_identity=None, privilege=PrivilegeLevel.STANDARD,
+                               interpreter_identity=f"{sys.executable}|{version.major}.{version.minor}",
+                               execution_owner="compat_check", serialized=False)
+    before = source_identity(root)
+    row = compat_check.check_candidate(str(root), python, tmp_path, context)
+    assert row["identity"]["source"] == before != source_identity(root)
+    assert (row["verdict"], row["cause"]["code"]) == ("NOT_CHECKED", "CONSUMER_COLLECTION_SOURCE_CHANGED")
+    assert row["cause"]["withdrawn_refusal"] == "CONSUMER_INVENTORY_SLOT_UNKNOWN"
+    assert "complete" not in row["cause"]
+
+
+def test_an_unreadable_file_is_not_checked_and_a_missing_literal_is_incompatible():
+    wrapper = "CONSUMER_COLLECTION_UNAVAILABLE: CONSUMER_INVENTORY_SLOT_NOT_LITERAL: "
+    unreadable = compat_check.classify(ContractError(wrapper + "unreadable os_organism/config/tests/test_a.py"))
+    missing = compat_check.classify(ContractError(wrapper + "os_organism/config/tests/test_a.py::test_a 'c1.slot'"))
+    assert (unreadable[0], unreadable[1]["code"], "complete" in unreadable[1]) == (
+        "NOT_CHECKED", "CONSUMER_INVENTORY_SLOT_NOT_LITERAL", False)
+    assert (missing[0], missing[1]["code"], missing[1]["complete"]) == (
+        "INCOMPATIBLE", "CONSUMER_INVENTORY_SLOT_NOT_LITERAL", False)
 
 
 def _crash(path):

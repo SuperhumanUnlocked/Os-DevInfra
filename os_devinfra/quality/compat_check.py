@@ -102,6 +102,8 @@ def classify(error):
             break
         chain.append(head.strip())
         rest = tail.strip()
+    if _CODE.fullmatch(rest):  # a code that ends the text, with no colon after it
+        chain.append(rest)
     if "canonical world lock differs" in rest:
         code, wrapped = "WORLD_LOCK_MISMATCH", chain
     elif chain:
@@ -117,7 +119,9 @@ def classify(error):
     if code == "CONSUMER_INVENTORY_SLOT_UNKNOWN":
         tag = re.search(r"""['"]([^'"]*)['"]\s*$""", text)
         cause["unknown_tags"] = [tag.group(1)] if tag else []
-    if code in INCOMPATIBLE_CODES:
+    # The literal-slot rule also refuses a file it cannot read: that judges no tag.
+    unreadable = code == "CONSUMER_INVENTORY_SLOT_NOT_LITERAL" and rest.startswith("unreadable ")
+    if code in INCOMPATIBLE_CODES and not unreadable:
         cause.update(complete=False, note=FIRST_REFUSAL_NOTE)
         return INCOMPATIBLE, cause
     return NOT_CHECKED, cause
@@ -371,6 +375,25 @@ def prove_export(export, devinfra_root, revision):
     return verified
 
 
+def _recheck_source(read_identity, root, identity, refusal):
+    """A working refusal judges the source read before the collection only if it is still that source.
+
+    One more identity read, no second inventory; never raises.
+    """
+    try:
+        current = read_identity(root)
+    except Exception as error:  # noqa: BLE001 - an unreadable source judges nothing
+        _verdict, cause = classify(error)
+        for key in ("complete", "note"):
+            cause.pop(key, None)
+        return NOT_CHECKED, {**cause, "withdrawn_refusal": refusal["code"]}
+    if identity is None or current != identity:
+        return NOT_CHECKED, {"code": "CONSUMER_COLLECTION_SOURCE_CHANGED", "withdrawn_refusal": refusal["code"],
+                             "detail": _bounded("the source identity changed during the collection; "
+                                                f"its refusal is withdrawn: {refusal['detail']}")}
+    return INCOMPATIBLE, refusal
+
+
 def check_candidate(spec, python, scratch, context):
     """One candidate, one strict inventory; the row. Never raises."""
     from .catalog import candidate_catalog, candidate_inventory
@@ -378,9 +401,9 @@ def check_candidate(spec, python, scratch, context):
     from .slot_delta import materialize_base, resolve_base
     started = time.monotonic()
     row = _row(spec, python)
-    work = None
+    work = identity = None
+    root_text, commit_text = parse_candidate(spec)
     try:
-        root_text, commit_text = parse_candidate(spec)
         root = Path(root_text).resolve()
         row["lane_root"] = str(root)
         if commit_text is None:
@@ -403,6 +426,8 @@ def check_candidate(spec, python, scratch, context):
         row["verdict"] = COMPATIBLE
     except Exception as error:  # noqa: BLE001 - one candidate's failure never hides another's result
         row["verdict"], row["cause"] = classify(error)
+        if row["verdict"] == INCOMPATIBLE and commit_text is None:
+            row["verdict"], row["cause"] = _recheck_source(source_identity, root, identity, row["cause"])
     finally:
         if work is not None:
             _remove(work)
