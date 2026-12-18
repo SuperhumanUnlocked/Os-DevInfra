@@ -137,11 +137,15 @@ class TestRetainedGlobals:
         assert is_global(result)
         assert primary(result)["os_organism/nowhere/mystery.py"] is ReasonCode.UNKNOWN_SEMANTIC_OWNER
 
-    def test_a_bounded_quality_path_nothing_names_is_shared(self, catalog):
+    def test_a_quality_tests_path_is_shared(self, catalog):
+        """PL E40: under the logical quality root only the catalog has a class of
+        its own; a test or fixture path is SHARED_GLOBAL_SURFACE with the ordinary
+        rules' secondaries."""
         path='os_organism/E3/quality/tests/fixtures/unnamed_probe.json'
         result=plan(catalog,path)
         assert is_global(result)
         assert primary(result)[path] is ReasonCode.SHARED_GLOBAL_SURFACE
+        assert [r.code for r in result.secondary_reasons] == [ReasonCode.UNMAPPED_CHANGED_PATH]
         assert 'dev.quality_engine_core' not in result.family_ids
 
 
@@ -157,15 +161,23 @@ class TestBoundedRules:
         assert {"ec_bootstrap.start_decision_core", "ec_ui.runtime"} <= set(result.family_ids)
         assert "node_test" in {batch.provider for batch in result.batches}
 
-    def test_gate_timing_is_bounded(self, catalog):
-        result=plan(catalog,'os_organism/E3/quality/gate_timing.py')
+    def test_gate_timing_under_the_logical_root_is_shared(self, catalog):
+        """PL E40: the module is the export's; its old logical path is a plain
+        non-catalog quality path, never `dev.quality_gate_timing` evidence."""
+        path='os_organism/E3/quality/gate_timing.py'
+        result=plan(catalog,path)
         assert is_global(result)
+        assert primary(result)[path] is ReasonCode.SHARED_GLOBAL_SURFACE
+        assert [r.code for r in result.secondary_reasons] == [ReasonCode.UNMAPPED_CHANGED_PATH]
         assert 'dev.quality_gate_timing' not in result.family_ids
 
-    def test_gate_timing_introduced_needs_its_exact_trigger(self, catalog):
+    def test_an_added_quality_module_is_shared(self, catalog):
         for path in ('os_organism/E3/quality/gate_timing.py','os_organism/E3/quality/zz_new_diagnostic.py'):
             result=plan(catalog,path,kind=ChangeKind.ADDED)
             assert is_global(result)
+            assert primary(result)[path] is ReasonCode.SHARED_GLOBAL_SURFACE
+            assert sorted(r.code.value for r in result.secondary_reasons) == [
+                "STRUCTURAL_EXPANSION", "UNMAPPED_CHANGED_PATH"]
             assert 'dev.quality_gate_timing' not in result.family_ids
 
     def test_a_cross_fallback_surface_is_closure_bounded(self, catalog):

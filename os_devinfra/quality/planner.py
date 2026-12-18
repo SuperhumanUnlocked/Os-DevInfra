@@ -333,25 +333,23 @@ class _Candidate:
 #
 # Until AP-4 any path under the quality package was SHARED_GLOBAL_SURFACE before
 # a trigger was read, so every AP of BL-147 planned GLOBAL for editing a test.
-# GLOBAL is now kept for what changes gate semantics: the catalog. Tests are
-# bounded to the Families that name them. Anything else under the package -- a
-# new module, or one not classified here -- stays GLOBAL (`SHARED_GLOBAL_SURFACE`).
+# GLOBAL is now kept for what changes gate semantics: the catalog. Anything else
+# under the package -- a new module, a test or fixture a candidate could add, or
+# one not classified here -- is GLOBAL (`SHARED_GLOBAL_SURFACE`).
 # The machinery class is gone with the machinery's move into the DevInfra export
 # (BL-205 WO-X-7b, E-3): no Product candidate holds those modules. The catalog digest is fed by the export's own modules
 # (`os_devinfra/quality/worlds.py`, `os_devinfra/devtools/dep_surface.py`), which
 # no Product candidate holds, so no candidate path is digest-bound (WO-X-7a).
+# The bounded class (the package's `tests/` and `gate_timing.py`) went with the
+# quality tests' move into the export (BL-206 AP-B3, PL E40): no Product revision
+# holds such a path, and its primary result was SHARED_GLOBAL_SURFACE either way.
+# As UNKNOWN it also carries the ordinary rules' secondaries, like every other
+# UNKNOWN path.
 
 QUALITY_ROOT = "os_organism/E3/quality/"
-QUALITY_TESTS_ROOT = "os_organism/E3/quality/tests/"
 
 QUALITY_CATALOG = "CATALOG"
-QUALITY_BOUNDED = "BOUNDED"
 QUALITY_UNKNOWN = "UNKNOWN"
-
-#: BL-147 AP-4 WO-4-C (design §1 #3). Modules that cannot alter a receipt or a
-#: selection: `gate_timing.py` records durations into a diagnostic store after
-#: the verdict is fixed (FACT_SHEET §5). Bounded like a test module.
-_QUALITY_BOUNDED_MODULES = frozenset({"os_organism/E3/quality/gate_timing.py"})
 
 
 def _catalog_module(path: str) -> bool:
@@ -368,10 +366,6 @@ def quality_surface_class(path: str) -> str | None:
         return None
     if _catalog_module(path):
         return QUALITY_CATALOG
-    if path.startswith(QUALITY_TESTS_ROOT) and not path.endswith("/conftest.py"):
-        return QUALITY_BOUNDED
-    if path in _QUALITY_BOUNDED_MODULES:
-        return QUALITY_BOUNDED
     return QUALITY_UNKNOWN
 
 
@@ -400,66 +394,6 @@ def _special_global_reason(path: str) -> ReasonCode | None:
     """The primary path-declared GLOBAL reason, if any."""
     codes = _special_global_reasons(path)
     return codes[0] if codes else None
-
-
-def _member_covers(family: EvidenceFamily, path: str) -> bool:
-    """Whether a required pytest member of `family` executes the file at `path`."""
-    for member in family.members:
-        if not member.required or not member.id.startswith(("pytest:", "pytest-elevated:")):
-            continue
-        selector = selector_path(member.id)
-        if path == selector or path.startswith(selector + "/"):
-            return True
-    return False
-
-
-def _quality_bounded(
-    catalog: EvidenceCatalog, surface: _Surface, triggered: set[str],
-    gate: GateLevel = GateLevel.T1,
-) -> tuple[list[_Candidate], list[EvidenceFamily]]:
-    """R3: a bounded quality surface selects the quality Families naming it.
-
-    Named means a trigger matching the path or a required member executing it.
-    Their declared edge is deliberately not consulted: `dev.quality_engine_core`
-    and `dev.quality_catalog` declare INCOMPLETE/GLOBAL because the machinery and
-    the catalog can change what every trigger means, and those two paths keep
-    their GLOBAL through `_special_global_reasons`. For a test module the
-    Families that name it are the evidence that bounds it.
-
-    Fail-closed: nothing naming it is SHARED_GLOBAL_SURFACE; a new file keeps
-    the STRUCTURAL_EXPANSION rule every other surface has.
-    """
-    path = surface.path
-    # Named = a bounding (non-`**/`) trigger or an executing member. A `**/<glob>`
-    # Family proves something about a kind of file and names none of them: on its
-    # own it would bound every quality `.py` (BL-147 AP-4 WO-4-C). It joins the
-    # selection as a supplement once something real names the path.
-    families = [
-        family for family in catalog.families
-        if _bounds_surface(family, path)
-        or (
-            _member_covers(family, path)
-            and any(
-                member_is_bound(member, family_triggered=family.id in triggered, gate=gate)
-                for member in family.members
-            )
-        )
-    ]
-    if not families:
-        return [_Candidate(ReasonCode.SHARED_GLOBAL_SURFACE)], []
-    families += [
-        family for family in catalog.families
-        if family not in families
-        and any(trigger_matches(trigger, path) for trigger in family.triggers)
-    ]
-    introduced_complete = any(
-        family.edge_quality in (EdgeQuality.EXPLICIT, EdgeQuality.DERIVABLE_COMPLETE)
-        and any(_exact_trigger(trigger, path) for trigger in family.triggers)
-        for family in families
-    )
-    if surface.introduced and _structural(path) and not introduced_complete:
-        return [_Candidate(ReasonCode.STRUCTURAL_EXPANSION)], []
-    return [], families
 
 
 # --- BL-147 AP-4 WO-4-C: the consumer map (design §3, PL R1/R3) --------------
@@ -2113,130 +2047,126 @@ def _select_architecture(
         closure = None if special else consumer_closure(catalog, consumers, path)
         usable = closure is not None and closure.hole is None
 
-        if not special and quality_surface_class(path) == QUALITY_BOUNDED:
-            found, selections = _quality_bounded(catalog, surface, triggered, binding_gate)
-            candidates.extend(found)
-        else:
-            matching = tuple(
-                family for family in catalog.families
-                if any(trigger_matches(trigger, path) for trigger in family.triggers)
-            )
-            # BL-138 AP-10 WO-B. A `**/<glob>` trigger says "this Family has
-            # something to prove about any file named like that", NOT "this Family
-            # maps this path". The distinction is load-bearing: without it the
-            # ownership ratchet, whose trigger matches every `test_*.py` in the
-            # repository, would answer the mapping question for all of them and
-            # DISPLACE the owner's evidence. Measured before the split existed:
-            # `os_organism/M2/tests/test_profiles.py` planned `['dev.ownership_ratchet']`
-            # alone, having silently dropped the M2 containment it used to get.
-            #
-            # Supplemental Families are therefore selected on their own merits and
-            # then stood down: the surface carries on to its real owner exactly as if
-            # they had not matched.
-            supplemental = tuple(
-                family for family in matching if not _bounds_surface(family, path)
-            )
-            bounding = tuple(family for family in matching if family not in supplemental)
+        matching = tuple(
+            family for family in catalog.families
+            if any(trigger_matches(trigger, path) for trigger in family.triggers)
+        )
+        # BL-138 AP-10 WO-B. A `**/<glob>` trigger says "this Family has
+        # something to prove about any file named like that", NOT "this Family
+        # maps this path". The distinction is load-bearing: without it the
+        # ownership ratchet, whose trigger matches every `test_*.py` in the
+        # repository, would answer the mapping question for all of them and
+        # DISPLACE the owner's evidence. Measured before the split existed:
+        # `os_organism/M2/tests/test_profiles.py` planned `['dev.ownership_ratchet']`
+        # alone, having silently dropped the M2 containment it used to get.
+        #
+        # Supplemental Families are therefore selected on their own merits and
+        # then stood down: the surface carries on to its real owner exactly as if
+        # they had not matched.
+        supplemental = tuple(
+            family for family in matching if not _bounds_surface(family, path)
+        )
+        bounding = tuple(family for family in matching if family not in supplemental)
 
-            def _account(family: EvidenceFamily) -> _Candidate | None:
-                """None when the Family's edge bounds the surface; else why not."""
-                if family.edge_quality in (EdgeQuality.EXPLICIT, EdgeQuality.DERIVABLE_COMPLETE):
-                    return None
-                if family.owner == "Shared" or family.fallback == "GLOBAL":
-                    # WO-4-C (design §3.2, PL R1). The fallback stood in for the
-                    # surface's consumers; the map now names them. A hole, an
-                    # absent row or an unavailable map keeps the old answer.
-                    if usable and family.owner != "Shared":
-                        return _Candidate(ReasonCode.INCOMPLETE_EDGE, bounded=True)
-                    return _Candidate(ReasonCode.SHARED_GLOBAL_SURFACE)
-                boundary = catalog.boundary(family.owner)
-                if boundary is None:
-                    return _Candidate(ReasonCode.UNKNOWN_SEMANTIC_OWNER)
-                if boundary.complete:
-                    return _Candidate(ReasonCode.INCOMPLETE_EDGE, family.owner)
-                # PL R4: an incomplete path whose domain a Family declares widens
-                # to that domain, not to every domain.
-                return _Candidate(
-                    ReasonCode.INCOMPLETE_EDGE, domain=family.evidence_category,
-                )
+        def _account(family: EvidenceFamily) -> _Candidate | None:
+            """None when the Family's edge bounds the surface; else why not."""
+            if family.edge_quality in (EdgeQuality.EXPLICIT, EdgeQuality.DERIVABLE_COMPLETE):
+                return None
+            if family.owner == "Shared" or family.fallback == "GLOBAL":
+                # WO-4-C (design §3.2, PL R1). The fallback stood in for the
+                # surface's consumers; the map now names them. A hole, an
+                # absent row or an unavailable map keeps the old answer.
+                if usable and family.owner != "Shared":
+                    return _Candidate(ReasonCode.INCOMPLETE_EDGE, bounded=True)
+                return _Candidate(ReasonCode.SHARED_GLOBAL_SURFACE)
+            boundary = catalog.boundary(family.owner)
+            if boundary is None:
+                return _Candidate(ReasonCode.UNKNOWN_SEMANTIC_OWNER)
+            if boundary.complete:
+                return _Candidate(ReasonCode.INCOMPLETE_EDGE, family.owner)
+            # PL R4: an incomplete path whose domain a Family declares widens
+            # to that domain, not to every domain.
+            return _Candidate(
+                ReasonCode.INCOMPLETE_EDGE, domain=family.evidence_category,
+            )
 
-            for family in supplemental:
-                found = _account(family)
-                if found is None:
+        for family in supplemental:
+            found = _account(family)
+            if found is None:
+                selections.append(family)
+            else:
+                candidates.append(found)
+                if found.bounded:
                     selections.append(family)
-                else:
+
+        if executing is not None:
+            # Their members run every node of it the gate runs (R3 checks
+            # exactly that). A Family whose trigger names the module still
+            # joins (the two declared extras, PL R4); kind-of-file Families
+            # stood down above as supplements. No reason: the path asks for
+            # nothing above T1, and any other path keeps its own (R2).
+            triggered.update(executing)
+            selections.extend(family for family in catalog.families
+                              if family.id in executing or family in bounding)
+            return candidates, selections, (
+                frozenset() if closure is None else closure.families if usable else closure.reach)
+
+        owner = catalog.owner_for_path(path)
+        owner_boundary = catalog.boundary(owner) if owner is not None else None
+        owner_complete = owner_boundary is not None and owner_boundary.complete
+        # Design §1 #9: a structural file introduced under a complete owner
+        # is contained by it -- unless the structural component is the
+        # owner's own prefix (`os_organism/EC/contracts/`): a new contract there
+        # is consumed outside the owner, which is what completeness does not
+        # promise, so it keeps STRUCTURAL_EXPANSION.
+        contains_structural = owner_complete and not any(
+            path.startswith(prefix) and _structural(prefix.rstrip("/"))
+            for prefix in owner_boundary.path_prefixes
+        )
+        if bounding:
+            introduced_complete = any(
+                family.edge_quality in (EdgeQuality.EXPLICIT, EdgeQuality.DERIVABLE_COMPLETE)
+                and any(_exact_trigger(trigger, path) for trigger in family.triggers)
+                for family in bounding
+            )
+            structural = (
+                surface.introduced and _structural(path) and not introduced_complete
+            )
+            if structural and contains_structural:
+                # Design §1 #9. A structural file introduced under a complete
+                # owner is contained by that owner: completeness is the
+                # promise that nothing under its prefix is unowned, and a new
+                # file has no committed importers to miss.
+                candidates.append(_Candidate(ReasonCode.INCOMPLETE_EDGE, owner))
+                structural = False
+            elif structural:
+                candidates.append(_Candidate(ReasonCode.STRUCTURAL_EXPANSION))
+            for family in bounding:
+                found = _account(family)
+                if found is not None:
                     candidates.append(found)
                     if found.bounded:
                         selections.append(family)
-
-            if executing is not None:
-                # Their members run every node of it the gate runs (R3 checks
-                # exactly that). A Family whose trigger names the module still
-                # joins (the two declared extras, PL R4); kind-of-file Families
-                # stood down above as supplements. No reason: the path asks for
-                # nothing above T1, and any other path keeps its own (R2).
-                triggered.update(executing)
-                selections.extend(family for family in catalog.families
-                                  if family.id in executing or family in bounding)
-                return candidates, selections, (
-                    frozenset() if closure is None else closure.families if usable else closure.reach)
-
-            owner = catalog.owner_for_path(path)
-            owner_boundary = catalog.boundary(owner) if owner is not None else None
-            owner_complete = owner_boundary is not None and owner_boundary.complete
-            # Design §1 #9: a structural file introduced under a complete owner
-            # is contained by it -- unless the structural component is the
-            # owner's own prefix (`os_organism/EC/contracts/`): a new contract there
-            # is consumed outside the owner, which is what completeness does not
-            # promise, so it keeps STRUCTURAL_EXPANSION.
-            contains_structural = owner_complete and not any(
-                path.startswith(prefix) and _structural(prefix.rstrip("/"))
-                for prefix in owner_boundary.path_prefixes
-            )
-            if bounding:
-                introduced_complete = any(
-                    family.edge_quality in (EdgeQuality.EXPLICIT, EdgeQuality.DERIVABLE_COMPLETE)
-                    and any(_exact_trigger(trigger, path) for trigger in family.triggers)
-                    for family in bounding
+                elif not structural:
+                    # A structural expansion sweeps; its bounding Families
+                    # still report why they could not bound, never select.
+                    selections.append(family)
+        else:
+            if surface.introduced and _structural(path):
+                candidates.append(
+                    _Candidate(ReasonCode.INCOMPLETE_EDGE, owner) if contains_structural
+                    else _Candidate(ReasonCode.STRUCTURAL_EXPANSION)
                 )
-                structural = (
-                    surface.introduced and _structural(path) and not introduced_complete
-                )
-                if structural and contains_structural:
-                    # Design §1 #9. A structural file introduced under a complete
-                    # owner is contained by that owner: completeness is the
-                    # promise that nothing under its prefix is unowned, and a new
-                    # file has no committed importers to miss.
-                    candidates.append(_Candidate(ReasonCode.INCOMPLETE_EDGE, owner))
-                    structural = False
-                elif structural:
-                    candidates.append(_Candidate(ReasonCode.STRUCTURAL_EXPANSION))
-                for family in bounding:
-                    found = _account(family)
-                    if found is not None:
-                        candidates.append(found)
-                        if found.bounded:
-                            selections.append(family)
-                    elif not structural:
-                        # A structural expansion sweeps; its bounding Families
-                        # still report why they could not bound, never select.
-                        selections.append(family)
+            if owner_complete:
+                candidates.append(_Candidate(ReasonCode.INCOMPLETE_EDGE, owner))
+            elif usable and closure.consumed:
+                # Design §2 rule 2: no Family names the file, but every
+                # consumer of it is run by one -- the closure IS its evidence.
+                candidates.append(_Candidate(ReasonCode.INCOMPLETE_EDGE, bounded=True))
+            elif owner is not None:
+                candidates.append(_Candidate(ReasonCode.INCOMPLETE_EDGE, owner))
             else:
-                if surface.introduced and _structural(path):
-                    candidates.append(
-                        _Candidate(ReasonCode.INCOMPLETE_EDGE, owner) if contains_structural
-                        else _Candidate(ReasonCode.STRUCTURAL_EXPANSION)
-                    )
-                if owner_complete:
-                    candidates.append(_Candidate(ReasonCode.INCOMPLETE_EDGE, owner))
-                elif usable and closure.consumed:
-                    # Design §2 rule 2: no Family names the file, but every
-                    # consumer of it is run by one -- the closure IS its evidence.
-                    candidates.append(_Candidate(ReasonCode.INCOMPLETE_EDGE, bounded=True))
-                elif owner is not None:
-                    candidates.append(_Candidate(ReasonCode.INCOMPLETE_EDGE, owner))
-                else:
-                    candidates.append(_Candidate(ReasonCode.UNMAPPED_CHANGED_PATH))
+                candidates.append(_Candidate(ReasonCode.UNMAPPED_CHANGED_PATH))
 
         if special:
             # A path-declared GLOBAL surface selects nothing on its own account;

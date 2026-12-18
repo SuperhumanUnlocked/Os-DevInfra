@@ -23,13 +23,10 @@ from os_devinfra.quality import (
     ReasonCode,
     plan_development,
 )
-from os_devinfra.quality import planner
 from os_devinfra.quality.contracts import selector_path
 from os_devinfra.quality.planner import (
-    QUALITY_BOUNDED,
     QUALITY_CATALOG,
     QUALITY_UNKNOWN,
-    is_documentation,
     quality_surface_class,
 )
 from tests.quality.test_quality_planner import (
@@ -56,14 +53,17 @@ DECLARED = {
     # BL-147 AP-4 WO-4-C: the generated consumer map is catalog data (PL R3).
     # The class stands; BL-160 F160-01 only exempts a measured tests-only diff.
     "os_organism/E3/quality/catalog_consumers.json": QUALITY_CATALOG,
-    # BL-147 AP-4 WO-4-C (design §1 #3): diagnostic by construction. Its R3
-    # class goes with `_QUALITY_BOUNDED_MODULES` (BL-201).
-    "os_organism/E3/quality/gate_timing.py": QUALITY_BOUNDED,
+    # Bounded until BL-206 AP-B3 (PL E40): the module lives in the export now, so
+    # under the logical root it is UNKNOWN like any other non-catalog path.
+    "os_organism/E3/quality/gate_timing.py": QUALITY_UNKNOWN,
 }
 
 #: MUST 2. The AP-2/AP-3 commit (`ce9cf5ab`) replayed file by file under R3:
 #: path -> (gate, primary reasons). Every quality path here planned T2 GLOBAL
 #: before AP-4. GLOBAL means all Families plus the Full-pytest substitution.
+#: The package's `tests/` paths moved into the export (BL-206 AP-B3, PL E40): no
+#: Product Family names them, so they plan SHARED_GLOBAL_SURFACE, as they did
+#: through the retired bounded class.
 REPLAYED = {
     "os_organism/E3/devtools/tests/test_import_boundaries.py": ("T1", ()),
     "docs/quality/CATALOG_MAP.md": ("T1", ()),
@@ -77,11 +77,11 @@ REPLAYED = {
     },
     "os_organism/E3/quality/contracts.py": ("GLOBAL", ("SHARED_GLOBAL_SURFACE",)),
     "os_organism/E3/quality/execution.py": ("GLOBAL", ("SHARED_GLOBAL_SURFACE",)),
-    "os_organism/E3/quality/tests/__init__.py": ("T1", ()),
-    "os_organism/E3/quality/tests/catalog_map.py": ("T1", ()),
+    "os_organism/E3/quality/tests/__init__.py": ("GLOBAL", ("SHARED_GLOBAL_SURFACE",)),
+    "os_organism/E3/quality/tests/catalog_map.py": ("GLOBAL", ("SHARED_GLOBAL_SURFACE",)),
     "os_organism/E3/quality/tests/conftest.py": ("GLOBAL", ("SHARED_GLOBAL_SURFACE",)),
     **{
-        f"os_organism/E3/quality/tests/test_{name}.py": ("T1", ())
+        f"os_organism/E3/quality/tests/test_{name}.py": ("GLOBAL", ("SHARED_GLOBAL_SURFACE",))
         for name in (
             "bootstrap_catalog", "capability_catalog", "conftest_containment",
             "consumer_containment", "cross_domain_catalog", "dependency_worlds",
@@ -90,13 +90,25 @@ REPLAYED = {
             "quality_integration", "quality_planner", "s1_catalog",
         )
     },
-    # Added, so R4 leaves it to STRUCTURAL_EXPANSION like any new file.
-    "os_organism/E3/quality/tests/test_state_bracket.py": ("GLOBAL", ("STRUCTURAL_EXPANSION",)),
-    "os_organism/E3/tests/test_write_boundary.py": ("T1", ()),
+    # Added: STRUCTURAL_EXPANSION is among its secondaries (below).
+    "os_organism/E3/quality/tests/test_state_bracket.py": ("GLOBAL", ("SHARED_GLOBAL_SURFACE",)),
+    # A DevInfra drill under its legacy logical path: no Product Family runs it, so
+    # its owner's INCOMPLETE edge sweeps. The table read "T1" while this row was
+    # checked against the retired bounded rule instead of its plan (PL E40).
+    "os_organism/E3/tests/test_write_boundary.py": ("GLOBAL", ("INCOMPLETE_EDGE",)),
     # BL-182 WO-8-B (PL R1): its executing Family plans it, at T1, edge unread
     # (`s1.package_surface` is INCOMPLETE and swept the owner before).
     "os_organism/EC/file_service/tests/test_package_surface.py": ("T1", ()),
     "tools/check_import_boundaries.py": ("T1", ()),
+}
+#: PL E40: the secondaries a non-catalog path under the logical quality root
+#: carries -- the ordinary rules, reported under SHARED_GLOBAL_SURFACE -- stated
+#: per kind for the replayed `tests/` paths: a conftest adds its own GLOBAL, an
+#: added `.py` its STRUCTURAL_EXPANSION.
+QUALITY_TESTS_SECONDARIES = {
+    "modified": ("UNMAPPED_CHANGED_PATH",),
+    "added": ("STRUCTURAL_EXPANSION", "UNMAPPED_CHANGED_PATH"),
+    "conftest": ("GLOBAL_TEST_INFRA_CHANGE", "UNMAPPED_CHANGED_PATH"),
 }
 _KINDS = {"A": ChangeKind.ADDED, "M": ChangeKind.MODIFIED, "D": ChangeKind.DELETED}
 
@@ -125,6 +137,10 @@ def primaries(plan, path=None):
     return tuple(r.code.value for r in plan.reasons if path in (None, r.affected_surface))
 
 
+def secondaries(plan, path=None):
+    return tuple(sorted(r.code.value for r in plan.secondary_reasons if path in (None, r.affected_surface)))
+
+
 def runs(catalog, plan, path) -> bool:
     """Whether a selected Family's required pytest member executes `path`."""
     return any(
@@ -135,18 +151,13 @@ def runs(catalog, plan, path) -> bool:
     )
 
 
-def bounded_source(catalog, path):
-    """Test the unfiltered classification rule; product audience is a separate invariant."""
-    return planner._quality_bounded(catalog, planner._Surface(path, ChangeKind.MODIFIED, False), set())
-
-
 class TestTheClassification:
 
     # Synthetic paths: no repository holds them; each stands for a file a
     # candidate could add under the logical quality root (BL-205 WO-X-7d).
     @pytest.mark.parametrize(("path", "expected"), (
-        ("os_organism/E3/quality/tests/test_anything.py", QUALITY_BOUNDED),
-        ("os_organism/E3/quality/tests/fixtures/deep/input.json", QUALITY_BOUNDED),
+        ("os_organism/E3/quality/tests/test_anything.py", QUALITY_UNKNOWN),
+        ("os_organism/E3/quality/tests/fixtures/deep/input.json", QUALITY_UNKNOWN),
         ("os_organism/E3/quality/tests/conftest.py", QUALITY_UNKNOWN),
         ("os_organism/E3/quality/tests/sub/conftest.py", QUALITY_UNKNOWN),
         ("os_organism/E3/quality/new_module.py", QUALITY_UNKNOWN),
@@ -182,26 +193,31 @@ class TestGlobalOnlyWhereGateSemanticsChange:
         assert ReasonCode.GLOBAL_TEST_INFRA_CHANGE in [r.code for r in plan.secondary_reasons]
         assert set(r.code for r in plan.secondary_reasons) <= {ReasonCode.GLOBAL_TEST_INFRA_CHANGE, ReasonCode.UNMAPPED_CHANGED_PATH}
 
-    def test_a_new_test_module_is_still_a_structural_expansion(self, catalog):
-        """R4: STRUCTURAL_EXPANSION is untouched, so a new test file sweeps."""
+    def test_a_new_test_module_is_shared_global(self, catalog):
+        """PL E40: a new file under the package's `tests/` plans T2 GLOBAL,
+        SHARED_GLOBAL_SURFACE; R4's STRUCTURAL_EXPANSION is among its secondaries."""
         path = "os_organism/E3/quality/tests/test_new.py"
-        reasons, families = planner._quality_bounded(catalog, planner._Surface(path, ChangeKind.ADDED, True), set())
-        assert [reason.code for reason in reasons] == [ReasonCode.STRUCTURAL_EXPANSION]
-        assert not families
-        assert is_global(catalog, plan_of(catalog, path, kind=ChangeKind.ADDED))
+        plan = plan_of(catalog, path, kind=ChangeKind.ADDED)
+        assert is_global(catalog, plan)
+        assert primaries(plan) == ("SHARED_GLOBAL_SURFACE",)
+        assert secondaries(plan) == ("STRUCTURAL_EXPANSION", "UNMAPPED_CHANGED_PATH")
 
 
-class TestTestsAreBounded:
+class TestFormerlyBoundedPathsAreShared:
+    """PL E40: the quality tests and their fixtures live in the export; the
+    DevInfra Families that name them there are no Product evidence, so a
+    candidate's path under the logical root plans SHARED_GLOBAL_SURFACE."""
 
-    def test_an_incomplete_quality_family_that_names_the_file_is_selected(self, catalog):
-        reasons, families = bounded_source(catalog, 'os_organism/E3/quality/tests/test_bootstrap_catalog.py')
-        assert not reasons
-        assert 'dev.quality_catalog' in {family.id for family in families}
-
-    def test_a_fixture_is_bounded(self, catalog):
-        reasons, families = bounded_source(catalog, 'os_organism/E3/quality/tests/fixtures/node_minimal.test.cjs')
-        assert not reasons
-        assert 'dev.quality_engine_core' in {family.id for family in families}
+    @pytest.mark.parametrize(("path", "self_test"), (
+        ("os_organism/E3/quality/tests/test_bootstrap_catalog.py", "dev.quality_catalog"),
+        ("os_organism/E3/quality/tests/fixtures/node_minimal.test.cjs", "dev.quality_engine_core"),
+    ))
+    def test_a_test_or_fixture_is_shared_global(self, catalog, path, self_test):
+        plan = plan_of(catalog, path)
+        assert is_global(catalog, plan)
+        assert primaries(plan) == ("SHARED_GLOBAL_SURFACE",)
+        assert secondaries(plan) == ("UNMAPPED_CHANGED_PATH",)
+        assert self_test not in plan.family_ids
 
 
 class TestTheApTwoApThreeReplay:
@@ -218,21 +234,16 @@ class TestTheApTwoApThreeReplay:
 
     def test_each_file_plans_as_tabled(self, catalog):
         for kind, path in self.rows():
-            world, physical = maintained_location(path)
-            if world == DEVINFRA and REPLAYED[path] == ('T1', ()):
-                if not is_documentation(path):
-                    reasons, families = bounded_source(catalog, path)
-                    assert not reasons and families, path
-                assert not set(plan_of(catalog, path, kind=kind).family_ids) & set(SELF_TEST_FAMILY_IDS)
-                continue
+            world, _physical = maintained_location(path)
             plan = plan_of(catalog, path, kind=kind)
-            if world == DEVINFRA and REPLAYED[path] == ('GLOBAL', ('STRUCTURAL_EXPANSION',)):
-                reasons, families = planner._quality_bounded(catalog, planner._Surface(path, kind, True), set())
-                assert [reason.code for reason in reasons] == [ReasonCode.STRUCTURAL_EXPANSION]
-                assert not families and is_global(catalog, plan)
-                continue
+            if world == DEVINFRA:
+                assert not set(plan.family_ids) & set(SELF_TEST_FAMILY_IDS), path
             gate = 'GLOBAL' if is_global(catalog, plan) else plan.requested_gate.value
             assert (gate, primaries(plan)) == REPLAYED[path], path
+            if path.startswith("os_organism/E3/quality/tests/"):
+                case = ("conftest" if path.endswith("/conftest.py")
+                        else "added" if kind is ChangeKind.ADDED else "modified")
+                assert secondaries(plan) == QUALITY_TESTS_SECONDARIES[case], path
 
     def test_the_whole_set_is_still_global(self, catalog):
         """It changed the catalog and the machinery, so R3 bounds nothing of it."""

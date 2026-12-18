@@ -549,6 +549,46 @@ class TestT3PlanErrorBoundary:
             assert sum(line.strip() == "live-progress" for line in captured) == 1
 
 
+class TestT3LoopLockFailurePath:
+    """WO-206-B3a MUST 2 (F206-11 (1)). `Enter-T3BatchLoop` opens the lock file
+    (DeleteOnClose) and then writes its holder record; a failure between the
+    open and storing the handle in `$script:T3LoopLock` left the stream open and
+    unreferenced, so the file stayed held until the process ended and the next
+    invocation in that process was refused as if another loop were running."""
+
+    def test_a_failure_after_the_open_leaves_the_lock_free_for_the_next_invocation(self, lanes):
+        result = lanes.drive_controller("\n".join([
+            "$real = ${function:Write-T3LoopLockRecord}",
+            "function Write-T3LoopLockRecord { throw 'injected: holder record not written' }",
+            "$first = Enter-T3BatchLoop 'first'",
+            "$path = Get-T3LoopLockPath",
+            "Write-Host \"FIRST=$first\"",
+            "Write-Host \"STORED_AFTER_FAILURE=$($null -ne $script:T3LoopLock)\"",
+            "Write-Host \"EXISTS_AFTER_FAILURE=$(Test-Path -LiteralPath $path)\"",
+            "Set-Item -Path function:Write-T3LoopLockRecord -Value $real",
+            "$second = Enter-T3BatchLoop 'second'",
+            "Write-Host \"SECOND=$second\"",
+            "Write-Host \"HOLDER=$(Read-T3LoopLockHolder $path)\"",
+            "Exit-T3BatchLoop",
+            "Write-Host \"EXISTS_AFTER_EXIT=$(Test-Path -LiteralPath $path)\"",
+        ]))
+
+        out = result.stdout + result.stderr
+        assert result.returncode == EXIT_OK, out
+        # The injected failure is reported as what it is, not as contention.
+        assert "FIRST=False" in result.stdout, out
+        assert "the T3 batch-loop lock could not be taken" in result.stdout, out
+        assert "injected: holder record not written" in result.stdout, out
+        assert "another invocation is running" not in result.stdout.split("FIRST=")[0], out
+        # Nothing was stored and the file went with the disposed stream.
+        assert "STORED_AFTER_FAILURE=False" in result.stdout, out
+        assert "EXISTS_AFTER_FAILURE=False" in result.stdout, out
+        # The same process takes the lock on its next invocation.
+        assert "SECOND=True" in result.stdout, out
+        assert "HOLDER=pid=" in result.stdout and "command=second" in result.stdout, out
+        assert "EXISTS_AFTER_EXIT=False" in result.stdout, out
+
+
 class TestMergeFailure:
     """The conflict path is unreachable behind D14, but
     the restore machinery it guarded is not dead: every non-conflict merge

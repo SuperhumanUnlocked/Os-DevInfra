@@ -390,15 +390,14 @@ The execution boundary for T0/T1/T2 is `tools\lane-exec.ps1`; T3 runs through th
 
 **Structural** = any path under `os_organism/E3/quality/`, or a path with a component `adapter(s)`/`contract(s)`/`provider(s)`/`route(s)`, or a stem ending `_adapter`/`_contract`/`_provider`/`_route` or starting with those words. A prefix trigger can never satisfy the introduced-completeness check, which demands an exact trigger.
 
-**The `os_organism/E3/quality/**` classes** (`quality_surface_class`, `_quality_bounded`):
+**The `os_organism/E3/quality/**` classes** (`quality_surface_class`):
 
 | class | paths | plans |
 |---|---|---|
 | `CATALOG` | `catalog.py`, `catalog/…`, `catalog_*`; in a Product candidate this matches the consumer map `catalog_consumers.json` | `CATALOG_CHANGE` + D26 sweep, except a measured tests-only map diff (below) |
-| `BOUNDED` | `tests/**` except `conftest.py`; `gate_timing.py` | the Families whose bounding trigger matches or whose required member runs the path, regardless of declared edge, plus matching `**/<glob>` Families |
-| `UNKNOWN` | anything else, including `tests/**/conftest.py` and any new module | `SHARED_GLOBAL_SURFACE` (fail-closed) |
+| `UNKNOWN` | anything else, including `tests/**`, `gate_timing.py` and any new module | `SHARED_GLOBAL_SURFACE` (fail-closed), with the ordinary rules' secondaries |
 
-The planning machinery is the export's own code, which changes only by activating a new export, so no machinery path has a class. No plannable Product ref holds a `BOUNDED` path. An introduced file still takes rule 6's `STRUCTURAL_EXPANSION`. Held by `tests/quality/test_quality_refinement.py`, which also replays a recorded dirty set (`tests/quality/fixtures/bl147_ap2_ap3_dirty_set.txt`).
+The planning machinery is the export's own code, which changes only by activating a new export, so no machinery path has a class. An introduced file adds rule 6's `STRUCTURAL_EXPANSION` as a secondary. Held by `tests/quality/test_quality_refinement.py`, which also replays a recorded dirty set (`tests/quality/fixtures/bl147_ap2_ap3_dirty_set.txt`).
 
 **The consumer map and closure** (`planner.consumer_closure`). The generator (§2) reads the tracked and non-ignored untracked Python files, the ownership inventory and both world venvs.
 - **Map edits are catalog changes.** The map is a `catalog_*` file, so regenerating it is `CATALOG_CHANGE`, **except** for a measured diff confined to test modules' own edges, with every such module in the change set (`ConsumerMapDelta`). Such a diff plans nothing of its own: a test module's entry in a `tests` list, its importer-less row, or its entry in a world's `executed`/`distributions`/`unresolved`/`opaque` data.

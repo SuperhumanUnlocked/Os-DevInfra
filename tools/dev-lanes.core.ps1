@@ -452,7 +452,7 @@ function Get-ControlStatePath {
    refused invocation can name the holder while nothing can write, rename or
    delete the file. .NET opens the handle non-inheritable: no child holds it.
 
-   Not covered (FACT_SHEET section 4, operator rule): a T3 `execute` started by
+   Not covered (FACT_SHEET section 9, operator rule): a T3 `execute` started by
    hand beside a running loop. The executor does not take this lock - the loop's
    own child could never obtain it - so only the path claims keep the two apart. #>
 $T3_LOOP_LOCK_RELATIVE = 'gepetto-devinfra/t3-batch-loop.lock'
@@ -478,6 +478,16 @@ function Read-T3LoopLockHolder([string]$Path) {
     }
 }
 
+function Write-T3LoopLockRecord([System.IO.FileStream]$Stream, [string]$Label) {
+    <# The holder's record in the lock file: pid, start time, command. #>
+    $started = ''
+    try { $started = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o') } catch { }
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes("pid=$PID`nstarted_utc=$started`ncommand=$Label`n")
+    $Stream.SetLength(0)
+    $Stream.Write($bytes, 0, $bytes.Length)
+    $Stream.Flush()
+}
+
 function Enter-T3BatchLoop([string]$Label) {
     <# $true with the lock held. $false after printing why: the caller returns
        BLOCKED with nothing launched and nothing written to the control state.
@@ -490,6 +500,7 @@ function Enter-T3BatchLoop([string]$Label) {
     $code = 0
     $why = ''
     for ($attempt = 1; $attempt -le $STATE_REWRITE_ATTEMPTS; $attempt++) {
+        $stream = $null
         try {
             $directory = Split-Path -Parent $path
             if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
@@ -498,17 +509,21 @@ function Enter-T3BatchLoop([string]$Label) {
             $stream = [System.IO.FileStream]::new($path, [System.IO.FileMode]::OpenOrCreate,
                 [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::Read, 4096,
                 [System.IO.FileOptions]::DeleteOnClose)
-            $started = ''
-            try { $started = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o') } catch { }
-            $bytes = [System.Text.Encoding]::UTF8.GetBytes("pid=$PID`nstarted_utc=$started`ncommand=$Label`n")
-            $stream.SetLength(0)
-            $stream.Write($bytes, 0, $bytes.Length)
-            $stream.Flush()
+            Write-T3LoopLockRecord $stream $Label
             $script:T3LoopLock = $stream
             return $true
         } catch {
-            $code = Get-Win32FailureCode $_
-            $why = $_.Exception.Message
+            $failure = $_
+            # F206-11 (1): a stream opened but not yet stored is this attempt's
+            # alone. Disposing it deletes the file (DeleteOnClose), so the next
+            # attempt, a later invocation in this process and a holder read all
+            # find the lock free instead of held by an orphaned handle.
+            if ($null -ne $stream) {
+                try { $stream.Dispose() } catch { }
+                $stream = $null
+            }
+            $code = Get-Win32FailureCode $failure
+            $why = $failure.Exception.Message
             if (@(5, 32, 33) -notcontains $code) { break }
             Start-Sleep -Milliseconds ($STATE_REWRITE_BACKOFF_MS * $attempt)
         }
