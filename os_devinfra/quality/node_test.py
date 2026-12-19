@@ -157,7 +157,10 @@ def parse_node_results(output: str, lane_root: Path) -> dict[str, list[str]]:
                 outcome = "FAIL"
             else:
                 raise ContractError("unknown Node testcase status")
-        if ("failure" in element.attrib) != (outcome == "FAIL"):
+        # The `<failure>` child decides FAIL. Node before v26.15.1 also marks the
+        # testcase with a `failure` attribute, which v26.15.1 omits; an attribute
+        # on a testcase whose status is not a failure stays inconsistent.
+        if "failure" in element.attrib and outcome != "FAIL":
             raise ContractError("inconsistent Node testcase failure")
         # Node emits a synthetic PASS for a file containing no tests. Its name
         # is the file path; it cannot prove that a node:test test ran.

@@ -119,6 +119,54 @@ def test_exit_code_never_substitutes_for_structured_evidence(code, status, expec
     assert outcome is expected
 
 
+
+def node26(case, *, attribute=False):
+    """Node v26.15.1's JUnit report, as captured: a failed `it()` inside a
+    `describe()`, or the synthetic testcase of a file that failed to load. That
+    version writes no `failure` attribute on the testcase; `attribute=True`
+    adds it as earlier Node versions write it."""
+    from xml.sax.saxutils import escape
+    path = escape(str(ROOT / FIXTURE), {'"': '&quot;'})
+    marker = ' failure="test failed"' if attribute else ''
+    if case == 'test':
+        body = (
+            '\t<testsuite name="suite" time="0.001468" disabled="0" errors="0" tests="1" failures="1" skipped="0"'
+            ' timestamp="2026-12-19T21:43:27.072Z" hostname="Gepetto">\n'
+            f'\t\t<testcase name="nested" time="0.000913" classname="suite" file="{path}"{marker}>\n'
+            '\t\t\t<failure type="testCodeFailure" message="Expected values to be strictly equal:&#10;&#10;1 !== 2">\n'
+            "Error [ERR_TEST_FAILURE]: Expected values to be strictly equal:\n1 !== 2\n  code: 'ERR_TEST_FAILURE',\n"
+            '\t\t\t</failure>\n\t\t</testcase>\n\t</testsuite>\n'
+        )
+    else:
+        body = (
+            f'\t<testcase name="{FIXTURE}" time="0.048232" classname="test" file="{path}"{marker}>\n'
+            '\t\t<failure type="testCodeFailure" message="test failed">\n'
+            "[Error: test failed] { code: 'ERR_TEST_FAILURE', failureType: 'testCodeFailure', exitCode: 1 }\n"
+            '\t\t</failure>\n\t</testcase>\n'
+        )
+    return ('<?xml version="1.0" encoding="utf-8"?>\n<testsuites>\n' + body
+            + '\t<!-- tests 1 -->\n\t<!-- fail 1 -->\n\t<!-- duration_ms 65.2374 -->\n</testsuites>\n')
+
+
+@pytest.mark.parametrize('attribute', [False, True], ids=['Node v26.15.1, no attribute', 'failure attribute'])
+@pytest.mark.parametrize(('case', 'outcome', 'detail'), [
+    pytest.param('test', ProviderOutcome.FAIL, 'Node tests: PASS=0 FAIL=1 SKIP=0; rc=1; structured test failure',
+                 id='failed test'),
+    pytest.param('file', ProviderOutcome.EXECUTION_ERROR, f'Node environment/file execution failure: {FIXTURE}; rc=1',
+                 id='file failed to load'),
+])
+def test_a_failure_child_decides_with_or_without_the_testcase_attribute(attribute, case, outcome, detail):
+    batch = plan_for(node_catalog()).batches[0]
+    assert node_result(SimpleNamespace(returncode=1, stdout=node26(case, attribute=attribute)), batch, ROOT) == (
+        outcome, detail)
+
+
+@pytest.mark.parametrize('status', ['', '<skipped type="skipped" message="x"/>'], ids=['PASS', 'SKIP'])
+def test_a_failure_attribute_without_a_failure_stays_inconsistent(status):
+    output = xml(ROOT, status=status).replace('file=', 'failure="failed" file=', 1)
+    with pytest.raises(ContractError, match='inconsistent Node testcase failure'):
+        parse_node_results(output, ROOT)
+
 def test_missing_member_forced_red(tmp_path):
     for name in ('first.test.js', 'second.test.js'):
         (tmp_path/name).write_text('// fixture')
