@@ -522,24 +522,23 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
         #
         # Directory-level, like the drill Family and unlike the reporting one.
         # The reason enumeration exists is D22-b: a member must not be credited
-        # for tests a marker deselection silently drops. This tree gives that
-        # nothing to protect against — it carries no `live` and no `process`
-        # marker, no `pytestmark`, and 17 of its 18 modules drive everything
-        # through `tmp_path` (the 18th, `test_db_registry_guard.py`, only reads
-        # source). Measured, not assumed: the full 382-test suite leaves all
-        # three live DB files byte-identical. So the member set and the executed
-        # set are already the same set, and the directory selector buys what
-        # enumeration cannot — a persistence test written later is covered the
-        # moment it lands, with no catalog edit and therefore no CATALOG_CHANGE
-        # gate to pay for it.
+        # for tests a marker deselection silently drops. This tree carries no
+        # `live` and no `process` marker; its one `pytestmark` is a proof-slot
+        # mark (`test_sqlite_floor_and_wal.py`), and its `tier_b` nodes leave
+        # T1/T2 only by the declared `-m "not tier_b"` and run at T3. So no
+        # marker drops a node outside the gate's own rule, and the directory
+        # selector buys what enumeration cannot: a persistence test written
+        # later is covered the moment it lands, with no catalog edit and
+        # therefore no CATALOG_CHANGE gate to pay for it.
         _family(
             "persistence.managed_database_lifecycle",
             "The managed-database lifecycle stays contract-bound end to end: migrations apply linearly, one transaction per file, and never below the SQLite version floor; bootstrap, identity and classification read a DB without mutating it; seed and baseline round-trip only through the export gate; snapshot and recovery restore a verified DB under the MK resilience policy; and every framework connection carries the floor, the FK pragma and the WAL journal mode that the single-file copy paths depend on.",
             "os_organism/persistence",
             (),
-            # BL-178 WO-1h-A (F180-06): `setup.ps1` creates the dev store layout, and
-            # `test_state_root.py` pins its `$DevStoreRoles` to `STORE_ROLES` and runs it
-            # (`-ConfigOnly`). Without this trigger an edit to it planned UNMAPPED (GLOBAL).
+            # BL-178 WO-1h-A (F180-06): `setup.ps1` creates the dev store layout.
+            # `test_state_root.py` runs it (`-ConfigOnly`) in a sandbox bundle and checks
+            # that it creates exactly one `var/data/<role>` per `STORE_ROLES` (a `tier_b`
+            # test, so T3). Without this trigger an edit to it plans UNMAPPED (GLOBAL).
             extra_triggers=("os_organism/setup.ps1",),
             # BL-138 AP-10 WO-A. `os_organism/persistence/` lies wholly inside the shipped-runtime import
             # closure -- the bootstrap spawns `-m os_organism.persistence`.
