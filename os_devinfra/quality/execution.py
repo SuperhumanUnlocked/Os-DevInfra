@@ -34,6 +34,7 @@ from .catalog import (
     candidate_inventory,
 )
 from .catalog_cohorts import catalog_notices
+from .world_environment import world_environment_check
 from .catalog_devinfra import ELEVATED_PYTEST_PROVIDER
 from .catalog_shared import POWERSHELL_SMOKE_PROVIDER
 from .contracts import (
@@ -1404,6 +1405,20 @@ def run_bracketed_batch(
     return BracketedRun(outcome, detail, wall_seconds, drift, reason)
 
 
+def recheck_world_environment(
+    check: Callable[[str], float] | None, outcome: ProviderOutcome, reason: str,
+) -> tuple[ProviderOutcome, str]:
+    """BL-206 AP-B6: the Verify call after the provider exits. A refusal (either
+    code) is EXECUTION_ERROR, so the batch is BLOCKED and has no PASS."""
+    if check is None:
+        return outcome, reason
+    try:
+        check("after")
+    except ContractError as error:
+        return ProviderOutcome.EXECUTION_ERROR, "; ".join(item for item in (reason, str(error)) if item)
+    return outcome, reason
+
+
 def block_on_state_drift(
     outcome: ProviderOutcome, detail: str, state_drift: tuple[str, ...]
 ) -> tuple[ProviderOutcome, str]:
@@ -2519,6 +2534,7 @@ def execute_plan_batch(
     provider_timeout_override: TimeoutDecision | None = None,
     started_utc: str = "",
     source_note: str = "",
+    world_environment: Callable[[str], float] | None = None,
 ) -> ExecutionReceipt:
     """Execute one authorized batch and invalidate it on any source mutation.
 
@@ -2543,6 +2559,13 @@ def execute_plan_batch(
     override) and a timeout is EXECUTION_ERROR with its reason; the complete
     provider output is written to `receipt_output` (default: `timing_output`)
     as `<receipt>.output.txt`; the measured phases are carried by the receipt.
+
+    `world_environment` (BL-206 AP-B6) is the batch's Verify check
+    (`world_environment.world_environment_check`), which the CLI has already run
+    once before the batch. Here it runs again after the provider exits, inside
+    `probe_after`; a refusal makes the outcome EXECUTION_ERROR with the refusal
+    code in the reason, so the batch has no PASS. None runs no check: only a
+    direct caller that runs no real provider passes None.
     """
     if executed_tool_identity(lane_root) != (plan.tool_revision, plan.export_content_identity):
         raise ContractError("EXECUTED_EXPORT_MISMATCH: execution is not bound to this plan")
@@ -2659,6 +2682,7 @@ def execute_plan_batch(
                     reason,
                     probe_error or "development identity changed during provider execution",
                 ) if item)
+            outcome, reason = recheck_world_environment(world_environment, outcome, reason)
         outcome, reason = block_on_state_drift(outcome, reason, state_drift)
         receipt = assemble_receipt(
         catalog=catalog,
@@ -2923,6 +2947,17 @@ def _cli(argv: Sequence[str] | None = None) -> int:
         from . import planner as _planner
         notes = (*notes, *_planner.world_dependency_notes_isolated(
             lambda: _planner.world_dependency_plan_notes(plan)))
+        # BL-206 AP-B6 (F206-15): the candidate's Verify accepts the world
+        # environments this batch executes, before anything of the batch starts
+        # -- the world interpreter's version probe included. A refusal has no
+        # receipt; the provider never started.
+        # An unknown batch is refused by `execute_plan_batch` before anything runs.
+        planned = next((item for item in plan.batches if item.id == arguments.batch), None)
+        world_environment = None if planned is None else world_environment_check(
+            planned.provider, lane_root, canonical_python, arguments.powershell.resolve(),
+        )
+        if world_environment is not None:
+            world_environment("before")
         # BL-147 AP-1b. The executor always runs in the root world (checked
         # above); a world batch's provider runs its world's measured interpreter.
         actual_context = world_batch_context(
@@ -2944,6 +2979,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             started_utc=started_utc,
             source_note=source_note,
             provider_timeout_override=decided,
+            world_environment=world_environment,
         )
         _publish_receipt(output, receipt, plan, lane_root, catalog=catalog)
         # BL-182 R3: what this T1/T2 plan's catalog does not require, and why.

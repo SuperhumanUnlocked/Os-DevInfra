@@ -304,6 +304,8 @@ class TestProductionBundleCLI:
             (location / "uv.lock").write_text("package=[]\nversion=1\n", encoding="utf-8")
         # Model the canonical executor process without changing the test runner's venv.
         monkeypatch.setattr(sys, "executable", str(canonical))
+        from tests.process_support import accept_world_environment
+        accept_world_environment(monkeypatch)
         catalog = production_catalog(root)
         plan = plan_integration(
             changeset(catalog), catalog, CANDIDATE, policy=policy

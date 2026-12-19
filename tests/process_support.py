@@ -48,6 +48,23 @@ def seed_product(root):
     oracle = root / "os_organism/E3/devtools/tests/test_provenance.py"
     oracle.parent.mkdir(parents=True, exist_ok=True)
     oracle.write_bytes((TOOL_ROOT / "tests/devtools/test_provenance.py").read_bytes())
+    verify = root / "tools/Invoke-EnvironmentProvision.ps1"
+    verify.parent.mkdir(parents=True, exist_ok=True)
+    verify.write_bytes(CONFORMING_VERIFY.encode("utf-8"))
+
+
+#: The synthetic candidate's Verify (BL-206 AP-B6): the contract's conforming
+#: answer for the worlds asked, no environment checked. A gate asks it before and
+#: after each Python batch; a fixture candidate has no provisioned worlds.
+CONFORMING_VERIFY = """# Synthetic product candidate: the Verify contract's conforming answer, nothing checked.
+param([string]$RepoRoot, [string]$Action, [string]$Worlds)
+foreach ($world in @('Root', 'Device', 'Assessment') | Where-Object { $_ -in ($Worlds -split ',') }) {
+    "WORLD=$world RESULT=PASS ROOT=$RepoRoot PYTHON=- PIN=- LOCK=- INSTALLED=- REASON=$Action passed"
+}
+'RESULT=PASS'
+'EXIT_CODE=0'
+exit 0
+"""
 
 
 
@@ -58,6 +75,24 @@ def hook_source(name):
 def copy_product_hook(name, destination):
     raw = hook_source(name).read_bytes()
     Path(destination).write_bytes(raw)
+
+
+def accept_world_environment(monkeypatch):
+    """Stand in for the candidate's Verify in a test whose candidate is no real lane.
+
+    The gate CLIs ask `tools/Invoke-EnvironmentProvision.ps1 -Action Verify`
+    before and after every Python batch (BL-206 AP-B6); a synthetic candidate has
+    neither the script nor provisioned worlds. Every call passes. Returns the
+    `(moment, worlds)` of each call, so a test can still see that it was asked.
+    """
+    from os_devinfra.quality import world_environment
+    calls = []
+
+    def verify(check, moment):
+        calls.append((moment, check.worlds))
+        return 0.0
+    monkeypatch.setattr(world_environment, "verify_world_environment", verify)
+    return calls
 
 
 def install_fixture_interpreters(product_root):

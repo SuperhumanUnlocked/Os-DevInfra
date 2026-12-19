@@ -70,6 +70,7 @@ from .execution import (
     provider_timeout,
     receipt_blocks,
     record_timing,
+    recheck_world_environment,
     require_world_coverage,
     run_bounded,
     node_addressed_batch,
@@ -130,6 +131,7 @@ from .temp_root import (
     pinned_temp_root,
     resolve_temp_root,
 )
+from .world_environment import world_environment_check
 from .worlds import WORLD_PROVIDERS, DependencyDeltas, production_dependency_deltas
 
 #: The per-batch basetemp root `T3_TEMP_ROOT` (`member_coverage`), one of
@@ -765,6 +767,7 @@ def execute_integration_batch(
     receipt_output: Path | None = None,
     provider_timeout_override: TimeoutDecision | None = None,
     started_utc: str = "",
+    world_environment=None,
 ) -> ExecutionReceipt:
     """Execute one T3 batch and invalidate it on any candidate mutation.
 
@@ -783,6 +786,11 @@ def execute_integration_batch(
     `run_id` is the controller run the batch belongs to, bound for the call
     (`temp_root.binds_t3_run`): the basetemp and node trace are that run's own,
     and a call without one is refused before anything is written (BL-206 AP-A3).
+
+    `world_environment` (BL-206 AP-B6) is the batch's Verify check, already run
+    once by the CLI before the batch; it runs again in `probe_after`, and a
+    refusal is EXECUTION_ERROR (`execution.recheck_world_environment`). None runs
+    no check: only a direct caller that runs no real provider passes None.
     """
     phases = PhaseClock()
     with phases.phase("validate"):
@@ -893,6 +901,7 @@ def execute_integration_batch(
                 reason = "; ".join(item for item in (
                     reason, probe_error or "prepared candidate changed during provider execution",
                 ) if item)
+            outcome, reason = recheck_world_environment(world_environment, outcome, reason)
         outcome, reason = block_on_state_drift(outcome, reason, state_drift)
         receipt = assemble_receipt(
         catalog=catalog,
@@ -1338,6 +1347,18 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             if packaged:
                 print(packaged_powershell_warning(run_id, executed.id, packaged), file=sys.stderr)
 
+            # BL-206 AP-B6 (F206-15): the candidate's Verify accepts the world
+            # environments this batch executes before any claim, temp path or
+            # provider of the batch exists. The environment is the canonical
+            # interpreter's own root, not the merge worktree, which has no venv:
+            # every interpreter the batch runs is derived from that root.
+            world_environment = world_environment_check(
+                executed.provider, root, Path(sys.executable).resolve(),
+                arguments.powershell.resolve(),
+            )
+            if world_environment is not None:
+                world_environment("before")
+
             def locked_run() -> str:
                 _require_locked_plan(root, plan, live_candidate, policy, run_id)
                 return run_id
@@ -1371,6 +1392,7 @@ def _cli(argv: Sequence[str] | None = None) -> int:
                     receipt_output=arguments.output,
                     started_utc=started_utc,
                     provider_timeout_override=decided,
+                    world_environment=world_environment,
                 )
                 _publish_receipt(arguments.output, receipt, plan, root, catalog=catalog)
                 retire_t3_basetemp(plan, receipt)

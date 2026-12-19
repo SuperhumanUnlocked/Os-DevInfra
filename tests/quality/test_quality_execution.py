@@ -4,6 +4,7 @@ from __future__ import annotations
 from tests.catalog_fixture import fixture_catalog
 
 from tests.catalog_support import offline_catalog
+from tests.process_support import accept_world_environment
 from tests.product_reference import reference
 
 import io
@@ -655,6 +656,7 @@ class TestResultBlock:
         )
         # BL-182: the CLI builds the candidate's catalog; this lane is not a product.
         monkeypatch.setattr(execution_module, "candidate_catalog", lambda context, *_candidate: offline_catalog(context))
+        accept_world_environment(monkeypatch)  # a synthetic lane has no Verify
         code = execution_module._cli(self.cli_arguments(tmp_path, plan_path, output))
         fields = self.block(capsys.readouterr())
         assert code == 1
@@ -757,6 +759,7 @@ def test_t3_only_notes_leave_plan_receipt_inputs_and_exit_unchanged(catalog, tmp
     for name, (inventory, notes) in variants.items():
         monkeypatch.setattr(execution_module, "candidate_inventory", inventory)
         monkeypatch.setattr(planner_module, "t3_evidence_notes", notes)
+        accept_world_environment(monkeypatch)  # a synthetic lane has no Verify
         code = execution_module._cli(TestResultBlock().cli_arguments(tmp_path, plan_path, tmp_path / "r.json"))
         runs[name] = (code, [line for line in capsys.readouterr().err.splitlines() if "T3-only" in line])
     assert runs["real"][1] and all(line.startswith("[NOTE] T3-only ") for line in runs["real"][1])
@@ -810,6 +813,7 @@ def test_the_ac16_note_leaves_other_notes_plan_receipt_inputs_and_exit_unchanged
     runs = {}
     for name, notes in variants.items():
         monkeypatch.setattr(planner_module, "world_dependency_plan_notes", notes)
+        accept_world_environment(monkeypatch)  # a synthetic lane has no Verify
         code = execution_module._cli(TestResultBlock().cli_arguments(tmp_path, plan_path, tmp_path / "r.json"))
         lines = [line for line in capsys.readouterr().err.splitlines() if line.startswith("[NOTE] ")]
         ac16 = [line for line in lines if "AC16" in line or line.startswith("[NOTE] assessment dependency")]
@@ -1644,6 +1648,7 @@ class TestTimeoutBlocks:
         monkeypatch.setattr(execution_module, "execute_plan_batch", lambda **kwargs: errored)
         # BL-182: the CLI builds the candidate's catalog; this lane is not a product.
         monkeypatch.setattr(execution_module, "candidate_catalog", lambda context, *_candidate: offline_catalog(context))
+        accept_world_environment(monkeypatch)  # a synthetic lane has no Verify
         code = execution_module._cli(TestResultBlock().cli_arguments(tmp_path, plan_path, output))
         captured = capsys.readouterr()
         fields = TestResultBlock().block(captured)
