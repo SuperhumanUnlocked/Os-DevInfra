@@ -49,19 +49,23 @@ REAL_VERIFY = world_environment.verify_world_environment
 POWERSHELL = shutil.which("pwsh")
 pytestmark = pytest.mark.skipif(POWERSHELL is None, reason="no PowerShell 7 on PATH")
 
-ROOT_PASS = ("WORLD=Root RESULT=PASS ROOT=D:\\lane PYTHON=D:\\lane\\.venv\\Scripts\\python.exe "
-             "PIN=3.14.10 LOCK=sha256:00 INSTALLED=conforms REASON=Verify passed")
-ROOT_DRIFT = ("WORLD=Root RESULT=BLOCKED ROOT=D:\\lane PYTHON=D:\\lane\\.venv\\Scripts\\python.exe "
-              "PIN=3.14.10 LOCK=sha256:00 INSTALLED=violates REASON=observer: environment violates: "
-              "1 mismatched: cloudpickle expected 3.1.3, installed 3.1.2")
-ASSESSMENT_PASS = ROOT_PASS.replace("WORLD=Root", "WORLD=Assessment")
-ASSESSMENT_DRIFT = ROOT_DRIFT.replace("WORLD=Root", "WORLD=Assessment")
+#: Verify's complete world lines, as the real script prints them (`<ROOT>` is the
+#: `-RepoRoot` asked about; the stand-in fills it in, `at()` does for the parser).
+LOCK = "sha256:" + "fe" * 32
+ROOT_PYTHON = "PYTHON=<ROOT>\\.venv\\Scripts\\python.exe"
+ASSESSMENT_PYTHON = "PYTHON=<ROOT>\\os_organism\\E3\\assessment\\.venv\\Scripts\\python.exe"
+ROOT_PASS = f"WORLD=Root RESULT=PASS ROOT=<ROOT> {ROOT_PYTHON} PIN=3.14.10 LOCK={LOCK} INSTALLED=conforms REASON=Verify passed"
+ROOT_DRIFT = (f"WORLD=Root RESULT=BLOCKED ROOT=<ROOT> {ROOT_PYTHON} PIN=3.14.10 LOCK={LOCK} INSTALLED=violates "
+              "REASON=observer: environment violates: 1 mismatched: cloudpickle expected 3.1.3, installed 3.1.2")
+ASSESSMENT_PASS = ROOT_PASS.replace("WORLD=Root", "WORLD=Assessment").replace(ROOT_PYTHON, ASSESSMENT_PYTHON)
+ASSESSMENT_DRIFT = ROOT_DRIFT.replace("WORLD=Root", "WORLD=Assessment").replace(ROOT_PYTHON, ASSESSMENT_PYTHON)
 PASSED = (0, ROOT_PASS, "RESULT=PASS", "EXIT_CODE=0")
 DRIFTED = (2, ROOT_DRIFT, "RESULT=BLOCKED", "EXIT_CODE=2")
 
 #: The stand-in Verify: records each call (`-RepoRoot`, `-Action`, `-Worlds`,
 #: TEMP, PID), then answers `answer-<n>.txt` (else `answer.txt`): first line the
 #: exit code, or `hang` to start a child that never ends and wait for it.
+#: `<ROOT>` in an answer line becomes the `-RepoRoot` it was given.
 STAND_IN = r"""param([string]$RepoRoot, [string]$Action, [string]$Worlds)
 $dir = '{dir}'
 $n = @(Get-ChildItem -LiteralPath $dir -Filter 'call-*.txt').Count + 1
@@ -74,7 +78,7 @@ if ($lines[0] -eq 'hang') {{
     [IO.File]::WriteAllText((Join-Path $dir 'child.pid'), "$($child.Id)")
     $child.WaitForExit()
 }}
-foreach ($line in $lines | Select-Object -Skip 1) {{ [Console]::Out.WriteLine($line) }}
+foreach ($line in $lines | Select-Object -Skip 1) {{ [Console]::Out.WriteLine($line.Replace('<ROOT>', $RepoRoot)) }}
 exit [int]$lines[0]
 """
 
@@ -117,6 +121,10 @@ BOTH = WorldEnvironmentCheck(Path(r"D:\lane"), Path(r"D:\lane"), ("root", "asses
 NOISE = "WARNING: free text a profile or module might print; RESULT is not at the line start"
 
 
+def at(root, *lines):
+    return tuple(line.replace("<ROOT>", str(root)) for line in lines)
+
+
 @pytest.mark.parametrize(("lines", "returncode", "code", "text"), [
     pytest.param((NOISE, ROOT_PASS, NOISE, ASSESSMENT_PASS, "RESULT=PASS", "EXIT_CODE=0"), 0, None, "",
                  id="conforming, other lines ignored"),
@@ -138,10 +146,19 @@ NOISE = "WARNING: free text a profile or module might print; RESULT is not at th
                  WORLD_ENV_CHECK_UNAVAILABLE, "not in the guaranteed form", id="malformed world line"),
     pytest.param((ROOT_PASS, ASSESSMENT_DRIFT, "RESULT=PASS", "EXIT_CODE=0"), 0,
                  WORLD_ENV_CHECK_UNAVAILABLE, "inconsistent", id="PASS beside a blocked world"),
+    pytest.param((ROOT_PASS.replace("PIN=3.14.10", "PIN=-"), ASSESSMENT_PASS, "RESULT=PASS", "EXIT_CODE=0"), 0,
+                 WORLD_ENV_CHECK_UNAVAILABLE, "without positive evidence (PIN=-)", id="PASS without a pin"),
+    pytest.param((ROOT_PASS.replace(LOCK, "-"), ASSESSMENT_PASS, "RESULT=PASS", "EXIT_CODE=0"), 0,
+                 WORLD_ENV_CHECK_UNAVAILABLE, "without positive evidence (LOCK=-)", id="PASS without a lock"),
+    pytest.param((ROOT_PASS, ASSESSMENT_PASS.replace(LOCK, "sha256:00"), "RESULT=PASS", "EXIT_CODE=0"), 0,
+                 WORLD_ENV_CHECK_UNAVAILABLE, "without complete PIN, LOCK", id="a lock digest cut short"),
+    pytest.param((ROOT_DRIFT.replace("ROOT=<ROOT>", "ROOT=D:\\other"), ASSESSMENT_PASS, "RESULT=BLOCKED",
+                  "EXIT_CODE=2"), 2, WORLD_ENV_CHECK_UNAVAILABLE, "not the root asked about",
+                 id="BLOCKED for another root is no verdict"),
 ])
 def test_only_the_guaranteed_lines_decide_and_every_unreadable_answer_is_unavailable(
         lines, returncode, code, text):
-    output = "\r\n".join(lines) + "\r\n"
+    output = "\r\n".join(at(BOTH.environment_root, *lines)) + "\r\n"
     if code is None:
         judge_verify_output(output, returncode, BOTH, "before")
         return
@@ -164,6 +181,67 @@ def test_verify_checks_the_root_every_executed_interpreter_is_derived_from(tmp_p
 
 
 # --- a real PowerShell call ---------------------------------------------------
+
+#: The defects of a PASS line PM2 named (B6b-01): each proves no world.
+INCOMPLETE_PASS = [
+    pytest.param("WORLD=Root RESULT=PASS ROOT=<ROOT>", "truncated world line", id="truncated after ROOT="),
+    pytest.param(ROOT_PASS.replace("ROOT=<ROOT> ", "ROOT=<ROOT>-other "), "not the root asked about",
+                 id="another root"),
+    pytest.param(ROOT_PASS.replace(ROOT_PYTHON, "PYTHON=C:\\Python314\\python.exe"), "not the executed",
+                 id="another Python"),
+    pytest.param(ROOT_PASS.replace("INSTALLED=conforms", "INSTALLED=violates"), "(INSTALLED=violates)",
+                 id="INSTALLED=violates"),
+    pytest.param(ROOT_PASS.replace("INSTALLED=conforms", "INSTALLED=-"), "(INSTALLED=-)", id="INSTALLED=-"),
+]
+
+
+@pytest.mark.parametrize("moment", ["before", "after"])
+@pytest.mark.parametrize(("line", "text"), INCOMPLETE_PASS)
+def test_a_pass_line_without_complete_matching_evidence_is_unavailable(tmp_path, moment, line, text):
+    stand_in = StandIn(tmp_path / "candidate", tmp_path / "answers")
+    stand_in.answer(0, line, "RESULT=PASS", "EXIT_CODE=0")
+    check = world_environment_check("pytest", stand_in.candidate,
+                                    tmp_path / "anchor" / ".venv" / "Scripts" / "python.exe", Path(POWERSHELL))
+    with pytest.raises(ContractError) as refused:
+        check(moment)
+    assert str(refused.value).startswith(f"{WORLD_ENV_CHECK_UNAVAILABLE}: {moment} the batch: ")
+    assert text in str(refused.value)
+
+
+@pytest.mark.parametrize("moment", ["before", "after"])
+def test_a_complete_matching_pass_line_admits_the_world(tmp_path, moment):
+    stand_in = StandIn(tmp_path / "candidate", tmp_path / "answers")
+    stand_in.answer(0, ROOT_PASS, "RESULT=PASS", "EXIT_CODE=0")
+    world_environment_check("pytest", stand_in.candidate,
+                            tmp_path / "anchor" / ".venv" / "Scripts" / "python.exe", Path(POWERSHELL))(moment)
+
+
+def _fail_mkdtemp(*_args, **_kwargs):
+    raise PermissionError(13, "Access is denied")
+
+
+def _fail_stdout_read(original):
+    def read_bytes(self):
+        if self.name == "stdout":
+            raise PermissionError(13, "Access is denied", str(self))
+        return original(self)
+    return read_bytes
+
+
+@pytest.mark.parametrize(("patch", "text"), [
+    pytest.param(lambda mp: mp.setattr(world_environment.tempfile, "mkdtemp", _fail_mkdtemp),
+                 "no private temporary directory for Verify", id="temp creation"),
+    pytest.param(lambda mp: mp.setattr(Path, "read_bytes", _fail_stdout_read(Path.read_bytes)),
+                 "Verify's output could not be read", id="reading the output"),
+])
+def test_an_os_error_around_the_call_is_unavailable(tmp_path, monkeypatch, patch, text):
+    stand_in = StandIn(tmp_path / "candidate", tmp_path / "answers")
+    stand_in.answer(0, ROOT_PASS, "RESULT=PASS", "EXIT_CODE=0")
+    check = world_environment_check("pytest", stand_in.candidate,
+                                    tmp_path / "anchor" / ".venv" / "Scripts" / "python.exe", Path(POWERSHELL))
+    patch(monkeypatch)
+    with pytest.raises(ContractError, match=f"^{WORLD_ENV_CHECK_UNAVAILABLE}: before the batch: {text}"):
+        check("before")
 
 def test_the_call_names_the_worlds_and_keeps_verifys_temp_outside_lane_and_bracket(tmp_path):
     stand_in = StandIn(tmp_path / "candidate", tmp_path / "answers")

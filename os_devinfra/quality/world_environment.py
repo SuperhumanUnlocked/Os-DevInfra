@@ -21,10 +21,18 @@ Refusals, both fail-closed:
   incomplete, inconsistent or not in the guaranteed form.
 
 The parser reads only the lines Verify guarantees (its FACT_SHEET, "Output and
-exit codes"): `WORLD=<world> RESULT=<PASS|BLOCKED> ROOT=...`, then
+exit codes"): `WORLD=<world> RESULT=<PASS|BLOCKED> ROOT=<root> PYTHON=<python>
+PIN=<pin> LOCK=sha256:<hex> INSTALLED=<verdict> REASON=<text>`, then
 `RESULT=<PASS|BLOCKED>` and `EXIT_CODE=<n>` as the last two of them, or
 `REFUSED: <reason>`. Every other line is ignored, and `REASON` text is only
 quoted, never interpreted.
+
+A world is admitted only on complete positive evidence (`judge_world_line`):
+the line is complete, names the root Verify was asked about and the interpreter
+the batch executes in that world, and, for PASS, carries the pin it checked, the
+lock digest and `INSTALLED=conforms`. A line that lacks any of this is
+`WORLD_ENV_CHECK_UNAVAILABLE`; only a complete line on which Verify itself says
+BLOCKED is `WORLD_ENV_UNSYNCED`.
 """
 
 from __future__ import annotations
@@ -40,7 +48,13 @@ from pathlib import Path
 
 from .identity import ContractError
 from .member_coverage import PYTEST_FAMILY_PROVIDERS
-from .worlds import _VENV_INTERPRETERS, ROOT_WORLD, WORLD_PROVIDERS, WORLD_ROOTS
+from .worlds import (
+    _VENV_INTERPRETERS,
+    ROOT_WORLD,
+    WORLD_PROVIDERS,
+    WORLD_ROOTS,
+    world_interpreter,
+)
 
 WORLD_ENV_UNSYNCED = "WORLD_ENV_UNSYNCED"
 WORLD_ENV_CHECK_UNAVAILABLE = "WORLD_ENV_CHECK_UNAVAILABLE"
@@ -53,7 +67,14 @@ VERIFY_WORLD_ORDER: tuple[str, ...] = ("Root", "Device", "Assessment")
 #: The bound of one Verify call. Measured at 1.2-1.4 s per world on a lane.
 VERIFY_TIMEOUT_SECONDS = 120.0
 
-_WORLD_LINE = re.compile(r"WORLD=(?P<world>\S+) RESULT=(?P<result>\S+) ROOT=")
+_WORLD_HEAD = re.compile(r"WORLD=(?P<world>\S+) RESULT=(?P<result>\S+) ROOT=(?P<rest>.*)\Z")
+#: What follows `PYTHON=<python> ` on a complete world line. ROOT and PYTHON may
+#: hold spaces, so they are compared as the expected paths, never split on.
+_WORLD_TAIL = re.compile(
+    r"PIN=(?P<pin>\S+) LOCK=(?P<lock>sha256:[0-9a-f]{64}|-) INSTALLED=(?P<installed>\S+) REASON=(?P<reason>.+)\Z"
+)
+#: The observer's verdict for an installed set that matches its lock.
+CONFORMS = "conforms"
 _GUARANTEED = ("WORLD=", "RESULT=", "EXIT_CODE=", "REFUSED:")
 
 
@@ -86,6 +107,8 @@ class WorldEnvironmentCheck:
     worlds: tuple[str, ...]
     powershell: Path
     timeout_seconds: float = VERIFY_TIMEOUT_SECONDS
+    #: The root interpreter the batch executes; None derives the root `.venv`'s.
+    root_interpreter: Path | None = None
 
     def __call__(self, moment: str) -> float:
         """Run Verify; return its wall seconds, or raise the refusal."""
@@ -108,7 +131,19 @@ def world_environment_check(
         worlds=worlds,
         powershell=Path(powershell),
         timeout_seconds=VERIFY_TIMEOUT_SECONDS,
+        root_interpreter=Path(canonical_python),
     )
+
+
+def executed_interpreter(check: WorldEnvironmentCheck, world: str) -> Path:
+    """The interpreter a batch executes in `world`: the root one, or the world's
+    `.venv` beside it (`worlds.world_interpreter`, as `measure_world_identity`)."""
+    root = check.root_interpreter or Path(check.environment_root, *_VENV_INTERPRETERS[0])
+    return root if world == ROOT_WORLD else world_interpreter(root, world)
+
+
+def _same_path(text: str, path: Path) -> bool:
+    return os.path.normcase(os.path.normpath(text)) == os.path.normcase(os.path.normpath(str(path)))
 
 
 def _unavailable(moment: str, detail: str) -> ContractError:
@@ -154,13 +189,19 @@ def verify_world_environment(check: WorldEnvironmentCheck, moment: str) -> float
         raise _unavailable(moment, f"the candidate has no Verify script: {script}")
     if not Path(check.powershell).is_file():
         raise _unavailable(moment, f"PowerShell is missing: {check.powershell}")
-    work = Path(tempfile.mkdtemp(prefix="os-devinfra-world-env-"))
     started = time.monotonic()
+    try:
+        work = Path(tempfile.mkdtemp(prefix="os-devinfra-world-env-"))
+    except OSError as error:
+        raise _unavailable(moment, f"no private temporary directory for Verify: {error}") from error
     try:
         # Verify's own temporary directory (`[IO.Path]::GetTempPath()`) lands in
         # this private one: outside the lane and outside the batch state bracket.
         temp = work / "temp"
-        temp.mkdir()
+        try:
+            temp.mkdir()
+        except OSError as error:
+            raise _unavailable(moment, f"no private temporary directory for Verify: {error}") from error
         environment = dict(os.environ, TEMP=str(temp), TMP=str(temp))
         out_path, err_path = work / "stdout", work / "stderr"
         try:
@@ -184,7 +225,10 @@ def verify_world_environment(check: WorldEnvironmentCheck, moment: str) -> float
             ) from None
         finally:
             tree.close()
-        text = out_path.read_bytes().decode("utf-8", errors="replace")
+        try:
+            text = out_path.read_bytes().decode("utf-8", errors="replace")
+        except OSError as error:
+            raise _unavailable(moment, f"Verify's output could not be read: {error}") from error
     finally:
         shutil.rmtree(work, ignore_errors=True)
     judge_verify_output(text, returncode, check, moment)
@@ -215,16 +259,17 @@ def judge_verify_output(
     for line in contract:
         if not line.startswith("WORLD="):
             continue
-        match = _WORLD_LINE.match(line)
+        match = _WORLD_HEAD.match(line)
         if match is None or match["result"] not in ("PASS", "BLOCKED"):
             raise _unavailable(moment, f"{where} gave a world line that is not in the guaranteed form")
-        reason = line.split(" REASON=", 1)[1] if " REASON=" in line else "-"
-        rows.append((match["world"], match["result"], reason))
-    wanted = [VERIFY_WORLD_NAMES[world] for world in check.worlds]
+        rows.append((match["world"], match["result"], match["rest"]))
+    wanted = {VERIFY_WORLD_NAMES[world]: world for world in check.worlds}
     expected = [name for name in VERIFY_WORLD_ORDER if name in wanted]
-    if [world for world, _result, _reason in rows] != expected:
+    if [world for world, _result, _rest in rows] != expected:
         raise _unavailable(moment, f"{where} reported worlds "
-                                   f"{[world for world, _result, _reason in rows]}, not {expected}")
+                                   f"{[world for world, _result, _rest in rows]}, not {expected}")
+    rows = [(world, result, judge_world_line(world, result, rest, wanted[world], check, moment))
+            for world, result, rest in rows]
     blocked = [(world, reason) for world, result, reason in rows if result == "BLOCKED"]
     if (summary == "PASS") != (not blocked) or (code == "0") != (not blocked):
         raise _unavailable(moment, f"{where} is inconsistent: RESULT={summary} EXIT_CODE={code} "
@@ -232,3 +277,43 @@ def judge_verify_output(
     if blocked:
         raise ContractError(f"{WORLD_ENV_UNSYNCED}: {moment} the batch: {where}: " + "; ".join(
             f"{world} BLOCKED: {reason}" for world, reason in blocked))
+
+
+def judge_world_line(
+    name: str, result: str, rest: str, world: str, check: WorldEnvironmentCheck, moment: str,
+) -> str:
+    """One world line's evidence after `ROOT=`; returns its REASON.
+
+    Per field: ROOT must be the root Verify was asked about and PYTHON the
+    interpreter the batch executes in that world (compared as paths, case-
+    insensitively); PIN, LOCK, INSTALLED and REASON must all be present. A PASS
+    must also carry a real pin and lock digest (`-` is Verify's "not read") and
+    `INSTALLED=conforms`. Any shortfall is UNAVAILABLE: the line does not prove
+    the world. A complete BLOCKED line is Verify's own verdict and is returned
+    for the UNSYNCED refusal.
+    """
+    where = f"Verify -RepoRoot {check.environment_root}: {name}"
+    python = executed_interpreter(check, world)
+    root_text, separator, after_root = rest.partition(" PYTHON=")
+    if not separator:
+        raise _unavailable(moment, f"{where} gave a truncated world line (nothing after ROOT=)")
+    if not _same_path(root_text, check.environment_root):
+        raise _unavailable(moment, f"{where} reported ROOT={root_text}, not the root asked about")
+    python_text, separator, tail = after_root.partition(" PIN=")
+    if not separator:
+        raise _unavailable(moment, f"{where} gave a truncated world line (nothing after PYTHON=)")
+    if not _same_path(python_text, python):
+        raise _unavailable(moment, f"{where} reported PYTHON={python_text}, not the executed {python}")
+    fields = _WORLD_TAIL.match("PIN=" + tail)
+    if fields is None:
+        raise _unavailable(moment, f"{where} gave a world line without complete PIN, LOCK, INSTALLED "
+                                   "and REASON fields")
+    if result == "PASS":
+        missing = [f"{key.upper()}={fields[key]}" for key, bad in (
+            ("pin", fields["pin"] == "-"), ("lock", fields["lock"] == "-"),
+            ("installed", fields["installed"] != CONFORMS), ("reason", fields["reason"] == "-"),
+        ) if bad]
+        if missing:
+            raise _unavailable(moment, f"{where} is inconsistent: RESULT=PASS without positive evidence ("
+                               + ", ".join(missing) + ")")
+    return fields["reason"]

@@ -53,13 +53,19 @@ def seed_product(root):
     verify.write_bytes(CONFORMING_VERIFY.encode("utf-8"))
 
 
-#: The synthetic candidate's Verify (BL-206 AP-B6): the contract's conforming
-#: answer for the worlds asked, no environment checked. A gate asks it before and
-#: after each Python batch; a fixture candidate has no provisioned worlds.
+#: The synthetic candidate's Verify (BL-206 AP-B6): the contract's complete
+#: conforming answer for the worlds a gate asks about (Root, Assessment), with
+#: every field Verify reports -- the asked root, the world interpreter laid out
+#: from it, a pin, a lock digest, INSTALLED=conforms -- and no environment
+#: checked. A gate asks it before and after each Python batch; a fixture
+#: candidate has no provisioned worlds.
 CONFORMING_VERIFY = """# Synthetic product candidate: the Verify contract's conforming answer, nothing checked.
 param([string]$RepoRoot, [string]$Action, [string]$Worlds)
-foreach ($world in @('Root', 'Device', 'Assessment') | Where-Object { $_ -in ($Worlds -split ',') }) {
-    "WORLD=$world RESULT=PASS ROOT=$RepoRoot PYTHON=- PIN=- LOCK=- INSTALLED=- REASON=$Action passed"
+$layout = [ordered]@{ Root = ''; Assessment = 'os_organism\\E3\\assessment' }
+foreach ($world in @($layout.Keys) | Where-Object { $_ -in ($Worlds -split ',') }) {
+    $dir = if ($layout[$world]) { Join-Path $RepoRoot $layout[$world] } else { $RepoRoot }
+    $python = Join-Path $dir '.venv\\Scripts\\python.exe'
+    "WORLD=$world RESULT=PASS ROOT=$RepoRoot PYTHON=$python PIN=3.14.10 LOCK=sha256:$('0' * 64) INSTALLED=conforms REASON=$Action passed"
 }
 'RESULT=PASS'
 'EXIT_CODE=0'
