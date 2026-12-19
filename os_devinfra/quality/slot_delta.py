@@ -59,12 +59,45 @@ def resolve_base(product_root, base):
     return _git(product_root, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}")
 
 
+def line_ending(data):
+    """"lf" or "crlf" when every line of `data` ends that way; None when mixed or none."""
+    crlf, lf = data.count(b"\r\n"), data.count(b"\n")
+    if lf == 0 or 0 < crlf < lf:
+        return None
+    return "crlf" if crlf else "lf"
+
+
+def lock_line_endings(product_root):
+    """World lock path -> the line ending the Product worktree holds it in.
+
+    Read-only. A lock that is absent, unreadable, without line endings or mixed
+    is not listed, so its checkout keeps the Product's own Git settings.
+    """
+    from .worlds import WORLD_DEPENDENCY_FILES
+    found = {}
+    for _pyproject, lock in sorted(WORLD_DEPENDENCY_FILES.values()):
+        try:
+            data = (Path(product_root) / lock).read_bytes()
+        except OSError:
+            continue
+        eol = line_ending(data)
+        if eol is not None:
+            found[lock] = eol
+    return found
+
+
 def materialize_base(product_root, commit, target):
     """Check `commit` out into `target`, a new repository borrowing the Product's objects.
 
-    Only reads the Product repository: `rev-parse` and `config --get`. Writes go to
-    `target` alone. The checkout uses the Product's own line-ending settings so the
-    base bytes are what a checkout in the Product would give.
+    Only reads the Product repository: `rev-parse`, `config --get` and the bytes of
+    its world locks. Writes go to `target` alone. The checkout uses the Product's
+    own line-ending settings, so the base bytes are what a checkout in the Product
+    would give, with one exception: each world lock is checked out in the line
+    ending the Product's worktree holds it in (`lock_line_endings`), because `uv`
+    writes a lock in LF whatever Git's settings and the world rule
+    (`worlds.resolve_product_world`) compares exact bytes. Only the
+    representation follows the worktree. The content is always the commit's, so a
+    lock that differs in content from the commit's is still refused by that rule.
     """
     from .identity import ContractError
     target = Path(target)
@@ -78,6 +111,11 @@ def materialize_base(product_root, commit, target):
         except ContractError:  # an unset key is `git config` exit 1
             continue
         _git(target, "config", key, value)
+    # `info/attributes` outranks the commit's `.gitattributes` and `core.autocrlf`.
+    attributes = "".join(f"/{lock} text eol={eol}\n" for lock, eol in lock_line_endings(product_root).items())
+    if attributes:
+        (target / ".git/info").mkdir(exist_ok=True)
+        (target / ".git/info/attributes").write_bytes(attributes.encode("utf-8"))
     _git(target, "-c", "advice.detachedHead=false", "checkout", "-q", "--detach", commit)
     return target
 

@@ -255,3 +255,51 @@ def test_no_report_is_exit_2_with_the_reason_and_no_json(product, tmp_path, caps
     code, document, captured = run(root, python, base, tmp_path, capsys)
     assert (code, document, captured.out) == (2, None, "")
     assert captured.err.startswith("slot_delta: no report: ") and reason in captured.err
+
+
+WORLD_LOCKS = ("uv.lock", "os_organism/E3/assessment/uv.lock")
+
+
+def hold_locks(root, autocrlf, worktree):
+    """Commit the world locks in LF under `core.autocrlf=<autocrlf>`, then hold them in the
+    worktree as `worktree`: "lf" (what `uv lock` writes), "crlf", "mixed" (one CRLF line among
+    LF ones) or "edited" (LF with an unstaged content change). Returns (commit, committed bytes)."""
+    git(root, "config", "--local", "core.autocrlf", autocrlf)
+    committed = {}
+    for lock in WORLD_LOCKS:
+        committed[lock] = (root / lock).read_bytes().replace(b"\r\n", b"\n")
+        (root / lock).write_bytes(committed[lock])
+    git(root, "add", "-A")
+    git(root, "commit", "--allow-empty", "-m", "locks in LF")
+    held = {"lf": lambda b: b, "crlf": lambda b: b.replace(b"\n", b"\r\n"),
+            "mixed": lambda b: b.replace(b"\n", b"\r\n", 1), "edited": lambda b: b + b"# unstaged\n"}[worktree]
+    for lock in WORLD_LOCKS:
+        (root / lock).write_bytes(held(committed[lock]))
+    return git(root, "rev-parse", "HEAD"), committed
+
+
+# (core.autocrlf, worktree lock, line ending the base checkout writes, the report answers)
+LOCK_LINE_ENDINGS = [
+    pytest.param("true", "lf", "lf", True, id="lf worktree, crlf checkout"),
+    pytest.param("input", "crlf", "crlf", True, id="crlf worktree, lf checkout"),
+    pytest.param("true", "mixed", "crlf", False, id="mixed worktree gets no adaptation"),
+    pytest.param("true", "edited", "lf", False, id="unstaged content change"),
+]
+
+
+@pytest.mark.parametrize("autocrlf, worktree, written, answers", LOCK_LINE_ENDINGS)
+def test_the_base_takes_the_lanes_lock_line_ending_and_only_the_commits_content(
+        product, tmp_path, capsys, autocrlf, worktree, written, answers):
+    root, python, _first = product
+    base, committed = hold_locks(root, autocrlf, worktree)
+    before = (fingerprint(root), {lock: (root / lock).read_bytes() for lock in WORLD_LOCKS})
+    tree = slot_delta.materialize_base(root, base, tmp_path / "tree")
+    for lock in WORLD_LOCKS:
+        expected = committed[lock] if written == "lf" else committed[lock].replace(b"\n", b"\r\n")
+        assert (tree / lock).read_bytes() == expected
+    code, document, captured = run(root, python, base, tmp_path, capsys)
+    if answers:
+        assert (code, document["base_commit"], captured.err) == (0, base, "")
+    else:
+        assert (code, document) == (2, None) and "canonical world lock differs" in captured.err
+    assert (fingerprint(root), {lock: (root / lock).read_bytes() for lock in WORLD_LOCKS}) == before

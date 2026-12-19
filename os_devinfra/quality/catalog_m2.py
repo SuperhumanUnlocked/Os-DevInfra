@@ -119,6 +119,12 @@ def m2_families() -> tuple[EvidenceFamily, ...]:
             "M2 confirmation requests transition deterministically through pending, execution, rejection, and expiry.",
             (
                 "os_organism/M2/flow/confirmation_hub.py",
+                # The pending-write schema step the hub's store reads. Its
+                # migration proof (`TestMigration006` in
+                # `M2/flow/tests/test_bl084_ap3_move_flow.py`) carries this
+                # Family's tag and reads the SQL by path, which no import edge
+                # shows (BL-206 F206-22).
+                "os_organism/EC/file_service/migrations/006_pending_move.sql",
             ),
             EdgeQuality.EXPLICIT,
         ),

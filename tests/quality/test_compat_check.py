@@ -20,7 +20,7 @@ from os_devinfra.quality.contracts import ExecutionContext, PrivilegeLevel
 from tests import process_support
 from tests.process_support import fixture_git_env, install_fixture_interpreters
 from tests.quality.test_cohort_mode import C1_UNIVERSE
-from tests.quality.test_slot_delta import fingerprint
+from tests.quality.test_slot_delta import LOCK_LINE_ENDINGS, fingerprint, hold_locks
 from tests.test_revisions import git, init
 
 UNKNOWN = "os_organism/config/tests/test_unknown.py"
@@ -144,6 +144,23 @@ def test_an_unknown_tag_is_incompatible_and_a_not_checked_candidate_does_not_hid
     assert compat_check.classify(ContractError("CONSUMER_COLLECTION_UNAVAILABLE: CONSUMER_COLLECTION_SOURCE_CHANGED")) == (
         "NOT_CHECKED", {"code": "CONSUMER_COLLECTION_SOURCE_CHANGED", "wrapped_by": ["CONSUMER_COLLECTION_UNAVAILABLE"],
                         "detail": "CONSUMER_COLLECTION_UNAVAILABLE: CONSUMER_COLLECTION_SOURCE_CHANGED"})
+
+
+@pytest.mark.parametrize("autocrlf, worktree, _written, answers",
+                         [case for case in LOCK_LINE_ENDINGS if case.id != "mixed worktree gets no adaptation"])
+def test_a_commit_candidate_answers_whatever_line_ending_the_lane_holds_its_locks_in(
+        lane, tmp_path, capsys, autocrlf, worktree, _written, answers):
+    root, python, _untagged_commit = lane
+    commit, _committed = hold_locks(root, autocrlf, worktree)
+    before = (fingerprint(root), _bytes(root))
+    code, document, _out = _run(tmp_path, capsys, [(f"{root} at HEAD", python)])
+    (row,) = document["candidates"]
+    assert row["identity"] == {"commit": commit}
+    if answers:
+        assert (row["verdict"], row["cause"], code) == ("COMPATIBLE", None, 0)
+    else:
+        assert (row["verdict"], row["cause"]["code"], code) == ("NOT_CHECKED", "WORLD_LOCK_MISMATCH", 2)
+    assert (fingerprint(root), _bytes(root)) == before
 
 
 def test_a_refusal_after_the_working_source_moved_is_not_checked(lane, tmp_path, monkeypatch):
