@@ -507,7 +507,7 @@ def test_baseline_rule_does_not_silently_become_the_reporter_rule():
 @pytest.mark.parametrize('proven', [True, False], ids=['tree_gone', 'tree_not_proven_gone'])
 def test_a_nonzero_taskkill_is_a_completed_kill_only_when_the_tree_is_proven_gone(
         tmp_path, monkeypatch, proven):
-    """BL-206 AP-A3 (WO-206-A3b4 MUST 9): taskkill reports non-zero (as it does
+    """BL-206 AP-A3: taskkill reports non-zero (as it does
     when part of a tree ended on its own). The timeout counts as a completed
     kill only when every process of the tree is proven gone; otherwise the
     result is UNKNOWN as before, and nothing claims the tree was ended."""
@@ -542,7 +542,7 @@ def test_a_nonzero_taskkill_is_a_completed_kill_only_when_the_tree_is_proven_gon
 
 @pytest.mark.skipif(os.name != 'nt', reason='Windows process tree helpers')
 def test_an_unknown_process_state_never_proves_a_collection_tree_gone(monkeypatch):
-    """BL-206 AP-A3 (WO-206-A3b5 MUST 5). A live child whose creation time
+    """BL-206 AP-A3. A live child whose creation time
     cannot be read keeps the tree not proven gone, and a process is judged by
     the handle already open on it -- a second lookup that fails is never taken
     for "ended"."""

@@ -638,7 +638,7 @@ def _with_root_import(consumers):
     return replace(consumers, modules=modules)
 
 
-# Each variant breaks exactly one clause of the confinement predicate (MUST 2).
+# Each variant breaks exactly one clause of the confinement predicate.
 # (paths added, extra moves, root inventory edit, catalog edit, consumer edit)
 CONFINEMENT_BREAKS = {
     "2a-world-python-version": (("os_organism/E3/assessment/.python-version",), (), None, None, None),

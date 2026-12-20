@@ -142,7 +142,7 @@ INCOMPLETE = "INCOMPLETE"
 PENDING = "PENDING"
 
 #: The file a producer creates beside its claim once its occupancy check has
-#: passed: from then on the path is durably the claim's run's (MUST 1, WO-206-A3b5).
+#: passed: from then on the path is durably the claim's run's.
 CONFIRMED_SUFFIX = ".owned"
 #: Permanent named residual (PL rulings on WO-206-A3b5 and E20): Windows ends the
 #: members of the attempt job asynchronously after the executor itself has ended
@@ -152,7 +152,7 @@ CONFIRMED_SUFFIX = ".owned"
 SETTLE_SECONDS = 2.0
 
 #: Names are matched as the file system matches them: case-insensitively on
-#: Windows (MUST 3, WO-206-A3b5).
+#: Windows.
 _NAME_FLAGS = re.IGNORECASE if os.name == "nt" else 0
 _UNSAFE = re.compile(r"[^0-9A-Za-z._-]")
 _TRACE_COMPANION = re.compile(
@@ -1171,7 +1171,7 @@ def produce(repo_root: Path, kind: str, anchor: Path, authorize: Callable[[], st
     run_id = authorize()
     claim_file = claim_path(anchor)
     created_dirs = _missing_parents(claim_file)
-    # The note comes first (MUST 1, WO-206-A3b5): whatever this producer leaves
+    # The note comes first: whatever this producer leaves
     # at the path from here on -- a claim, its private file, a confirmation --
     # some sweep finds through it. A refused producer takes back a note it wrote.
     noted = _register(common, run_id, kind, anchor, batch_id)
@@ -1182,7 +1182,7 @@ def produce(repo_root: Path, kind: str, anchor: Path, authorize: Callable[[], st
     try:
         claim, fresh, previous = _take_claim(kind, anchor, claim_file, holder, wait)
     except BaseException:
-        # MUST 2 (WO-206-A3b6): the note goes only with nothing of this producer
+        # The note goes only with nothing of this producer
         # left at the path, a claim it may have created included.
         if noted and _traces_gone(claim_file, mine, me["pid"]):
             _unregister(common, run_id, kind, anchor)
@@ -1199,7 +1199,7 @@ def produce(repo_root: Path, kind: str, anchor: Path, authorize: Callable[[], st
                         f"T3 artifact {anchor} is claimed by run {previous['run_id']}; a T3 "
                         "path is never shared between runs; nothing was produced")
                 if previous.get("kind") != kind or previous.get("batch_id") != batch_id:
-                    # MUST 3 (WO-206-A3b6): a claim gives the path to one artifact
+                    # A claim gives the path to one artifact
                     # of one batch; another artifact never produces under it.
                     raise ContractError(
                         f"T3 artifact {anchor} is claimed for {previous.get('kind')} of batch "
@@ -1337,7 +1337,7 @@ class _Sweep:
                 return
             if holder is not None and (holder.get("kind") != kind
                                        or holder.get("batch_id") != noted_batch):
-                # MUST 3 (WO-206-A3b6): the claim is the run's, but for another
+                # The claim is the run's, but for another
                 # artifact or batch than this note's: ownership is unclear.
                 why = (f"the claim is for {holder.get('kind')} of batch "
                        f"{holder.get('batch_id')!r}, not this note's {kind} of batch {noted_batch!r}")
@@ -1357,7 +1357,7 @@ class _Sweep:
                     return
                 if not _confirmed(claim_file, claim.data() if claim is not None else None):
                     # No attempt confirmed the path as the run's: what lies there is
-                    # not the run's to delete (MUST 1, WO-206-A3b5).
+                    # not the run's to delete.
                     if self._unsettled(kind, anchor, "the run never confirmed the path as its own"):
                         return
                 elif not _delete_group(kind, anchor, holder, self.outcome):
@@ -1373,7 +1373,7 @@ class _Sweep:
         finally:
             if claim is not None:
                 claim.release()
-        # MUST 2: the note goes only when the claim and everything beside it are
+        # The note goes only when the claim and everything beside it are
         # observed gone, in every branch.
         left = [path for path in (claim_file, *_claim_debris(claim_file)) if os.path.lexists(path)]
         for path in left:

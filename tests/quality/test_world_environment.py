@@ -168,7 +168,7 @@ def test_only_the_guaranteed_lines_decide_and_every_unreadable_answer_is_unavail
 
 
 def test_verify_checks_the_root_every_executed_interpreter_is_derived_from(tmp_path):
-    """MUST 2: Verify's `-RepoRoot` is the canonical interpreter's own root, and each
+    """Verify's `-RepoRoot` is the canonical interpreter's own root, and each
     world interpreter a batch runs is that root's world `.venv`, as Verify lays it out."""
     canonical = tmp_path / "anchor" / ".venv" / "Scripts" / "python.exe"
     root = environment_root(canonical)
@@ -427,7 +427,7 @@ class TestTheIntegrationGate:
                  id="the REFUSED line"),
 ])
 def test_the_products_verify_still_speaks_the_contract_the_parser_reads(tmp_path, layout, code, text):
-    """MUST 5: run on a root without worlds, the bound Product's own script reaches the
+    """Run on a root without worlds, the bound Product's own script reaches the
     world line and the REFUSED line; a format edit there turns this red."""
     from tests.product_reference import reference
 

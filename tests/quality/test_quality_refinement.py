@@ -53,7 +53,7 @@ DECLARED = {
     # BL-147 AP-4 WO-4-C: the generated consumer map is catalog data (PL R3).
     # The class stands; BL-160 F160-01 only exempts a measured tests-only diff.
     "os_organism/E3/quality/catalog_consumers.json": QUALITY_CATALOG,
-    # Bounded until BL-206 AP-B3 (PL E40): the module lives in the export now, so
+    # The module lives in the export (BL-206 AP-B3, PL E40), so
     # under the logical root it is UNKNOWN like any other non-catalog path.
     "os_organism/E3/quality/gate_timing.py": QUALITY_UNKNOWN,
 }
@@ -62,8 +62,7 @@ DECLARED = {
 #: path -> (gate, primary reasons). Every quality path here planned T2 GLOBAL
 #: before AP-4. GLOBAL means all Families plus the Full-pytest substitution.
 #: The package's `tests/` paths moved into the export (BL-206 AP-B3, PL E40): no
-#: Product Family names them, so they plan SHARED_GLOBAL_SURFACE, as they did
-#: through the retired bounded class.
+#: Product Family names them, so they plan SHARED_GLOBAL_SURFACE.
 REPLAYED = {
     "os_organism/E3/devtools/tests/test_import_boundaries.py": ("T1", ()),
     "docs/quality/CATALOG_MAP.md": ("T1", ()),

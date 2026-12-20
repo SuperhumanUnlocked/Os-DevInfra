@@ -718,7 +718,7 @@ class TestResultBlock:
 
 
 def test_t3_only_notes_leave_plan_receipt_inputs_and_exit_unchanged(catalog, tmp_path, monkeypatch, capsys):
-    """BL-206 AP-B2 MUST 6/7: the T3-only notes are print-only, so nothing else moves and no failure of them stops a batch.
+    """BL-206 AP-B2: the T3-only notes are print-only, so nothing else moves and no failure of them stops a batch.
 
     Failure mechanisms: a note routed into the batch (as the committed range's
     `source_note` is) would enter the receipt digest; a note that raises would

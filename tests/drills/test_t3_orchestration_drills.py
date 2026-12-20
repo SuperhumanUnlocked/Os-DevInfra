@@ -415,7 +415,7 @@ def _kill_tree(process: subprocess.Popen) -> None:
 def test_a_second_batch_loop_of_one_run_is_refused_until_the_holder_ends(
     standard_lane: DrillRepo, tmp_path: Path,
 ) -> None:
-    """MUST 1 and MUST 5: while `integrate start` holds the batch loop of its run
+    """While `integrate start` holds the batch loop of its run
     (its executor parked before launching anything), `integrate continue` is
     refused at once -- BLOCKED, no executor launched, the control state's bytes
     unchanged. Once the holder is killed the system has freed the lock, and the
@@ -749,7 +749,7 @@ def _start_at(repo: DrillRepo, plan_path: Path):
 def test_an_occupied_explicit_plan_path_is_refused_before_anything_is_produced(
     standard_lane: DrillRepo, occupant: str,
 ) -> None:
-    """MUST 4: no two runs share a plan, receipt or bundle path. What lies at an
+    """No two runs share a plan, receipt or bundle path. What lies at an
     explicit -EvidencePlanPath, or as a T3 file in its directory, and no sweep
     proves an earlier terminal run's, refuses the run before it produces
     anything; the occupant is left exactly as found."""
@@ -784,7 +784,7 @@ def test_an_occupied_explicit_plan_path_is_refused_before_anything_is_produced(
 def test_an_aborted_predecessor_at_the_same_plan_path_is_swept_before_the_check(
     standard_lane: DrillRepo,
 ) -> None:
-    """MUST 4/8: the sweep of earlier terminal runs runs first, so an ABORTED run
+    """The sweep of earlier terminal runs runs first, so an ABORTED run
     that used the same explicit plan path does not block the next one; the
     path is the next run's only after all of the earlier run's files are gone."""
     repo = standard_lane
@@ -814,7 +814,7 @@ def test_an_aborted_predecessor_at_the_same_plan_path_is_swept_before_the_check(
 def test_release_removes_what_the_run_owns_and_a_killed_cleanup_retries(
     standard_lane: DrillRepo,
 ) -> None:
-    """MUST 1-5: RELEASED removes exactly the run's registered groups; files that
+    """RELEASED removes exactly the run's registered groups; files that
     share a directory or name pattern with them stay; an undeletable file keeps
     the run INCOMPLETE and RELEASED; a held claim is in use; a cleanup killed
     mid-deletion leaves its obligation, and the retry completes it."""
@@ -950,7 +950,7 @@ def _produce_elevated(repo: DrillRepo, batch_id: str) -> tuple[Path, ...]:
 def test_an_aborted_run_keeps_its_diagnostics_until_the_next_t3_removes_them(
     lane: DrillRepo, route: str,
 ) -> None:
-    """MUST 8: recover lock and resume delete nothing; the terminal pass of abort
+    """Recover lock and resume delete nothing; the terminal pass of abort
     and recover abort removes nothing either -- every artifact stays for
     diagnosis, its timing irrelevant; a repeated cleanup is idempotent and never
     reopens the run; the next T3, holding the slot, removes all of it."""
@@ -1025,7 +1025,7 @@ def _execute_child(repo: DrillRepo, run_id: str, plan: Path, batch_id: str, outp
 
 
 def test_two_runs_of_one_candidate_never_share_a_path(lane: DrillRepo) -> None:
-    """MUST 1/5/6/7/9: a second run of the same candidate and plan derives paths
+    """A second run of the same candidate and plan derives paths
     disjoint from the first's. It neither waits for nor touches the first's
     files -- not while one of them cannot be deleted, not while the timing store
     is unavailable (each batch says so, by run and batch, and still passes); the

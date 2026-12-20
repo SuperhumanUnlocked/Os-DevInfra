@@ -456,7 +456,7 @@ class TestProductionBundleCLI:
     def test_assemble_reads_only_receipts_registered_to_its_run(
         self, tmp_path, monkeypatch, capsys, foreign
     ):
-        """BL-206 AP-A3 (WO-206-A3b4 MUST 5): a receipt this run's producer did
+        """BL-206 AP-A3: a receipt this run's producer did
         not register for a batch of the locked plan never enters a bundle --
         neither a byte-identical copy elsewhere nor the right file under another
         run's id."""
@@ -1129,7 +1129,7 @@ class TestT3UsesTheSharedHelpers:
 
 
 class TestRunSpecificT3Paths:
-    """BL-206 AP-A3 (WO-206-A3b3): every T3 path is one run's own."""
+    """BL-206 AP-A3: every T3 path is one run's own."""
 
     RUN_B = "run:" + "d" * 32
 
@@ -1265,7 +1265,7 @@ class TestRunSpecificT3Paths:
 
 
 class TestRunSpecificClaims:
-    """BL-206 AP-A3 (WO-206-A3b3): no producer takes a path from another run."""
+    """BL-206 AP-A3: no producer takes a path from another run."""
 
     @staticmethod
     def produce(tmp_path, anchor, run, kind=None):
@@ -1355,7 +1355,7 @@ with c.produce(Path(anchor), c.KIND_TEMP, Path(anchor), lambda: run, batch_id=ba
         "from pathlib import Path\\n"
         "from os_devinfra.quality.t3_cleanup import process_identity\\n"
         # Heavy, as a real test worker is: Windows takes milliseconds to end it
-        # (WO-206-A3b5 MUST 4 measured up to 26 ms after the executor ended).
+        # (measured: up to 26 ms after the executor ended).
         "ballast = bytearray(600 * 1024 * 1024)\\n"
         "for i in range(0, len(ballast), 4096): ballast[i] = 1\\n"
         "Path(sys.argv[2]).write_text(json.dumps(process_identity()))\\n"
@@ -1423,7 +1423,7 @@ class TestClaimHardening:
         (None, "while-producing"), ("complete", "before-marker"), ("complete", "while-producing"),
     ])
     def test_a_producer_killed_at_any_point_never_refuses_its_runs_retry(self, tmp_path, earlier, point):
-        """MUST 1, 2: death during claim creation (first four) and during the
+        """Death during claim creation (first four) and during the
         re-acquisition of a retry (last two). The claim is absent or whole, the
         retry of the same run produces, and the original holder and time stay."""
         from os_devinfra.quality import t3_cleanup
@@ -1448,7 +1448,7 @@ class TestClaimHardening:
 
     @pytest.mark.parametrize(("state", "content"), [("empty", b""), ("damaged", b'{"run_id": "run:')])
     def test_an_empty_or_damaged_claim_is_its_own_state(self, tmp_path, state, content):
-        """MUST 1: neither is read as a holder. Beside files of its group it
+        """Neither is read as a holder. Beside files of its group it
         refuses; over nothing it is replaced."""
         from os_devinfra.quality import t3_cleanup
 
@@ -1467,7 +1467,7 @@ class TestClaimHardening:
         assert json.loads(claim.read_text(encoding="utf-8"))["run_id"] == T3_RUN
 
     def test_two_runs_sharing_a_token_never_share_a_path(self, tmp_path):
-        """MUST 10: a run-token collision is refused, never taken over."""
+        """A run-token collision is refused, never taken over."""
         from os_devinfra.quality.temp_root import t3_run_token
 
         first, second = "run:" + "e" * 16 + "1" * 16, "run:" + "e" * 16 + "2" * 16
@@ -1485,10 +1485,10 @@ class TestClaimHardening:
                 pytest.fail("produced under a colliding run's claim")
 
     def test_a_surviving_worker_of_an_earlier_attempt_blocks_retry_and_cleanup(self, tmp_path):
-        """MUST 6, 10 (PL ruling, Option A): a real earlier executor that still
+        """PL ruling, Option A: a real earlier executor that still
         exists, with a detached worker writing into its basetemp, refuses the
         retry and the cleanup. Once the executor ends, its attempt job ends the
-        worker; then both go ahead. WO-206-A3b5 MUST 4: the retry starts the moment
+        worker; then both go ahead. The retry starts the moment
         the executor has ended and waits for nothing but its own settle time; the
         heavy worker is gone when it proceeds."""
         import subprocess
@@ -1531,7 +1531,7 @@ class TestClaimHardening:
 
     @pytest.mark.parametrize("found", ["absent", "empty", "damaged", "foreign"])
     def test_a_group_beside_an_unproven_claim_is_incomplete_on_every_sweep(self, tmp_path, found):
-        """MUST 3: cleanup settles a group only when it observes it gone. A
+        """Cleanup settles a group only when it observes it gone. A
         group present beside an absent, empty, damaged or foreign claim is
         INCOMPLETE with its reason, untouched, and found again."""
         from os_devinfra.quality import t3_cleanup
@@ -1562,7 +1562,7 @@ class TestClaimHardening:
     @pytest.mark.parametrize("damage", ["note", "registration"])
     def test_an_unreadable_note_or_registration_is_incomplete_on_every_sweep(
             self, tmp_path, monkeypatch, damage):
-        """MUST 3: what cannot be read is never settled; the next T3's sweep
+        """What cannot be read is never settled; the next T3's sweep
         reports it again each time."""
         from os_devinfra.quality import t3_cleanup
 
@@ -1584,7 +1584,7 @@ class TestClaimHardening:
 
     @pytest.mark.parametrize("kind", ["receipt", "temp"])
     def test_an_unexpected_type_at_a_members_path_is_kept(self, tmp_path, kind):
-        """MUST 4: only the run's own basetemp is removed recursively; a
+        """Only the run's own basetemp is removed recursively; a
         directory where a file is expected, or a file where the basetemp is
         expected, is kept and reported."""
         from os_devinfra.quality import t3_cleanup
@@ -1638,8 +1638,55 @@ class TestClaimHardening:
         assert str(older) not in outcome.removed and older.exists()
         assert not os.path.lexists(anchor) and not os.path.lexists(anchor.with_name(trace))
 
+    def test_an_attempt_job_that_cannot_be_set_up_refuses_the_attempt(self, monkeypatch):
+        """The executor's kill-on-close job is a condition of the attempt: when
+        Windows cannot create it, the attempt is refused and nothing counts as
+        contained. The API is replaced, so the test process joins no job."""
+        from os_devinfra.quality import t3_cleanup
+
+        class NoJob:
+            @staticmethod
+            def CreateJobObjectW(*_args):  # noqa: N802 - the Windows API's name
+                return 0
+
+        monkeypatch.setattr(t3_cleanup, "_CONTAINED", False)
+        monkeypatch.setattr(t3_cleanup, "_process_api", lambda: NoJob())
+        with pytest.raises(ContractError, match=r"^T3_ATTEMPT_JOB_REFUSED: .*CreateJobObject failed.*"
+                                                r"nothing was produced$"):
+            t3_cleanup.contain_attempt()
+        assert t3_cleanup._CONTAINED is False
+
+    def test_a_set_aside_of_a_receipt_not_registered_to_the_run_is_refused(self, tmp_path, capsys):
+        """The watchdog's set-aside moves only a receipt the run registered; any
+        other is refused with exit 2 and stays where it is."""
+        from os_devinfra.quality import t3_cleanup
+        from tests.test_revisions import init
+
+        repo = tmp_path / "repo"
+        init(repo)
+        receipt = tmp_path / "payload" / "receipt-batch-x.json"
+        receipt.parent.mkdir()
+        receipt.write_text("{}", encoding="utf-8")
+        code = t3_cleanup._cli(["set-aside", "--repo-root", str(repo), "--run-id", T3_RUN,
+                                "--receipt", str(receipt)])
+        out = capsys.readouterr().out
+        assert code == 2 and out.startswith("T3_SET_ASIDE_REFUSED=CleanupError: "), out
+        assert "nothing was moved" in out and "T3_SET_ASIDE=" not in out.replace("T3_SET_ASIDE_REFUSED=", "")
+        assert receipt.read_text(encoding="utf-8") == "{}"
+        assert [path.name for path in receipt.parent.iterdir()] == [receipt.name]
+
+    def test_a_cleanup_that_cannot_resolve_its_repository_reports_an_error(self, tmp_path, capsys):
+        """No Git common directory: the cleanup reaches no result, prints
+        `T3_CLEANUP_ERROR=` and exits 2; it never prints a result line."""
+        from os_devinfra.quality import t3_cleanup
+
+        code = t3_cleanup._cli(["run", "--repo-root", str(tmp_path / "absent"), "--pending"])
+        out = capsys.readouterr().out
+        assert code == 2 and out.startswith("T3_CLEANUP_ERROR=CleanupError: no Git common directory"), out
+        assert "T3_CLEANUP=" not in out
+
     def test_the_watchdog_set_aside_runs_under_the_receipts_claim(self, tmp_path):
-        """MUST 8: refused while the claim is held and while the attempt that
+        """Refused while the claim is held and while the attempt that
         holds it still exists; then the receipt moves to a name the run's
         cleanup recognizes."""
         from os_devinfra.quality import t3_cleanup
@@ -1675,7 +1722,7 @@ class TestClaimHardening:
     @pytest.mark.parametrize("order", ["kept-first", "kept-last"])
     def test_a_settled_group_is_finished_whatever_residue_another_group_left(
             self, tmp_path, monkeypatch, order):
-        """MUST 3: residue is reported per group. A group observed gone loses its
+        """Residue is reported per group. A group observed gone loses its
         claim and note even when another group of the run, swept before it,
         stays -- the order of a run's notes never decides what is settled."""
         from os_devinfra.quality import t3_cleanup
@@ -1739,7 +1786,7 @@ class TestClosingCorrections:
     @pytest.mark.parametrize("point", ["before-rename", "under-claim"])
     def test_a_producer_dying_in_claim_creation_never_gives_the_run_what_lies_there(
             self, tmp_path, point):
-        """MUST 1: a file at the exact target that no claim gives to the run.
+        """A file at the exact target that no claim gives to the run.
         The producer dies while creating its claim, or holding it before the
         occupancy check. The retry checks again and is refused; the sweep finds
         the attempt and reports the file instead of deleting it; nothing foreign
@@ -1768,7 +1815,7 @@ class TestClosingCorrections:
 
     @pytest.mark.parametrize("claim_state", ["absent", "empty", "damaged"])
     def test_a_note_stays_while_anything_of_its_claim_is_left(self, tmp_path, claim_state):
-        """MUST 2: a private claim file that cannot be removed (a directory where
+        """A private claim file that cannot be removed (a directory where
         a file is expected) keeps the note, in every branch, so every later
         sweep finds it again."""
         from os_devinfra.quality import t3_cleanup
@@ -1792,7 +1839,7 @@ class TestClosingCorrections:
             assert stuck.is_dir()
 
     def test_a_differently_cased_foreign_file_is_the_same_path(self, tmp_path):
-        """MUST 3: Windows matches names case-insensitively, so a file named in
+        """Windows matches names case-insensitively, so a file named in
         other case lies at the target itself; it is occupancy, never the run's."""
         if os.name != "nt":
             pytest.skip("case-insensitive names are the Windows file system's rule")
@@ -1807,7 +1854,7 @@ class TestClosingCorrections:
         assert foreign.read_text(encoding="utf-8") == "foreign"
 
     def test_a_pid_reused_by_a_process_the_caller_cannot_open_is_not_the_recorded_one(self):
-        """MUST 4 (pid reuse): a recorded process has ended when its pid now
+        """Pid reuse: a recorded process has ended when its pid now
         names a process this caller cannot open -- here the real SYSTEM service
         services.exe -- with another creation time; the same pid with its own
         creation time is alive."""
@@ -1839,7 +1886,7 @@ class TestOwnershipCorrections:
     released = staticmethod(TestClaimHardening.released)
 
     def test_a_confirmation_left_by_an_earlier_claim_confirms_nothing(self, tmp_path):
-        """MUST 1: the producer died under its claim before confirming it, and a
+        """The producer died under its claim before confirming it, and a
         confirmation of an earlier claim lies beside it. It counts as absent: the
         retry checks occupancy and is refused, cleanup deletes nothing of the
         foreign file, and the stray confirmation goes with the claim."""
@@ -1868,7 +1915,7 @@ class TestOwnershipCorrections:
         assert sorted(anchor.parent.iterdir()) == []
 
     def test_a_note_stays_while_a_claim_the_producer_created_is_left(self, tmp_path, monkeypatch):
-        """MUST 2: the producer creates its claim and then cannot hold it, so
+        """The producer creates its claim and then cannot hold it, so
         taking the claim fails. Its claim is still at the path, so its note
         stays, and cleanup removes the claim through it instead of reporting
         COMPLETE beside it."""
@@ -1890,7 +1937,7 @@ class TestOwnershipCorrections:
         assert not t3_cleanup.run_registry(common, T3_RUN).exists()
 
     def test_a_claim_is_reused_only_for_its_own_kind_and_batch(self, tmp_path):
-        """MUST 3: a bundle produced at the plan's path is refused and the plan
+        """A bundle produced at the plan's path is refused and the plan
         and its claim stay as they were; set-aside refuses, and cleanup keeps and
         reports, a group whose claim names another batch than its note."""
         from os_devinfra.quality import t3_cleanup

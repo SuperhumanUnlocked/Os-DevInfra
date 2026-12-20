@@ -148,7 +148,7 @@ def synthetic_tool_identity(monkeypatch, request):
 
 @pytest.fixture(autouse=True)
 def attempt_job_only_in_children(monkeypatch, request):
-    """BL-206 AP-A3 (WO-206-A3b5 MUST 6). The T3 `execute` puts its own process
+    """BL-206 AP-A3. The T3 `execute` puts its own process
     into a kill-on-close attempt job. In-process CLI tests call it in the pytest
     worker, which would then end every process the worker starts later, its
     own xdist peers' fixtures included. Here it is recorded instead (the list

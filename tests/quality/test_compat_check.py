@@ -229,6 +229,48 @@ def test_a_failed_or_killed_child_is_not_checked_and_leaves_no_scratch(tmp_path,
     assert code == 2 and "no child result: " + reason[0] in out
 
 
+def _invalid_result(path):
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("def child_main(argv):\n", "def child_main(argv):\n"
+                                 "    Path(argv[argv.index('--result') + 1]).write_text("
+                                 "'{\"schema\": \"not-the-schema\"}', encoding='utf-8')\n"
+                                 "    os._exit(0)\n", 1), encoding="utf-8")
+
+
+def _assert_not_checked(code, document, out, code_name, detail):
+    (row,) = document["candidates"]
+    assert (code, row["verdict"], row["cause"]["code"]) == (2, "NOT_CHECKED", code_name)
+    assert detail in row["cause"]["detail"] and document["not_checked_reason"]["code"] == code_name
+    assert document["produced_by"] == "launcher (no child result)"
+    assert "no child result: " + code_name in out
+
+
+def test_a_child_result_of_another_shape_is_not_checked(tmp_path, capsys):
+    """A child that exits 0 with a result of the wrong shape is no verdict."""
+    source, revision = _revision(tmp_path, _invalid_result)
+    code, document, out = _run(tmp_path, capsys, [(str(tmp_path / "never-read"), "python.exe")],
+                               source=source, revision=revision)
+    _assert_not_checked(code, document, out, "CHILD_RESULT_INVALID", "child exit 0")
+
+
+def test_an_export_that_cannot_be_built_is_not_checked(tmp_path, capsys, monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("export defect")
+
+    monkeypatch.setattr(revisions, "build_export", fail)
+    code, document, out = _run(tmp_path, capsys, [(str(tmp_path / "never-read"), "python.exe")])
+    _assert_not_checked(code, document, out, "EXPORT_BUILD_FAILED", "RuntimeError: export defect")
+
+
+def test_a_launcher_failure_is_not_checked_and_leaves_no_scratch(tmp_path, capsys, monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("launcher defect")
+
+    monkeypatch.setattr(compat_check, "_launch", fail)
+    code, document, out = _run(tmp_path, capsys, [(str(tmp_path / "never-read"), "python.exe")])
+    _assert_not_checked(code, document, out, "LAUNCHER_FAILED", "RuntimeError: launcher defect")
+
+
 @pytest.mark.parametrize("case", ["not a commit", "lacks the check"])
 def test_a_revision_the_source_cannot_give_or_without_the_check_is_not_checked(tmp_path, capsys, case):
     if case == "not a commit":

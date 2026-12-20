@@ -550,7 +550,7 @@ class TestT3PlanErrorBoundary:
 
 
 class TestT3LoopLockFailurePath:
-    """WO-206-B3a MUST 2 (F206-11 (1)). `Enter-T3BatchLoop` opens the lock file
+    """F206-11 (1). `Enter-T3BatchLoop` opens the lock file
     (DeleteOnClose) and then writes its holder record; a failure between the
     open and storing the handle in `$script:T3LoopLock` left the stream open and
     unreferenced, so the file stayed held until the process ended and the next
