@@ -1608,6 +1608,36 @@ class TestClaimHardening:
         assert (str(anchor), why) in outcome.residue
         assert anchor.exists()
 
+    def test_a_partial_write_is_judged_by_the_claim_files_time(self, tmp_path):
+        """F206-27: the file system stamps times from a coarser clock than the
+        claim's `acquired_ns`, so a partial write made just after the claim can
+        carry a time before it. Ownership compares file-system times only: a
+        partial write not older than the claim file is the run's and goes; one
+        older than the claim file is not the run's and stays."""
+        from os_devinfra.quality import t3_cleanup
+
+        common = tmp_path / "common"
+        anchor = self.basetemp(tmp_path)
+        trace = anchor.name + ".nodeids"
+        own = anchor.with_name(trace + ".31.tmp")
+        older = anchor.with_name(trace + ".32.tmp")
+        with self.produce(anchor, common, kind=t3_cleanup.KIND_TEMP):
+            anchor.mkdir()
+            for path in (anchor.with_name(trace), own, older):
+                path.write_text("tests/test_x.py::test_x\n", encoding="utf-8")
+        self.released(common)
+        claim = t3_cleanup.claim_path(anchor)
+        acquired = json.loads(claim.read_text(encoding="utf-8"))["acquired_ns"]
+        claimed = acquired - 10_000_000_000
+        for path, stamp in ((claim, claimed), (own, acquired - 5_000_000_000),
+                            (older, claimed - 5_000_000_000)):
+            os.utime(path, ns=(stamp, stamp))
+        outcome = t3_cleanup.clean_run(common, T3_RUN, sweep_diagnostics=True)
+        assert outcome.result == t3_cleanup.COMPLETE, t3_cleanup.render([outcome])
+        assert str(own) in outcome.removed and not os.path.lexists(own)
+        assert str(older) not in outcome.removed and older.exists()
+        assert not os.path.lexists(anchor) and not os.path.lexists(anchor.with_name(trace))
+
     def test_the_watchdog_set_aside_runs_under_the_receipts_claim(self, tmp_path):
         """MUST 8: refused while the claim is held and while the attempt that
         holds it still exists; then the receipt moves to a name the run's

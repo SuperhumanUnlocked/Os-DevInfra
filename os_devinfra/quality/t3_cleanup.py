@@ -989,8 +989,20 @@ def _group_members(kind: str, anchor: Path, holder: Mapping[str, Any], outcome: 
     atomic write (`.<pid>.tmp`) only if written while the claim was the holder's;
     a set-aside receipt only by the holder's run id in its name. None when a
     directory that must be read cannot be (named in `outcome`).
+
+    "While the claim was the holder's" compares file-system times: the partial
+    write's against the claim file's own, never against the holder's
+    `acquired_ns`. The file system stamps times from a coarser clock than
+    `time.time_ns()`, so a write made just after the claim can carry a time
+    before `acquired_ns`; the claim file, written once and never rewritten, is
+    stamped by the same clock as every later write beside it.
     """
-    since = int(holder.get("acquired_ns") or 0)
+    claim_file = claim_path(anchor)
+    try:
+        since = claim_file.lstat().st_mtime_ns
+    except OSError as error:
+        outcome.keep(claim_file, f"the claim's file time cannot be read: {type(error).__name__}")
+        return None
     if kind == KIND_TEMP:
         trace_dir = anchor.parent  # the trace group lies beside the basetemp
         trace = anchor.name + ".nodeids"
