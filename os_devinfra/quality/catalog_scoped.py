@@ -11,6 +11,7 @@ from .catalog_devinfra import (
     QUALITY_EXECUTION,
     QUALITY_INTEGRATION,
 )
+from .catalog_owners import IMPORT_BOUNDARY_CHECKER
 from .contracts import (
     SCHEMA_VERSION,
     EdgeQuality,
@@ -493,6 +494,22 @@ def scoped_families() -> tuple[EvidenceFamily, ...]:
             # test directory.
             extra_triggers=(*LOCKFILES, *TEST_JUSTIFICATION_MODULES),
             # The reporter protects product observation truth; lockfiles are reach triggers.
+            evidence_category=EvidenceCategory.PRODUCT,
+            observation_scope=ObservationScope.NOT_ASSESSED,
+        ),
+        # The prefix holds cross-language fixtures and their Python tests, no
+        # runtime code. The Rust Guard (`observer/src/source_reporting`) reads the
+        # same fixtures but stays outside: no provider runs Cargo, so claiming it
+        # here would narrow a Rust change to tests that never execute it.
+        # The import-boundary checker is an exact trigger: the domain test loads it
+        # by path, so the consumer map has no edge from it. The other producer,
+        # `os_organism/persistence/cli.py`, is imported and reaches through the map.
+        _family(
+            "epoptis.source_reporting",
+            "Structural evidence stays traceable to its source revision, and missing evidence stays visible: the Python owners still produce the output and domain mapping recorded in the fixtures the native Guard reads.",
+            "os_organism/Epoptis/source_reporting",
+            (),
+            extra_triggers=(IMPORT_BOUNDARY_CHECKER,),
             evidence_category=EvidenceCategory.PRODUCT,
             observation_scope=ObservationScope.NOT_ASSESSED,
         ),

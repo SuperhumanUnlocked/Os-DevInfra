@@ -189,12 +189,13 @@ Every production catalog build collects the candidate's inventory once (`catalog
 | `COHORT_GATE_BINDING_MISMATCH` | a member's catalog binding differs from its resolved gates |
 | `COHORT_RECORD_INVALID` | malformed record, a mode other than `DYNAMIC`, or a residual Family that is not the owner's |
 
-Scoped Families with Product slots (both E3-owned PRODUCT evidence, no Product test path pinned):
+Scoped Families with Product slots (all E3-owned PRODUCT evidence, no Product test path pinned):
 
 | Family | Triggers | Edge / fallback | Slot |
 |---|---|---|---|
 | `epoptis.observer_control` | the Observer HTTP adapter, UI DTO and control executor under `os_organism/EC/file_service/` | INCOMPLETE / GLOBAL; S1 peer | `epoptis.observer_control.oracle` (tags under `EC/file_service/tests`) |
 | `epoptis.database_reporting` | `os_organism/Epoptis/database_reporting/**` | DERIVABLE_COMPLETE / `OWNER:E3` | `epoptis.database_reporting.oracle` (root slot over its `tests`, untagged) |
+| `epoptis.source_reporting` | `os_organism/Epoptis/source_reporting/**` (shared fixtures and their Python tests) and `tools/check_import_boundaries.py` (its domain test loads the file by path, so the consumer map has no edge). The Rust under `os_organism/Epoptis/observer/` belongs to no Family and plans GLOBAL | DERIVABLE_COMPLETE / `OWNER:E3` | `epoptis.source_reporting.oracle` (root slot over its `tests`, untagged) |
 
 Proof: `tests/quality/test_candidate_inventory.py`, `test_proof_slots.py`, `test_cohort_mode.py` (real collection of a disposable tagged and untagged candidate), `test_ui_catalog.py` (UI planning and real Node execution).
 

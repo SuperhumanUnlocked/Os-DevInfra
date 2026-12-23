@@ -216,6 +216,7 @@ SLOT_ROWS = (
     ('epoptis.real_observation_contract.oracle.declared_interpreter', 'C6', 'epoptis.real_observation_contract', 'oracle', 'independent', 'pytest', 'root', 'tag', ('os_organism/Epoptis',), False),
     ('epoptis.real_observation_contract.oracle.dist_info_metadata', 'C6', 'epoptis.real_observation_contract', 'oracle', 'independent', 'pytest', 'root', 'tag', ('os_organism/Epoptis',), False),
     ('epoptis.real_observation_contract.oracle.replayed_observation', 'C6', 'epoptis.real_observation_contract', 'oracle', 'independent', 'pytest', 'root', 'tag', ('os_organism/Epoptis',), False),
+    ('epoptis.source_reporting.oracle', 'C6', 'epoptis.source_reporting', 'oracle', 'independent', 'pytest', 'root', 'root', ('os_organism/Epoptis/source_reporting/tests',), False),
     ('persistence.managed_database_lifecycle.oracle', 'C6', 'persistence.managed_database_lifecycle', 'oracle', 'independent', 'pytest', 'root', 'root', ('os_organism/persistence/tests',), False),
     ('persistence.managed_database_lifecycle.wiring', 'C6', 'persistence.managed_database_lifecycle', 'wiring', 'independent', 'pytest', 'root', 'tag', ('os_organism/Epoptis',), False),
     ('persistence.managed_database_lifecycle.wiring.device_agents', 'C6', 'persistence.managed_database_lifecycle', 'wiring', 'independent', 'pytest', 'root', 'tag', ('os_organism/EC/device_agents',), False),

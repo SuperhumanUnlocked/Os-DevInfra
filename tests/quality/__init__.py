@@ -53,8 +53,9 @@ OWNER_BOUNDARY_SHAPE: dict[str, tuple[int, bool]] = {
     # at BL-163 AP-5: map parity and the two scoped catalog guards retired into
     # the planner's E1/E2 checks; `complete` untouched. 40 -> 39 at BL-178
     # WO-1h-A: `dev.quality_engine_tests` folded into `dev.quality_engine_core`.
-    # 39 -> 40 at WO-1h-B: `dev.bound_export_execution` joined.
-    "E3": (40, False),
+    # 39 -> 40 at WO-1h-B: `dev.bound_export_execution` joined. 40 -> 41 at BL-207
+    # AP-2: `epoptis.source_reporting` joined; `complete` untouched.
+    "E3": (41, False),
 }
 
 
